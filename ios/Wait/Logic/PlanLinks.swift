@@ -16,16 +16,33 @@ enum PlanLinks {
 
     // MARK: - Errands
 
-    /// The open entries I could take care of during this plan, grouped by list.
+    /// Stores and words that make a plan a shopping trip, so the "anywhere" things
+    /// on my shopping lists come along. ("run" alone could be a jog, so it isn't here.)
+    static let shoppingWords = [
+        "target", "walmart", "costco", "trader joe's", "trader joes", "whole foods", "aldi", "kroger",
+        "publix", "safeway", "wegmans", "shoprite", "stop & shop", "key food", "c-town", "food bazaar",
+        "h-e-b", "heb", "cvs", "walgreens", "duane reade", "rite aid", "home depot", "ikea", "sephora",
+        "ulta", "marshalls", "tj maxx", "dollar tree", "bodega", "supermarket", "supermercado",
+        "grocery", "groceries", "shopping", "errands", "compras", "mandado", "store", "tienda", "pharmacy",
+    ]
+
+    /// The open entries I could take care of during this plan, grouped by list:
+    /// things marked for a store it mentions, and on a shopping trip, the shopping-list
+    /// things not marked for any store. Things marked for another store stay out.
     static func errands(for item: Item, lists: [ItemList], entries: [ListEntry]) -> [Errands] {
         guard item.kind == .plan || item.kind == .task else { return [] }
         let text = [item.title, item.location ?? ""].joined(separator: " ")
+        let open = entries.filter { !$0.isDone && $0.deletedAt == nil }
+        let storeNames = Set(open.compactMap { $0.store?.lowercased() }.filter { !$0.isEmpty })
+        let shoppingTrip = shoppingWords.contains { mentions($0, in: text) }
+            || storeNames.contains { mentions($0, in: text) }
+
         var out: [Errands] = []
         for list in lists where list.deletedAt == nil {
-            let open = entries.filter { $0.listId == list.id && !$0.isDone && $0.deletedAt == nil }
-            guard !open.isEmpty else { continue }
-            let wholeList = list.kind == .shopping && mentionsList(list, in: text)
-            let matching = open.filter { entry in
+            let onList = open.filter { $0.listId == list.id }
+            guard !onList.isEmpty else { continue }
+            let wholeList = list.kind == .shopping && (shoppingTrip || mentionsList(list, in: text))
+            let matching = onList.filter { entry in
                 if let store = entry.store, !store.isEmpty {
                     return mentions(store, in: text)  // "from Target" only counts at Target
                 }
@@ -61,6 +78,19 @@ enum PlanLinks {
     static func summary(_ entries: [ListEntry], shown: Int = 3) -> String {
         let names = entries.prefix(shown).map(\.text).joined(separator: ", ")
         return entries.count > shown ? "\(names) +\(entries.count - shown)" : names
+    }
+
+    /// "🛒 While you're there: conditioner, eggs" and "🧳 Pack: 5 things on Packing", for rows.
+    static func lines(for item: Item, lists: [ItemList], entries: [ListEntry]) -> [String] {
+        guard item.status == .open || item.status == .waiting else { return [] }
+        var out = errands(for: item, lists: lists, entries: entries).map { errands in
+            "🛒 While you're there: " + summary(errands.entries)
+        }
+        if let packing = packing(for: item, lists: lists, entries: entries) {
+            let count = packing.entries.count
+            out.append("🧳 Pack: \(count == 1 ? "1 thing" : "\(count) things") on \(packing.list.name)")
+        }
+        return out
     }
 
     // MARK: - Packing

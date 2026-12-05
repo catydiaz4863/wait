@@ -48,7 +48,8 @@ struct CalendarView: View {
                             .listRowBackground(Theme.surface)
                     }
                     ForEach(dayItems) { item in
-                        ItemRowView(item: item, now: now, showsDay: false) {
+                        ItemRowView(item: item, now: now, showsDay: false,
+                                    links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
                             ItemRowActions.toggleDone(item, store: store)
                         }
                         .itemRowActions(item, store: store) { editorTarget = .edit(item) }

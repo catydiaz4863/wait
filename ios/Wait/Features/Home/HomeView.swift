@@ -50,7 +50,7 @@ struct HomeView: View {
                             .itemRowActions(item, store: store) { editorTarget = .edit(item) }
                     }
                     ForEach(agenda.todayTodos) { item in
-                        ItemRowView(item: item, now: now, showsDay: false) {
+                        ItemRowView(item: item, now: now, showsDay: false, links: links(for: item)) {
                             ItemRowActions.toggleDone(item, store: store)
                         }
                         .itemRowActions(item, store: store) { editorTarget = .edit(item) }
@@ -148,14 +148,7 @@ struct HomeView: View {
 
     /// "🛒 While you're there: conditioner, eggs" and "🧳 Pack: 5 things on Packing".
     private func links(for item: Item) -> [String] {
-        var lines = PlanLinks.errands(for: item, lists: store.lists, entries: store.entries).map { errands in
-            "🛒 While you're there: " + PlanLinks.summary(errands.entries)
-        }
-        if let packing = PlanLinks.packing(for: item, lists: store.lists, entries: store.entries) {
-            let count = packing.entries.count
-            lines.append("🧳 Pack: \(count == 1 ? "1 thing" : "\(count) things") on \(packing.list.name)")
-        }
-        return lines
+        PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)
     }
 
     private func visitSection(_ visit: PlanLinks.Visit) -> some View {

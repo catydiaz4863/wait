@@ -144,6 +144,11 @@ struct CaptureView: View {
                 current: { item in store.items.first { $0.id == item.id } ?? item },
                 open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) },
                 location: { id in store.items.first { $0.id == id }?.location },
+                errands: { item in
+                    let lists = store.lists, entries = store.entries
+                    return PlanLinks.errands(for: item, lists: lists, entries: entries)
+                        + [PlanLinks.packing(for: item, lists: lists, entries: entries)].compactMap { $0 }
+                },
                 choose: { suggestion in
                     store.choose(suggestion)
                     Haptics.success()
@@ -488,6 +493,8 @@ private struct ReplyBubble: View {
     let open: (Item) -> Void
     /// Where a plan is now (to show which suggestion I picked).
     let location: (String) -> String?
+    /// What's on my lists for a plan ("While you're at Target: conditioner").
+    let errands: (Item) -> [PlanLinks.Errands]
     let choose: (PlaceSuggestion) -> Void
     let undo: () -> Void
 
@@ -515,6 +522,12 @@ private struct ReplyBubble: View {
                 cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
                 ForEach(ListCardRow.rows(for: result)) { row in
                     ListCard(row: row)
+                }
+
+                if !undone {
+                    ForEach(errandRows) { row in
+                        ErrandCard(row: row)
+                    }
                 }
 
                 if !result.suggestions.isEmpty && !undone {
@@ -565,6 +578,16 @@ private struct ReplyBubble: View {
         }
     }
 
+    /// For each plan or to-do this reply added or moved: what my lists have for it.
+    private var errandRows: [ErrandRow] {
+        let touched = result.created + result.changes
+            .filter { $0.kind == .edited || $0.kind == .rescheduled }
+            .map(\.after)
+        return touched.flatMap { item in
+            errands(current(item)).map { ErrandRow(item: item, errands: $0) }
+        }
+    }
+
     /// "I picked a free time for Laundry. Tap it to move it."
     private static func pickedLine(_ result: CaptureResult) -> String {
         let count = result.pickedTimes.count
@@ -599,6 +622,38 @@ private struct ReplyBubble: View {
                 }
             }
         }
+    }
+}
+
+private struct ErrandRow: Identifiable {
+    let item: Item
+    let errands: PlanLinks.Errands
+
+    var id: String { item.id + errands.id }
+}
+
+/// "While you're there · Groceries: conditioner, eggs, milk +2"
+private struct ErrandCard: View {
+    let row: ErrandRow
+
+    private var isPacking: Bool { row.errands.list.kind == .packing }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ListIcon(symbol: row.errands.list.symbol, size: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isPacking ? "Don't forget to pack" : "While you're there")
+                    .font(.subheadline.weight(.semibold))
+                Text("\(row.errands.list.name): " + PlanLinks.summary(row.errands.entries, shown: 5))
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

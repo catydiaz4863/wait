@@ -33,7 +33,13 @@ final class PlanLinksTests: XCTestCase {
         store.addEntry("Bread", to: groceries, store: "Trader Joe's")
 
         let atTarget = PlanLinks.errands(for: plan("Target run"), lists: store.lists, entries: store.entries)
-        XCTAssertEqual(atTarget.first?.entries.map(\.text), ["Conditioner"])
+        XCTAssertEqual(atTarget.first?.entries.map(\.text), ["Conditioner", "Eggs"])  // not the Trader Joe's bread
+
+        let run = PlanLinks.errands(for: plan("Doing a Target run"), lists: store.lists, entries: store.entries)
+        XCTAssertEqual(run.first?.entries.count, 2)
+
+        let jog = PlanLinks.errands(for: plan("Morning run"), lists: store.lists, entries: store.entries)
+        XCTAssertTrue(jog.isEmpty)
 
         let shopping = PlanLinks.errands(for: plan("Grocery shopping"), lists: store.lists, entries: store.entries)
         XCTAssertEqual(shopping.first?.entries.map(\.text), ["Eggs"])  // not the Trader Joe's or Target things

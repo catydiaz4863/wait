@@ -4,6 +4,8 @@ struct ItemRowView: View {
     let item: Item
     let now: Date
     let showsDay: Bool
+    /// Lines from my lists ("🛒 While you're there: conditioner").
+    var links: [String] = []
     let onToggleDone: () -> Void
 
     private var isDone: Bool { item.status == .done }
@@ -35,6 +37,7 @@ struct ItemRowView: View {
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
+                if !isDone { LinkLines(lines: links) }
             }
             Spacer(minLength: 0)
         }

@@ -59,7 +59,8 @@ struct TodosView: View {
     }
 
     private func row(_ item: Item, showsDay: Bool) -> some View {
-        ItemRowView(item: item, now: now, showsDay: showsDay) {
+        ItemRowView(item: item, now: now, showsDay: showsDay,
+                    links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
             ItemRowActions.toggleDone(item, store: store)
         }
         .itemRowActions(item, store: store) { editorTarget = .edit(item) }
