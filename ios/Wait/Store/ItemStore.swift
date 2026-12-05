@@ -172,6 +172,45 @@ final class ItemStore {
         }
     }
 
+    // MARK: - Capture
+
+    /// Saves everything one capture did in one go. Events are marked "ai".
+    func applyCapture(_ result: CaptureResult) {
+        guard !result.isEmpty else { return }
+        write { db in
+            for item in result.created {
+                try item.insert(db)
+                try ItemEvent(itemId: item.id, kind: .created, detail: "ai").insert(db)
+            }
+            for change in result.changes {
+                try Self.save(change.after, db)
+                try ItemEvent(itemId: change.after.id, kind: change.event, detail: "ai").insert(db)
+            }
+        }
+    }
+
+    /// Undo for a capture: new items go away, changed ones go back to how they were.
+    func undoCapture(_ result: CaptureResult) {
+        guard !result.isEmpty else { return }
+        let stamp = Date()
+        write { db in
+            for item in result.created {
+                var deleted = item
+                deleted.deletedAt = stamp
+                deleted.nextCheckAt = nil
+                deleted.updatedAt = stamp
+                try Self.save(deleted, db)
+                try ItemEvent(itemId: item.id, kind: .deleted, detail: "undo").insert(db)
+            }
+            for change in result.changes {
+                var restored = change.before
+                restored.updatedAt = stamp  // newer than the change, so the backup takes it too
+                try Self.save(restored, db)
+                try ItemEvent(itemId: restored.id, kind: .edited, detail: "undo").insert(db)
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func mutate(_ item: Item, event: ItemEvent.Kind, _ change: (inout Item) -> Void) {

@@ -5,6 +5,10 @@
 //
 // Each run costs real money (about 1-2¢ per case on the default model).
 // Results are saved to eval/results/ (not committed).
+//
+// A case's "items" are the new things it should create. Cases about changes also
+// have "existing" (my list, with refs) and "changes" ({ ref, type, ...fields }):
+// every listed change must happen, and nothing else on the list may be touched.
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 
@@ -66,18 +70,36 @@ function grade(testCase, items) {
   return issues;
 }
 
+/** Checks updates / completes / drops against the expected changes. */
+function gradeChanges(testCase, actions) {
+  const issues = [];
+  const wanted = testCase.changes ?? [];
+  for (const want of wanted) {
+    const got = actions.find((a) => a.ref === want.ref);
+    if (!got) { issues.push(`${want.ref}: expected ${want.type}, got nothing`); continue; }
+    if (!matches(want.type, got.type)) issues.push(`${want.ref}: got ${got.type}, want ${want.type}`);
+    issues.push(...problems(want, got).map((p) => `${want.ref} "${got.title}": ${p}`));
+  }
+  for (const got of actions) {
+    if (got.type !== "create" && !wanted.some((w) => w.ref === got.ref)) issues.push(`${got.ref}: unexpected ${got.type}`);
+  }
+  return issues;
+}
+
 async function run(testCase) {
   const started = Date.now();
   const response = await fetch(`${url}/v1/capture`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone }),
+    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [] }),
   });
   const body = await response.json();
   const seconds = (Date.now() - started) / 1000;
   if (!response.ok) return { id: testCase.id, ok: false, issues: [`HTTP ${response.status}: ${body.error}`], seconds, cost: 0 };
-  const issues = grade(testCase, body.items);
-  return { id: testCase.id, ok: issues.length === 0, issues, items: body.items, question: body.question, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
+  const created = body.actions.filter((a) => a.type === "create");
+  const issues = [...grade(testCase, created), ...gradeChanges(testCase, body.actions)];
+  if (testCase.asks && !body.question) issues.push("expected a question");
+  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
 }
 
 // A few at a time, to stay friendly with rate limits.

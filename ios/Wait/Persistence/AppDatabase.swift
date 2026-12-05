@@ -83,6 +83,12 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v4-private") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "keepPrivate", .boolean)
+            }
+        }
+
         return migrator
     }
 }

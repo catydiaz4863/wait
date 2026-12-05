@@ -52,7 +52,7 @@ Without the token, every `/v1/` route answers 401, and it does the same if the t
 
 ## AI capture (M4)
 
-`POST /v1/capture` turns what I type into items using Claude (`src/capture.ts`).
+`POST /v1/capture` turns what I type into new items, or changes to items I already have ("brunch moved to sunday"), using Claude (`src/capture.ts`).
 
 1. Get a Claude API key at console.anthropic.com (Settings → API Keys). Add a few dollars of credit and set a monthly limit there too.
 2. Give it to the Worker by pasting it when asked:
@@ -70,7 +70,7 @@ Without the token, every `/v1/` route answers 401, and it does the same if the t
 
 **Spend guard:** at most **$0.50 a day** by default (about $15 a month). Past that, the app falls back to typing it in yourself until tomorrow (UTC). To change the cap, set `DAILY_BUDGET_USD` as a Worker variable in the Cloudflare dashboard. `CAPTURE_MODEL` (default `claude-opus-5-5`) and `CAPTURE_EFFORT` (default `low`) can be overridden the same way.
 
-**Privacy:** the text is sent to Claude only to understand it. The Worker doesn't log it, and anything captured with "Don't send to AI" never leaves the phone.
+**Privacy:** the text is sent to Claude only to understand it. So that it can change existing things, the phone also sends my open items (titles and times, never notes). The Worker doesn't log any of it, and anything captured with "Don't send to AI" never leaves the phone, not even as context later.
 
 ### Eval
 

@@ -17,13 +17,40 @@ struct CapturedItem: Codable, Equatable {
     var note: String
 }
 
+/// What one capture did. Everything here is already saved; `undo` puts it back.
 struct CaptureResult {
-    var items: [Item]
+    var created: [Item]
+    var changes: [CaptureChange]
+    /// One line from wait. about what it did ("Moved brunch to Sunday…").
+    var summary: String?
     /// A follow-up from wait., when something couldn't be understood. Usually nil.
     var question: String?
+
+    var isEmpty: Bool { created.isEmpty && changes.isEmpty }
 }
 
-/// Sends what I typed to the backend, which asks Claude to turn it into items.
+/// An existing item a capture changed: exactly how it was, and how it is now.
+struct CaptureChange: Identifiable {
+    enum Kind { case edited, rescheduled, completed, dropped }
+
+    var kind: Kind
+    var before: Item
+    var after: Item
+
+    var id: String { after.id }
+
+    var event: ItemEvent.Kind {
+        switch kind {
+        case .edited: return .edited
+        case .rescheduled: return .rescheduled
+        case .completed: return .done
+        case .dropped: return .dropped
+        }
+    }
+}
+
+/// Sends what I typed, plus my open items as context, to the backend, which asks
+/// Claude what to add or change. See backend/src/capture.ts.
 enum CaptureService {
     enum CaptureError: LocalizedError {
         case notConnected
@@ -43,14 +70,23 @@ enum CaptureService {
         }
     }
 
+    /// What Claude decided. Nothing is saved yet; see `CaptureMapper.result`.
+    struct Plan {
+        var actions: [CaptureAction]
+        var summary: String
+        var question: String
+    }
+
     private struct Request: Encodable {
         let text: String
         let now: String
         let timeZone: String
+        let items: [ExistingItem]
     }
 
     private struct Response: Decodable {
-        let items: [CapturedItem]
+        let actions: [CaptureAction]
+        let summary: String
         let question: String
     }
 
@@ -58,21 +94,26 @@ enum CaptureService {
         let error: String
     }
 
+    /// `context`: my open items, keyed by the short ref Claude sees ("i3").
     @MainActor
-    static func capture(_ text: String, now: Date = Date()) async throws -> CaptureResult {
+    static func plan(_ text: String, context: [String: Item], now: Date = Date()) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
         let local = ISO8601DateFormatter()
         local.timeZone = .current
         local.formatOptions = [.withInternetDateTime]  // 2026-12-05T14:03:00-05:00
 
+        let existing = context
+            .sorted { (Int($0.key.dropFirst()) ?? 0) < (Int($1.key.dropFirst()) ?? 0) }
+            .map { ExistingItem(ref: $0.key, item: $0.value, calendar: .current) }
+
         var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/capture"))
         request.httpMethod = "POST"
-        request.timeoutInterval = 45
+        request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONEncoder().encode(
-            Request(text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier))
+            Request(text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing))
 
         let data: Data
         let response: URLResponse
@@ -93,13 +134,70 @@ enum CaptureService {
         }
 
         let decoded = try JSONDecoder().decode(Response.self, from: data)
-        let items = decoded.items.compactMap { CaptureMapper.item(from: $0, calendar: .current) }
-        let question = decoded.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        return CaptureResult(items: items, question: question.isEmpty ? nil : question)
+        return Plan(actions: decoded.actions, summary: decoded.summary, question: decoded.question)
     }
 }
 
-/// Turns a captured item into a real Item. Pure, unit-tested.
+/// One thing Claude wants done: create a new item, or update / complete / drop
+/// the item with this ref. Carries the item's full (new) state.
+struct CaptureAction: Decodable, Equatable {
+    enum Kind: String, Decodable { case create, update, complete, drop }
+
+    var type: Kind
+    var ref: String
+    var item: CapturedItem
+
+    private enum CodingKeys: String, CodingKey { case type, ref }
+
+    init(type: Kind, ref: String = "", item: CapturedItem) {
+        self.type = type
+        self.ref = ref
+        self.item = item
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try container.decode(Kind.self, forKey: .type)
+        ref = try container.decodeIfPresent(String.self, forKey: .ref) ?? ""
+        item = try CapturedItem(from: decoder)  // the item fields sit next to type and ref
+    }
+}
+
+/// How one of my items is described to Claude. No notes: those stay on the phone.
+struct ExistingItem: Encodable, Equatable {
+    var ref: String
+    var title: String
+    var kind: String
+    var importance: String
+    var firmness: String
+    var status: String
+    var precision: String
+    var date: String
+    var time: String
+    var endDate: String
+    var endTime: String
+    var partOfDay: String
+    var waitingOn: String
+
+    init(ref: String, item: Item, calendar: Calendar) {
+        let captured = CaptureMapper.captured(from: item, calendar: calendar)
+        self.ref = ref
+        title = captured.title
+        kind = captured.kind
+        importance = captured.importance
+        firmness = captured.firmness
+        status = item.status == .waiting ? "waiting" : "open"
+        precision = captured.precision
+        date = captured.date
+        time = captured.time
+        endDate = captured.endDate
+        endTime = captured.endTime
+        partOfDay = captured.partOfDay
+        waitingOn = captured.waitingOn
+    }
+}
+
+/// Turns what the backend says into real Items and changes. Pure, unit-tested.
 enum CaptureMapper {
     static func item(from captured: CapturedItem, calendar: Calendar) -> Item? {
         let title = captured.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -150,6 +248,122 @@ enum CaptureMapper {
         return item
     }
 
+    // MARK: Context
+
+    static let maxContext = 80
+
+    /// The items Claude may see and change: open or waiting, not private.
+    /// Dated ones first (soonest first), then undated by most recently touched.
+    /// Refs are "i1", "i2", … in that order.
+    static func context(from items: [Item], calendar: Calendar) -> [String: Item] {
+        let eligible = items.filter {
+            $0.deletedAt == nil && ($0.status == .open || $0.status == .waiting) && $0.keepPrivate != true
+        }
+        let dated = eligible.filter { $0.timePrecision != .none && $0.startAt != nil }
+            .sorted { $0.sortDate(in: calendar) < $1.sortDate(in: calendar) }
+        let undated = eligible.filter { $0.timePrecision == .none || $0.startAt == nil }
+            .sorted { $0.updatedAt > $1.updatedAt }
+        let chosen = (dated + undated).prefix(maxContext)
+        var out: [String: Item] = [:]
+        for (index, item) in chosen.enumerated() { out["i\(index + 1)"] = item }
+        return out
+    }
+
+    /// The inverse of `item(from:)`: how an item looks in capture terms.
+    static func captured(from item: Item, calendar: Calendar) -> CapturedItem {
+        var out = CapturedItem(
+            title: item.title, kind: item.kind.rawValue, importance: item.importance.rawValue,
+            firmness: item.firmness.rawValue, precision: TimePrecision.none.rawValue,
+            date: "", time: "", endDate: "", endTime: "", partOfDay: "",
+            waitingOn: item.waitingOn ?? "", note: "")
+        guard item.timePrecision != .none, let start = item.startAt else { return out }
+        out.precision = item.timePrecision.rawValue
+        out.date = dayString(start, calendar: calendar)
+        switch item.timePrecision {
+        case .exact:
+            out.time = timeString(start, calendar: calendar)
+            if let end = item.endAt { out.endTime = timeString(end, calendar: calendar) }
+        case .partOfDay:
+            out.partOfDay = (item.partOfDay ?? .evening).rawValue
+        case .range:
+            if let end = item.endAt { out.endDate = dayString(end, calendar: calendar) }
+        case .day, .none:
+            break
+        }
+        return out
+    }
+
+    // MARK: Turning actions into changes
+
+    /// Works out what a capture does, without saving anything. Actions about
+    /// refs I don't have, or that change nothing, are skipped.
+    static func result(
+        of plan: CaptureService.Plan, context: [String: Item], now: Date, calendar: Calendar
+    ) -> CaptureResult {
+        var created: [Item] = []
+        var changes: [CaptureChange] = []
+        var touched = Set<String>()
+
+        for action in plan.actions {
+            if action.type == .create {
+                if let made = item(from: action.item, calendar: calendar) { created.append(made) }
+                continue
+            }
+            guard let existing = context[action.ref], !touched.contains(existing.id),
+                  let change = change(action, to: existing, now: now, calendar: calendar) else { continue }
+            touched.insert(existing.id)
+            changes.append(change)
+        }
+
+        return CaptureResult(
+            created: created, changes: changes,
+            summary: nonEmpty(plan.summary), question: nonEmpty(plan.question))
+    }
+
+    /// One update / complete / drop applied to an item I already have.
+    static func change(_ action: CaptureAction, to existing: Item, now: Date, calendar: Calendar) -> CaptureChange? {
+        var after = existing
+        switch action.type {
+        case .create:
+            return nil
+        case .complete:
+            after.status = .done
+            after.completedAt = now
+            after.nextCheckAt = nil
+            after.updatedAt = now
+            return CaptureChange(kind: .completed, before: existing, after: after)
+        case .drop:
+            after.status = .dropped
+            after.nextCheckAt = nil
+            after.updatedAt = now
+            return CaptureChange(kind: .dropped, before: existing, after: after)
+        case .update:
+            guard let fresh = item(from: action.item, calendar: calendar) else { return nil }
+            after.title = fresh.title
+            after.kind = fresh.kind
+            after.importance = fresh.importance
+            after.firmness = fresh.firmness
+            after.waitingOn = fresh.waitingOn
+            after.timePrecision = fresh.timePrecision
+            // Times come back to the minute; keep mine if it's the same minute (snoozes have seconds).
+            after.startAt = sameMinute(fresh.startAt, existing.startAt) ? existing.startAt : fresh.startAt
+            after.endAt = sameMinute(fresh.endAt, existing.endAt) ? existing.endAt : fresh.endAt
+            after.partOfDay = fresh.partOfDay
+            if let note = fresh.note {  // new details are added; my old notes stay
+                after.note = [existing.note, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            }
+            if after.status == .open && after.kind == .loop { after.status = .waiting }
+            if after.status == .waiting && after.kind != .loop { after.status = .open }
+
+            let moved = after.timePrecision != existing.timePrecision || after.startAt != existing.startAt
+                || after.endAt != existing.endAt || after.partOfDay != existing.partOfDay
+            if moved { after.resurfaceCount = 0 }
+            guard after != existing else { return nil }
+            after.updatedAt = now
+            return CaptureChange(kind: moved ? .rescheduled : .edited, before: existing, after: after)
+        }
+    }
+
     /// "2026-12-12" → midnight that day in my calendar.
     static func day(_ text: String, calendar: Calendar) -> Date? {
         let parts = text.split(separator: "-").compactMap { Int($0) }
@@ -162,6 +376,21 @@ enum CaptureMapper {
         let parts = time.split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
         return calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day)
+    }
+
+    private static func sameMinute(_ a: Date?, _ b: Date?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return Int(a.timeIntervalSince1970 / 60) == Int(b.timeIntervalSince1970 / 60)
+    }
+
+    static func dayString(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func timeString(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
     private static func nonEmpty(_ text: String) -> String? {

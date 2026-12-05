@@ -7,14 +7,15 @@ struct ItemEditorView: View {
         /// New, already on a day (from the calendar).
         case newOn(Date)
         /// New, starting from text I already typed (capture without AI).
-        case newWithText(String)
+        /// `keepPrivate`: I chose "Don't send to AI", so the item stays away from it.
+        case newWithText(String, keepPrivate: Bool)
         case edit(Item)
 
         var id: String {
             switch self {
             case .new: return "new"
             case .newOn(let day): return "new-\(day.timeIntervalSince1970)"
-            case .newWithText(let text): return "new-text-\(text.hashValue)"
+            case .newWithText(let text, _): return "new-text-\(text.hashValue)"
             case .edit(let item): return item.id
             }
         }
@@ -46,7 +47,7 @@ struct ItemEditorView: View {
             if case .edit(let item) = target { return item }
             return nil
         }()
-        if case .newWithText(let text) = target {
+        if case .newWithText(let text, _) = target {
             _title = State(initialValue: text)
         } else {
             _title = State(initialValue: item?.title ?? "")
@@ -207,7 +208,10 @@ struct ItemEditorView: View {
 
         var item: Item
         switch target {
-        case .new, .newOn, .newWithText: item = Item(title: trimmed)
+        case .new, .newOn: item = Item(title: trimmed)
+        case .newWithText(_, let keepPrivate):
+            item = Item(title: trimmed)
+            item.keepPrivate = keepPrivate ? true : nil
         case .edit(let existing): item = existing
         }
 

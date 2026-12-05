@@ -1,10 +1,12 @@
-// POST /v1/capture: turns what I typed (or said) into clean items, using Claude.
+// POST /v1/capture: turns what I typed (or said) into changes to my list, using Claude.
+// New things become items; "brunch moved to sunday" updates the brunch I already have.
 //
-//   in:  { text, now: "2026-12-05T14:03:00-05:00", timeZone: "America/New_York" }
-//   out: { items: [CapturedItem], question, usage: { model, costUsd } }
+//   in:  { text, now: "2026-12-05T14:03:00-05:00", timeZone: "America/New_York",
+//          items?: [ExistingItem] }       // my open items, each with a short ref ("i3")
+//   out: { actions: [Action], summary, question, usage: { model, costUsd } }
 //
-// Dates and times come back in my local time ("2026-12-12", "19:00"); the phone
-// turns them into real dates with its own calendar.
+// Dates and times are in my local time ("2026-12-12", "19:00"); the phone turns
+// them into real dates with its own calendar.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
@@ -22,6 +24,7 @@ const DEFAULT_MODEL = "claude-opus-5-5";
 const DEFAULT_EFFORT = "low";
 const DEFAULT_DAILY_BUDGET_USD = 0.5; // ≈ $15/month at most
 const MAX_TEXT = 4000;
+const MAX_EXISTING = 80;
 
 // $ per million tokens: [input, output, cache read, cache write].
 const PRICES: Record<string, [number, number, number, number]> = {
@@ -33,42 +36,48 @@ const PRICES: Record<string, [number, number, number, number]> = {
 };
 const UNKNOWN_PRICE: [number, number, number, number] = [5, 25, 0.5, 6.25]; // err on the high side
 
-// MARK: - Output shape
+// MARK: - Shapes
 
 const PRECISIONS = ["none", "day", "partOfDay", "exact", "range"] as const;
 const KINDS = ["task", "plan", "loop", "money", "recurring"] as const;
+const PARTS = ["", "morning", "afternoon", "evening", "night"] as const;
+const ACTION_TYPES = ["create", "update", "complete", "drop"] as const;
+
+const ITEM_FIELDS = {
+  title: { type: "string" },
+  kind: { type: "string", enum: KINDS },
+  importance: { type: "string", enum: ["must", "nice"] },
+  firmness: { type: "string", enum: ["tentative", "flexible", "locked"] },
+  precision: { type: "string", enum: PRECISIONS },
+  date: { type: "string", description: "YYYY-MM-DD, or empty" },
+  time: { type: "string", description: "HH:MM 24-hour, or empty" },
+  endDate: { type: "string", description: "YYYY-MM-DD for ranges, or empty" },
+  endTime: { type: "string", description: "HH:MM 24-hour, or empty" },
+  partOfDay: { type: "string", enum: PARTS },
+  waitingOn: { type: "string" },
+  note: { type: "string" },
+} as const;
 
 /** JSON schema Claude must follow. "" means "not given". */
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["items", "question"],
+  required: ["actions", "summary", "question"],
   properties: {
-    items: {
+    actions: {
       type: "array",
       items: {
         type: "object",
         additionalProperties: false,
-        required: [
-          "title", "kind", "importance", "firmness", "precision", "date", "time",
-          "endDate", "endTime", "partOfDay", "waitingOn", "note",
-        ],
+        required: ["type", "ref", ...Object.keys(ITEM_FIELDS)],
         properties: {
-          title: { type: "string" },
-          kind: { type: "string", enum: KINDS },
-          importance: { type: "string", enum: ["must", "nice"] },
-          firmness: { type: "string", enum: ["tentative", "flexible", "locked"] },
-          precision: { type: "string", enum: PRECISIONS },
-          date: { type: "string", description: "YYYY-MM-DD, or empty" },
-          time: { type: "string", description: "HH:MM 24-hour, or empty" },
-          endDate: { type: "string", description: "YYYY-MM-DD for ranges, or empty" },
-          endTime: { type: "string", description: "HH:MM 24-hour, or empty" },
-          partOfDay: { type: "string", enum: ["", "morning", "afternoon", "evening", "night"] },
-          waitingOn: { type: "string" },
-          note: { type: "string" },
+          type: { type: "string", enum: ACTION_TYPES },
+          ref: { type: "string", description: "The existing item's ref for update/complete/drop; empty for create" },
+          ...ITEM_FIELDS,
         },
       },
     },
+    summary: { type: "string" },
     question: { type: "string" },
   },
 } as const;
@@ -76,7 +85,7 @@ const OUTPUT_SCHEMA = {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const CapturedItem = z.object({
+const ItemFields = z.object({
   title: z.string().trim().min(1).max(120),
   kind: z.enum(KINDS),
   importance: z.enum(["must", "nice"]),
@@ -86,31 +95,62 @@ const CapturedItem = z.object({
   time: z.string(),
   endDate: z.string(),
   endTime: z.string(),
-  partOfDay: z.enum(["", "morning", "afternoon", "evening", "night"]),
+  partOfDay: z.enum(PARTS),
   waitingOn: z.string(),
   note: z.string(),
 });
-export type CapturedItem = z.infer<typeof CapturedItem>;
+export type ItemFields = z.infer<typeof ItemFields>;
+
+const Action = ItemFields.extend({ type: z.enum(ACTION_TYPES), ref: z.string() });
+export type Action = z.infer<typeof Action>;
 
 const CaptureOutput = z.object({
-  items: z.array(CapturedItem).max(20),
+  actions: z.array(Action).max(30),
+  summary: z.string(),
   question: z.string(),
 });
 
+/** What the phone sends about each open item (no notes: they stay on the phone). */
+const ExistingItem = z.object({
+  ref: z.string().regex(/^i\d{1,3}$/),
+  title: z.string().max(200),
+  kind: z.enum(KINDS),
+  importance: z.enum(["must", "nice"]),
+  firmness: z.enum(["tentative", "flexible", "locked"]),
+  status: z.enum(["open", "waiting"]),
+  precision: z.enum(PRECISIONS),
+  date: z.string(),
+  time: z.string(),
+  endDate: z.string(),
+  endTime: z.string(),
+  partOfDay: z.enum(PARTS),
+  waitingOn: z.string().max(100),
+});
+export type ExistingItem = z.infer<typeof ExistingItem>;
+
 // MARK: - Prompt
 
-/** Fixed text (no dates in it) so it can be cached. The date goes in the message. */
-const SYSTEM_PROMPT = `You turn what one person types or says into items for wait., their personal app for plans, to-dos and loose ends. They write casually, often in Spanglish (English and Spanish mixed). Return JSON that matches the schema.
+/** Fixed text (no dates, no items) so it can be cached. Those go in the message. */
+const SYSTEM_PROMPT = `You keep one person's list in wait., their personal app for plans, to-dos and loose ends. They tell you things casually, often in Spanglish (English and Spanish mixed): new things to remember, and changes to things already on their list. Turn what they wrote into actions. Return JSON that matches the schema.
 
-Items
-- One item per separate thing to remember. "pay hannah back 40 and call the landlord" is two items. Details of one thing stay in that one item.
-- If there is nothing to remember (a greeting, a feeling with no action), return no items.
+Actions
+- create: something new to remember. ref is empty.
+- update: a change to an item on their list ("Their list" in the message). ref is that item's ref. Return the item's complete new state: copy every field you are not changing.
+- complete: they did it, or it happened. ref is the item's ref; copy its fields.
+- drop: cancelled, or they're not doing it anymore. ref is the item's ref; copy its fields.
+- One action per separate thing. "pay hannah back 40 and call the landlord" is two creates.
+- When they mention something already on their list, update it; never create a duplicate.
+- Follow the knock-on changes they describe ("brunch moved to sunday so i'll get the cake saturday" updates both).
+- Only touch items the text is actually about. Never change an item just because it's similar or nearby.
+- If you can't tell which item they mean, change nothing for it and ask in question.
+- If there is nothing to remember or change (a greeting, a feeling), return no actions.
 
 title
 - Short and clear, 2-6 words. To-dos start with a verb ("Call the landlord"); plans are a noun phrase ("Dinner with Ana", "Pole team meeting").
 - Fix typos and capitalize the first letter. Keep names, places and amounts ("Pay Hannah back $40").
 - Keep the language they used for the thing itself; don't translate "Lavar los platos".
 - Never put the date or time, or filler like "i gotta", "remind me to", "tengo que", in the title.
+- On updates, keep the existing title unless the thing itself changed.
 
 kind
 - plan: something that happens at a time or place, usually with other people: hangouts, dates, appointments, classes, events, trips.
@@ -138,15 +178,17 @@ When (resolve everything against "Now" in the message)
 - A weekday name means the next one coming; if it's today's weekday, today. "next friday" is the Friday of next week.
 - "this weekend" is the coming Saturday-Sunday (today-Sunday if it's already the weekend).
 - "mañana" means tomorrow, except "de la mañana" / "por la mañana", which mean the morning.
-- endTime only when they gave an end ("7 to 8:30").
+- Relative changes ("an hour earlier", "push it to next week") are relative to the item's current time.
+- endTime only when they gave an end ("7 to 8:30"). If a plan with an end moves, move the end with it.
 
 waitingOn: for loops, who or what they're waiting on ("Hannah", "the clinic"); otherwise empty.
-note: useful details that don't fit elsewhere (an address, what to bring); otherwise empty.
-question: almost always empty. Ask one short question only if an item can't be saved sensibly without it. Never ask about time or importance; the app lets them fix those.`;
+note: useful details that don't fit elsewhere (an address, what to bring); otherwise empty. On updates, leave it empty unless they gave new details.
+summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Empty if there are no actions.
+question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
 // MARK: - Handler
 
-type CaptureRequest = { text: string; now: string; timeZone: string };
+type CaptureRequest = { text: string; now: string; timeZone: string; items: ExistingItem[] };
 
 export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
   let body: CaptureRequest;
@@ -218,7 +260,8 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
   }
 
   return Response.json({
-    items: output.items.map(normalize),
+    actions: cleanActions(output.actions, body.items),
+    summary: output.summary.trim(),
     question: output.question.trim(),
     usage: { model: message.model, costUsd: Math.round(costUsd * 10_000) / 10_000 },
   });
@@ -228,27 +271,81 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
 function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text, now, timeZone } = raw as Record<string, unknown>;
+  const { text, now, timeZone, items } = raw as Record<string, unknown>;
   if (typeof text !== "string" || text.trim().length === 0) throw new Error("text is required");
   if (text.length > MAX_TEXT) throw new Error(`text is longer than ${MAX_TEXT} characters`);
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
-  return { text: text.trim(), now, timeZone };
+  const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
+  return { text: text.trim(), now, timeZone, items: existing };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** "Now: Saturday 2026-12-05 14:03 (America/New_York)", then the text. */
-export function userMessage({ text, now, timeZone }: CaptureRequest): string {
+/** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their list, then the text. */
+export function userMessage({ text, now, timeZone, items }: CaptureRequest): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  return `Now: ${weekday} ${date} ${time} (${timeZone})\n\nWhat they wrote:\n<text>\n${text}\n</text>`;
+  const list = items.length ? items.map(describe).join("\n") : "(empty)";
+  return `Now: ${weekday} ${date} ${time} (${timeZone})
+
+Their list:
+${list}
+
+What they wrote:
+<text>
+${text}
+</text>`;
+}
+
+/** One compact line per existing item: "i3 | plan | Brunch with Ana | Sat 2026-12-12 11:00 | must | locked". */
+export function describe(item: ExistingItem): string {
+  const parts = [item.ref, item.kind, item.title, when(item), item.importance];
+  if (item.kind === "plan") parts.push(item.firmness);
+  if (item.status === "waiting" || item.waitingOn) parts.push(`waiting on ${item.waitingOn || "someone"}`);
+  return parts.join(" | ");
+}
+
+function when(item: ExistingItem): string {
+  const weekday = (date: string) => {
+    const [y, m, d] = date.split("-").map(Number);
+    return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()].slice(0, 3);
+  };
+  if (item.precision === "none" || !DATE.test(item.date)) return "no date";
+  const day = `${weekday(item.date)} ${item.date}`;
+  switch (item.precision) {
+    case "exact":
+      return `${day} ${item.time}${item.endTime ? `-${item.endTime}` : ""}`;
+    case "partOfDay":
+      return `${day} ${item.partOfDay}`;
+    case "range":
+      return `${day} to ${item.endDate}`;
+    default:
+      return day;
+  }
+}
+
+/** Drops actions that point at items I don't have, and tidies time fields. */
+export function cleanActions(actions: Action[], existing: ExistingItem[]): Action[] {
+  const refs = new Set(existing.map((item) => item.ref));
+  const seen = new Set<string>();
+  const out: Action[] = [];
+  for (const action of actions) {
+    if (action.type === "create") {
+      out.push({ ...normalize(action), ref: "" });
+      continue;
+    }
+    if (!refs.has(action.ref) || seen.has(action.ref)) continue; // unknown item, or two changes to one item
+    seen.add(action.ref);
+    out.push(normalize(action));
+  }
+  return out;
 }
 
 /** Makes sure the time fields agree with the precision, so the phone can trust them. */
-export function normalize(item: CapturedItem): CapturedItem {
+export function normalize<T extends ItemFields>(item: T): T {
   const out = { ...item, title: item.title.trim() };
   const hasDate = DATE.test(out.date);
   if (!hasDate) out.date = "";

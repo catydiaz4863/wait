@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// "Tell me anything…": I dump it, wait. turns it into items, saves them, and
-/// shows what it understood with an Undo.
+/// "Tell me anything…": I dump it, wait. adds new things and changes the ones I
+/// already have ("brunch moved to sunday"), saves it all, and shows what it did
+/// with an Undo.
 struct CaptureView: View {
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
@@ -16,7 +17,7 @@ struct CaptureView: View {
     private enum Phase {
         case writing
         case reading
-        case added([Item], question: String?)
+        case done(CaptureResult)
         case failed(String)
     }
 
@@ -29,8 +30,8 @@ struct CaptureView: View {
                 switch phase {
                 case .writing, .reading:
                     writingSections
-                case .added(let items, let question):
-                    addedSections(items, question: question)
+                case .done(let result):
+                    doneSections(result)
                 case .failed(let message):
                     failedSections(message)
                 }
@@ -55,13 +56,13 @@ struct CaptureView: View {
     @ViewBuilder
     private var writingSections: some View {
         Section {
-            TextField("Plans, to-dos, who owes who… Spanglish welcome", text: $text, axis: .vertical)
+            TextField("New stuff, or changes: \u{201C}brunch moved to sunday\u{201D}… Spanglish welcome", text: $text, axis: .vertical)
                 .lineLimit(4...12)
                 .focused($focused)
                 .disabled(isReading)
         } footer: {
             if aiAvailable {
-                Text("wait. figures out what's what, then saves it. You can undo.")
+                Text("wait. adds new things and updates the ones you already have. You can undo.")
             } else if sync.config == nil {
                 Text("Connect your backend in Settings to have wait. sort it for you. For now you'll fill in the details.")
             } else {
@@ -89,44 +90,82 @@ struct CaptureView: View {
     // MARK: - After
 
     @ViewBuilder
-    private func addedSections(_ items: [Item], question: String?) -> some View {
-        if items.isEmpty {
+    private func doneSections(_ result: CaptureResult) -> some View {
+        if result.isEmpty {
             Section {
-                Text("I didn't catch anything to remember.")
-                Button("Add it myself") { editorTarget = .newWithText(trimmed) }
+                Text(result.question ?? "I didn't catch anything to add or change.")
+                Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: false) }
             }
         } else {
-            Section {
-                ForEach(items) { item in
-                    Button {
-                        if let current = store.items.first(where: { $0.id == item.id }) {
-                            editorTarget = .edit(current)
-                        }
-                    } label: {
-                        CapturedRow(item: store.items.first { $0.id == item.id } ?? item)
-                    }
-                    .foregroundStyle(Theme.text)
+            if let summary = result.summary {
+                Section {
+                    Text(summary)
+                        .font(.body.weight(.medium))
                 }
-            } header: {
-                Text(items.count == 1 ? "Added 1 thing ✨" : "Added \(items.count) things ✨")
-            } footer: {
-                Text("Tap one to fix it.")
             }
 
-            if let question {
+            if !result.created.isEmpty {
+                Section {
+                    ForEach(result.created) { item in
+                        editableRow(item) { CapturedRow(item: $0) }
+                    }
+                } header: {
+                    Text(result.created.count == 1 ? "Added 1 thing ✨" : "Added \(result.created.count) things ✨")
+                }
+            }
+
+            let updated = result.changes.filter { $0.kind == .edited || $0.kind == .rescheduled }
+            if !updated.isEmpty {
+                Section("Changed") {
+                    ForEach(updated) { change in
+                        editableRow(change.after) { ChangedRow(change: change, current: $0) }
+                    }
+                }
+            }
+
+            let finished = result.changes.filter { $0.kind == .completed || $0.kind == .dropped }
+            if !finished.isEmpty {
+                Section("Done & dropped") {
+                    ForEach(finished) { change in
+                        Label {
+                            Text(change.before.title)
+                                .strikethrough()
+                                .foregroundStyle(Theme.secondaryText)
+                        } icon: {
+                            Image(systemName: change.kind == .completed ? "checkmark.circle.fill" : "xmark.circle")
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+                }
+            }
+
+            if let question = result.question {
                 Section("wait. asks") {
                     Text(question)
                 }
             }
 
             Section {
-                Button("Undo", role: .destructive) {
-                    store.delete(items)
+                Button("Undo all of it", role: .destructive) {
+                    store.undoCapture(result)
                     Haptics.light()
                     phase = .writing
                 }
+            } footer: {
+                Text("Tap something to fix it.")
             }
         }
+    }
+
+    /// A row that opens the editor with the item as it is now.
+    private func editableRow<Row: View>(_ item: Item, @ViewBuilder row: @escaping (Item) -> Row) -> some View {
+        let current = store.items.first { $0.id == item.id } ?? item
+        return Button {
+            editorTarget = .edit(current)
+        } label: {
+            row(current)
+        }
+        .foregroundStyle(Theme.text)
     }
 
     @ViewBuilder
@@ -134,7 +173,7 @@ struct CaptureView: View {
         Section {
             Text(message)
             Button("Try again") { Task { await submit() } }
-            Button("Add it myself") { editorTarget = .newWithText(trimmed) }
+            Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate) }
         }
     }
 
@@ -143,7 +182,7 @@ struct CaptureView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            if case .added = phase {
+            if case .done = phase {
                 EmptyView()
             } else {
                 Button("Cancel") { dismiss() }
@@ -152,7 +191,7 @@ struct CaptureView: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             switch phase {
-            case .added:
+            case .done:
                 Button("Done") { dismiss() }
             case .reading:
                 ProgressView()
@@ -171,17 +210,21 @@ struct CaptureView: View {
     private func submit() async {
         guard !trimmed.isEmpty else { return }
         guard aiAvailable else {
-            editorTarget = .newWithText(trimmed)
+            editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate)
             return
         }
 
         phase = .reading
         focused = false
+        let context = CaptureMapper.context(from: store.items, calendar: .current)
         do {
-            let result = try await CaptureService.capture(trimmed)
-            store.add(result.items, detail: "ai")
-            Haptics.success()
-            phase = .added(result.items, question: result.question)
+            let plan = try await CaptureService.plan(trimmed, context: context)
+            // My items may have changed while wait. was thinking: change the latest versions.
+            let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
+            let result = CaptureMapper.result(of: plan, context: latest, now: Date(), calendar: .current)
+            store.applyCapture(result)
+            if !result.isEmpty { Haptics.success() }
+            phase = .done(result)
         } catch {
             phase = .failed(error.localizedDescription)
         }
@@ -221,5 +264,44 @@ private struct CapturedRow: View {
         case .money: return "dollarsign.circle"
         case .recurring: return "arrow.triangle.2.circlepath"
         }
+    }
+}
+
+/// An item wait. changed: what it is now, and what it was.
+private struct ChangedRow: View {
+    let change: CaptureChange
+    /// The item as it is now (I may have edited it since).
+    let current: Item
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: change.kind == .rescheduled ? "arrow.uturn.right.circle" : "pencil.circle")
+                .foregroundStyle(Theme.accent)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(current.title)
+                    .font(.body.weight(.semibold))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private var detail: String {
+        let now = Date()
+        if change.kind == .rescheduled {
+            let before = ItemFormat.timeLabel(for: change.before, now: now, showsDay: true) ?? "No date"
+            let after = ItemFormat.timeLabel(for: current, now: now, showsDay: true) ?? "No date"
+            return "\(before) → \(after)"
+        }
+        if change.before.title != change.after.title {
+            return "Was \u{201C}\(change.before.title)\u{201D}"
+        }
+        return ItemFormat.meta(for: current, now: now, showsDay: true) ?? "Updated"
     }
 }

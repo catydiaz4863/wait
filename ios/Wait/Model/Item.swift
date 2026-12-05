@@ -39,6 +39,9 @@ struct Item: Identifiable, Equatable, Codable {
 
     var waitingOn: String?
     var note: String?
+    /// Captured with "Don't send to AI": never sent to Claude, not even as context
+    /// for later captures. Optional so older backups (without the key) still decode.
+    var keepPrivate: Bool?
     /// When wait. should bring this back to me (undated and leftover things).
     var nextCheckAt: Date?
     /// How many resurfacing asks have passed without it getting done (see Resurfacing).

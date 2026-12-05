@@ -68,4 +68,139 @@ final class CaptureTests: XCTestCase {
         XCTAssertTrue(SensitiveCheck.looksSensitive("bank routing number is 1234"))
         XCTAssertFalse(SensitiveCheck.looksSensitive("dentist tomorrow at 3"))
     }
+
+    // MARK: - Changing what I already have
+
+    private var brunch: Item {
+        var item = Item(title: "Brunch with Ana")
+        item.kind = .plan
+        item.timePrecision = .exact
+        item.startAt = TestClock.date(2026, 12, 12, 11)
+        item.endAt = TestClock.date(2026, 12, 12, 13)
+        return item
+    }
+
+    private func plan(_ actions: [CaptureAction], summary: String = "", question: String = "") -> CaptureService.Plan {
+        CaptureService.Plan(actions: actions, summary: summary, question: question)
+    }
+
+    func testCapturedIsTheInverseOfItem() {
+        let back = CaptureMapper.captured(from: brunch, calendar: calendar)
+        XCTAssertEqual(back.precision, "exact")
+        XCTAssertEqual(back.date, "2026-12-12")
+        XCTAssertEqual(back.time, "11:00")
+        XCTAssertEqual(back.endTime, "13:00")
+        let again = map(back)
+        XCTAssertEqual(again?.startAt, brunch.startAt)
+        XCTAssertEqual(again?.endAt, brunch.endAt)
+
+        let undated = CaptureMapper.captured(from: Item(title: "Clothes"), calendar: calendar)
+        XCTAssertEqual(undated.precision, "none")
+        XCTAssertEqual(undated.date, "")
+    }
+
+    func testContextSkipsPrivateDoneAndDeleted() {
+        var secret = Item(title: "Therapy")
+        secret.keepPrivate = true
+        var done = Item(title: "Old thing")
+        done.status = .done
+        var gone = Item(title: "Deleted")
+        gone.deletedAt = Date()
+        let later = Item.on(20, "Later")
+        let soon = Item.on(8, "Soon")
+        let undated = Item(title: "Someday")
+
+        let context = CaptureMapper.context(from: [secret, done, gone, later, undated, soon], calendar: calendar)
+        XCTAssertEqual(context.count, 3)
+        XCTAssertEqual(context["i1"]?.title, "Soon")
+        XCTAssertEqual(context["i2"]?.title, "Later")
+        XCTAssertEqual(context["i3"]?.title, "Someday")
+    }
+
+    func testMoveWithKnockOnAndUnknownRefs() {
+        var cake = Item.on(12, "Pick up the cake")
+        cake.importance = .must
+        cake.note = "Chocolate"
+        let context = ["i1": brunch, "i2": cake]
+
+        let result = CaptureMapper.result(of: plan([
+            CaptureAction(type: .update, ref: "i1", item: captured(
+                "Brunch with Ana", kind: "plan", precision: "exact", date: "2026-12-13", time: "11:00", endTime: "13:00")),
+            CaptureAction(type: .update, ref: "i2", item: CapturedItem(
+                title: "Pick up the cake", kind: "task", importance: "must", firmness: "flexible", precision: "day",
+                date: "2026-12-11", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "", note: "")),
+            CaptureAction(type: .drop, ref: "i9", item: captured("Ghost")),
+            CaptureAction(type: .create, item: captured("Buy candles")),
+        ], summary: "Moved brunch to Sunday."), context: context, now: TestClock.date(2026, 12, 5, 14), calendar: calendar)
+
+        XCTAssertEqual(result.summary, "Moved brunch to Sunday.")
+        XCTAssertNil(result.question)
+        XCTAssertEqual(result.created.map(\.title), ["Buy candles"])
+        XCTAssertEqual(result.changes.count, 2)
+
+        let movedBrunch = result.changes[0]
+        XCTAssertEqual(movedBrunch.kind, .rescheduled)
+        XCTAssertEqual(movedBrunch.after.id, brunch.id)
+        XCTAssertEqual(movedBrunch.after.startAt, TestClock.date(2026, 12, 13, 11))
+        XCTAssertEqual(movedBrunch.after.endAt, TestClock.date(2026, 12, 13, 13))
+        XCTAssertEqual(movedBrunch.before.startAt, TestClock.date(2026, 12, 12, 11))
+
+        let movedCake = result.changes[1]
+        XCTAssertEqual(movedCake.after.startAt, TestClock.day(11))
+        XCTAssertEqual(movedCake.after.note, "Chocolate")  // my notes survive
+        XCTAssertEqual(movedCake.after.createdAt, cake.createdAt)
+    }
+
+    func testCompleteDropAndNoOpUpdate() {
+        var snoozed = Item(title: "Wash the dishes")
+        snoozed.timePrecision = .exact
+        snoozed.startAt = TestClock.date(2026, 12, 5, 15, 3).addingTimeInterval(27)  // snoozes have seconds
+        let landlord = Item(title: "Call the landlord")
+        let dentist = brunch
+        let context = ["i1": snoozed, "i2": landlord, "i3": dentist]
+        let now = TestClock.date(2026, 12, 5, 16)
+
+        let result = CaptureMapper.result(of: plan([
+            CaptureAction(type: .update, ref: "i1", item: captured(
+                "Wash the dishes", precision: "exact", date: "2026-12-05", time: "15:03")),
+            CaptureAction(type: .complete, ref: "i2", item: captured("Call the landlord")),
+            CaptureAction(type: .drop, ref: "i3", item: captured("Brunch with Ana", kind: "plan")),
+            CaptureAction(type: .complete, ref: "i3", item: captured("Brunch with Ana", kind: "plan")),
+        ]), context: context, now: now, calendar: calendar)
+
+        XCTAssertEqual(result.changes.map(\.kind), [.completed, .dropped])  // no-op skipped; one change per item
+        XCTAssertEqual(result.changes[0].after.status, .done)
+        XCTAssertEqual(result.changes[0].after.completedAt, now)
+        XCTAssertEqual(result.changes[1].after.status, .dropped)
+        XCTAssertEqual(result.changes[1].before.status, .open)
+    }
+
+    func testUpdatingIntoALoopWaits() {
+        let change = CaptureMapper.change(
+            CaptureAction(type: .update, ref: "i1", item: captured("Hear back from Ana", kind: "loop", waitingOn: "Ana")),
+            to: Item(title: "Ask Ana"), now: Date(), calendar: calendar)
+        XCTAssertEqual(change?.kind, .edited)
+        XCTAssertEqual(change?.after.status, .waiting)
+        XCTAssertEqual(change?.after.waitingOn, "Ana")
+    }
+
+    func testDecodesActions() throws {
+        let json = """
+        {"type":"update","ref":"i3","title":"Brunch","kind":"plan","importance":"nice","firmness":"flexible",
+         "precision":"day","date":"2026-12-13","time":"","endDate":"","endTime":"","partOfDay":"","waitingOn":"","note":""}
+        """
+        let action = try JSONDecoder().decode(CaptureAction.self, from: Data(json.utf8))
+        XCTAssertEqual(action.type, .update)
+        XCTAssertEqual(action.ref, "i3")
+        XCTAssertEqual(action.item.date, "2026-12-13")
+    }
+
+    func testDescribesExistingItemsWithoutNotes() throws {
+        var item = brunch
+        item.note = "secret details"
+        let data = try JSONEncoder().encode(ExistingItem(ref: "i1", item: item, calendar: calendar))
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("secret"))
+        XCTAssertTrue(text.contains("\"time\":\"11:00\""))
+    }
 }
