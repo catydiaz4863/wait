@@ -42,6 +42,8 @@ final class ItemStoreTests: XCTestCase {
         item.startAt = TestClock.day(20)
         item.endAt = TestClock.day(27)
         item.note = "passport!"
+        item.nextCheckAt = TestClock.date(2026, 12, 10, 12, 30)
+        item.resurfaceCount = 2
         store.add(item)
 
         let saved = store.items.first
@@ -49,6 +51,38 @@ final class ItemStoreTests: XCTestCase {
         XCTAssertEqual(saved?.timePrecision, .range)
         XCTAssertEqual(saved?.endAt, TestClock.day(27))
         XCTAssertEqual(saved?.note, "passport!")
+        XCTAssertEqual(saved?.nextCheckAt, TestClock.date(2026, 12, 10, 12, 30))
+        XCTAssertEqual(saved?.resurfaceCount, 2)
+    }
+
+    func testLetNiceGoDropsOnlyTodaysNiceLeftovers() {
+        let local = ItemStore(database: database, calendar: TestClock.calendar)
+        var rent = Item.on(9, "Pay rent")
+        rent.importance = .must
+        local.add(rent)
+        local.add(.on(9, "Closet"))
+        local.add(.on(10, "Tomorrow thing"))
+
+        local.letNiceGo(now: TestClock.now)
+
+        let statuses = Dictionary(uniqueKeysWithValues: local.items.map { ($0.title, $0.status) })
+        XCTAssertEqual(statuses["Pay rent"], .open)
+        XCTAssertEqual(statuses["Closet"], .dropped)
+        XCTAssertEqual(statuses["Tomorrow thing"], .open)
+    }
+
+    func testMaintenanceSavesAndLogs() throws {
+        let local = ItemStore(database: database, calendar: TestClock.calendar)
+        local.add(.on(7, "Go to the mall"))
+
+        local.runMaintenance(now: TestClock.now)
+
+        XCTAssertEqual(local.items.first?.timePrecision, TimePrecision.none)
+        XCTAssertNotNil(local.items.first?.nextCheckAt)
+        let kinds = try database.dbQueue.read { db in
+            try ItemEvent.fetchAll(db, sql: "SELECT * FROM itemEvent ORDER BY rowid").map(\.kind)
+        }
+        XCTAssertEqual(kinds, [.created, .rescheduled])
     }
 
     func testDeleteRemovesItem() {

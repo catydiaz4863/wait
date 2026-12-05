@@ -32,7 +32,7 @@ Development happens on a **free Apple account** (app reinstalled from Xcode ever
 Built in three slices, each installed on the phone before the next:
 - **Slice 1 — items + agenda** · ✅ running on my iPhone: item model, SQLite (GRDB), agenda screen, quick add with guessed chips, swipe actions
 - **Slice 2 — the daily loop** · ✅ running on my iPhone: 8 am brief, 8 pm sweep, 1-hour heads-up + "did it happen?" for anything with an exact time, quiet hours 10 pm–7:30 am, answer from the notification
-- **Slice 3 — leftovers + rewards:** carry-forward, spaced resurfacing, done list polish
+- **Slice 3 — leftovers + rewards** · 🟡 code ready: musts carry forward ("Still on?" after 3 days); missed nice-to-haves lose their date and come back in 1 week → 2 weeks → final Keep/Drop (unanswered = dropped); waiting-on every 3 days; money weekly; sweep buttons (Carry it all / Let the nice stuff go); rolling 7-day done count
 
 - Item model: kind, firmness (tentative / flexible / 🔒 locked), importance (must / nice), fuzzy time, state, `next_check_at`, history
 - Quick add by typing (simple, structured)

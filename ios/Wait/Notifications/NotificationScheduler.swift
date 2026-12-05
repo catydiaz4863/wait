@@ -88,13 +88,13 @@ final class NotificationScheduler {
         content.sound = .default
         content.threadIdentifier = planned.kind.rawValue
 
-        switch planned.kind {
-        case .checkIn: content.categoryIdentifier = NotificationManager.checkInCategory
-        case .reminder: content.categoryIdentifier = NotificationManager.reminderCategory
-        case .brief, .sweep: break
+        if let category = planned.category {
+            content.categoryIdentifier = category.rawValue
         }
         if let itemID = planned.itemID {
             content.userInfo = ["source": "item", "itemID": itemID]
+        } else if planned.kind == .sweep {
+            content.userInfo = ["source": "sweep"]
         }
         return content
     }

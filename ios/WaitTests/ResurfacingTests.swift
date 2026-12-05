@@ -1,0 +1,141 @@
+import XCTest
+@testable import Wait
+
+final class ResurfacingTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    /// 12:30 on a December day: the resurfacing time.
+    private func slot(_ day: Int, month: Int = 12, year: Int = 2026) -> Date {
+        TestClock.date(year, month, day, 12, 30)
+    }
+
+    private func maintain(_ item: Item, now: Date = TestClock.now) -> Item {
+        Resurfacing.maintain(item, now: now, calendar: calendar)?.item ?? item
+    }
+
+    private func undated(_ title: String, createdDay: Int) -> Item {
+        var item = Item(title: title)
+        item.createdAt = TestClock.date(2026, 12, createdDay, 9)
+        return item
+    }
+
+    // MARK: - Nice-to-haves
+
+    func testNewNiceToHaveComesBackAfterAWeek() {
+        let clothes = undated("Buy clothes", createdDay: 5)
+        XCTAssertEqual(maintain(clothes).nextCheckAt, slot(12))
+    }
+
+    func testOldNiceToHaveGetsTheNextLunchtime() {
+        // Created Dec 1: its one-week mark (Dec 8) already passed, so: today 12:30.
+        let clothes = undated("Buy clothes", createdDay: 1)
+        XCTAssertEqual(maintain(clothes).nextCheckAt, slot(9))
+    }
+
+    func testMissedDatedNiceToHaveLetsGoOfTheDate() {
+        let mall = Item.on(7, "Go to the mall")
+        let maintained = maintain(mall)
+
+        XCTAssertEqual(maintained.timePrecision, .none)
+        XCTAssertNil(maintained.startAt)
+        XCTAssertEqual(maintained.nextCheckAt, slot(14))
+        XCTAssertEqual(maintained.status, .open)
+    }
+
+    func testUnansweredAsksSpaceOutThenAFinalAsk() {
+        var clothes = undated("Buy clothes", createdDay: 1)
+        clothes.nextCheckAt = slot(8)  // ask #1 went by unanswered
+
+        let afterFirst = maintain(clothes)
+        XCTAssertEqual(afterFirst.resurfaceCount, 1)
+        XCTAssertEqual(afterFirst.nextCheckAt, slot(22))  // + 2 weeks
+
+        let afterSecond = maintain(afterFirst, now: TestClock.date(2026, 12, 23, 10))
+        XCTAssertEqual(afterSecond.resurfaceCount, 2)  // next one is the final ask
+        XCTAssertEqual(afterSecond.nextCheckAt, slot(5, month: 1, year: 2027))
+    }
+
+    func testUnansweredFinalAskDropsQuietlyAfterGrace() {
+        var closet = undated("Clean closet", createdDay: 1)
+        closet.resurfaceCount = ResurfaceRules.standard.lastNiceAsk
+        closet.nextCheckAt = slot(8)
+
+        // Dec 9: still within the 2-day grace.
+        XCTAssertNil(Resurfacing.maintain(closet, now: TestClock.now, calendar: calendar))
+
+        // Dec 11: grace over.
+        let change = Resurfacing.maintain(closet, now: TestClock.date(2026, 12, 11, 9), calendar: calendar)
+        XCTAssertEqual(change?.item.status, .dropped)
+        XCTAssertEqual(change?.event, .dropped)
+    }
+
+    func testNotNowAndKeep() {
+        var clothes = undated("Buy clothes", createdDay: 1)
+        clothes.nextCheckAt = slot(9)
+
+        let notNow = Resurfacing.notNow(clothes, now: TestClock.now, calendar: calendar)
+        XCTAssertEqual(notNow.resurfaceCount, 1)
+        XCTAssertEqual(notNow.nextCheckAt, slot(23))
+
+        var atFinal = clothes
+        atFinal.resurfaceCount = ResurfaceRules.standard.lastNiceAsk
+        let kept = Resurfacing.keep(atFinal, now: TestClock.now, calendar: calendar)
+        XCTAssertEqual(kept.resurfaceCount, 0)
+        XCTAssertEqual(kept.nextCheckAt, slot(6, month: 1, year: 2027))  // + 4 weeks
+    }
+
+    // MARK: - Musts, waiting, money
+
+    func testWaitingOnSomeoneEveryThreeDays() {
+        var photoshoot = undated("Photoshoot date", createdDay: 8)
+        photoshoot.kind = .loop
+        photoshoot.status = .waiting
+
+        let first = maintain(photoshoot)
+        XCTAssertEqual(first.nextCheckAt, slot(11))
+
+        let later = maintain(first, now: TestClock.date(2026, 12, 12, 9))
+        XCTAssertEqual(later.nextCheckAt, slot(14))
+    }
+
+    func testMoneyWeekly() {
+        var money = undated("Pay Hannah back $40", createdDay: 8)
+        money.kind = .money
+        XCTAssertEqual(maintain(money).nextCheckAt, slot(15))
+    }
+
+    func testOverdueMustGetsAStillOnAfterThreeDays() {
+        var rent = Item.on(5, "Pay rent")
+        rent.importance = .must
+
+        let maintained = maintain(rent)
+        XCTAssertEqual(maintained.nextCheckAt, slot(9))  // Dec 8 passed → today 12:30
+        XCTAssertEqual(maintained.startAt, TestClock.day(5))  // keeps its date
+    }
+
+    // MARK: - Housekeeping
+
+    func testUpcomingDatedItemsDontResurface() {
+        var lunch = Item.on(12, "Lunch")
+        lunch.nextCheckAt = slot(10)
+        lunch.resurfaceCount = 1
+
+        let maintained = maintain(lunch)
+        XCTAssertNil(maintained.nextCheckAt)
+        XCTAssertEqual(maintained.resurfaceCount, 0)
+    }
+
+    func testMaintenanceIsIdempotent() {
+        let items = [
+            undated("Buy clothes", createdDay: 1),
+            Item.on(7, "Go to the mall"),
+            Item.on(12, "Lunch"),
+        ]
+        let once = Resurfacing.maintain(items: items, now: TestClock.now, calendar: calendar)
+        let applied = items.map { item in once.first { $0.item.id == item.id }?.item ?? item }
+        let twice = Resurfacing.maintain(items: applied, now: TestClock.now, calendar: calendar)
+
+        XCTAssertEqual(once.count, 2)
+        XCTAssertTrue(twice.isEmpty)
+    }
+}

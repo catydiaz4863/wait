@@ -7,6 +7,10 @@ enum CheckInAction: String {
     case tomorrow = "WAIT_TOMORROW"
     case drop = "WAIT_DROP"
     case note = "WAIT_NOTE"
+    case notNow = "WAIT_NOT_NOW"
+    case keep = "WAIT_KEEP"
+    case carry = "WAIT_CARRY"
+    case letGo = "WAIT_LET_GO"
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -14,6 +18,8 @@ enum CheckInAction: String {
         case CheckInAction.tomorrow.rawValue: return "Tomorrow"
         case CheckInAction.drop.rawValue: return "Dropped"
         case CheckInAction.note.rawValue: return "Note"
+        case CheckInAction.notNow.rawValue: return "Not now"
+        case CheckInAction.keep.rawValue: return "Keep"
         case UNNotificationDefaultActionIdentifier: return "Opened app"
         case UNNotificationDismissActionIdentifier: return "Dismissed"
         default: return identifier
@@ -23,8 +29,7 @@ enum CheckInAction: String {
 
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
-    static let checkInCategory = "WAIT_CHECKIN"
-    static let reminderCategory = "WAIT_REMINDER"
+    static let checkInCategory = NotificationCategory.checkIn.rawValue
 
     private let center = UNUserNotificationCenter.current()
 
@@ -47,24 +52,42 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             textInputButtonTitle: "Save",
             textInputPlaceholder: "Blocked on…")
 
-        let checkIn = UNNotificationCategory(
-            identifier: Self.checkInCategory,
-            actions: [done, tomorrow, drop, note],
-            intentIdentifiers: [],
-            options: [])
+        let checkIn = Self.category(.checkIn, [done, tomorrow, drop, note])
 
         // Heads-up before a plan: same action IDs, wording for "before" instead of "after".
         let moveToTomorrow = UNNotificationAction(
             identifier: CheckInAction.tomorrow.rawValue, title: "Move to tomorrow", options: [])
         let cantMakeIt = UNNotificationAction(
             identifier: CheckInAction.drop.rawValue, title: "Can't make it", options: [.destructive])
-        let reminder = UNNotificationCategory(
-            identifier: Self.reminderCategory,
-            actions: [moveToTomorrow, cantMakeIt],
-            intentIdentifiers: [],
-            options: [])
+        let reminder = Self.category(.reminder, [moveToTomorrow, cantMakeIt])
 
-        center.setNotificationCategories([checkIn, reminder])
+        // Spaced check-ins for undated and leftover things.
+        let resurface = Self.category(.resurface, [
+            done, Self.action(.notNow, "Not now"), drop,
+        ])
+        let lastCall = Self.category(.lastCall, [
+            Self.action(.keep, "Keep it"), Self.action(.drop, "Drop it", destructive: true),
+        ])
+        let waiting = Self.category(.waiting, [
+            Self.action(.done, "Got it ✓"), Self.action(.notNow, "Still waiting"), drop,
+        ])
+        let money = Self.category(.money, [
+            Self.action(.done, "Settled ✓"), Self.action(.notNow, "Not yet"), drop,
+        ])
+        let sweep = Self.category(.sweep, [
+            Self.action(.carry, "Carry it all"),
+            Self.action(.letGo, "Let the nice stuff go", destructive: true),
+        ])
+
+        center.setNotificationCategories([checkIn, reminder, resurface, lastCall, waiting, money, sweep])
+    }
+
+    private static func action(_ id: CheckInAction, _ title: String, destructive: Bool = false) -> UNNotificationAction {
+        UNNotificationAction(identifier: id.rawValue, title: title, options: destructive ? [.destructive] : [])
+    }
+
+    private static func category(_ category: NotificationCategory, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+        UNNotificationCategory(identifier: category.rawValue, actions: actions, intentIdentifiers: [], options: [])
     }
 
     func requestPermission() async -> Bool {
@@ -130,6 +153,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 self.handleItemResponse(response, itemID: itemID, completion: completionHandler)
                 return
             }
+            if userInfo["source"] as? String == "sweep" {
+                self.handleSweepResponse(response, completion: completionHandler)
+                return
+            }
 
             guard
                 let idString = userInfo["itemID"] as? String,
@@ -170,7 +197,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         completion: @escaping () -> Void
     ) {
         let store = ItemStore.shared
-        store.reload()
+        store.runMaintenance()
         guard let item = store.items.first(where: { $0.id == itemID }) else {
             completion()
             return
@@ -187,10 +214,27 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             if let text = (response as? UNTextInputNotificationResponse)?.userText {
                 store.addNote(item, text)
             }
+        case CheckInAction.notNow.rawValue:
+            store.notNow(item)
+        case CheckInAction.keep.rawValue:
+            store.keep(item)
         default:
             break  // Tapped the notification itself: the app opens.
         }
 
+        NotificationScheduler.shared.reschedule(items: store.items) {
+            completion()
+        }
+    }
+
+    /// "Carry it all" keeps musts and lets the leftover rules handle the rest;
+    /// "Let the nice stuff go" drops today's leftover nice-to-haves.
+    private func handleSweepResponse(_ response: UNNotificationResponse, completion: @escaping () -> Void) {
+        let store = ItemStore.shared
+        store.runMaintenance()
+        if response.actionIdentifier == CheckInAction.letGo.rawValue {
+            store.letNiceGo()
+        }
         NotificationScheduler.shared.reschedule(items: store.items) {
             completion()
         }

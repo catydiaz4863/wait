@@ -24,12 +24,19 @@ final class NotificationPlannerTests: XCTestCase {
         let items: [Item] = [.on(10, "Call landlord"), .on(12, "Hang out")]
         let briefs = plan(items).filter { $0.kind == .brief }
 
-        // Dec 10 onward: the landlord call carries over each day until it's done
-        // (re-planned as soon as it is). Window ends after Dec 15.
-        XCTAssertEqual(briefs.map(\.fireDate), (10...15).map { TestClock.date(2026, 12, $0, 8) })
+        // Both are nice-to-haves, so a missed one doesn't carry into later briefs.
+        XCTAssertEqual(briefs.map(\.fireDate), [
+            TestClock.date(2026, 12, 10, 8),
+            TestClock.date(2026, 12, 12, 8),
+        ])
         XCTAssertEqual(briefs.first?.title, "Today · 1 thing")
         XCTAssertTrue(briefs.first?.body.contains("Call landlord") ?? false)
-        XCTAssertEqual(briefs.first { $0.fireDate == TestClock.date(2026, 12, 12, 8) }?.title, "Today · 2 things")
+
+        // A must carries over every day until it's done.
+        var rent = Item.on(10, "Pay rent")
+        rent.importance = .must
+        let rentBriefs = plan([rent]).filter { $0.kind == .brief }
+        XCTAssertEqual(rentBriefs.map(\.fireDate), (10...15).map { TestClock.date(2026, 12, $0, 8) })
     }
 
     func testReminderAndCheckInForExactTimes() {
@@ -94,6 +101,46 @@ final class NotificationPlannerTests: XCTestCase {
 
         XCTAssertEqual(sweep?.kind, .sweep)
         XCTAssertTrue(sweep?.body.contains("Tomorrow: 🔒 Concert") ?? false)
+    }
+
+    func testSweepOffersButtonsOnlyWhenThereAreLeftovers() {
+        let leftover = Item.on(9, "Closet")
+        var finished = Item(title: "Gym")
+        finished.status = .done
+        finished.completedAt = TestClock.date(2026, 12, 9, 9)
+
+        let withLeftovers = plan([leftover]).first { $0.kind == .sweep }
+        let allClear = plan([finished]).first { $0.kind == .sweep }
+
+        XCTAssertEqual(withLeftovers?.category, .sweep)
+        XCTAssertNil(allClear?.category)
+        XCTAssertEqual(allClear?.body, "All clear. Nice.")
+    }
+
+    func testResurfacingNotifications() {
+        var clothes = Item(title: "Buy clothes")
+        clothes.nextCheckAt = TestClock.date(2026, 12, 10, 12, 30)
+        var lastCall = Item(title: "Clean closet")
+        lastCall.nextCheckAt = TestClock.date(2026, 12, 11, 12, 30)
+        lastCall.resurfaceCount = ResurfaceRules.standard.lastNiceAsk
+        var waiting = Item(title: "Photoshoot date")
+        waiting.kind = .loop
+        waiting.status = .waiting
+        waiting.waitingOn = "Hannah"
+        waiting.nextCheckAt = TestClock.date(2026, 12, 12, 12, 30)
+        var money = Item(title: "Pay Hannah back $40")
+        money.kind = .money
+        money.nextCheckAt = TestClock.date(2026, 12, 13, 12, 30)
+
+        let notes = plan([clothes, lastCall, waiting, money]).filter { $0.kind == .resurface }
+
+        XCTAssertEqual(notes.map(\.category), [.resurface, .lastCall, .waiting, .money])
+        XCTAssertEqual(notes.map(\.body), [
+            "Still on your list.",
+            "Still want to do this?",
+            "Still waiting on Hannah?",
+            "Still open. Settled yet?",
+        ])
     }
 
     func testNothingBeyondTheSevenDayWindow() {

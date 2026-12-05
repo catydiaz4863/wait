@@ -67,6 +67,53 @@ final class ItemStore {
         }
     }
 
+    /// "Not now" / "Still waiting" / "Not yet" from a resurfacing notification.
+    func notNow(_ item: Item) {
+        let updated = Resurfacing.notNow(item, now: Date(), calendar: calendar)
+        mutate(updated, event: .rescheduled) { _ in }
+    }
+
+    /// "Keep it" on the final ask.
+    func keep(_ item: Item) {
+        let updated = Resurfacing.keep(item, now: Date(), calendar: calendar)
+        mutate(updated, event: .rescheduled) { _ in }
+    }
+
+    /// "Let the nice stuff go" from the evening sweep: drops today's leftover nice-to-haves.
+    func letNiceGo(now: Date = Date()) {
+        let leftovers = Agenda.build(from: items, now: now, calendar: calendar).today
+            .filter { $0.importance == .nice }
+        guard !leftovers.isEmpty else { return }
+        let stamp = Date()
+        write { db in
+            for item in leftovers {
+                var dropped = item
+                dropped.status = .dropped
+                dropped.nextCheckAt = nil
+                dropped.updatedAt = stamp
+                try dropped.update(db)
+                try ItemEvent(itemId: dropped.id, kind: .dropped, detail: "let go").insert(db)
+            }
+        }
+    }
+
+    /// Applies the leftover rules (missed nice-to-haves, spaced check-ins, quiet drops).
+    /// Run whenever the app wakes up.
+    func runMaintenance(now: Date = Date()) {
+        reload()
+        let changes = Resurfacing.maintain(items: items, now: now, calendar: calendar)
+        guard !changes.isEmpty else { return }
+        let stamp = Date()
+        write { db in
+            for change in changes {
+                var item = change.item
+                item.updatedAt = stamp
+                try item.update(db)
+                try ItemEvent(itemId: item.id, kind: change.event, detail: "auto").insert(db)
+            }
+        }
+    }
+
     func addNote(_ item: Item, _ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }

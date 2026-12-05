@@ -20,6 +20,8 @@ struct Agenda {
     var anytime: [Item] = []
     /// Dated beyond the next 7 days.
     var later: [Item] = []
+    /// Completed in the last 7 days. A rolling count: it never drops to zero overnight.
+    var doneThisWeek = 0
 
     var isEmpty: Bool {
         today.isEmpty && doneToday.isEmpty && upcoming.isEmpty
@@ -31,6 +33,7 @@ struct Agenda {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
         let horizon = calendar.date(byAdding: .day, value: 8, to: today) ?? today
+        let weekAgo = calendar.date(byAdding: .day, value: -7, to: now) ?? now
         var byDay: [Date: [Item]] = [:]
 
         for item in items {
@@ -38,8 +41,13 @@ struct Agenda {
             case .dropped:
                 continue
             case .done:
-                if let completed = item.completedAt, calendar.isDate(completed, inSameDayAs: now) {
-                    agenda.doneToday.append(item)
+                if let completed = item.completedAt {
+                    if calendar.isDate(completed, inSameDayAs: now) {
+                        agenda.doneToday.append(item)
+                    }
+                    if completed > weekAgo && completed <= now {
+                        agenda.doneThisWeek += 1
+                    }
                 }
                 continue
             case .open, .waiting:
@@ -55,7 +63,11 @@ struct Agenda {
                 continue
             }
 
-            if span.first < tomorrow {
+            if span.last < today && item.importance == .nice {
+                // A missed nice-to-have doesn't nag in Today; it goes back on the list
+                // (Resurfacing turns it undated on the next wake-up).
+                agenda.anytime.append(item)
+            } else if span.first < tomorrow {
                 // Today, a range that includes today, or overdue.
                 agenda.today.append(item)
             } else if span.first < horizon {

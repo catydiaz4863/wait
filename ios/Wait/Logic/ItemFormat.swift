@@ -14,6 +14,9 @@ enum ItemFormat {
         if item.importance == .must && item.status != .done { parts.append("Must") }
         if item.firmness == .tentative { parts.append("Maybe") }
         if let waitingOn = item.waitingOn, !waitingOn.isEmpty { parts.append("Waiting on \(waitingOn)") }
+        if item.timePrecision == .none, item.status != .done, let next = item.nextCheckAt {
+            parts.append("Back \(shortDay(next, now: now, calendar: calendar))")
+        }
 
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

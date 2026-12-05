@@ -65,6 +65,12 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v2-resurfacing") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "resurfaceCount", .integer).notNull().defaults(to: 0)
+            }
+        }
+
         return migrator
     }
 }

@@ -34,7 +34,7 @@ struct AgendaView: View {
                         DisclosureGroup(isExpanded: $showsDone) {
                             ForEach(agenda.doneToday) { row($0, showsDay: false) }
                         } label: {
-                            Text(doneLabel(agenda.doneToday.count))
+                            Text(doneLabel(agenda.doneToday.count, week: agenda.doneThisWeek))
                                 .font(.subheadline.weight(.semibold))
                         }
                         .listRowBackground(Theme.surface)
@@ -98,7 +98,7 @@ struct AgendaView: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             now = Date()
-            store.reload()
+            store.runMaintenance()
             // Keeps the 7-day window of briefs and sweeps rolling forward.
             NotificationScheduler.shared.reschedule(items: store.items)
         }
@@ -196,7 +196,8 @@ struct AgendaView: View {
         Haptics.success()
     }
 
-    private func doneLabel(_ count: Int) -> String {
-        count == 1 ? "1 thing done today ✨" : "\(count) things done today ✨"
+    private func doneLabel(_ count: Int, week: Int) -> String {
+        let today = count == 1 ? "1 done today" : "\(count) done today"
+        return week > count ? "\(today) · \(week) this week ✨" : "\(today) ✨"
     }
 }

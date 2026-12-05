@@ -35,9 +35,27 @@ struct NotificationRules {
     }
 }
 
+/// Which buttons a notification shows (registered in NotificationManager).
+enum NotificationCategory: String {
+    /// Done · Tomorrow · Drop it · Add a note
+    case checkIn = "WAIT_CHECKIN"
+    /// Move to tomorrow · Can't make it
+    case reminder = "WAIT_REMINDER"
+    /// Done · Not now · Drop it
+    case resurface = "WAIT_RESURFACE"
+    /// Keep it · Drop it
+    case lastCall = "WAIT_LAST_CALL"
+    /// Got it · Still waiting · Drop it
+    case waiting = "WAIT_WAITING"
+    /// Settled · Not yet · Drop it
+    case money = "WAIT_MONEY"
+    /// Carry it all · Let the nice stuff go
+    case sweep = "WAIT_SWEEP"
+}
+
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, reminder, checkIn
+        case brief, sweep, reminder, checkIn, resurface
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -47,6 +65,7 @@ struct PlannedNotification: Equatable {
     let title: String
     let body: String
     let itemID: String?
+    var category: NotificationCategory?
 }
 
 /// Decides every notification for the coming days from the current items.
@@ -88,7 +107,8 @@ enum NotificationPlanner {
                 fireDate: start.addingTimeInterval(-rules.reminderLead),
                 title: item.title,
                 body: "In 1 hour · \(time)" + (item.firmness == .locked ? " · 🔒 can't miss" : ""),
-                itemID: item.id))
+                itemID: item.id,
+                category: .reminder))
 
             let checkInAt = item.endAt.map { $0.addingTimeInterval(rules.checkInAfterEnd) }
                 ?? start.addingTimeInterval(rules.checkInAfterStart)
@@ -98,7 +118,15 @@ enum NotificationPlanner {
                 fireDate: checkInAt,
                 title: item.title,
                 body: "Did it happen?",
-                itemID: item.id))
+                itemID: item.id,
+                category: .checkIn))
+        }
+
+        // Spaced check-ins for undated and leftover things (see Resurfacing).
+        for item in items where item.status == .open || item.status == .waiting {
+            guard let next = item.nextCheckAt,
+                  let resurface = resurfacing(item, at: next, calendar: calendar) else { continue }
+            planned.append(resurface)
         }
 
         return Array(
@@ -129,6 +157,53 @@ enum NotificationPlanner {
             itemID: nil)
     }
 
+    /// "Still on your list?", "Still waiting on Hannah?", "Still want to do this?"…
+    static func resurfacing(
+        _ item: Item, at date: Date, rules: ResurfaceRules = .standard, calendar: Calendar
+    ) -> PlannedNotification? {
+        let body: String
+        let category: NotificationCategory
+
+        switch Resurfacing.track(for: item, now: date, calendar: calendar) {
+        case .none:
+            return nil
+        case .nice:
+            if item.resurfaceCount >= rules.lastNiceAsk {
+                body = "Still want to do this?"
+                category = .lastCall
+            } else {
+                body = "Still on your list."
+                category = .resurface
+            }
+        case .must:
+            body = "Still needs to happen."
+            category = .resurface
+        case .overdueMust:
+            let since = item.startAt.map { ItemFormat.shortDay($0, now: date, calendar: calendar) } ?? "a while"
+            body = "Carried over since \(since). Still on?"
+            category = .checkIn
+        case .waiting:
+            if let who = item.waitingOn, !who.isEmpty {
+                body = "Still waiting on \(who)?"
+            } else {
+                body = "Still waiting?"
+            }
+            category = .waiting
+        case .money:
+            body = "Still open. Settled yet?"
+            category = .money
+        }
+
+        return PlannedNotification(
+            id: "\(idPrefix)resurface.\(item.id)",
+            kind: .resurface,
+            fireDate: date,
+            title: item.title,
+            body: body,
+            itemID: item.id,
+            category: category)
+    }
+
     /// What got done, what's left, and any can't-miss plans tomorrow.
     static func sweep(items: [Item], at date: Date, calendar: Calendar = .current) -> PlannedNotification? {
         let agenda = Agenda.build(from: items, now: date, calendar: calendar)
@@ -153,6 +228,9 @@ enum NotificationPlanner {
             let plans = tomorrowLocked.map { line(for: $0, at: date, calendar: calendar) }.joined(separator: ", ")
             lines.append("Tomorrow: \(plans)")
         }
+        if agenda.doneThisWeek > done {
+            lines.append("\(agenda.doneThisWeek) done in the last 7 days")
+        }
 
         return PlannedNotification(
             id: "\(idPrefix)sweep.\(dayKey(date, calendar: calendar))",
@@ -160,7 +238,8 @@ enum NotificationPlanner {
             fireDate: date,
             title: done == 0 ? "How'd today go?" : (done == 1 ? "1 thing done today ✨" : "\(done) things done today ✨"),
             body: lines.joined(separator: "\n"),
-            itemID: nil)
+            itemID: nil,
+            category: left.isEmpty ? nil : .sweep)
     }
 
     /// One line per item: "11:00 AM · Brunch with Ana", "🔒 Concert", "Pay rent · since Tue".

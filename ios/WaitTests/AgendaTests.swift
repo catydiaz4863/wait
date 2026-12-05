@@ -38,12 +38,36 @@ final class AgendaTests: XCTestCase {
     func testOverdueOpenItemsCarryIntoTodayFirst() {
         var lunch = Item.on(9, "Lunch", precision: .exact)
         lunch.startAt = TestClock.date(2026, 12, 9, 12)
-        let rent = Item.on(7, "Pay rent")
+        var rent = Item.on(7, "Pay rent")
+        rent.importance = .must
 
         let agenda = build([lunch, rent])
 
         XCTAssertEqual(agenda.today.map(\.title), ["Pay rent", "Lunch"])
         XCTAssertTrue(rent.isOverdue(now: TestClock.now, calendar: TestClock.calendar))
+    }
+
+    func testMissedNiceToHaveLeavesToday() {
+        let mall = Item.on(7, "Go to the mall")  // nice by default
+
+        let agenda = build([mall])
+
+        XCTAssertTrue(agenda.today.isEmpty)
+        XCTAssertEqual(agenda.anytime.map(\.title), ["Go to the mall"])
+    }
+
+    func testDoneThisWeekIsRolling() {
+        func done(_ day: Int) -> Item {
+            var item = Item(title: "Done \(day)")
+            item.status = .done
+            item.completedAt = TestClock.date(2026, 12, day, 9)
+            return item
+        }
+        // Dec 3–9 are within 7 days of Dec 9 10:00; Dec 1 is not.
+        let agenda = build([done(1), done(3), done(8), done(9)])
+
+        XCTAssertEqual(agenda.doneThisWeek, 3)
+        XCTAssertEqual(agenda.doneToday.count, 1)
     }
 
     func testRangeCoveringTodayShowsToday() {

@@ -275,4 +275,6 @@ One agenda screen, no navigation maze:
 | 2026-12-05 | Everything may go to AI by default; per-capture private mode; on-device warning for sensitive content. |
 | 2026-12-05 | No calendar imports in v1 (or planned). Google Calendar export only, later. |
 | 2026-12-05 | **M1 spike passed:** notification actions work from the lock screen and with the app closed. Notification-first design confirmed. |
+| 2026-12-05 | Leftover rules v1: musts carry forward with a "Still on?" after 3 days; missed nice-to-haves become undated and resurface at 1 wk → 2 wk → final Keep/Drop at 12:30 (no answer = dropped after 2 days); waiting-on every 3 days; money weekly. "Learning" intervals deferred. |
+| 2026-12-05 | Rewards v1: rolling "done in the last 7 days" count (never resets to zero), shown in the agenda and sweep. |
 | 2026-12-05 | wait. guesses (importance, kind, time), I correct. Pattern learning later, built on logged history. |

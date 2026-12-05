@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         store.onChange = { items in
             NotificationScheduler.shared.reschedule(items: items)
         }
+        store.runMaintenance()
         NotificationScheduler.shared.reschedule(items: store.items)
         return true
     }

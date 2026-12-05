@@ -39,8 +39,10 @@ struct Item: Identifiable, Equatable, Codable {
 
     var waitingOn: String?
     var note: String?
-    /// When wait. should bring this back to me. Used from Slice 2 on.
+    /// When wait. should bring this back to me (undated and leftover things).
     var nextCheckAt: Date?
+    /// How many resurfacing asks have passed without it getting done (see Resurfacing).
+    var resurfaceCount: Int = 0
 
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
