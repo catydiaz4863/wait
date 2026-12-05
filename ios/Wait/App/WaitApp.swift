@@ -6,8 +6,8 @@ struct WaitApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SpikeView()
-                .environment(SpikeStore.shared)
+            AgendaView()
+                .environment(ItemStore.shared)
         }
     }
 }

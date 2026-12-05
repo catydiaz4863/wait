@@ -28,6 +28,12 @@ Development happens on a **free Apple account** (app reinstalled from Xcode ever
 **If it fails:** rethink the interaction before building anything else.
 
 ## M2 · Items + the daily loop (on-device only, no AI yet)
+
+Built in three slices, each installed on the phone before the next:
+- **Slice 1 — items + agenda** · 🟡 code ready: item model, SQLite (GRDB), agenda screen, quick add with guessed chips, swipe actions
+- **Slice 2 — the daily loop:** real check-in notifications, 8 am brief, 8 pm sweep, quiet hours
+- **Slice 3 — leftovers + rewards:** carry-forward, spaced resurfacing, done list polish
+
 - Item model: kind, firmness (tentative / flexible / 🔒 locked), importance (must / nice), fuzzy time, state, `next_check_at`, history
 - Quick add by typing (simple, structured)
 - Agenda screen: Today · Next 7 days · Open loops & money

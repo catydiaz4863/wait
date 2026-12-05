@@ -50,6 +50,23 @@ Also note how it **feels**: is long-press quick enough? Are 4 buttons too many? 
 
 **Report back:** a screenshot of the "What happened" list, plus anything that failed or felt clunky.
 
+## Getting updates from GitHub
+
+After I push changes:
+
+```bash
+git pull
+```
+```bash
+cd ios && xcodegen generate
+```
+
+Then press ▶︎ in Xcode. Re-run `xcodegen generate` whenever files are added or removed, otherwise Xcode won't see them.
+
+## Tests
+
+Pure logic (agenda sorting, fuzzy dates, quick guesses, the database) has unit tests. In Xcode, pick any **simulator** as the run destination and press **⌘U**.
+
 ## Layout
 
 ```
@@ -57,8 +74,14 @@ ios/
   project.yml              XcodeGen spec
   Wait/
     App/                   App entry point, AppDelegate
+    Model/                 Item, ItemEvent, fuzzy time
+    Persistence/           SQLite database (GRDB) and migrations
+    Store/                 ItemStore: all reads and changes go through it
+    Logic/                 Agenda sections, "When" choices, quick guesses, labels (no UI)
+    Features/              Screens: Agenda, Editor, shared components
     Notifications/         Notification categories, actions, delegate
-    Spike/                 M1 throwaway test screen and store
-    Design/                Theme tokens (palette, fonts)
+    Spike/                 M1 notification test (still reachable via the 🧪 button)
+    Design/                Theme tokens, haptics
     Resources/             Asset catalog (placeholder icon, accent color)
+  WaitTests/               Unit tests (⌘U on a simulator)
 ```

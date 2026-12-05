@@ -12,6 +12,11 @@ enum Theme {
         static let darkPlum: UInt32 = 0x30252A
         /// Not in the brand palette: a lifted plum for cards in dark mode.
         static let plumSurface: UInt32 = 0x3D3036
+        /// Not in the brand palette: a deeper rose for secondary buttons (white text 5:1+).
+        static let roseDeep: UInt32 = 0x8A5A6A
+        /// Not in the brand palette: soft pink / lifted plum for unselected chips.
+        static let chipLight: UInt32 = 0xF3E4E8
+        static let chipDark: UInt32 = 0x4A3A41
     }
 
     static let background = Color(dynamic(light: Palette.softWhite, dark: Palette.darkPlum))
@@ -25,6 +30,10 @@ enum Theme {
     /// Text/icons placed on top of `accent`.
     static let onAccent = Color(dynamic(light: Palette.softWhite, dark: Palette.darkPlum))
     static let brandSurface = Color(dynamic(light: Palette.dustyPink, dark: Palette.plumSurface))
+    /// Unselected chips.
+    static let chip = Color(dynamic(light: Palette.chipLight, dark: Palette.chipDark))
+    /// Secondary swipe actions ("Tomorrow", "Undo").
+    static let secondaryAction = Color(UIColor(hex: Palette.roseDeep))
 
     static func wordmark(size: CGFloat) -> Font {
         .system(size: size, weight: .bold, design: .rounded)

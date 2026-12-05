@@ -17,16 +17,26 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    from: 7.12.1
+
 targets:
   Wait:
     type: application
     platform: iOS
     sources:
       - path: Wait
+    dependencies:
+      - package: GRDB
+    scheme:
+      testTargets:
+        - WaitTests
     settings:
       base:
-        # 2) Must be unique to you, e.g. com.yourhandle.wait
-        PRODUCT_BUNDLE_IDENTIFIER: com.CHANGEME.wait
+        # 2) Must be unique to you.
+        PRODUCT_BUNDLE_IDENTIFIER: com.catalina.wait
         PRODUCT_NAME: Wait
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
@@ -36,3 +46,15 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  WaitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WaitTests
+    dependencies:
+      - target: Wait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.catalina.wait.tests
+        GENERATE_INFOPLIST_FILE: YES

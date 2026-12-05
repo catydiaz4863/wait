@@ -1,0 +1,70 @@
+import Foundation
+import GRDB
+
+/// The on-device SQLite database. Its schema mirrors what Cloudflare D1
+/// (also SQLite) will hold from M3 on.
+final class AppDatabase {
+    static let shared: AppDatabase = {
+        do {
+            return try AppDatabase.makeShared()
+        } catch {
+            fatalError("wait.: could not open the database: \(error)")
+        }
+    }()
+
+    let dbQueue: DatabaseQueue
+
+    init(_ dbQueue: DatabaseQueue) throws {
+        self.dbQueue = dbQueue
+        try Self.migrator.migrate(dbQueue)
+    }
+
+    /// An in-memory database, for tests and previews.
+    static func empty() throws -> AppDatabase {
+        try AppDatabase(DatabaseQueue())
+    }
+
+    private static func makeShared() throws -> AppDatabase {
+        let folder = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let url = folder.appendingPathComponent("wait.sqlite")
+        return try AppDatabase(DatabaseQueue(path: url.path))
+    }
+
+    /// Never edit a migration once it has shipped to the phone: add a new one.
+    private static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+
+        migrator.registerMigration("v1-items") { db in
+            try db.create(table: "item") { t in
+                t.primaryKey("id", .text)
+                t.column("title", .text).notNull()
+                t.column("kind", .text).notNull()
+                t.column("importance", .text).notNull()
+                t.column("firmness", .text).notNull()
+                t.column("status", .text).notNull().indexed()
+                t.column("timePrecision", .text).notNull()
+                t.column("startAt", .datetime).indexed()
+                t.column("endAt", .datetime)
+                t.column("partOfDay", .text)
+                t.column("waitingOn", .text)
+                t.column("note", .text)
+                t.column("nextCheckAt", .datetime).indexed()
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("completedAt", .datetime)
+            }
+
+            try db.create(table: "itemEvent") { t in
+                t.primaryKey("id", .text)
+                t.column("itemId", .text).notNull().indexed()
+                    .references("item", onDelete: .cascade)
+                t.column("kind", .text).notNull()
+                t.column("at", .datetime).notNull()
+                t.column("detail", .text)
+            }
+        }
+
+        return migrator
+    }
+}

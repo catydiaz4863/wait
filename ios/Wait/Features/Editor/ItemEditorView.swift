@@ -1,0 +1,231 @@
+import SwiftUI
+
+/// Add or edit an item. Built for speed: type, glance at the guessed chips, hit Save.
+struct ItemEditorView: View {
+    enum Target: Identifiable {
+        case new
+        case edit(Item)
+
+        var id: String {
+            switch self {
+            case .new: return "new"
+            case .edit(let item): return item.id
+            }
+        }
+    }
+
+    /// Chips I've tapped myself. Guesses never overwrite these.
+    private enum Field: Hashable { case when, kind, importance, firmness }
+
+    let target: Target
+
+    @Environment(ItemStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var titleFocused: Bool
+
+    @State private var title: String
+    @State private var when: WhenSelection
+    @State private var kind: Item.Kind
+    @State private var importance: Item.Importance
+    @State private var firmness: Item.Firmness
+    @State private var waitingOn: String
+    @State private var note: String
+    @State private var touched: Set<Field> = []
+
+    private static let kindOptions: [Item.Kind] = [.task, .plan, .loop, .money]
+
+    init(target: Target) {
+        self.target = target
+        let item: Item? = {
+            if case .edit(let item) = target { return item }
+            return nil
+        }()
+        _title = State(initialValue: item?.title ?? "")
+        _when = State(initialValue: item.map(WhenSelection.from) ?? WhenSelection())
+        _kind = State(initialValue: item?.kind ?? .task)
+        _importance = State(initialValue: item?.importance ?? .nice)
+        _firmness = State(initialValue: item?.firmness ?? .flexible)
+        _waitingOn = State(initialValue: item?.waitingOn ?? "")
+        _note = State(initialValue: item?.note ?? "")
+    }
+
+    private var isNew: Bool {
+        if case .new = target { return true }
+        return false
+    }
+
+    private var canSave: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What's on your mind?", text: $title)
+                        .font(.title3)
+                        .focused($titleFocused)
+                        .submitLabel(.done)
+                        .onSubmit { if canSave { save() } }
+                }
+
+                Section("When") {
+                    ChipPicker(options: WhenSelection.Kind.allCases, selection: $when.kind, label: \.label) {
+                        touched.insert(.when)
+                    }
+                    if when.kind == .custom {
+                        customWhenControls
+                    }
+                }
+
+                Section("What is it?") {
+                    ChipPicker(options: Self.kindOptions, selection: $kind, label: Self.kindLabel) {
+                        touched.insert(.kind)
+                    }
+                    if kind == .loop {
+                        TextField("Waiting on who or what?", text: $waitingOn)
+                    }
+                }
+
+                Section {
+                    ChipPicker(options: Item.Importance.allCases, selection: $importance, label: Self.importanceLabel) {
+                        touched.insert(.importance)
+                    }
+                } header: {
+                    Text("How important?")
+                } footer: {
+                    Text(importance == .must
+                         ? "Keeps coming back until it's done."
+                         : "Comes back now and then, then lets go.")
+                }
+
+                if kind == .plan {
+                    Section("How firm?") {
+                        ChipPicker(options: Item.Firmness.allCases, selection: $firmness, label: Self.firmnessLabel) {
+                            touched.insert(.firmness)
+                        }
+                    }
+                }
+
+                Section("Note") {
+                    TextField("Optional", text: $note, axis: .vertical)
+                }
+
+                if case .edit(let item) = target {
+                    Section {
+                        Button("Delete", role: .destructive) {
+                            store.delete(item)
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle(isNew ? "New" : "Edit")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(!canSave)
+                }
+            }
+            .onAppear {
+                if isNew { titleFocused = true }
+            }
+            .onChange(of: title) { _, newTitle in
+                if isNew { applyGuess(newTitle) }
+            }
+        }
+        .tint(Theme.accent)
+    }
+
+    @ViewBuilder
+    private var customWhenControls: some View {
+        DatePicker("Day", selection: $when.date, displayedComponents: .date)
+        if let end = when.rangeEnd {
+            HStack {
+                Text("Until \(end.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))")
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer()
+                Button("Make it one day") { when.rangeEnd = nil }
+                    .font(.subheadline)
+            }
+        } else {
+            ChipPicker(options: WhenSelection.Mode.all, selection: $when.mode, label: \.label)
+            if when.mode == .exact {
+                DatePicker("Time", selection: $when.date, displayedComponents: .hourAndMinute)
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func applyGuess(_ text: String) {
+        let guess = QuickGuess.guess(text)
+        if !touched.contains(.when) { when = guess.when ?? WhenSelection() }
+        if !touched.contains(.kind) { kind = guess.kind ?? .task }
+        if !touched.contains(.importance) { importance = guess.importance ?? .nice }
+        if !touched.contains(.firmness) { firmness = guess.firmness ?? .flexible }
+    }
+
+    private func save() {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        var item: Item
+        switch target {
+        case .new: item = Item(title: trimmed)
+        case .edit(let existing): item = existing
+        }
+
+        item.title = trimmed
+        item.kind = kind
+        item.importance = importance
+        item.firmness = kind == .plan ? firmness : .flexible
+        when.apply(to: &item, now: Date(), calendar: .current)
+
+        let trimmedWaiting = waitingOn.trimmingCharacters(in: .whitespacesAndNewlines)
+        item.waitingOn = kind == .loop && !trimmedWaiting.isEmpty ? trimmedWaiting : nil
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        item.note = trimmedNote.isEmpty ? nil : trimmedNote
+
+        if item.status == .open && kind == .loop { item.status = .waiting }
+        if item.status == .waiting && kind != .loop { item.status = .open }
+
+        if isNew {
+            store.add(item)
+        } else {
+            store.update(item)
+        }
+        Haptics.light()
+        dismiss()
+    }
+
+    // MARK: - Labels
+
+    private static func kindLabel(_ kind: Item.Kind) -> String {
+        switch kind {
+        case .task: return "To-do"
+        case .plan: return "Plan"
+        case .loop: return "Waiting on"
+        case .money: return "Money"
+        case .recurring: return "Recurring"
+        }
+    }
+
+    private static func importanceLabel(_ importance: Item.Importance) -> String {
+        importance == .must ? "Has to happen" : "Nice to have"
+    }
+
+    private static func firmnessLabel(_ firmness: Item.Firmness) -> String {
+        switch firmness {
+        case .tentative: return "Maybe"
+        case .flexible: return "Flexible"
+        case .locked: return "🔒 Can't miss"
+        }
+    }
+}

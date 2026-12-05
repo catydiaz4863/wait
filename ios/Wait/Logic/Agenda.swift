@@ -1,0 +1,92 @@
+import Foundation
+
+/// Sorts items into the agenda's sections. Pure logic, no UI, so it's unit-tested.
+/// Every open item lands in exactly one section.
+struct Agenda {
+    struct DayGroup: Identifiable {
+        let day: Date
+        let items: [Item]
+        var id: Date { day }
+    }
+
+    /// Overdue (carried over) + anything happening today.
+    var today: [Item] = []
+    var doneToday: [Item] = []
+    /// The next 7 days after today, grouped by day.
+    var upcoming: [DayGroup] = []
+    /// Undated open loops and money ("waiting & owed").
+    var waiting: [Item] = []
+    /// Undated to-dos and plans.
+    var anytime: [Item] = []
+    /// Dated beyond the next 7 days.
+    var later: [Item] = []
+
+    var isEmpty: Bool {
+        today.isEmpty && doneToday.isEmpty && upcoming.isEmpty
+            && waiting.isEmpty && anytime.isEmpty && later.isEmpty
+    }
+
+    static func build(from items: [Item], now: Date, calendar: Calendar = .current) -> Agenda {
+        var agenda = Agenda()
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let horizon = calendar.date(byAdding: .day, value: 8, to: today) ?? today
+        var byDay: [Date: [Item]] = [:]
+
+        for item in items {
+            switch item.status {
+            case .dropped:
+                continue
+            case .done:
+                if let completed = item.completedAt, calendar.isDate(completed, inSameDayAs: now) {
+                    agenda.doneToday.append(item)
+                }
+                continue
+            case .open, .waiting:
+                break
+            }
+
+            guard let span = item.daySpan(in: calendar) else {
+                if item.kind == .loop || item.kind == .money || item.status == .waiting {
+                    agenda.waiting.append(item)
+                } else {
+                    agenda.anytime.append(item)
+                }
+                continue
+            }
+
+            if span.first < tomorrow {
+                // Today, a range that includes today, or overdue.
+                agenda.today.append(item)
+            } else if span.first < horizon {
+                byDay[span.first, default: []].append(item)
+            } else {
+                agenda.later.append(item)
+            }
+        }
+
+        let byTime: (Item, Item) -> Bool = { a, b in
+            let da = a.sortDate(in: calendar), db = b.sortDate(in: calendar)
+            if da != db { return da < db }
+            if (a.firmness == .locked) != (b.firmness == .locked) { return a.firmness == .locked }
+            return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+        }
+        let mustFirstThenNewest: (Item, Item) -> Bool = { a, b in
+            if a.importance != b.importance { return a.importance == .must }
+            return a.createdAt > b.createdAt
+        }
+
+        agenda.today.sort { a, b in
+            let overdueA = a.isOverdue(now: now, calendar: calendar)
+            let overdueB = b.isOverdue(now: now, calendar: calendar)
+            if overdueA != overdueB { return overdueA }
+            return byTime(a, b)
+        }
+        agenda.doneToday.sort { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+        agenda.upcoming = byDay.keys.sorted().map { DayGroup(day: $0, items: byDay[$0]!.sorted(by: byTime)) }
+        agenda.waiting.sort(by: mustFirstThenNewest)
+        agenda.anytime.sort(by: mustFirstThenNewest)
+        agenda.later.sort(by: byTime)
+        return agenda
+    }
+}
