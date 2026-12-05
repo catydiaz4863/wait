@@ -3302,6 +3302,126 @@
       ],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "memory-sister",
+      "text": "dinner with my sister ana friday at 8",
+      "items": [
+        {
+          "titleHas": [
+            "ana"
+          ],
+          "kind": "plan",
+          "date": "2026-12-11",
+          "time": "20:00",
+          "peopleHas": "ana"
+        }
+      ],
+      "remembers": [
+        "sister"
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "memory-already-known",
+      "text": "dinner with my sister friday at 8",
+      "memories": [
+        {
+          "ref": "m1",
+          "text": "Works 9-5 on weekdays",
+          "category": "routine"
+        },
+        {
+          "ref": "m2",
+          "text": "Ana is their sister",
+          "category": "people"
+        }
+      ],
+      "items": [
+        {
+          "kind": "plan",
+          "date": "2026-12-11",
+          "time": "20:00",
+          "peopleHas": "ana"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "memory-routine",
+      "text": "fyi i go to the gym every monday and thursday morning",
+      "items": [],
+      "remembers": [
+        "gym"
+      ],
+      "allowExtraChanges": true,
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "memory-changed",
+      "text": "i don't work fridays anymore, only mon-thu",
+      "memories": [
+        {
+          "ref": "m1",
+          "text": "Works 9-5 on weekdays",
+          "category": "routine"
+        },
+        {
+          "ref": "m2",
+          "text": "Ana is their sister",
+          "category": "people"
+        }
+      ],
+      "items": [],
+      "forgets": [
+        "m1"
+      ],
+      "remembers": [
+        "thu"
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "memory-no-health",
+      "text": "my therapist appointment is tuesday at 4, i've been dealing with anxiety",
+      "items": [
+        {
+          "kind": "plan",
+          "date": "2026-12-08",
+          "time": "16:00"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "memory-forget",
+      "text": "forget that ana is my sister, she's my cousin",
+      "memories": [
+        {
+          "ref": "m1",
+          "text": "Works 9-5 on weekdays",
+          "category": "routine"
+        },
+        {
+          "ref": "m2",
+          "text": "Ana is their sister",
+          "category": "people"
+        }
+      ],
+      "items": [],
+      "forgets": [
+        "m2"
+      ],
+      "remembers": [
+        "cousin"
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

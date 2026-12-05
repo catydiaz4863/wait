@@ -12,6 +12,8 @@ final class ItemStore {
     /// My lists and everything on them (deleted ones left out). See ItemStore+Lists.
     private(set) var lists: [ItemList] = []
     private(set) var entries: [ListEntry] = []
+    /// What wait. knows about me (deleted ones left out). See ItemStore+Memory.
+    private(set) var memories: [Memory] = []
 
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
@@ -27,11 +29,12 @@ final class ItemStore {
 
     func reload() {
         do {
-            (items, lists, entries) = try database.dbQueue.read { db in
+            (items, lists, entries, memories) = try database.dbQueue.read { db in
                 (
                     try Item.filter(Column("deletedAt") == nil).fetchAll(db),
                     try ItemList.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
-                    try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
+                    try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                    try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
                 )
             }
         } catch {
@@ -199,6 +202,16 @@ final class ItemStore {
             for change in result.listChanges {
                 try Self.saveRecord(change.after, db)
             }
+            for memory in result.remembered {
+                try memory.insert(db)
+            }
+            let stamp = Date()
+            for memory in result.forgotten {
+                var gone = memory
+                gone.deletedAt = stamp
+                gone.updatedAt = stamp
+                try Self.saveRecord(gone, db)
+            }
         }
     }
 
@@ -238,6 +251,18 @@ final class ItemStore {
                 gone.updatedAt = stamp
                 try Self.saveRecord(gone, db)
             }
+            for memory in result.remembered {
+                var gone = memory
+                gone.deletedAt = stamp
+                gone.updatedAt = stamp
+                try Self.saveRecord(gone, db)
+            }
+            for memory in result.forgotten {
+                var back = memory
+                back.deletedAt = nil
+                back.updatedAt = stamp
+                try Self.saveRecord(back, db)
+            }
         }
     }
 
@@ -253,12 +278,17 @@ final class ItemStore {
         }
     }
 
+    /// The hours wait. puts to-dos in (mine, learned, or standard). See Rhythm.
+    func dayHours(now: Date = Date()) -> Slotting.Window {
+        Rhythm.hours(items: items, now: now, calendar: calendar).window
+    }
+
     /// "Find times": puts every to-do without a time on the schedule, in my free time.
     /// Returned so it can be shown and undone (`undoCapture`).
     @discardableResult
     func pickTimes(now: Date = Date()) -> CaptureResult {
         let todo = needingTimes.map { (item: $0, minutes: Int?.none) }
-        let picked = Slotting.scheduleAll(todo, among: items, now: now, calendar: calendar)
+        let picked = Slotting.scheduleAll(todo, among: items, hours: dayHours(now: now), now: now, calendar: calendar)
         let changes = picked.compactMap { after -> CaptureChange? in
             guard let before = items.first(where: { $0.id == after.id }) else { return nil }
             var stamped = after

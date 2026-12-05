@@ -164,7 +164,8 @@ final class SyncService {
             }
 
             store.applyRemote(
-                items: response.items, events: response.events, lists: response.lists, entries: response.entries)
+                items: response.items, events: response.events, lists: response.lists, entries: response.entries,
+                memories: response.memories)
             store.markSynced(pending)
             cursor = response.cursor
 

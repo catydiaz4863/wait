@@ -136,7 +136,7 @@ async function run(testCase) {
   const response = await fetch(`${url}/v1/capture`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [], images, history: testCase.history ?? [], lists: testCase.lists ?? [] }),
+    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [], images, history: testCase.history ?? [], lists: testCase.lists ?? [], memories: testCase.memories ?? [] }),
   });
   const body = await response.json();
   const seconds = (Date.now() - started) / 1000;
@@ -150,6 +150,15 @@ async function run(testCase) {
     const options = Array.isArray(want) ? want : [want];
     if (!options.some((ref) => suggested.includes(ref))) issues.push(`suggestions missing ${JSON.stringify(want)}: ${JSON.stringify(suggested)}`);
   }
+  // "remembers": words that must be in something remembered; "forgets": refs. Remembering
+  // anything in a case that doesn't expect it counts as a problem (it should be rare).
+  const remembered = (body.remember ?? []).map((m) => m.text.toLowerCase());
+  for (const word of testCase.remembers ?? []) {
+    if (!remembered.some((text) => text.includes(word))) issues.push(`remember missing "${word}": ${JSON.stringify(remembered)}`);
+  }
+  if (!testCase.remembers && !testCase.allowRemember && remembered.length) issues.push(`unexpected remember: ${JSON.stringify(remembered)}`);
+  for (const ref of testCase.forgets ?? []) if (!(body.forget ?? []).includes(ref)) issues.push(`forget missing ${ref}`);
+  if (!testCase.forgets && (body.forget ?? []).length) issues.push(`unexpected forget: ${JSON.stringify(body.forget)}`);
   if (testCase.suggestsNone && suggested.length) issues.push(`unexpected suggestions: ${JSON.stringify(suggested)}`);
   if (testCase.answers) {
     const answer = (body.answer ?? "").toLowerCase();
@@ -164,7 +173,7 @@ async function run(testCase) {
   } else if (body.answer) {
     issues.push(`unexpected answer: "${body.answer}"`);
   }
-  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, answer: body.answer, listActions: body.listActions, suggestions: body.suggestions, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
+  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, answer: body.answer, listActions: body.listActions, suggestions: body.suggestions, remember: body.remember, forget: body.forget, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
 }
 
 // A few at a time, to stay friendly with rate limits.

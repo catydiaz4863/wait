@@ -363,14 +363,17 @@ struct CaptureView: View {
         focused = false
         let context = CaptureMapper.context(from: store.items, calendar: .current)
         let lists = ListContext.build(lists: store.lists, entries: store.entries)
+        let memories = MemoryContext.build(store.memories)
         do {
             let plan = try await CaptureService.plan(
-                message.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists)
+                message.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
+                memories: memories)
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             let result = CaptureMapper.result(
                 of: plan, context: latest, lists: lists, existingLists: store.lists,
-                schedule: store.items, now: Date(), calendar: .current)
+                schedule: store.items, hours: store.dayHours(), memories: memories,
+                learns: ItemStore.learnsFromChats, now: Date(), calendar: .current)
             store.applyCapture(result)
             if !result.isEmpty || result.answer != nil { Haptics.success() }
             chat.append(.reply(result, undone: false))
@@ -542,6 +545,21 @@ private struct ReplyBubble: View {
                                 choose: { choose(suggestion) })
                         }
                     }
+                }
+
+                if !result.remembered.isEmpty || !result.forgotten.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(result.remembered) { memory in
+                            Label("I'll remember: \(memory.text)", systemImage: "brain")
+                        }
+                        ForEach(result.forgotten) { memory in
+                            Label("Forgot: \(memory.text)", systemImage: "eraser")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .strikethrough(undone)
                 }
 
                 if !result.pickedTimes.isEmpty && !undone {

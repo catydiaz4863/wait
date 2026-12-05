@@ -69,9 +69,16 @@ struct CaptureResult {
     var pickedTimes: Set<String> = []
     /// Places from my lists for a vague plan ("Try Sunday in Brooklyn?").
     var suggestions: [PlaceSuggestion] = []
+    /// New things wait. learned about me ("Ana is your sister").
+    var remembered: [Memory] = []
+    /// Things it knew that aren't true anymore (as they were before).
+    var forgotten: [Memory] = []
 
     /// Nothing was added or changed (there may still be an answer).
-    var isEmpty: Bool { created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty }
+    var isEmpty: Bool {
+        created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty
+            && remembered.isEmpty && forgotten.isEmpty
+    }
 }
 
 /// An existing item a capture changed: exactly how it was, and how it is now.
@@ -124,6 +131,8 @@ enum CaptureService {
         var answerRefs: [String] = []
         var listActions: [ListAction] = []
         var suggestions: [SuggestionWire] = []
+        var remember: [RememberWire] = []
+        var forget: [String] = []
     }
 
     private struct Request: Encodable {
@@ -134,6 +143,7 @@ enum CaptureService {
         let images: [SharedImage]
         let history: [Turn]
         let lists: [ExistingList]
+        let memories: [KnownMemory]
     }
 
     /// One earlier exchange in this chat, so replies like "the work one" make sense.
@@ -155,6 +165,8 @@ enum CaptureService {
         let answerRefs: [String]?
         let listActions: [ListAction]?
         let suggestions: [SuggestionWire]?
+        let remember: [RememberWire]?
+        let forget: [String]?
     }
 
     private struct ErrorBody: Decodable {
@@ -166,7 +178,7 @@ enum CaptureService {
     /// `images`: JPEGs I shared (flyers, screenshots), already shrunk; see CaptureImage.
     static func plan(
         _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
-        lists: ListContext = ListContext(), now: Date = Date()
+        lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(), now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -187,7 +199,7 @@ enum CaptureService {
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
-                history: history, lists: lists.wire))
+                history: history, lists: lists.wire, memories: memories.wire))
 
         let data: Data
         let response: URLResponse
@@ -211,7 +223,8 @@ enum CaptureService {
         return Plan(
             actions: decoded.actions, summary: decoded.summary, question: decoded.question,
             answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],
-            listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [])
+            listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [],
+            remember: decoded.remember ?? [], forget: decoded.forget ?? [])
     }
 }
 
@@ -383,7 +396,8 @@ enum CaptureMapper {
     /// refs I don't have, or that change nothing, are skipped.
     static func result(
         of plan: CaptureService.Plan, context: [String: Item], lists: ListContext = ListContext(),
-        existingLists: [ItemList] = [], schedule: [Item]? = nil, now: Date, calendar: Calendar
+        existingLists: [ItemList] = [], schedule: [Item]? = nil, hours: Slotting.Window = Slotting.day,
+        memories: MemoryContext = MemoryContext(), learns: Bool = true, now: Date, calendar: Calendar
     ) -> CaptureResult {
         var created: [Item] = []
         var changes: [CaptureChange] = []
@@ -418,7 +432,7 @@ enum CaptureMapper {
             for index in created.indices {
                 guard let picked = Slotting.scheduled(
                     created[index], minutes: minutes[created[index].id].flatMap { $0 > 0 ? $0 : nil },
-                    among: around, now: now, calendar: calendar) else { continue }
+                    among: around, hours: hours, now: now, calendar: calendar) else { continue }
                 created[index] = picked
                 around.removeAll { $0.id == picked.id }
                 around.append(picked)
@@ -428,7 +442,7 @@ enum CaptureMapper {
                 let after = changes[index].after
                 guard let picked = Slotting.scheduled(
                     after, minutes: minutes[after.id].flatMap { $0 > 0 ? $0 : nil },
-                    among: around, now: now, calendar: calendar) else { continue }
+                    among: around, hours: hours, now: now, calendar: calendar) else { continue }
                 changes[index].after = picked
                 around.removeAll { $0.id == picked.id }
                 around.append(picked)
@@ -455,12 +469,15 @@ enum CaptureMapper {
                 reason: wire.reason.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
 
+        let memorySide = memoryChanges(
+            remember: plan.remember, forget: plan.forget, context: memories, learns: learns, now: now)
+
         return CaptureResult(
             created: created, changes: changes,
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
             newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes,
-            suggestions: suggestions)
+            suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten)
     }
 
     /// One update / complete / drop applied to an item I already have.

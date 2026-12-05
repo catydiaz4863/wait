@@ -6,12 +6,14 @@
 //          items?: [ExistingItem],        // my open items, each with a short ref ("i3")
 //          images?: [{ mediaType: "image/jpeg", data: "<base64>" }],  // flyers, screenshots
 //          history?: [{ said, replied }],    // the last few turns of this chat, oldest first
-//          lists?: [ExistingList] }          // my lists (groceries, restaurants to try…) with refs
+//          lists?: [ExistingList],           // my lists (groceries, restaurants to try…) with refs
+//          memories?: [{ ref: "m3", text, category }] }  // what wait. knows about me
 //   (out also has listActions: [ListAction]: add to / check off / remove from a list)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
 //   (and suggestions: [{ action, entryRef, reason }]: places from my lists for a vague plan;
 //    action is the index of that plan's action in `actions`)
+//   (and remember: [{ text, category }] new lasting facts about me, forget: ["m3"] ones no longer true)
 //
 // Dates and times are in my local time ("2026-12-12", "19:00"); the phone turns
 // them into real dates with its own calendar.
@@ -37,6 +39,8 @@ const MAX_IMAGE_BASE64 = 5 * 1024 * 1024; // Claude's per-image limit is 5 MB; t
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 const MAX_HISTORY = 6;
 const MAX_LISTS = 40;
+const MAX_MEMORIES = 80;
+const MEMORY_CATEGORIES = ["routine", "people", "likes", "other"] as const;
 const MAX_LIST_ENTRIES = 250; // across all lists
 const LIST_KINDS = ["shopping", "places", "packing", "ideas", "general"] as const;
 const LIST_ACTION_TYPES = ["add", "check", "remove"] as const;
@@ -81,7 +85,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "remember", "forget", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -127,6 +131,19 @@ const OUTPUT_SCHEMA = {
         },
       },
     },
+    remember: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text", "category"],
+        properties: {
+          text: { type: "string", description: "A short lasting fact about them, e.g. \"Ana is their sister\"" },
+          category: { type: "string", enum: MEMORY_CATEGORIES },
+        },
+      },
+    },
+    forget: { type: "array", items: { type: "string" }, description: "Refs (m3) of memories that are no longer true" },
     summary: { type: "string" },
     question: { type: "string" },
     answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
@@ -175,6 +192,8 @@ const CaptureOutput = z.object({
   actions: z.array(Action).max(30),
   listActions: z.array(ListAction).max(60),
   suggestions: z.array(z.object({ action: z.number().int(), entryRef: z.string(), reason: z.string().max(200) })).max(10),
+  remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES) })).max(10).default([]),
+  forget: z.array(z.string()).max(20).default([]),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -216,6 +235,14 @@ const ExistingList = z.object({
   })),
 });
 export type ExistingList = z.infer<typeof ExistingList>;
+
+/** Something wait. already knows about them. */
+const KnownMemory = z.object({
+  ref: z.string().regex(/^m\d{1,3}$/),
+  text: z.string().max(300),
+  category: z.enum(MEMORY_CATEGORIES).default("other"),
+});
+export type KnownMemory = z.infer<typeof KnownMemory>;
 
 // MARK: - Prompt
 
@@ -316,6 +343,14 @@ suggestions (places from their lists for a vague plan)
 - action: the index (from 0) of that plan's action in your actions array. entryRef: the entry. reason: a few friendly words in their language ("on your to-try list", "Ana's favorite", "good for brunch").
 - Don't set the plan's location to a suggestion yourself, and don't mention suggestions in summary; the app shows them. [] when nothing fits or there are no place lists.
 
+What you know about them ("What you know about them" in the message)
+- Use it to understand them: "my sister" is the person they told you is their sister; "after work" means after the hours they work; how long things take them; places and food they like for suggestions. Don't repeat it back to them unless it helps.
+- remember: new lasting facts they tell you about themselves that would help you next time: their routine ("Works 9-5 on weekdays", "Gym Monday and Thursday mornings", "Laundry takes them about 2 hours"), who people are ("Ana is their sister", "Mike is their coworker"), likes and dislikes ("Loves ramen", "Hates morning plans"). Short, 3-12 words, written about them ("Ana is their sister", not "Ana is my sister").
+- Only real, lasting things, said or clearly implied by them. Not one-off plans (those go on the schedule), not things already in "What you know about them", not guesses. Usually there's nothing to remember: return [].
+- Never remember health or medical details, money amounts or account details, or anything about religion, politics, sexuality or immigration, even if they mention it, unless they explicitly ask you to remember it.
+- "remember that…" means remember it (privacy rules still apply unless they asked). "forget that…" or a fact that changed ("I don't work Fridays anymore") puts the old memory's ref in forget (and remembers the new fact, if there is one).
+- When you remember something, say so briefly in summary ("Got it, Ana's your sister.").
+
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
 // MARK: - Handler
@@ -330,6 +365,7 @@ type CaptureRequest = {
   images: CaptureImage[];
   history?: Turn[];
   lists?: ExistingList[];
+  memories?: KnownMemory[];
 };
 
 export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
@@ -406,6 +442,7 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
     actions: cleaned.actions,
     listActions: cleanListActions(output.listActions, body.lists ?? []),
     suggestions: cleanSuggestions(output.suggestions, cleaned, body.lists ?? []),
+    ...cleanMemories(output.remember, output.forget, body.memories ?? []),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
@@ -418,7 +455,8 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
 function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists, memories } = raw as Record<string, unknown>;
+  const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myLists = z.array(ExistingList).max(MAX_LISTS).parse(lists ?? []);
   if (myLists.reduce((sum, list) => sum + list.entries.length, 0) > MAX_LIST_ENTRIES) throw new Error("too many list entries");
   const turns = z
@@ -435,7 +473,7 @@ function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists };
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -450,13 +488,14 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   const list = items.length ? items.map(describe).join("\n") : "(empty)";
   const myLists = lists.length ? lists.map(describeList).join("\n") : "(none yet)";
+  const knowledge = memories.length ? memories.map((m) => `${m.ref} ${m.text}`).join("\n") : "(nothing yet)";
   const earlier = history.length
     ? `Earlier in this chat (already handled; never redo it, only use it to understand what they mean now):\n${history
         .map((turn) => `They: ${turn.said || "(an image)"}\nYou: ${turn.replied}`)
@@ -469,6 +508,9 @@ ${list}
 
 Their lists:
 ${myLists}
+
+What you know about them:
+${knowledge}
 
 ${earlier}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}What they wrote:
 <text>
@@ -563,6 +605,28 @@ export function cleanActionsWithIndex(actions: Action[], existing: ExistingItem[
     from.push(index);
   });
   return { actions: out, from };
+}
+
+/** New facts: trimmed, not empty, not already known. Forgets: only refs that exist. */
+export function cleanMemories(
+  remember: { text: string; category: (typeof MEMORY_CATEGORIES)[number] }[],
+  forget: string[],
+  known: KnownMemory[],
+): { remember: { text: string; category: string }[]; forget: string[] } {
+  const refs = new Set(known.map((memory) => memory.ref));
+  const forgotten = [...new Set(forget)].filter((ref) => refs.has(ref));
+  const stillKnown = new Set(
+    known.filter((memory) => !forgotten.includes(memory.ref)).map((memory) => memory.text.trim().toLowerCase()),
+  );
+  const out: { text: string; category: string }[] = [];
+  for (const memory of remember) {
+    const text = memory.text.trim().replace(/\s+/g, " ").slice(0, 200);
+    const key = text.toLowerCase();
+    if (!text || stillKnown.has(key)) continue;
+    stillKnown.add(key);
+    out.push({ text, category: memory.category });
+  }
+  return { remember: out.slice(0, 5), forget: forgotten };
 }
 
 export type Suggestion = { action: number; entryRef: string; reason: string };

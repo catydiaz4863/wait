@@ -123,6 +123,19 @@ final class AppDatabase {
             }
         }
 
-                return migrator
+        migrator.registerMigration("v7-memory") { db in
+            try db.create(table: "memory") { t in
+                t.primaryKey("id", .text)
+                t.column("text", .text).notNull()
+                t.column("category", .text).notNull()
+                t.column("source", .text).notNull()
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+        }
+
+        return migrator
     }
 }

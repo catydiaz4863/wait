@@ -51,14 +51,14 @@ enum Slotting {
     /// The same to-do with a time picked, or nil when there's no free stretch
     /// (or it doesn't need one).
     static func scheduled(
-        _ item: Item, minutes: Int? = nil, among items: [Item], now: Date, calendar: Calendar
+        _ item: Item, minutes: Int? = nil, among items: [Item], hours: Window = day, now: Date, calendar: Calendar
     ) -> Item? {
         guard needsTime(item) else { return nil }
         let length = min(max(minutes ?? defaultMinutes, 5), 240)
         let today = calendar.startOfDay(for: now)
 
         var days: [Date] = []
-        var window = day
+        var window = hours
         if item.timePrecision == .none {
             days = (0..<searchDays).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         } else if let span = item.daySpan(in: calendar) {
@@ -95,12 +95,13 @@ enum Slotting {
     /// Several at once (one capture, or "find times" on Home). Each one picked
     /// counts as busy for the next. Returns only the ones that got a time.
     static func scheduleAll(
-        _ todo: [(item: Item, minutes: Int?)], among items: [Item], now: Date, calendar: Calendar
+        _ todo: [(item: Item, minutes: Int?)], among items: [Item], hours: Window = day, now: Date, calendar: Calendar
     ) -> [Item] {
         var schedule = items
         var out: [Item] = []
         for entry in todo {
-            guard let picked = scheduled(entry.item, minutes: entry.minutes, among: schedule, now: now, calendar: calendar)
+            guard let picked = scheduled(
+                entry.item, minutes: entry.minutes, among: schedule, hours: hours, now: now, calendar: calendar)
             else { continue }
             schedule.removeAll { $0.id == picked.id }
             schedule.append(picked)

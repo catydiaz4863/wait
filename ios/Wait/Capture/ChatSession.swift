@@ -107,6 +107,12 @@ final class ChatSession {
             }
             parts.append("(The app picked free times: " + times.joined(separator: ", ") + ".)")
         }
+        if !result.remembered.isEmpty {
+            parts.append("(Remembered: " + result.remembered.map(\.text).joined(separator: "; ") + ".)")
+        }
+        if !result.forgotten.isEmpty {
+            parts.append("(Forgot: " + result.forgotten.map(\.text).joined(separator: "; ") + ".)")
+        }
         if !result.suggestions.isEmpty {
             parts.append("(Suggested from their lists: " + result.suggestions.map(\.entry.text).joined(separator: ", ") + ".)")
         }

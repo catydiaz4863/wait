@@ -11,16 +11,23 @@ enum SyncWire {
         let records: [RecordPush]
     }
 
-    /// A list or list entry, as the backend's generic `record`.
+    /// A list, list entry or memory, as the backend's generic `record`.
     struct RecordPush: Encodable {
         let kind: String
         let id: String
         let updatedAt: String
         let deletedAt: String?
-        let list: ItemList?
-        let entry: ListEntry?
+        let data: any Encodable
 
         private enum CodingKeys: String, CodingKey { case kind, id, updatedAt, deletedAt, data }
+
+        init(kind: String, id: String, updatedAt: Date, deletedAt: Date?, data: any Encodable) {
+            self.kind = kind
+            self.id = id
+            self.updatedAt = SyncWire.string(from: updatedAt)
+            self.deletedAt = deletedAt.map { SyncWire.string(from: $0) }
+            self.data = data
+        }
 
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
@@ -28,8 +35,7 @@ enum SyncWire {
             try c.encode(id, forKey: .id)
             try c.encode(updatedAt, forKey: .updatedAt)
             try c.encode(deletedAt, forKey: .deletedAt)
-            if let list { try c.encode(list, forKey: .data) }
-            if let entry { try c.encode(entry, forKey: .data) }
+            try c.encode(data, forKey: .data)
         }
     }
 
@@ -37,6 +43,7 @@ enum SyncWire {
     struct RemoteRecord: Decodable {
         let list: ItemList?
         let entry: ListEntry?
+        let memory: Memory?
 
         private enum CodingKeys: String, CodingKey { case kind, data }
 
@@ -45,6 +52,7 @@ enum SyncWire {
             let kind = try c.decode(String.self, forKey: .kind)
             list = kind == "list" ? try? c.decode(ItemList.self, forKey: .data) : nil
             entry = kind == "listEntry" ? try? c.decode(ListEntry.self, forKey: .data) : nil
+            memory = kind == "memory" ? try? c.decode(Memory.self, forKey: .data) : nil
         }
     }
 
@@ -70,6 +78,7 @@ enum SyncWire {
 
         var lists: [ItemList] { records?.compactMap(\.list) ?? [] }
         var entries: [ListEntry] { records?.compactMap(\.entry) ?? [] }
+        var memories: [Memory] { records?.compactMap(\.memory) ?? [] }
     }
 
     static func request(since: Int, pending: PendingChanges) -> Request {
@@ -84,13 +93,11 @@ enum SyncWire {
             },
             events: pending.events.map { EventPush(id: $0.id, itemId: $0.itemId, event: $0) },
             records: pending.lists.map { list in
-                RecordPush(
-                    kind: "list", id: list.id, updatedAt: Self.string(from: list.updatedAt),
-                    deletedAt: list.deletedAt.map { Self.string(from: $0) }, list: list, entry: nil)
+                RecordPush(kind: "list", id: list.id, updatedAt: list.updatedAt, deletedAt: list.deletedAt, data: list)
             } + pending.entries.map { entry in
-                RecordPush(
-                    kind: "listEntry", id: entry.id, updatedAt: Self.string(from: entry.updatedAt),
-                    deletedAt: entry.deletedAt.map { Self.string(from: $0) }, list: nil, entry: entry)
+                RecordPush(kind: "listEntry", id: entry.id, updatedAt: entry.updatedAt, deletedAt: entry.deletedAt, data: entry)
+            } + pending.memories.map { memory in
+                RecordPush(kind: "memory", id: memory.id, updatedAt: memory.updatedAt, deletedAt: memory.deletedAt, data: memory)
             })
     }
 

@@ -17,6 +17,13 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink {
+                        MemoryView()
+                    } label: {
+                        Label("What wait. knows about you", systemImage: "brain")
+                    }
+                }
                 backupSection
                 dataSection
                 voiceSection

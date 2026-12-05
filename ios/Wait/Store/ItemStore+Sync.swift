@@ -7,10 +7,12 @@ struct PendingChanges {
     var events: [ItemEvent] = []
     var lists: [ItemList] = []
     var entries: [ListEntry] = []
+    var memories: [Memory] = []
 
-    var isEmpty: Bool { items.isEmpty && events.isEmpty && lists.isEmpty && entries.isEmpty }
+    var isEmpty: Bool { items.isEmpty && events.isEmpty && lists.isEmpty && entries.isEmpty && memories.isEmpty }
     /// Hit a batch limit: there may be more to send.
-    var wasFull: Bool { items.count >= 500 || events.count >= 2000 || lists.count >= 200 || entries.count >= 800 }
+    var wasFull: Bool { items.count >= 500 || events.count >= 2000 || lists.count >= 200 || entries.count >= 800
+        || memories.count >= 200 }
 }
 
 /// The store's side of sync. Rows carry a `needsSync` flag (database column only):
@@ -27,7 +29,8 @@ extension ItemStore {
                         db, sql: "SELECT * FROM itemEvent WHERE needsSync = 1 ORDER BY rowid LIMIT ?",
                         arguments: [eventLimit]),
                     lists: try ItemList.fetchAll(db, sql: "SELECT * FROM itemList WHERE needsSync = 1 LIMIT 200"),
-                    entries: try ListEntry.fetchAll(db, sql: "SELECT * FROM listEntry WHERE needsSync = 1 LIMIT 800")
+                    entries: try ListEntry.fetchAll(db, sql: "SELECT * FROM listEntry WHERE needsSync = 1 LIMIT 800"),
+                    memories: try Memory.fetchAll(db, sql: "SELECT * FROM memory WHERE needsSync = 1 LIMIT 200")
                 )
             }
         } catch {
@@ -44,6 +47,7 @@ extension ItemStore {
                          + (SELECT COUNT(*) FROM itemEvent WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM itemList WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM listEntry WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM memory WHERE needsSync = 1)
                     """)
             }
             return (count ?? 0) > 0
@@ -74,6 +78,11 @@ extension ItemStore {
                         sql: "UPDATE listEntry SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [entry.id, entry.updatedAt])
                 }
+                for memory in pending.memories {
+                    try db.execute(
+                        sql: "UPDATE memory SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [memory.id, memory.updatedAt])
+                }
             }
         } catch {
             print("wait.: failed to mark synced: \(error)")
@@ -88,6 +97,7 @@ extension ItemStore {
                 try db.execute(sql: "UPDATE itemEvent SET needsSync = 1")
                 try db.execute(sql: "UPDATE itemList SET needsSync = 1")
                 try db.execute(sql: "UPDATE listEntry SET needsSync = 1")
+                try db.execute(sql: "UPDATE memory SET needsSync = 1")
             }
         } catch {
             print("wait.: failed to mark everything for sync: \(error)")
@@ -99,7 +109,8 @@ extension ItemStore {
     @discardableResult
     func applyRemote(
         items remoteItems: [Item], events remoteEvents: [ItemEvent],
-        lists remoteLists: [ItemList] = [], entries remoteEntries: [ListEntry] = []
+        lists remoteLists: [ItemList] = [], entries remoteEntries: [ListEntry] = [],
+        memories remoteMemories: [Memory] = []
     ) -> Bool {
         let changed: Bool
         do {
@@ -126,6 +137,9 @@ extension ItemStore {
                     if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
                 }
                 for remote in remoteEntries {
+                    if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
+                }
+                for remote in remoteMemories {
                     if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
                 }
                 return changed
@@ -162,6 +176,7 @@ extension ItemStore {
             let events: [ItemEvent]
             let lists: [ItemList]
             let listEntries: [ListEntry]
+            let memories: [Memory]
         }
         let export = try database.dbQueue.read { db in
             Export(
@@ -169,7 +184,8 @@ extension ItemStore {
                 items: try Item.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                 events: try ItemEvent.fetchAll(db, sql: "SELECT * FROM itemEvent ORDER BY rowid"),
                 lists: try ItemList.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
-                listEntries: try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db))
+                listEntries: try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                memories: try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db))
         }
         let encoder = SyncWire.makeEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
