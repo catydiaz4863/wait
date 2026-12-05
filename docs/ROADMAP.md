@@ -55,13 +55,13 @@ Built in three slices, each installed on the phone before the next:
 
 **Done when:** I can delete and reinstall the app and my data comes back.
 
-## M4 · AI capture 🟡 text capture ✅ works on my phone (voice and images next)
+## M4 · AI capture 🟡 text + voice ✅ work on my phone (images next)
 1. ✅ **Eval set first:** 20–30 real examples (brain dumps, pasted texts, Spanglish, flyers) with the expected items
 2. ✅ **Text → items:** extraction with structured output; auto-save + undo; one follow-up question only when it matters; link to existing items and people
-2b. 🟡 **Change by talking:** "brunch moved to sunday so i'll get the cake saturday" updates, completes or drops what I already have (knock-on changes included); shows old → new; Undo puts it all back. Built; try it on my phone
-3. 🟡 **Voice:** mic on Home → record → Workers AI (Whisper primed with Spanglish; Nova-3 dropped the Spanish, now opt-in in Settings) → the same capture as typing. Built; try it on my phone, then compare engines on my real notes with `eval/voice.mjs`
+2b. ✅ **Change by talking:** "brunch moved to sunday so i'll get the cake saturday" updates, completes or drops what I already have (knock-on changes included); shows old → new; Undo puts it all back. Works on my phone
+3. ✅ **Voice:** mic on Home → record → Workers AI (Whisper primed with Spanglish; Nova-3 dropped the Spanish, now opt-in in Settings) → the same capture as typing. Works on my phone, Spanglish included
 4. **Images:** flyers and screenshots → items (R2 for storage)
-5. **Privacy:** private-capture mode + on-device sensitive-content warning
+5. ✅ **Privacy:** private-capture mode + on-device sensitive-content warning
 6. ✅ **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits
 
 **Done when:** a 30-second Spanglish ramble turns into the correct items most of the time, and wrong ones take one tap to fix.
