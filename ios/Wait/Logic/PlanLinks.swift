@@ -67,7 +67,11 @@ enum PlanLinks {
 
     /// Whole words, any case: "Target" in "Target run", not in "targeted".
     static func mentions(_ phrase: String, in text: String) -> Bool {
-        let fold: (String) -> String = { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        let fold: (String) -> String = {
+            $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .replacingOccurrences(of: "’", with: "'")  // the iPhone keyboard's curly apostrophe
+                .replacingOccurrences(of: "‘", with: "'")
+        }
         let trimmed = fold(phrase.trimmingCharacters(in: .whitespacesAndNewlines))
         guard trimmed.count >= 2 else { return false }
         let pattern = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: trimmed) + "(?![\\p{L}\\p{N}])"
@@ -138,24 +142,58 @@ enum PlanLinks {
 
     static let favoritesName = "Favorites"
 
-    /// Plans done in the last 3 days at a place still on a to-try list: "How was it?"
-    static func visits(items: [Item], lists: [ItemList], entries: [ListEntry], now: Date) -> [Visit] {
+    /// Plans that happened in the last 3 days (marked done, or their time passed) at a place
+    /// still on a to-try list: "How was it?"
+    static func visits(
+        items: [Item], lists: [ItemList], entries: [ListEntry], now: Date, calendar: Calendar = .current
+    ) -> [Visit] {
         let toTry = lists.filter {
             $0.kind == .places && $0.deletedAt == nil && $0.name.lowercased() != favoritesName.lowercased()
         }
         guard !toTry.isEmpty else { return [] }
         let since = now.addingTimeInterval(-3 * 24 * 60 * 60)
         var out: [Visit] = []
-        for plan in items where plan.kind == .plan && plan.status == .done && plan.deletedAt == nil {
-            guard let done = plan.completedAt, done > since, done <= now else { continue }
-            let text = [plan.title, plan.location ?? ""].joined(separator: " ")
+        for plan in items where plan.kind == .plan && plan.deletedAt == nil {
+            guard let happened = happenedAt(plan, calendar: calendar), happened > since, happened <= now else { continue }
             for list in toTry {
                 for entry in entries where entry.listId == list.id && !entry.isDone && entry.deletedAt == nil {
-                    guard mentions(entry.text, in: text), !out.contains(where: { $0.entry.id == entry.id }) else { continue }
+                    guard isAt(entry.text, plan), !out.contains(where: { $0.entry.id == entry.id }) else { continue }
                     out.append(Visit(plan: plan, entry: entry, list: list))
                 }
             }
         }
         return out
+    }
+
+    /// When a plan was over: when I marked it done, or when its time ended.
+    static func happenedAt(_ plan: Item, calendar: Calendar) -> Date? {
+        switch plan.status {
+        case .done: return plan.completedAt
+        case .dropped: return nil
+        case .open, .waiting: break
+        }
+        guard let start = plan.startAt else { return nil }
+        let day = calendar.startOfDay(for: start)
+        switch plan.timePrecision {
+        case .exact:
+            return plan.endAt ?? start.addingTimeInterval(60 * 60)
+        case .partOfDay:
+            return day.addingTimeInterval(TimeInterval(Slotting.window(for: plan.partOfDay).end * 60))
+        case .day:
+            return calendar.date(byAdding: .day, value: 1, to: day)
+        case .range:
+            return plan.endAt.flatMap { calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: $0)) }
+        case .none:
+            return nil
+        }
+    }
+
+    /// The plan is at this place: its name is in the title or location ("Dinner at Lucia's"),
+    /// or the location's name is in the entry ("Los Mariscos" for "Los Mariscos, Chelsea Market").
+    static func isAt(_ place: String, _ plan: Item) -> Bool {
+        if mentions(place, in: [plan.title, plan.location ?? ""].joined(separator: " ")) { return true }
+        guard let name = plan.location?.split(separator: ",").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines), name.count >= 3 else { return false }
+        return mentions(name, in: place)
     }
 }

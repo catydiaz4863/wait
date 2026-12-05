@@ -86,7 +86,7 @@ final class PlanLinksTests: XCTestCase {
         dinner.completedAt = TestClock.date(2026, 12, 8, 21)
         store.add(dinner)
 
-        let visits = PlanLinks.visits(items: store.items, lists: store.lists, entries: store.entries, now: now)
+        let visits = PlanLinks.visits(items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: TestClock.calendar)
         XCTAssertEqual(visits.map(\.entry.text), ["Ramen Ishida"])
 
         store.finishVisit(visits[0], loved: true)
@@ -94,7 +94,7 @@ final class PlanLinksTests: XCTestCase {
         XCTAssertEqual(favorites?.kind, .places)
         XCTAssertEqual(store.entries.filter { $0.listId == favorites?.id }.map(\.text), ["Ramen Ishida"])
         XCTAssertEqual(store.entries.first { $0.listId == toTry.id }?.isDone, true)
-        XCTAssertTrue(PlanLinks.visits(items: store.items, lists: store.lists, entries: store.entries, now: now).isEmpty)
+        XCTAssertTrue(PlanLinks.visits(items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: TestClock.calendar).isEmpty)
     }
 
     func testCaptureSuggestionsPointAtThePlan() {
@@ -121,5 +121,30 @@ final class PlanLinksTests: XCTestCase {
         store.applyCapture(result)
         store.choose(result.suggestions[0])
         XCTAssertEqual(store.items.first?.location, "Sunday in Brooklyn")
+    }
+
+    func testHowWasItWithoutMarkingItDone() {
+        let toTry = store.createList(name: "Restaurants to try", kind: .places)
+        store.addEntry("Lucia's", to: toTry)  // typed with a straight apostrophe
+        store.addEntry("Los Mariscos", to: toTry)
+        var dinner = plan("Dinner with Ana", at: "Lucia’s, 12 Bond St")  // curly, from the keyboard
+        dinner.startAt = TestClock.date(2026, 12, 8, 19)
+        var tacos = plan("Tacos", at: "Los Mariscos")
+        tacos.startAt = TestClock.date(2026, 12, 10, 19)  // tomorrow: not yet
+        store.add([dinner, tacos])
+
+        let visits = PlanLinks.visits(
+            items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: TestClock.calendar)
+        XCTAssertEqual(visits.map(\.entry.text), ["Lucia's"])
+
+        store.finishVisit(visits[0], loved: false)
+        XCTAssertEqual(store.items.first { $0.id == dinner.id }?.status, .done)
+        XCTAssertEqual(store.entries.first { $0.text == "Lucia's" }?.isDone, true)
+    }
+
+    func testPlaceInsideTheEntry() {
+        let dinner = plan("Dinner", at: "Los Mariscos")
+        XCTAssertTrue(PlanLinks.isAt("Los Mariscos (Chelsea Market)", dinner))
+        XCTAssertFalse(PlanLinks.isAt("Ramen Ishida", dinner))
     }
 }

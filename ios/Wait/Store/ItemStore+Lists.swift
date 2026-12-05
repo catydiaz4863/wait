@@ -88,6 +88,9 @@ extension ItemStore {
     /// "How was it?" answered: the place comes off the to-try list, and if I loved it,
     /// goes on Favorites (made the first time).
     func finishVisit(_ visit: PlanLinks.Visit, loved: Bool) {
+        if let plan = items.first(where: { $0.id == visit.plan.id }), plan.status == .open {
+            complete(plan)  // it happened
+        }
         if !visit.entry.isDone { toggle(visit.entry) }
         guard loved else { return }
         let favorites = lists.first { $0.name.lowercased() == PlanLinks.favoritesName.lowercased() }

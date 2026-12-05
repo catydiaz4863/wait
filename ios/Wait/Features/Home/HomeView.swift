@@ -35,7 +35,7 @@ struct HomeView: View {
                 }
 
                 if let visit = PlanLinks.visits(
-                    items: store.items, lists: store.lists, entries: store.entries, now: now).first {
+                    items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: .current).first {
                     visitSection(visit)
                 }
 
