@@ -14,13 +14,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // or actions tapped while the app was closed are never delivered.
         NotificationManager.shared.configure()
 
-        // Every change to items re-plans the brief, sweep, reminders and check-ins.
+        // Every change to items re-plans the brief, sweep, reminders and check-ins,
+        // and goes up to the cloud backup.
         let store = ItemStore.shared
         store.onChange = { items in
             NotificationScheduler.shared.reschedule(items: items)
+            Task { @MainActor in SyncService.shared.syncSoon() }
         }
         store.runMaintenance()
         NotificationScheduler.shared.reschedule(items: store.items)
+        Task { await SyncService.shared.sync() }
         return true
     }
 }

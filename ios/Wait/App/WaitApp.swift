@@ -8,6 +8,7 @@ struct WaitApp: App {
         WindowGroup {
             AgendaView()
                 .environment(ItemStore.shared)
+                .environment(SyncService.shared)
         }
     }
 }

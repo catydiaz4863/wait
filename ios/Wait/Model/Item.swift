@@ -47,8 +47,13 @@ struct Item: Identifiable, Equatable, Codable {
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var completedAt: Date?
+    /// Set when deleted. Deleted items stay in the database (hidden) so the
+    /// delete can sync to the backup.
+    var deletedAt: Date?
 }
 
+// Sync state lives in a `needsSync` column only: it is never part of the
+// struct, so it never travels to the server. See ItemStore+Sync.
 extension Item: FetchableRecord, PersistableRecord {}
 
 /// How precise an item's time is. Plans are often vague on purpose.
@@ -86,7 +91,7 @@ enum PartOfDay: String, Codable, CaseIterable, Identifiable {
 /// pattern insights later.
 struct ItemEvent: Identifiable, Codable, FetchableRecord, PersistableRecord {
     enum Kind: String, Codable {
-        case created, edited, done, dropped, reopened, rescheduled
+        case created, edited, done, dropped, reopened, rescheduled, deleted
     }
 
     var id: String = UUID().uuidString

@@ -7,7 +7,7 @@ struct AgendaView: View {
 
     @State private var editorTarget: ItemEditorView.Target?
     @State private var showsDone = false
-    @State private var showsLab = false
+    @State private var showsSettings = false
     @State private var now = Date()
 
     var body: some View {
@@ -72,11 +72,11 @@ struct AgendaView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showsLab = true
+                        showsSettings = true
                     } label: {
-                        Image(systemName: "flask")
+                        Image(systemName: "gearshape")
                     }
-                    .accessibilityLabel("Notification test lab")
+                    .accessibilityLabel("Settings")
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -86,9 +86,10 @@ struct AgendaView: View {
             ItemEditorView(target: target)
                 .environment(store)
         }
-        .sheet(isPresented: $showsLab) {
-            SpikeView()
-                .environment(SpikeStore.shared)
+        .sheet(isPresented: $showsSettings) {
+            SettingsView()
+                .environment(store)
+                .environment(SyncService.shared)
         }
         .task {
             if await NotificationManager.shared.authorizationStatus() == .notDetermined {
@@ -96,11 +97,18 @@ struct AgendaView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
-            now = Date()
-            store.runMaintenance()
-            // Keeps the 7-day window of briefs and sweeps rolling forward.
-            NotificationScheduler.shared.reschedule(items: store.items)
+            switch phase {
+            case .active:
+                now = Date()
+                store.runMaintenance()
+                // Keeps the 7-day window of briefs and sweeps rolling forward.
+                NotificationScheduler.shared.reschedule(items: store.items)
+                Task { await SyncService.shared.sync() }
+            case .background:
+                SyncService.shared.syncBeforeSuspending()
+            default:
+                break
+            }
         }
     }
 

@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// The on-device SQLite database. Its schema mirrors what Cloudflare D1
-/// (also SQLite) will hold from M3 on.
+/// (also SQLite) holds as a backup.
 final class AppDatabase {
     static let shared: AppDatabase = {
         do {
@@ -68,6 +68,18 @@ final class AppDatabase {
         migrator.registerMigration("v2-resurfacing") { db in
             try db.alter(table: "item") { t in
                 t.add(column: "resurfaceCount", .integer).notNull().defaults(to: 0)
+            }
+        }
+
+        migrator.registerMigration("v3-sync") { db in
+            // needsSync = 1: changed on this phone, not yet in the cloud backup.
+            // Defaults to 1 so everything already on the phone uploads once.
+            try db.alter(table: "item") { t in
+                t.add(column: "deletedAt", .datetime)
+                t.add(column: "needsSync", .boolean).notNull().defaults(to: true)
+            }
+            try db.alter(table: "itemEvent") { t in
+                t.add(column: "needsSync", .boolean).notNull().defaults(to: true)
             }
         }
 

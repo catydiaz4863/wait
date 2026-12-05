@@ -43,12 +43,13 @@ Built in three slices, each installed on the phone before the next:
 
 **Done when:** I use it for a week with manual entry, and the notifications feel helpful rather than annoying.
 
-## M3 · Backend + sync
-- Worker + D1 schema mirroring the item model
-- Phone ↔ backend sync; the phone keeps a local copy (works offline)
-- Simple auth (secret device key in the Keychain)
-- **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits
-- Export all my data (JSON)
+## M3 · Backend + sync 🟡 code ready
+- ✅ Worker + D1: items stored as JSON with a revision number (`backend/migrations/0001_init.sql`)
+- ✅ Phone ↔ backend sync: the phone keeps the real copy (works offline), marks changes "needs sync", pushes them and pulls anything newer; the newest edit wins; deletes are soft so they sync
+- ✅ Auth: one secret token (Worker secret `API_TOKEN`, Keychain on the phone)
+- ✅ Settings screen (gear): cloud backup, export, notification lab
+- ✅ Export all my data (JSON), from the app or `GET /v1/export`
+- Spend guard moved to M4, where AI spending starts
 
 **Done when:** I can delete and reinstall the app and my data comes back.
 
@@ -58,6 +59,7 @@ Built in three slices, each installed on the phone before the next:
 3. **Voice:** test 2–3 transcription options on my real recordings (incl. Workers AI Whisper, which may be free); pick one
 4. **Images:** flyers and screenshots → items (R2 for storage)
 5. **Privacy:** private-capture mode + on-device sensitive-content warning
+6. **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits
 
 **Done when:** a 30-second Spanglish ramble turns into the correct items most of the time, and wrong ones take one tap to fix.
 

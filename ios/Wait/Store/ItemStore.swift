@@ -13,7 +13,7 @@ final class ItemStore {
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
 
-    private let database: AppDatabase
+    let database: AppDatabase
     private let calendar: Calendar
 
     init(database: AppDatabase, calendar: Calendar = .current) {
@@ -25,7 +25,7 @@ final class ItemStore {
     func reload() {
         do {
             items = try database.dbQueue.read { db in
-                try Item.fetchAll(db)
+                try Item.filter(Column("deletedAt") == nil).fetchAll(db)
             }
         } catch {
             print("wait.: failed to load items: \(error)")
@@ -91,7 +91,7 @@ final class ItemStore {
                 dropped.status = .dropped
                 dropped.nextCheckAt = nil
                 dropped.updatedAt = stamp
-                try dropped.update(db)
+                try Self.save(dropped, db)
                 try ItemEvent(itemId: dropped.id, kind: .dropped, detail: "let go").insert(db)
             }
         }
@@ -108,7 +108,7 @@ final class ItemStore {
             for change in changes {
                 var item = change.item
                 item.updatedAt = stamp
-                try item.update(db)
+                try Self.save(item, db)
                 try ItemEvent(itemId: item.id, kind: change.event, detail: "auto").insert(db)
             }
         }
@@ -131,10 +131,17 @@ final class ItemStore {
         mutate(moved, event: .rescheduled) { _ in }
     }
 
+    /// Hides the item. It stays in the database so the delete reaches the backup.
     func delete(_ item: Item) {
-        let id = item.id
+        var deleted = item
+        let stamp = Date()
+        deleted.deletedAt = stamp
+        deleted.nextCheckAt = nil
+        deleted.updatedAt = stamp
+        let saved = deleted
         write { db in
-            _ = try Item.deleteOne(db, key: id)
+            try Self.save(saved, db)
+            try ItemEvent(itemId: saved.id, kind: .deleted).insert(db)
         }
     }
 
@@ -146,9 +153,16 @@ final class ItemStore {
         changed.updatedAt = Date()
         let saved = changed
         write { db in
-            try saved.update(db)
+            try Self.save(saved, db)
             try ItemEvent(itemId: saved.id, kind: event).insert(db)
         }
+    }
+
+    /// Saves a changed item and marks it for the next sync.
+    /// (New rows and new events are marked by the column default.)
+    private static func save(_ item: Item, _ db: Database) throws {
+        try item.update(db)
+        try db.execute(sql: "UPDATE item SET needsSync = 1 WHERE id = ?", arguments: [item.id])
     }
 
     private func write(_ updates: (Database) throws -> Void) {
