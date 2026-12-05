@@ -18,10 +18,27 @@ final class CalendarLayoutTests: XCTestCase {
     func testTimedAndAllDaySplit() {
         let items = [timed("Dentist", (15, 0), (16, 0)), .on(9, "Laundry"), timed("Tomorrow thing", day: 10, (9, 0))]
         let day = CalendarLayout.layout(items, on: TestClock.day(9), calendar: calendar)
-        XCTAssertEqual(day.allDay.map(\.title), ["Laundry"])
-        XCTAssertEqual(day.blocks.map(\.item.title), ["Dentist"])
-        XCTAssertEqual(day.blocks.first?.start, 15 * 60)
-        XCTAssertEqual(day.blocks.first?.end, 16 * 60)
+        XCTAssertTrue(day.allDay.isEmpty)  // only things over several days go on top
+        let dentist = day.blocks.first { $0.item.title == "Dentist" }
+        XCTAssertEqual(dentist?.start, 15 * 60)
+        XCTAssertEqual(dentist?.end, 16 * 60)
+        XCTAssertNil(dentist?.softLabel)
+        let laundry = day.blocks.first { $0.item.title == "Laundry" }
+        XCTAssertEqual(laundry?.start, 9 * 60)
+        XCTAssertEqual(laundry?.softLabel, "No time yet")
+    }
+
+    func testPartOfDayAndTripsPlacement() {
+        var recital = Item.on(12, "Ballet recital", precision: .partOfDay)
+        recital.kind = .plan
+        recital.partOfDay = .afternoon
+        var trip = Item.on(12, "Miami", precision: .range)
+        trip.kind = .plan
+        trip.endAt = TestClock.day(14)
+        let day = CalendarLayout.layout([recital, trip], on: TestClock.day(12), calendar: calendar)
+        XCTAssertEqual(day.allDay.map(\.title), ["Miami"])
+        XCTAssertEqual(day.blocks.first?.start, 12 * 60)
+        XCTAssertEqual(day.blocks.first?.softLabel, "Afternoon")
     }
 
     func testDefaultLengthsAndMinimumHeight() {

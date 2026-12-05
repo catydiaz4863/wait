@@ -327,8 +327,10 @@ private struct DayColumnsView: View {
 
     @Environment(ItemStore.self) private var store
     @AppStorage("calendarHourHeight") private var savedHourHeight: Double = 52
+    /// Zoomed all the way out: the whole day fits, and stays fitted.
+    @AppStorage("calendarFitsDay") private var fitsDay = false
     @State private var hourHeight: CGFloat = 52
-    @State private var pinchStart: CGFloat?
+    @State private var pinch: Pinch?
     @State private var visible: Date?
     @State private var tracker = ScrollTracker()
     /// About a year each way from today, built once.
@@ -353,12 +355,23 @@ private struct DayColumnsView: View {
 
     private var compact: Bool { count > 3 }
 
+    /// Where a pinch started: the time under my fingers stays under them.
+    private struct Pinch {
+        let baseHeight: CGFloat
+        /// Hours after midnight under the fingers.
+        let hours: CGFloat
+        /// Fingers' height in the visible area.
+        let y: CGFloat
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let columnWidth = max((geometry.size.width - gutter) / CGFloat(count), 24)
             let showsAllDay = hasAllDay
+            let dayStart = store.dayHours().start
             let headerHeight: CGFloat = showsAllDay ? 92 : 52
-            let fitHeight = max((geometry.size.height - headerHeight - 8) / 24, 10)
+            let viewport = geometry.size.height
+            let fitHeight = max((viewport - headerHeight - 1) / 24, 8)
 
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
@@ -367,7 +380,8 @@ private struct DayColumnsView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 0) {
                                 ForEach(allDays, id: \.self) { day in
-                                    column(day, width: columnWidth, headerHeight: headerHeight, showsAllDay: showsAllDay)
+                                    column(day, width: columnWidth, headerHeight: headerHeight, showsAllDay: showsAllDay,
+                                           dayStart: dayStart)
                                         .id(day)
                                 }
                             }
@@ -385,19 +399,31 @@ private struct DayColumnsView: View {
                 .simultaneousGesture(
                     MagnifyGesture()
                         .onChanged { value in
-                            let base = pinchStart ?? hourHeight
-                            pinchStart = base
-                            hourHeight = min(max(base * value.magnification, fitHeight), Self.maxHourHeight)
+                            if pinch == nil {
+                                let y = value.startLocation.y
+                                let hours = (y - tracker.y - headerHeight) / hourHeight
+                                pinch = Pinch(baseHeight: hourHeight, hours: min(max(hours, 0), 24), y: y)
+                            }
+                            guard let pinch else { return }
+                            let height = min(max(pinch.baseHeight * value.magnification, fitHeight), Self.maxHourHeight)
+                            hourHeight = height
+                            keep(pinch, at: height, viewport: viewport, headerHeight: headerHeight, proxy: proxy)
                         }
                         .onEnded { _ in
-                            pinchStart = nil
-                            savedHourHeight = Double(hourHeight)
+                            pinch = nil
+                            fitsDay = hourHeight <= fitHeight + 0.5
+                            if !fitsDay { savedHourHeight = Double(hourHeight) }
                         }
                 )
                 .onAppear {
-                    hourHeight = min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
+                    hourHeight = fitsDay ? fitHeight : min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
                     proxy.scrollTo(firstDay, anchor: .topLeading)
-                    scrollToNow(proxy)
+                    if fitsDay { proxy.scrollTo(0, anchor: .top) } else { scrollToNow(proxy) }
+                }
+                .onChange(of: fitHeight) { _, height in
+                    // The space changed (the trip strip came or went): stay fitted.
+                    if fitsDay && pinch == nil { hourHeight = height }
+                    if hourHeight < height { hourHeight = height }
                 }
             }
         }
@@ -409,13 +435,26 @@ private struct DayColumnsView: View {
         }
     }
 
-    /// Any all-day things in the stretch around what's on screen (keeps the
-    /// strip from popping in and out while scrolling).
+    /// Pinching: scrolls so the time that was under my fingers is under them again.
+    private func keep(_ pinch: Pinch, at height: CGFloat, viewport: CGFloat, headerHeight: CGFloat, proxy: ScrollViewProxy) {
+        let hour = min(Int(pinch.hours), 23)
+        let offset = headerHeight + pinch.hours * height - pinch.y  // how far down to scroll
+        let rowTop = headerHeight + CGFloat(hour) * height - offset  // that hour's row, on screen
+        let room = viewport - height
+        guard room > 1 else { return }
+        // scrollTo lines up the same point of the row and of the screen: solve for it.
+        DispatchQueue.main.async {
+            proxy.scrollTo(hour, anchor: UnitPoint(x: 0, y: rowTop / room))
+        }
+    }
+
+    /// Any trips or multi-day things around what's on screen (keeps the strip
+    /// from popping in and out while scrolling).
     private var hasAllDay: Bool {
         let from = calendar.date(byAdding: .day, value: -14, to: firstDay) ?? firstDay
         let to = calendar.date(byAdding: .day, value: count + 14, to: firstDay) ?? firstDay
         return store.items.contains { item in
-            guard item.status != .dropped, item.timePrecision != .exact,
+            guard item.status != .dropped, item.timePrecision == .range,
                   let span = item.daySpan(in: calendar) else { return false }
             return span.last >= from && span.first <= to
         }
@@ -443,17 +482,17 @@ private struct DayColumnsView: View {
             VStack {
                 Button {
                     withAnimation(.snappy) {
-                        hourHeight = hourHeight > fitHeight + 1 ? fitHeight : 52
-                        savedHourHeight = Double(hourHeight)
+                        fitsDay.toggle()
+                        hourHeight = fitsDay ? fitHeight : max(CGFloat(savedHourHeight), 52)
                     }
                     Haptics.light()
                 } label: {
-                    Image(systemName: hourHeight > fitHeight + 1 ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                    Image(systemName: !fitsDay ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(width: 32, height: 32)
                 }
-                .accessibilityLabel(hourHeight > fitHeight + 1 ? "Fit the whole day" : "Zoom in")
+                .accessibilityLabel(!fitsDay ? "Fit the whole day" : "Zoom in")
                 Spacer(minLength: 0)
             }
             .frame(width: gutter, height: headerHeight)
@@ -463,8 +502,10 @@ private struct DayColumnsView: View {
         .frame(width: gutter)
     }
 
-    private func column(_ day: Date, width: CGFloat, headerHeight: CGFloat, showsAllDay: Bool) -> some View {
-        let laidOut = CalendarLayout.layout(store.items, on: day, calendar: calendar)
+    private func column(
+        _ day: Date, width: CGFloat, headerHeight: CGFloat, showsAllDay: Bool, dayStart: Int
+    ) -> some View {
+        let laidOut = CalendarLayout.layout(store.items, on: day, calendar: calendar, dayStart: dayStart)
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: headerHeight)
@@ -608,6 +649,8 @@ private struct BlockView: View {
     private var isPlan: Bool { item.kind == .plan }
     private var isDone: Bool { item.status == .done }
 
+    private var isSoft: Bool { block.softLabel != nil }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(item.title)
@@ -615,7 +658,7 @@ private struct BlockView: View {
                 .strikethrough(isDone)
                 .lineLimit(height >= 40 ? 2 : 1)
             if height >= 40, !compact {
-                Text(ItemFormat.scheduleLabel(for: item))
+                Text(block.softLabel ?? ItemFormat.scheduleLabel(for: item))
                     .font(.system(size: 10))
                     .opacity(0.8)
                     .lineLimit(1)
@@ -631,13 +674,21 @@ private struct BlockView: View {
         .padding(.vertical, height < 20 ? 0 : 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
-        .background(isPlan ? Theme.accent : Theme.brandSurface, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .background(isSoft ? Theme.surface : (isPlan ? Theme.accent : Theme.brandSurface),
+                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay {
+            if isSoft {
+                // No real time yet: dashed, so it doesn't look like a fixed slot.
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            }
+        }
         .overlay(alignment: .leading) {
-            if !isPlan {
+            if !isPlan && !isSoft {
                 RoundedRectangle(cornerRadius: 2).fill(Theme.accent).frame(width: 3)
             }
         }
-        .foregroundStyle(isPlan ? Theme.onAccent : Theme.text)
+        .foregroundStyle(isSoft ? Theme.text : (isPlan ? Theme.onAccent : Theme.text))
         .opacity(isDone ? 0.5 : 1)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

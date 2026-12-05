@@ -11,13 +11,16 @@ enum CalendarLayout {
         /// Side-by-side columns when things overlap: this one's column, of `columns`.
         var column = 0
         var columns = 1
+        /// No clock time: placed where it probably goes ("Evening", "No time yet"),
+        /// drawn softer, so it's on the timeline without pretending to a time.
+        var softLabel: String?
 
         var id: String { item.id }
     }
 
     struct Day: Equatable {
         let date: Date
-        /// No clock time: all-day, part of day, trips. Shown in a strip on top.
+        /// Spans more than one day (a trip, "this weekend"). Shown in a strip on top.
         var allDay: [Item] = []
         var blocks: [Block] = []
     }
@@ -33,7 +36,8 @@ enum CalendarLayout {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
-    static func layout(_ items: [Item], on date: Date, calendar: Calendar) -> Day {
+    /// `dayStart`: where things with a day but no time go (minutes after midnight).
+    static func layout(_ items: [Item], on date: Date, calendar: Calendar, dayStart: Int = 9 * 60) -> Day {
         let dayStart = calendar.startOfDay(for: date)
         guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return Day(date: dayStart) }
         var day = Day(date: dayStart)
@@ -41,10 +45,23 @@ enum CalendarLayout {
 
         for item in items where item.status != .dropped && item.deletedAt == nil {
             guard let span = item.daySpan(in: calendar), span.first <= dayStart, span.last >= dayStart else { continue }
-            guard item.timePrecision == .exact, let start = item.startAt else {
+            switch item.timePrecision {
+            case .range:
                 day.allDay.append(item)
                 continue
+            case .partOfDay:
+                // An hour at the start of that part of the day, labeled with it.
+                let window = Slotting.window(for: item.partOfDay)
+                blocks.append(Block(item: item, start: window.start, end: min(window.start + 60, 24 * 60),
+                                    softLabel: (item.partOfDay ?? .evening).label))
+                continue
+            case .day, .none:
+                blocks.append(Block(item: item, start: dayStart, end: dayStart + 60, softLabel: "No time yet"))
+                continue
+            case .exact:
+                break
             }
+            guard let start = item.startAt else { continue }
             let fallback: TimeInterval = item.kind == .plan ? 60 * 60 : 30 * 60
             let end = item.endAt.flatMap { $0 > start ? $0 : nil } ?? start.addingTimeInterval(fallback)
             let from = max(start, dayStart), to = min(end, dayEnd)
