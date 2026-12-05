@@ -90,10 +90,17 @@ struct AgendaView: View {
             SpikeView()
                 .environment(SpikeStore.shared)
         }
+        .task {
+            if await NotificationManager.shared.authorizationStatus() == .notDetermined {
+                _ = await NotificationManager.shared.requestPermission()
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             now = Date()
             store.reload()
+            // Keeps the 7-day window of briefs and sweeps rolling forward.
+            NotificationScheduler.shared.reschedule(items: store.items)
         }
     }
 

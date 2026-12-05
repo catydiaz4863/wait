@@ -24,6 +24,7 @@ enum CheckInAction: String {
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
     static let checkInCategory = "WAIT_CHECKIN"
+    static let reminderCategory = "WAIT_REMINDER"
 
     private let center = UNUserNotificationCenter.current()
 
@@ -52,7 +53,18 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             intentIdentifiers: [],
             options: [])
 
-        center.setNotificationCategories([checkIn])
+        // Heads-up before a plan: same action IDs, wording for "before" instead of "after".
+        let moveToTomorrow = UNNotificationAction(
+            identifier: CheckInAction.tomorrow.rawValue, title: "Move to tomorrow", options: [])
+        let cantMakeIt = UNNotificationAction(
+            identifier: CheckInAction.drop.rawValue, title: "Can't make it", options: [.destructive])
+        let reminder = UNNotificationCategory(
+            identifier: Self.reminderCategory,
+            actions: [moveToTomorrow, cantMakeIt],
+            intentIdentifiers: [],
+            options: [])
+
+        center.setNotificationCategories([checkIn, reminder])
     }
 
     func requestPermission() async -> Bool {
@@ -112,6 +124,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     ) {
         DispatchQueue.main.async {
             let userInfo = response.notification.request.content.userInfo
+
+            // Real items (M2+). Spike notifications carry no "source".
+            if userInfo["source"] as? String == "item", let itemID = userInfo["itemID"] as? String {
+                self.handleItemResponse(response, itemID: itemID, completion: completionHandler)
+                return
+            }
+
             guard
                 let idString = userInfo["itemID"] as? String,
                 let itemID = UUID(uuidString: idString)
@@ -140,6 +159,40 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             } else {
                 completionHandler()
             }
+        }
+    }
+
+    /// Applies a button tapped on a real item's notification, then re-plans notifications.
+    /// Usually runs in the background with the app never opening.
+    private func handleItemResponse(
+        _ response: UNNotificationResponse,
+        itemID: String,
+        completion: @escaping () -> Void
+    ) {
+        let store = ItemStore.shared
+        store.reload()
+        guard let item = store.items.first(where: { $0.id == itemID }) else {
+            completion()
+            return
+        }
+
+        switch response.actionIdentifier {
+        case CheckInAction.done.rawValue:
+            store.complete(item)
+        case CheckInAction.tomorrow.rawValue:
+            store.pushToTomorrow(item)
+        case CheckInAction.drop.rawValue:
+            store.drop(item)
+        case CheckInAction.note.rawValue:
+            if let text = (response as? UNTextInputNotificationResponse)?.userText {
+                store.addNote(item, text)
+            }
+        default:
+            break  // Tapped the notification itself: the app opens.
+        }
+
+        NotificationScheduler.shared.reschedule(items: store.items) {
+            completion()
         }
     }
 

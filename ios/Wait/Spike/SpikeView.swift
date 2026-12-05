@@ -10,12 +10,20 @@ struct SpikeView: View {
 
     @State private var permission: UNAuthorizationStatus = .notDetermined
     @State private var delay = 5
+    @State private var queued: [QueuedNotification] = []
+
+    private struct QueuedNotification: Identifiable {
+        let id: String
+        let title: String
+        let date: Date?
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 header
                 permissionSection
+                dailyLoopSection
                 itemsSection
                 logSection
                 resetSection
@@ -25,7 +33,10 @@ struct SpikeView: View {
             .foregroundStyle(Theme.text)
         }
         .tint(Theme.accent)
-        .task { await refreshPermission() }
+        .task {
+            await refreshPermission()
+            await loadQueue()
+        }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             store.reload()
@@ -77,6 +88,54 @@ struct SpikeView: View {
         .listRowBackground(Theme.surface)
     }
 
+    private var dailyLoopSection: some View {
+        Section {
+            Button("Preview today's brief (in 5s)") {
+                NotificationScheduler.shared.sendPreview(.brief, items: ItemStore.shared.items)
+                Haptics.light()
+            }
+            Button("Preview tonight's sweep (in 5s)") {
+                NotificationScheduler.shared.sendPreview(.sweep, items: ItemStore.shared.items)
+                Haptics.light()
+            }
+            Button("Refresh queue") {
+                Task { await loadQueue() }
+            }
+            if queued.isEmpty {
+                Text("Nothing queued.")
+                    .foregroundStyle(Theme.secondaryText)
+            } else {
+                ForEach(queued.prefix(15)) { entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title)
+                        if let date = entry.date {
+                            Text(date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Daily loop")
+        } footer: {
+            Text("\(queued.count) notifications queued for the next 7 days (showing up to 15).")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private func loadQueue() async {
+        let requests = await NotificationScheduler.shared.pending()
+        queued = requests
+            .map { request in
+                QueuedNotification(
+                    id: request.identifier,
+                    title: request.content.title,
+                    date: (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate())
+            }
+            .sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
+    }
+
     private var itemsSection: some View {
         Section {
             Stepper("Ping after \(delay)s", value: $delay, in: 3...60)
@@ -117,6 +176,8 @@ struct SpikeView: View {
             Button("Reset everything", role: .destructive) {
                 NotificationManager.shared.cancelAll()
                 store.reset()
+                // Put the real daily loop back after clearing everything.
+                NotificationScheduler.shared.reschedule(items: ItemStore.shared.items)
             }
         }
         .listRowBackground(Theme.surface)

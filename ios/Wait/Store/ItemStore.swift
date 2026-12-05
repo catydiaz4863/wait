@@ -10,6 +10,9 @@ final class ItemStore {
 
     private(set) var items: [Item] = []
 
+    /// Called after every saved change, e.g. to re-plan notifications.
+    @ObservationIgnored var onChange: (([Item]) -> Void)?
+
     private let database: AppDatabase
     private let calendar: Calendar
 
@@ -64,6 +67,18 @@ final class ItemStore {
         }
     }
 
+    func addNote(_ item: Item, _ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        mutate(item, event: .edited) { item in
+            if let existing = item.note, !existing.isEmpty {
+                item.note = existing + "\n" + trimmed
+            } else {
+                item.note = trimmed
+            }
+        }
+    }
+
     func pushToTomorrow(_ item: Item) {
         let moved = item.movedToTomorrow(now: Date(), calendar: calendar)
         mutate(moved, event: .rescheduled) { _ in }
@@ -98,5 +113,6 @@ final class ItemStore {
             print("wait.: failed to save: \(error)")
         }
         reload()
+        onChange?(items)
     }
 }

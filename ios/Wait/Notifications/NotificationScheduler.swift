@@ -1,0 +1,101 @@
+import Foundation
+import UserNotifications
+
+/// Syncs the planner's output to iOS. Safe to call often: IDs are deterministic,
+/// so re-adding replaces, and anything no longer planned is removed.
+final class NotificationScheduler {
+    static let shared = NotificationScheduler()
+
+    private let center = UNUserNotificationCenter.current()
+
+    func reschedule(items: [Item], now: Date = Date(), completion: (() -> Void)? = nil) {
+        let plan = NotificationPlanner.plan(items: items, now: now)
+        let plannedIDs = Set(plan.map(\.id))
+        let openItemIDs = Set(items.filter { $0.status == .open || $0.status == .waiting }.map(\.id))
+        let prefix = NotificationPlanner.idPrefix
+
+        center.getPendingNotificationRequests { pending in
+            let stale = pending.map(\.identifier).filter { $0.hasPrefix(prefix) && !plannedIDs.contains($0) }
+            self.center.removePendingNotificationRequests(withIdentifiers: stale)
+
+            let group = DispatchGroup()
+            for planned in plan {
+                group.enter()
+                self.center.add(Self.request(for: planned)) { error in
+                    if let error { print("wait.: failed to schedule \(planned.id): \(error)") }
+                    group.leave()
+                }
+            }
+
+            // Clear already-delivered notifications for things that are done or dropped,
+            // so the lock screen doesn't ask about something already answered.
+            group.enter()
+            self.center.getDeliveredNotifications { delivered in
+                let answered = delivered.compactMap { notification -> String? in
+                    let request = notification.request
+                    guard request.identifier.hasPrefix(prefix),
+                          let itemID = request.content.userInfo["itemID"] as? String,
+                          !openItemIDs.contains(itemID) else { return nil }
+                    return request.identifier
+                }
+                self.center.removeDeliveredNotifications(withIdentifiers: answered)
+                group.leave()
+            }
+
+            group.notify(queue: .main) { completion?() }
+        }
+    }
+
+    /// Lab: send today's brief or tonight's sweep a few seconds from now, as it would look.
+    func sendPreview(_ kind: PlannedNotification.Kind, items: [Item], in seconds: TimeInterval = 5) {
+        let now = Date()
+        let preview: PlannedNotification?
+        switch kind {
+        case .brief: preview = NotificationPlanner.brief(items: items, at: now)
+        case .sweep: preview = NotificationPlanner.sweep(items: items, at: now)
+        case .reminder, .checkIn: preview = nil
+        }
+        let planned = preview ?? PlannedNotification(
+            id: "", kind: kind, fireDate: now,
+            title: kind == .brief ? "Today · nothing yet" : "How'd today go?",
+            body: "(Nothing to report: this one would be skipped.)",
+            itemID: nil)
+
+        let content = Self.content(for: planned)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        center.add(UNNotificationRequest(identifier: "lab.preview.\(kind.rawValue)", content: content, trigger: trigger))
+    }
+
+    /// Lab: what's queued right now.
+    func pending() async -> [UNNotificationRequest] {
+        await center.pendingNotificationRequests()
+            .filter { $0.identifier.hasPrefix(NotificationPlanner.idPrefix) }
+    }
+
+    // MARK: - Building requests
+
+    private static func request(for planned: PlannedNotification) -> UNNotificationRequest {
+        let parts = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second], from: planned.fireDate)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        return UNNotificationRequest(identifier: planned.id, content: content(for: planned), trigger: trigger)
+    }
+
+    private static func content(for planned: PlannedNotification) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = planned.title
+        content.body = planned.body
+        content.sound = .default
+        content.threadIdentifier = planned.kind.rawValue
+
+        switch planned.kind {
+        case .checkIn: content.categoryIdentifier = NotificationManager.checkInCategory
+        case .reminder: content.categoryIdentifier = NotificationManager.reminderCategory
+        case .brief, .sweep: break
+        }
+        if let itemID = planned.itemID {
+            content.userInfo = ["source": "item", "itemID": itemID]
+        }
+        return content
+    }
+}

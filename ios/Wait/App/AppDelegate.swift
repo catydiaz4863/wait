@@ -13,6 +13,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // The notification delegate must be set before launch finishes,
         // or actions tapped while the app was closed are never delivered.
         NotificationManager.shared.configure()
+
+        // Every change to items re-plans the brief, sweep, reminders and check-ins.
+        let store = ItemStore.shared
+        store.onChange = { items in
+            NotificationScheduler.shared.reschedule(items: items)
+        }
+        NotificationScheduler.shared.reschedule(items: store.items)
         return true
     }
 }
