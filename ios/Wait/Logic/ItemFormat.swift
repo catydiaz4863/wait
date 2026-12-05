@@ -47,6 +47,51 @@ enum ItemFormat {
         }
     }
 
+    /// The left-hand column of today's schedule: "11:00 AM", "Evening", "All day".
+    static func scheduleLabel(for item: Item) -> String {
+        switch item.timePrecision {
+        case .exact:
+            return item.startAt?.formatted(date: .omitted, time: .shortened) ?? ""
+        case .partOfDay:
+            return item.partOfDay?.label ?? "Today"
+        case .range:
+            return "All day"
+        case .day, .none:
+            return "Any time"
+        }
+    }
+
+    /// "7:00 – 8:30 PM", "Evening", "Dec 20 – Dec 27", or nil for a plain day.
+    static func timeOfDay(for item: Item) -> String? {
+        guard let start = item.startAt else { return nil }
+        switch item.timePrecision {
+        case .exact:
+            let from = start.formatted(date: .omitted, time: .shortened)
+            guard let end = item.endAt else { return from }
+            return "\(from) – \(end.formatted(date: .omitted, time: .shortened))"
+        case .partOfDay:
+            return item.partOfDay?.label
+        case .range:
+            guard let end = item.endAt else { return nil }
+            let style = Date.FormatStyle().month(.abbreviated).day()
+            return "\(start.formatted(style)) – \(end.formatted(style))"
+        case .day, .none:
+            return nil
+        }
+    }
+
+    /// "Today", "Tomorrow", "In 8 days".
+    static func relativeDay(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        switch days {
+        case ..<0: return days == -1 ? "Yesterday" : "\(-days) days ago"
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        default: return "In \(days) days"
+        }
+    }
+
     /// Section header for a day in the next 7 days.
     static func dayHeader(_ day: Date, now: Date, calendar: Calendar = .current) -> String {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))

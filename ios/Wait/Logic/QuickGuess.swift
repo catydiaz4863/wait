@@ -96,7 +96,7 @@ struct QuickGuess: Equatable {
 
     // MARK: Relative times
 
-    private static let relativePattern = try! NSRegularExpression(pattern: #"""
+    static let relativePattern = try! NSRegularExpression(pattern: #"""
         \b(?:in|en)\s+
         (?:(\d+(?:\.\d+)?)\s*|(an?|one|un|una|half\ an?|media|a\ couple\ of|a\ couple|couple\ of|couple|a\ few|
         two|three|four|five|ten|fifteen|twenty|thirty|forty[-\ ]five|dos|tres|cuatro|cinco|diez|quince|veinte|treinta)\s+)
@@ -136,7 +136,7 @@ struct QuickGuess: Equatable {
 
     // MARK: Clock times
 
-    private static let clockPattern = try! NSRegularExpression(pattern: #"""
+    static let clockPattern = try! NSRegularExpression(pattern: #"""
         (?:\bat\s+|\ba\s+las?\s+|@\s*)
         (\d{1,2})(?::(\d{2}))?(?:\s+y\s+(media|cuarto))?
         (?:\s*(am|pm|a\.m\.|p\.m\.|de\ la\ mañana|de\ la\ manana|de\ la\ tarde|de\ la\ noche))?

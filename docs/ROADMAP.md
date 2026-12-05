@@ -34,6 +34,7 @@ Built in three slices, each installed on the phone before the next:
 - **Slice 2 — the daily loop** · ✅ running on my iPhone: 8 am brief, 8 pm sweep, 1-hour heads-up + "did it happen?" for anything with an exact time, quiet hours 10 pm–7:30 am, answer from the notification
 - **Slice 3 — leftovers + rewards** · 🟡 code ready: musts carry forward ("Still on?" after 3 days); missed nice-to-haves lose their date and come back in 1 week → 2 weeks → final Keep/Drop (unanswered = dropped); waiting-on every 3 days; money weekly; sweep buttons (Carry it all / Let the nice stuff go); rolling 7-day done count
 - **Slice 4 — timed to-dos** · ✅ works on my phone: "in an hour", "in 20 min", "at 3", "tonight at 8", "a las 8 de la noche", "mañana" read as I type; a to-do with a time pings at that time (✓ Done · ⏰ 15 min · Tomorrow), even in quiet hours
+- **Slice 5 — new look** · 🟡 code ready: tabs (Home · Calendar · To-dos); Home = "Your day" with today's schedule + to-dos, upcoming plans on date tiles, "Waiting for an update" with pills; month calendar with dots; titles cleaned on save ("i gotta wash the dishes in an hour" → "Wash the dishes")
 
 - Item model: kind, firmness (tentative / flexible / 🔒 locked), importance (must / nice), fuzzy time, state, `next_check_at`, history
 - Quick add by typing (simple, structured)

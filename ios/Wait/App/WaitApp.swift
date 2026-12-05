@@ -6,7 +6,7 @@ struct WaitApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AgendaView()
+            RootView()
                 .environment(ItemStore.shared)
                 .environment(SyncService.shared)
         }

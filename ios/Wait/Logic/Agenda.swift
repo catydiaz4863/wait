@@ -23,6 +23,21 @@ struct Agenda {
     /// Completed in the last 7 days. A rolling count: it never drops to zero overnight.
     var doneThisWeek = 0
 
+    /// Today, split for the home screen: plans and things with a time (the day's
+    /// schedule), and everything else (a checklist, carried-over things first).
+    var todaySchedule: [Item] = []
+    var todayTodos: [Item] = []
+
+    /// Dated plans after today, soonest first (no limit on how far ahead).
+    var upcomingPlans: [Item] {
+        (upcoming.flatMap(\.items) + later).filter { $0.kind == .plan }
+    }
+
+    /// Dated to-dos after today, soonest first.
+    var upcomingTodos: [Item] {
+        (upcoming.flatMap(\.items) + later).filter { $0.kind != .plan }
+    }
+
     var isEmpty: Bool {
         today.isEmpty && doneToday.isEmpty && upcoming.isEmpty
             && waiting.isEmpty && anytime.isEmpty && later.isEmpty
@@ -99,6 +114,16 @@ struct Agenda {
         agenda.waiting.sort(by: mustFirstThenNewest)
         agenda.anytime.sort(by: mustFirstThenNewest)
         agenda.later.sort(by: byTime)
+
+        for item in agenda.today {
+            let scheduled = !item.isOverdue(now: now, calendar: calendar)
+                && (item.kind == .plan || [.exact, .partOfDay, .range].contains(item.timePrecision))
+            if scheduled {
+                agenda.todaySchedule.append(item)
+            } else {
+                agenda.todayTodos.append(item)
+            }
+        }
         return agenda
     }
 }

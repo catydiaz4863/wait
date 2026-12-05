@@ -4,11 +4,14 @@ import SwiftUI
 struct ItemEditorView: View {
     enum Target: Identifiable {
         case new
+        /// New, already on a day (from the calendar).
+        case newOn(Date)
         case edit(Item)
 
         var id: String {
             switch self {
             case .new: return "new"
+            case .newOn(let day): return "new-\(day.timeIntervalSince1970)"
             case .edit(let item): return item.id
             }
         }
@@ -41,7 +44,12 @@ struct ItemEditorView: View {
             return nil
         }()
         _title = State(initialValue: item?.title ?? "")
-        _when = State(initialValue: item.map(WhenSelection.from) ?? WhenSelection())
+        if case .newOn(let day) = target {
+            _when = State(initialValue: WhenSelection(kind: .custom, date: day, mode: .allDay))
+            _touched = State(initialValue: [.when])  // I picked the day: guesses leave it alone
+        } else {
+            _when = State(initialValue: item.map(WhenSelection.from) ?? WhenSelection())
+        }
         _kind = State(initialValue: item?.kind ?? .task)
         _importance = State(initialValue: item?.importance ?? .nice)
         _firmness = State(initialValue: item?.firmness ?? .flexible)
@@ -50,8 +58,17 @@ struct ItemEditorView: View {
     }
 
     private var isNew: Bool {
-        if case .new = target { return true }
-        return false
+        if case .edit = target { return false }
+        return true
+    }
+
+    /// New items get a cleaned-up title: no filler, and no time words when the
+    /// When chips were filled in from them.
+    private var savedTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isNew else { return trimmed }
+        let timeFromText = !touched.contains(.when) && when.kind != .none
+        return TitleCleanup.clean(trimmed, removingTime: timeFromText)
     }
 
     private var canSave: Bool {
@@ -67,6 +84,10 @@ struct ItemEditorView: View {
                         .focused($titleFocused)
                         .submitLabel(.done)
                         .onSubmit { if canSave { save() } }
+                } footer: {
+                    if isNew, canSave, savedTitle != title.trimmingCharacters(in: .whitespacesAndNewlines) {
+                        Text("Saves as \u{201C}\(savedTitle)\u{201D}")
+                    }
                 }
 
                 Section("When") {
@@ -178,11 +199,11 @@ struct ItemEditorView: View {
 
         var item: Item
         switch target {
-        case .new: item = Item(title: trimmed)
+        case .new, .newOn: item = Item(title: trimmed)
         case .edit(let existing): item = existing
         }
 
-        item.title = trimmed
+        item.title = savedTitle
         item.kind = kind
         item.importance = importance
         item.firmness = kind == .plan ? firmness : .flexible
