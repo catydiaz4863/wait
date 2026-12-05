@@ -26,7 +26,11 @@ struct HomeView: View {
 
         NavigationStack {
             List {
-                header
+                header(agenda)
+
+                if let next = Today.next(store.items, now: now) {
+                    upNext(next)
+                }
 
                 if let picked {
                     pickedSection(picked)
@@ -45,9 +49,14 @@ struct HomeView: View {
                             .foregroundStyle(Theme.secondaryText)
                             .listRowBackground(Theme.surface)
                     }
-                    ForEach(agenda.todaySchedule) { item in
-                        ScheduleRowView(item: item, now: now, links: links(for: item))
-                            .itemRowActions(item, store: store) { editorTarget = .edit(item) }
+                    ForEach(Today.timeline(agenda.todaySchedule, now: now, calendar: .current)) { row in
+                        switch row {
+                        case .now:
+                            NowLine(now: now)
+                        case .item(let item, let past):
+                            ScheduleRowView(item: item, now: now, links: past ? [] : links(for: item), isPast: past)
+                                .itemRowActions(item, store: store) { editorTarget = .edit(item) }
+                        }
                     }
                     ForEach(agenda.todayTodos) { item in
                         ItemRowView(item: item, now: now, showsDay: false, links: links(for: item)) {
@@ -263,33 +272,87 @@ struct HomeView: View {
 
     // MARK: - Top
 
-    private var header: some View {
+    private func header(_ agenda: Agenda) -> some View {
         Section {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
                     Text("wait.")
                         .font(Theme.wordmark(size: 22))
                         .foregroundStyle(Theme.accent)
-                    Text(now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(Theme.text)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
+                    Spacer()
+                    Button {
+                        showsSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.title3)
+                            .foregroundStyle(Theme.text)
+                            .padding(6)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Settings")
                 }
-                Spacer()
-                Button {
-                    showsSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.title3)
-                        .foregroundStyle(Theme.text)
-                        .padding(8)
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Today.greeting(at: now, calendar: .current))
+                            .font(.largeTitle.weight(.bold))
+                            .foregroundStyle(Theme.text)
+                            .minimumScaleFactor(0.7)
+                            .lineLimit(1)
+                        Text(now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+                             + " · " + Today.summary(agenda))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                    if let progress = Today.progress(agenda) {
+                        ProgressRing(progress: progress)
+                    }
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Settings")
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 0))
+            .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 4, trailing: 0))
+        }
+    }
+
+    /// "Up next · in 25 min": the next timed thing, with where and what to bring.
+    private func upNext(_ item: Item) -> some View {
+        Section {
+            Button { editorTarget = .edit(item) } label: {
+                HStack(spacing: 14) {
+                    VStack(spacing: 0) {
+                        Text(item.startAt?.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) ?? "")
+                            .font(.title3.weight(.bold))
+                            .monospacedDigit()
+                        Text(item.startAt?.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter) ?? "")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .frame(width: 58, height: 58)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .foregroundStyle(Theme.onAccent)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Up next · " + Today.countdown(to: item.startAt ?? now, now: now))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                        Text(item.title)
+                            .font(.headline)
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(2)
+                        if let place = item.location {
+                            Text("📍 \(place)")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                                .lineLimit(1)
+                        }
+                        LinkLines(lines: links(for: item))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(Theme.brandSurface)
         }
     }
 
@@ -361,6 +424,8 @@ struct ScheduleRowView: View {
     let now: Date
     /// Lines from my lists ("🛒 While you're there: conditioner").
     var links: [String] = []
+    /// Already over: faded, above the now line.
+    var isPast = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -399,6 +464,7 @@ struct ScheduleRowView: View {
         }
         .fixedSize(horizontal: false, vertical: true)  // the line matches the text's height
         .padding(.vertical, 4)
+        .opacity(isPast ? 0.45 : 1)
     }
 
     private var detail: String? {
@@ -454,6 +520,53 @@ struct PlanRowView: View {
         let when = item.startAt.map { ItemFormat.relativeDay($0, now: now) }
         return [ItemFormat.timeOfDay(for: item), when, item.location.map { "📍 \($0)" }]
             .compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// The "now" line in today's timeline.
+struct NowLine: View {
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(now.formatted(date: .omitted, time: .shortened))
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(Color.red)
+                .frame(width: 76, alignment: .leading)
+            Circle().fill(Color.red).frame(width: 7, height: 7)
+            Rectangle().fill(Color.red.opacity(0.7)).frame(height: 1.5)
+        }
+        .listRowBackground(Theme.surface)
+        .listRowSeparator(.hidden)
+        .accessibilityLabel("Now, \(now.formatted(date: .omitted, time: .shortened))")
+    }
+}
+
+/// "3 of 5 done" as a ring.
+struct ProgressRing: View {
+    let progress: Today.Progress
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Theme.chip, lineWidth: 6)
+            Circle()
+                .trim(from: 0, to: progress.fraction)
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.snappy, value: progress.fraction)
+            VStack(spacing: 0) {
+                Text("\(progress.done)/\(progress.total)")
+                    .font(.subheadline.weight(.bold))
+                    .monospacedDigit()
+                Text("done")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .frame(width: 58, height: 58)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(progress.label)
     }
 }
 
