@@ -1,0 +1,79 @@
+# wait. — Roadmap (v0)
+
+**Companion to:** [`PRD.md`](./PRD.md) · Last updated 2026-12-05
+
+**Ordering principle:** get the **"did it happen?" loop onto my phone as early as possible**, then make capture effortless, then add the rest. Each milestone ends with something I actually use, so I find out early what works.
+
+Development happens on a **free Apple account** (app reinstalled from Xcode every 7 days). Move to the **$99/yr program** at Milestone 6, once I'm using it daily.
+
+---
+
+## M0 · Setup
+- Xcode project (SwiftUI), repo structure (`ios/`, `backend/`, `docs/`)
+- Cloudflare account, empty Worker deployed
+- Design tokens for the palette (light + dark)
+
+**Done when:** a blank "wait." app runs on my iPhone.
+
+## M1 · Spike: notification buttons ⚠️ highest risk
+- A local notification with **Done · Tomorrow · Drop** buttons
+- Tapping a button **while the app is closed** updates stored data
+- A notification with a text-reply action
+- Check behavior on the lock screen, in banners, and in Notification Center
+
+**Done when:** I can mark something done from the lock screen without the app opening, reliably, 10 times in a row.
+**If it fails:** rethink the interaction before building anything else.
+
+## M2 · Items + the daily loop (on-device only, no AI yet)
+- Item model: kind, firmness (tentative / flexible / 🔒 locked), importance (must / nice), fuzzy time, state, `next_check_at`, history
+- Quick add by typing (simple, structured)
+- Agenda screen: Today · Next 7 days · Open loops & money
+- Scheduler on the phone: check-ins, **8 am brief**, **8 pm sweep**, quiet hours
+- Leftovers logic: musts carry forward; nice items use spaced resurfacing
+- Done list + completion haptic
+
+**Done when:** I use it for a week with manual entry, and the notifications feel helpful rather than annoying.
+
+## M3 · Backend + sync
+- Worker + D1 schema mirroring the item model
+- Phone ↔ backend sync; the phone keeps a local copy (works offline)
+- Simple auth (secret device key in the Keychain)
+- **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits
+- Export all my data (JSON)
+
+**Done when:** I can delete and reinstall the app and my data comes back.
+
+## M4 · AI capture
+1. **Eval set first:** 20–30 real examples (brain dumps, pasted texts, Spanglish, flyers) with the expected items
+2. **Text → items:** extraction with structured output; auto-save + undo; one follow-up question only when it matters; link to existing items and people
+3. **Voice:** test 2–3 transcription options on my real recordings (incl. Workers AI Whisper, which may be free); pick one
+4. **Images:** flyers and screenshots → items (R2 for storage)
+5. **Privacy:** private-capture mode + on-device sensitive-content warning
+
+**Done when:** a 30-second Spanglish ramble turns into the correct items most of the time, and wrong ones take one tap to fix.
+
+## M5 · Ask wait.
+- Availability questions ("free Saturday?", "what's next week look like?"): AI parses the question, code computes the answer
+- Conflict indicators: soft ⚠️, hard warnings for 🔒 locked plans (Keep · Move · Drop)
+- Money: IOUs both directions, recurring bills/subscriptions, the "still paying for this?" audit
+- Workouts: recurring yes/no
+
+**Done when:** I stop opening anything else to check if I'm free.
+
+## M6 · Daily driver
+- Join the Apple Developer Program ($99/yr)
+- Push notifications from the Worker (APNs), so check-ins can reflect fresh data even if the app hasn't run
+- Install via TestFlight / long-lived build (no more 7-day reinstalls)
+- Two weeks of dogfooding; tune intervals, copy, and timing
+
+**Done when:** I've used it daily for two weeks and want to keep using it.
+
+## Later (not scheduled)
+- Home screen / lock screen / **interactive** widgets
+- Share extension (share a screenshot straight to wait.)
+- Siri / Shortcuts / Action Button capture
+- Optional "add to Google Calendar" export
+- Pattern insights ("you've rescheduled the dentist 3×")
+- Rewards beyond the done list
+- Profile import (e.g. a ChatGPT-written summary)
+- Settings for brief times, quiet hours, intervals

@@ -115,16 +115,17 @@ Answered **directly from the notification** via long-press / expand action butto
 | Loop follow-up | "Still waiting on Hannah for the photoshoot date?" | Got it · Still waiting · Drop |
 
 Plus:
-- **Morning brief** (one notification): today's plans, fuzzy plans, musts due.
-- **End-of-day sweep** (one notification): "7 done today ✨ · 2 left: rent (carrying over), closet (drop it?)". Close the day in one or two taps.
+- **Morning brief** at **8:00 am** (one notification): today's plans, fuzzy plans, musts due.
+- **End-of-day sweep** at **8:00 pm** (one notification): "7 done today ✨ · 2 left: rent (carrying over), closet (drop it?)". Close the day in one or two taps.
 
 **Notification rules:**
 - Content first, personality second. The info must be readable on the lock screen without opening.
 - Every notification is actionable with one gesture.
-- `must` items escalate gently, then cap. `nice` items get about two chances, then quietly expire.
+- `must` items escalate gently, then cap. `nice` items follow **spaced resurfacing** (§5.5): weeks apart, never daily, then dropped.
 - "Tomorrow" pushed repeatedly triggers a different question: "Keep, reschedule, or drop?"
 - Batch where possible. No notification for something that can wait for the next brief.
-- Quiet hours. I rarely use Focus modes, so wait. needs its own.
+- Quiet hours. I rarely use Focus modes, so wait. needs its own. Default **10:00 pm – 7:30 am** (assumption, adjustable).
+- All times are editable in settings later; the defaults above are the v1 starting point.
 
 ### 5.3 The app (secondary surface)
 
@@ -146,7 +147,13 @@ One agenda screen, no navigation maze:
 ### 5.5 Leftovers & decay
 
 - Unfinished `must` → carried to tomorrow, shown in the sweep.
-- Unfinished `nice` → offered "drop it?", then auto-dropped after N chances.
+- Unfinished `nice` → **spaced resurfacing**, like a flashcard deck:
+  - It comes back at growing intervals, roughly **1 week → 2 weeks**, never daily.
+  - Each "Not now" pushes it to the next, longer interval.
+  - After **2 reminders**, one last question: *"Still want to [buy clothes]? Keep · Drop"*. No answer = dropped, quietly.
+  - "Keep" restarts it at a longer interval.
+  - Items with a natural timeframe ("this weekend", "before the trip") use that instead of fixed intervals.
+  - **Learns over time:** if I keep pushing a type of item, its intervals widen; if I act on the first reminder, they stay short. Starts as simple rules, tuned from logged history.
 - Coming back after days away → a "welcome back" triage of what's still live, not a backlog.
 
 ### 5.6 Done list (the reward that already fits)
@@ -193,7 +200,7 @@ One agenda screen, no navigation maze:
 
 - Home screen and lock screen widgets (incl. interactive)
 - Native share extension, Siri / App Intents
-- Optional "add to Google Calendar" per plan; reading phone calendars
+- Optional "add to Google Calendar" per plan (export only, never import)
 - **Pattern insights** ("you've rescheduled the dentist 3 times", "Hannah usually confirms last minute"). Computed deterministically from item history; the LLM only phrases them. History is logged from day one so this is possible later.
 - Rewards beyond the done list
 - Optional personal-profile import (e.g. a ChatGPT-written summary)
@@ -213,7 +220,12 @@ One agenda screen, no navigation maze:
 - **Platform:** iPhone only. I have a Mac.
 - **Budget:** target about $0–5/month in usage. Hard ceiling $20/month. The Apple Developer Program ($99/yr) is accepted once I use wait. daily; develop on a free account until then.
 - **Cost safety:** provider-side spend limits plus wait.'s own daily usage cap.
-- **Privacy:** wait. owns all data, independent of AI provider. I can view, edit, export, and delete anything. Clear rules on what gets sent to external AI services.
+- **Privacy:** wait. owns all data, independent of AI provider. I can view, edit, export, and delete anything.
+- **AI sharing rules:**
+  - **Default: everything can be sent to AI** for processing.
+  - **Opt-out per capture:** saying or tapping "don't send to AI" / 🔒 Private keeps that capture on the phone. It's processed on-device (Apple's on-device speech and, where available, on-device AI) or saved as-is for me to fill in.
+  - **Sensitive-content warning:** before sending, wait. checks **on the phone** for things like medical, legal, or ID documents and asks: *"This looks like medical info. Send to AI? · Keep private"*. The check must happen on-device; otherwise the data has already left.
+  - Voice note: private mode must be chosen *before* recording, because cloud transcription already sends the audio.
 - **Language:** English, Spanish, and mixed, both in and out.
 
 ## 9. Technical direction (preliminary, not decided)
@@ -223,7 +235,7 @@ One agenda screen, no navigation maze:
 | Client | **Native Swift / SwiftUI** (decided). Notifications, widgets, share extension, Siri/App Intents, speech, and calendar access are all native iOS features; React Native would still need Swift for most of them. Local storage via SwiftData or SQLite. |
 | Backend | **Cloudflare Workers (TypeScript)** (decided). Hides API keys, calls AI providers, runs the check-in scheduler via Cron Triggers, sends push via APNs. |
 | Data | **Cloudflare D1** (SQLite) as source of truth, **R2** for captured images and audio, and a local copy on the phone for instant, offline reads. |
-| Calendar | **wait. owns personal plans.** Google Calendar is optional export only. The phone's calendars could be read on-device (no Google sign-in) if needed. |
+| Calendar | **wait. owns personal plans. No importing** from any calendar. Optional per-plan "add to Google Calendar" export later. |
 | Transcription | Hosted Whisper-class / OpenAI speech-to-text, to be tested on my real Spanglish recordings. Free-tier alternatives compared. |
 | LLM | Small, cheap model for extraction and Q&A, with structured outputs and a thin provider abstraction. Also does vision for images. Estimated under $1–2/month at my volume. Chosen by testing on my own examples. |
 | Notifications | Local notifications (free account) first; server push via APNs once on the paid account. |
@@ -237,11 +249,9 @@ One agenda screen, no navigation maze:
 
 ## 11. Open questions
 
-- [ ] Exact times for the morning brief and end-of-day sweep, and quiet hours
-- [ ] How many chances a `nice` item gets before auto-dropping
-- [ ] Data sent to AI providers: everything, or redact certain categories?
-- [ ] Semantic colors for conflict / done / attention
-- [ ] Whether to import existing phone/Google calendar events at all in v1
+- [ ] Semantic colors for conflict / done / attention (during design)
+- [ ] Exact starting intervals for spaced resurfacing (tune while dogfooding)
+- [ ] Confirm quiet hours default
 
 ## 12. Decision log
 
@@ -260,4 +270,8 @@ One agenda screen, no navigation maze:
 | 2026-12-05 | iPhone only. Free Apple account during development, $99/yr once used daily. |
 | 2026-12-05 | Backend on **Cloudflare** (Workers + D1 + R2 + Cron Triggers). |
 | 2026-12-05 | Client in **native Swift / SwiftUI**. |
+| 2026-12-05 | Morning brief 8:00 am, end-of-day sweep 8:00 pm; editable later. |
+| 2026-12-05 | `nice` items use spaced resurfacing (weeks apart, 2 reminders + final keep/drop), learning over time. |
+| 2026-12-05 | Everything may go to AI by default; per-capture private mode; on-device warning for sensitive content. |
+| 2026-12-05 | No calendar imports in v1 (or planned). Google Calendar export only, later. |
 | 2026-12-05 | wait. guesses (importance, kind, time), I correct. Pattern learning later, built on logged history. |
