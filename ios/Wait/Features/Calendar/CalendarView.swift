@@ -49,6 +49,12 @@ struct CalendarView: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+                .onChange(of: modeRaw) { _, raw in
+                    // The week view opens on the week's first day.
+                    if raw == Mode.week.rawValue {
+                        selected = CalendarLayout.weekStart(for: selected, calendar: calendar)
+                    }
+                }
 
                 switch mode {
                 case .month:
@@ -57,17 +63,12 @@ struct CalendarView: View {
                         open: { editorTarget = .edit($0) }, new: { editorTarget = .newOn($0) })
                 case .week:
                     DayColumnsView(
-                        days: CalendarLayout.days(
-                            from: CalendarLayout.weekStart(for: selected, calendar: calendar), count: 7, calendar: calendar),
-                        now: now, compact: true,
-                        open: { editorTarget = .edit($0) }, new: { editorTarget = .newAt($0) },
-                        move: { step in shift(days: 7 * step) })
+                        count: 7, firstDay: $selected, now: now,
+                        open: { editorTarget = .edit($0) }, new: { editorTarget = .newAt($0) })
                 case .threeDay:
                     DayColumnsView(
-                        days: CalendarLayout.days(from: selected, count: 3, calendar: calendar),
-                        now: now, compact: false,
-                        open: { editorTarget = .edit($0) }, new: { editorTarget = .newAt($0) },
-                        move: { step in shift(days: 3 * step) })
+                        count: 3, firstDay: $selected, now: now,
+                        open: { editorTarget = .edit($0) }, new: { editorTarget = .newAt($0) })
                 case .agenda:
                     AgendaModeView(now: now, open: { editorTarget = .edit($0) })
                 }
@@ -118,10 +119,14 @@ struct CalendarView: View {
         Haptics.light()
     }
 
+    /// "Today": the week view starts at the week's first day, the others at today.
     private func jump(to date: Date) {
+        let day = mode == .week
+            ? CalendarLayout.weekStart(for: date, calendar: calendar)
+            : calendar.startOfDay(for: date)
         withAnimation(.snappy) {
             grid = MonthGrid(containing: date, calendar: calendar)
-            selected = calendar.startOfDay(for: date)
+            selected = day
         }
     }
 }
@@ -286,189 +291,296 @@ private struct MonthModeView: View {
 
 // MARK: - Week and 3 Day
 
-/// Days side by side on an hour timeline: all-day things in a strip on top,
-/// timed things as blocks, a line at the current time. Tap an empty hour to add
-/// a plan there; swipe sideways to move.
+/// How far the timeline has scrolled down, for the pinned date row. Its own
+/// object so only the pinned parts redraw while scrolling.
+@Observable
+private final class ScrollTracker {
+    var y: CGFloat = 0
+}
+
+private struct ScrollYKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Keeps a view at the top of the timeline while the hours scroll under it.
+private struct Pinned: ViewModifier {
+    let tracker: ScrollTracker
+
+    func body(content: Content) -> some View {
+        content.offset(y: max(0, -tracker.y))
+    }
+}
+
+/// Days side by side on an hour timeline, flowing sideways one day at a time
+/// (snapping to day edges): all-day things on top, timed things as blocks, a
+/// line at the current time. Pinch to fit the whole day or spread it out; tap an
+/// empty spot to add a plan there.
 private struct DayColumnsView: View {
-    let days: [Date]
+    /// Days on screen at once: 7 (Week) or 3.
+    let count: Int
+    /// The first day on screen. Changes as I scroll; set it to move.
+    @Binding var firstDay: Date
     let now: Date
-    /// Week: narrow columns, shorter labels.
-    let compact: Bool
     let open: (Item) -> Void
     let new: (Date) -> Void
-    let move: (Int) -> Void
 
     @Environment(ItemStore.self) private var store
+    @AppStorage("calendarHourHeight") private var savedHourHeight: Double = 52
+    @State private var hourHeight: CGFloat = 52
+    @State private var pinchStart: CGFloat?
+    @State private var visible: Date?
+    @State private var tracker = ScrollTracker()
+    /// About a year each way from today, built once.
+    @State private var allDays: [Date]
+
     private let calendar = Calendar.current
-    private let hourHeight: CGFloat = 52
     private let gutter: CGFloat = 40
+    private static let maxHourHeight: CGFloat = 120
 
-    var body: some View {
-        let laidOut = days.map { CalendarLayout.layout(store.items, on: $0, calendar: calendar) }
-
-        VStack(spacing: 0) {
-            header
-            if laidOut.contains(where: { !$0.allDay.isEmpty }) {
-                allDayStrip(laidOut)
-            }
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    ZStack(alignment: .topLeading) {
-                        hourGrid
-                        HStack(spacing: 0) {
-                            Color.clear.frame(width: gutter)
-                            ForEach(laidOut, id: \.date) { day in
-                                dayColumn(day)
-                                    .frame(maxWidth: .infinity)
-                                    .overlay(alignment: .leading) {
-                                        Rectangle().fill(Theme.text.opacity(0.06)).frame(width: 0.5)
-                                    }
-                            }
-                        }
-                    }
-                    .frame(height: hourHeight * 24)
-                    .padding(.top, 8)
-                }
-                .onAppear { scrollToNow(proxy) }
-                .onChange(of: days.first) { _, _ in scrollToNow(proxy) }
-            }
-        }
-        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
-            let sideways = abs(value.translation.width) > abs(value.translation.height) * 1.5
-            guard sideways, abs(value.translation.width) > 60 else { return }
-            move(value.translation.width < 0 ? 1 : -1)
+    init(count: Int, firstDay: Binding<Date>, now: Date, open: @escaping (Item) -> Void, new: @escaping (Date) -> Void) {
+        self.count = count
+        _firstDay = firstDay
+        self.now = now
+        self.open = open
+        self.new = new
+        _visible = State(initialValue: firstDay.wrappedValue)
+        let today = Calendar.current.startOfDay(for: now)
+        _allDays = State(initialValue: (-370...370).compactMap {
+            Calendar.current.date(byAdding: .day, value: $0, to: today)
         })
     }
 
-    private var header: some View {
-        HStack(spacing: 0) {
-            Color.clear.frame(width: gutter, height: 1)
-            ForEach(days, id: \.self) { day in
-                let isToday = calendar.isDate(day, inSameDayAs: now)
-                VStack(spacing: 2) {
-                    Text(day.formatted(.dateTime.weekday(compact ? .narrow : .abbreviated)))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(isToday ? Theme.accent : Theme.secondaryText)
-                    Text(day.formatted(.dateTime.day()))
-                        .font(.callout.weight(isToday ? .bold : .regular))
-                        .monospacedDigit()
-                        .frame(width: 30, height: 30)
-                        .background { if isToday { Circle().fill(Theme.accent) } }
-                        .foregroundStyle(isToday ? Theme.onAccent : Theme.text)
-                }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { new(defaultTime(on: day)) }
-                .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-            }
-        }
-        .padding(.bottom, 6)
-    }
+    private var compact: Bool { count > 3 }
 
-    private func allDayStrip(_ laidOut: [CalendarLayout.Day]) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            Text("all-day")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Theme.secondaryText)
-                .frame(width: gutter)
-                .padding(.top, 4)
-            ForEach(laidOut, id: \.date) { day in
-                VStack(spacing: 2) {
-                    ForEach(day.allDay.prefix(2)) { item in
-                        Button { open(item) } label: {
-                            Text(item.title)
-                                .font(.system(size: compact ? 9 : 11, weight: .semibold))
-                                .lineLimit(1)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 3)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(chipColor(item), in: RoundedRectangle(cornerRadius: 4))
-                                .foregroundStyle(item.kind == .plan ? Theme.onAccent : Theme.text)
-                                .opacity(item.status == .done ? 0.5 : 1)
+    var body: some View {
+        GeometryReader { geometry in
+            let columnWidth = max((geometry.size.width - gutter) / CGFloat(count), 24)
+            let showsAllDay = hasAllDay
+            let headerHeight: CGFloat = showsAllDay ? 92 : 52
+            let fitHeight = max((geometry.size.height - headerHeight - 8) / 24, 10)
+
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    HStack(alignment: .top, spacing: 0) {
+                        hourGutter(headerHeight: headerHeight, fitHeight: fitHeight)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 0) {
+                                ForEach(allDays, id: \.self) { day in
+                                    column(day, width: columnWidth, headerHeight: headerHeight, showsAllDay: showsAllDay)
+                                        .id(day)
+                                }
+                            }
+                            .scrollTargetLayout()
                         }
-                        .buttonStyle(.plain)
+                        .scrollTargetBehavior(.viewAligned)
+                        .scrollPosition(id: $visible, anchor: .leading)
                     }
-                    if day.allDay.count > 2 {
-                        Text("+\(day.allDay.count - 2)")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
+                    .background(GeometryReader { inner in
+                        Color.clear.preference(key: ScrollYKey.self, value: inner.frame(in: .named("timeline")).minY)
+                    })
                 }
-                .padding(.horizontal, 1)
-                .frame(maxWidth: .infinity)
+                .coordinateSpace(name: "timeline")
+                .onPreferenceChange(ScrollYKey.self) { tracker.y = $0 }
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { value in
+                            let base = pinchStart ?? hourHeight
+                            pinchStart = base
+                            hourHeight = min(max(base * value.magnification, fitHeight), Self.maxHourHeight)
+                        }
+                        .onEnded { _ in
+                            pinchStart = nil
+                            savedHourHeight = Double(hourHeight)
+                        }
+                )
+                .onAppear {
+                    hourHeight = min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
+                    proxy.scrollTo(firstDay, anchor: .topLeading)
+                    scrollToNow(proxy)
+                }
             }
         }
-        .padding(.bottom, 6)
+        .onChange(of: visible) { _, day in
+            if let day, day != firstDay { firstDay = day }
+        }
+        .onChange(of: firstDay) { _, day in
+            if visible != day { withAnimation(.snappy) { visible = day } }
+        }
     }
 
-    private var hourGrid: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<24, id: \.self) { hour in
-                HStack(alignment: .top, spacing: 4) {
-                    Text(hour == 0 ? "" : Rhythm.clock(hour * 60).replacingOccurrences(of: " ", with: "\u{2009}"))
+    /// Any all-day things in the stretch around what's on screen (keeps the
+    /// strip from popping in and out while scrolling).
+    private var hasAllDay: Bool {
+        let from = calendar.date(byAdding: .day, value: -14, to: firstDay) ?? firstDay
+        let to = calendar.date(byAdding: .day, value: count + 14, to: firstDay) ?? firstDay
+        return store.items.contains { item in
+            guard item.status != .dropped, item.timePrecision != .exact,
+                  let span = item.daySpan(in: calendar) else { return false }
+            return span.last >= from && span.first <= to
+        }
+    }
+
+    // MARK: Pieces
+
+    private func hourGutter(headerHeight: CGFloat, fitHeight: CGFloat) -> some View {
+        let showsEveryHour = hourHeight >= 26
+        return ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: headerHeight)
+                ForEach(0..<24, id: \.self) { hour in
+                    Text(hour == 0 || (!showsEveryHour && hour % 2 == 1)
+                         ? "" : Rhythm.clock(hour * 60).replacingOccurrences(of: " ", with: "\u{2009}"))
                         .font(.system(size: 9, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Theme.secondaryText)
-                        .frame(width: gutter - 4, alignment: .trailing)
+                        .frame(width: gutter - 4, height: hourHeight, alignment: .topTrailing)
                         .offset(y: -6)
+                        .id(hour)
+                }
+            }
+            // Pinned corner: fit-the-day / zoom-in button.
+            VStack {
+                Button {
+                    withAnimation(.snappy) {
+                        hourHeight = hourHeight > fitHeight + 1 ? fitHeight : 52
+                        savedHourHeight = Double(hourHeight)
+                    }
+                    Haptics.light()
+                } label: {
+                    Image(systemName: hourHeight > fitHeight + 1 ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel(hourHeight > fitHeight + 1 ? "Fit the whole day" : "Zoom in")
+                Spacer(minLength: 0)
+            }
+            .frame(width: gutter, height: headerHeight)
+            .background(Theme.background)
+            .modifier(Pinned(tracker: tracker))
+        }
+        .frame(width: gutter)
+    }
+
+    private func column(_ day: Date, width: CGFloat, headerHeight: CGFloat, showsAllDay: Bool) -> some View {
+        let laidOut = CalendarLayout.layout(store.items, on: day, calendar: calendar)
+        return ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: headerHeight)
+                timeline(laidOut, width: width)
+                    .frame(width: width, height: hourHeight * 24)
+            }
+            VStack(spacing: 4) {
+                dayHeader(day)
+                if showsAllDay { allDay(laidOut) }
+                Spacer(minLength: 0)
+            }
+            .frame(width: width, height: headerHeight)
+            .background(Theme.background)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.text.opacity(0.1)).frame(height: 0.5) }
+            .modifier(Pinned(tracker: tracker))
+        }
+        .frame(width: width)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(Theme.text.opacity(0.06)).frame(width: 0.5)
+        }
+    }
+
+    private func dayHeader(_ day: Date) -> some View {
+        let isToday = calendar.isDate(day, inSameDayAs: now)
+        return VStack(spacing: 2) {
+            Text(day.formatted(.dateTime.weekday(compact ? .narrow : .abbreviated)))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(isToday ? Theme.accent : Theme.secondaryText)
+            Text(day.formatted(.dateTime.day()))
+                .font(.callout.weight(isToday ? .bold : .regular))
+                .monospacedDigit()
+                .frame(width: 30, height: 30)
+                .background { if isToday { Circle().fill(Theme.accent) } }
+                .foregroundStyle(isToday ? Theme.onAccent : Theme.text)
+        }
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { new(defaultTime(on: day)) }
+        .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+    }
+
+    private func allDay(_ day: CalendarLayout.Day) -> some View {
+        VStack(spacing: 2) {
+            ForEach(day.allDay.prefix(day.allDay.count > 2 ? 1 : 2)) { item in
+                Button { open(item) } label: {
+                    Text(item.title)
+                        .font(.system(size: compact ? 9 : 11, weight: .semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(item.kind == .plan ? Theme.accent : Theme.brandSurface,
+                                    in: RoundedRectangle(cornerRadius: 4))
+                        .foregroundStyle(item.kind == .plan ? Theme.onAccent : Theme.text)
+                        .opacity(item.status == .done ? 0.5 : 1)
+                }
+                .buttonStyle(.plain)
+            }
+            if day.allDay.count > 2 {
+                Text("+\(day.allDay.count - 1) more")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(height: 16)
+            }
+        }
+        .padding(.horizontal, 2)
+        .frame(height: 36, alignment: .top)
+    }
+
+    private func timeline(_ day: CalendarLayout.Day, width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            // Hour lines.
+            VStack(spacing: 0) {
+                ForEach(0..<24, id: \.self) { _ in
                     Rectangle()
                         .fill(Theme.text.opacity(0.08))
                         .frame(height: 0.5)
+                        .frame(maxHeight: .infinity, alignment: .top)
                 }
-                .frame(height: hourHeight, alignment: .top)
-                .id(hour)
             }
-        }
-    }
 
-    private func dayColumn(_ day: CalendarLayout.Day) -> some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            ZStack(alignment: .topLeading) {
-                // Tap an empty spot: a new plan at that half hour.
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { location in
-                        let minutes = Int(location.y / hourHeight * 60) / 30 * 30
-                        if let moment = calendar.date(byAdding: .minute, value: min(minutes, 23 * 60 + 30), to: day.date) {
-                            new(moment)
-                        }
+            // Tap an empty spot: a new plan at that half hour.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { location in
+                    let minutes = Int(location.y / hourHeight * 60) / 30 * 30
+                    if let moment = calendar.date(byAdding: .minute, value: min(minutes, 23 * 60 + 30), to: day.date) {
+                        new(moment)
                     }
-
-                ForEach(day.blocks) { block in
-                    let columnWidth = width / CGFloat(block.columns)
-                    BlockView(block: block, compact: compact)
-                        .frame(width: max(columnWidth - 2, 8),
-                               height: max(CGFloat(block.end - block.start) / 60 * hourHeight - 2, 16))
-                        .offset(x: columnWidth * CGFloat(block.column) + 1,
-                                y: CGFloat(block.start) / 60 * hourHeight + 1)
-                        .onTapGesture { open(block.item) }
                 }
 
-                if calendar.isDate(day.date, inSameDayAs: now) {
-                    let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
-                    nowLine
-                        .frame(width: width)
-                        .offset(y: CGFloat(minute) / 60 * hourHeight - 4)
-                        .allowsHitTesting(false)
+            ForEach(day.blocks) { block in
+                let columnWidth = width / CGFloat(block.columns)
+                BlockView(block: block, compact: compact, hourHeight: hourHeight)
+                    .frame(width: max(columnWidth - 2, 8),
+                           height: max(CGFloat(block.end - block.start) / 60 * hourHeight - 1, 12))
+                    .offset(x: columnWidth * CGFloat(block.column) + 1,
+                            y: CGFloat(block.start) / 60 * hourHeight)
+                    .onTapGesture { open(block.item) }
+            }
+
+            if calendar.isDate(day.date, inSameDayAs: now) {
+                let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
+                HStack(spacing: 0) {
+                    Circle().fill(Color.red).frame(width: 8, height: 8)
+                    Rectangle().fill(Color.red).frame(height: 1.5)
                 }
+                .frame(width: width)
+                .offset(y: CGFloat(minute) / 60 * hourHeight - 4)
+                .allowsHitTesting(false)
             }
         }
     }
 
-    private var nowLine: some View {
-        HStack(spacing: 0) {
-            Circle().fill(Color.red).frame(width: 8, height: 8)
-            Rectangle().fill(Color.red).frame(height: 1.5)
-        }
-    }
-
-    private func chipColor(_ item: Item) -> Color {
-        item.kind == .plan ? Theme.accent : Theme.brandSurface
-    }
-
-    /// Tapping a day's header: a new plan at the next hour today, else 9 AM.
+    /// Tapping a day's date: a new plan at the next hour today, else 9 AM.
     private func defaultTime(on day: Date) -> Date {
         if calendar.isDate(day, inSameDayAs: now) {
             let next = calendar.component(.hour, from: now) + 1
@@ -478,8 +590,7 @@ private struct DayColumnsView: View {
     }
 
     private func scrollToNow(_ proxy: ScrollViewProxy) {
-        let showsToday = days.contains { calendar.isDate($0, inSameDayAs: now) }
-        let hour = showsToday ? max(calendar.component(.hour, from: now) - 1, 0) : 8
+        let hour = max(calendar.component(.hour, from: now) - 1, 0)
         proxy.scrollTo(min(hour, 17), anchor: .top)
     }
 }
@@ -488,6 +599,10 @@ private struct DayColumnsView: View {
 private struct BlockView: View {
     let block: CalendarLayout.Block
     let compact: Bool
+    var hourHeight: CGFloat = 52
+
+    /// How tall it is on screen, in points.
+    private var height: CGFloat { CGFloat(block.end - block.start) / 60 * hourHeight }
 
     private var item: Item { block.item }
     private var isPlan: Bool { item.kind == .plan }
@@ -496,16 +611,16 @@ private struct BlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(item.title)
-                .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                .font(.system(size: compact || height < 20 ? 9 : 12, weight: .semibold))
                 .strikethrough(isDone)
-                .lineLimit(block.end - block.start >= 45 ? 2 : 1)
-            if block.end - block.start >= 45, !compact {
+                .lineLimit(height >= 40 ? 2 : 1)
+            if height >= 40, !compact {
                 Text(ItemFormat.scheduleLabel(for: item))
                     .font(.system(size: 10))
                     .opacity(0.8)
                     .lineLimit(1)
             }
-            if block.end - block.start >= 75, !compact, let place = item.location {
+            if height >= 64, !compact, let place = item.location {
                 Text(place)
                     .font(.system(size: 10))
                     .opacity(0.8)
@@ -513,8 +628,9 @@ private struct BlockView: View {
             }
         }
         .padding(.horizontal, 4)
-        .padding(.vertical, 2)
+        .padding(.vertical, height < 20 ? 0 : 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
         .background(isPlan ? Theme.accent : Theme.brandSurface, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         .overlay(alignment: .leading) {
             if !isPlan {
