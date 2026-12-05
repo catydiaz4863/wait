@@ -82,6 +82,8 @@ WAIT_URL=https://wait-backend.<you>.workers.dev WAIT_TOKEN=<your token> node eva
 
 Each full run costs roughly $0.30–0.50 and counts toward the daily cap. Results go to `eval/results/` (not committed).
 
+**Images:** the app can send up to 3 images with a capture (flyers, screenshots of chats, tickets, confirmation emails). It shrinks them to at most 1568 px JPEGs first (which also drops photo location data), so an image adds roughly half a cent. They're read by Claude and never stored. Eval cases can include images too: put the files in `eval/images/` and list them in a case's `"images"`.
+
 ## Voice (M4)
 
 `POST /v1/transcribe` turns a voice note into text (`src/transcribe.ts`); the app then sends that text to `/v1/capture`. It runs on Workers AI in my own Cloudflare account, so there's no extra key: Whisper large v3 turbo, primed with a Spanglish example so it keeps both languages, with Deepgram Nova-3 as a fallback (Nova's "multi" mode dropped the Spanish from my Spanglish). The app's Settings → Voice can switch engines. A minute of talking costs about half a cent, and the Workers AI free allowance covers a lot of that.

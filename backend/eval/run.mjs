@@ -9,6 +9,7 @@
 // A case's "items" are the new things it should create. Cases about changes also
 // have "existing" (my list, with refs) and "changes" ({ ref, type, ...fields }):
 // every listed change must happen, and nothing else on the list may be touched.
+// Cases can also have "images": paths (relative to eval/) of flyers or screenshots.
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 
@@ -86,12 +87,22 @@ function gradeChanges(testCase, actions) {
   return issues;
 }
 
+const TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+
+async function loadImages(paths = []) {
+  return Promise.all(paths.map(async (path) => ({
+    mediaType: TYPES[path.split(".").pop().toLowerCase()] ?? "image/jpeg",
+    data: (await readFile(new URL(`./${path}`, import.meta.url))).toString("base64"),
+  })));
+}
+
 async function run(testCase) {
+  const images = await loadImages(testCase.images);
   const started = Date.now();
   const response = await fetch(`${url}/v1/capture`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [] }),
+    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [], images }),
   });
   const body = await response.json();
   const seconds = (Date.now() - started) / 1000;

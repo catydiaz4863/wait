@@ -2,7 +2,9 @@
 // New things become items; "brunch moved to sunday" updates the brunch I already have.
 //
 //   in:  { text, now: "2026-12-05T14:03:00-05:00", timeZone: "America/New_York",
-//          items?: [ExistingItem] }       // my open items, each with a short ref ("i3")
+//          items?: [ExistingItem],        // my open items, each with a short ref ("i3")
+//          images?: [{ mediaType: "image/jpeg", data: "<base64>" }] }  // flyers, screenshots
+//        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, usage: { model, costUsd } }
 //
 // Dates and times are in my local time ("2026-12-12", "19:00"); the phone turns
@@ -24,6 +26,9 @@ const DEFAULT_MODEL = "claude-opus-5-5";
 const DEFAULT_EFFORT = "low";
 const DEFAULT_DAILY_BUDGET_USD = 0.5; // ≈ $15/month at most
 const MAX_TEXT = 4000;
+const MAX_IMAGES = 3;
+const MAX_IMAGE_BASE64 = 5 * 1024 * 1024; // Claude's per-image limit is 5 MB; the app sends ~0.5 MB
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 const MAX_EXISTING = 80;
 
 // $ per million tokens: [input, output, cache read, cache write].
@@ -184,11 +189,21 @@ When (resolve everything against "Now" in the message)
 waitingOn: for loops, who or what they're waiting on ("Hannah", "the clinic"); otherwise empty.
 note: useful details that don't fit elsewhere (an address, what to bring); otherwise empty. On updates, leave it empty unless they gave new details.
 summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Empty if there are no actions.
+Images
+- They may share images: screenshots of chats, flyers, posters, event posts, tickets, confirmation emails, photos of a whiteboard. Pull out what they'd want to remember: events (date, time, place), deadlines, things to pay, buy or do.
+- What they wrote with the image says what they want ("remind me to buy tickets for this", "this moved to friday"). Follow it. With no words, assume they want the event or task in the image on their list.
+- A flyer or event post is a plan. A ticket, booking or confirmation is a locked plan.
+- Use the image's own dates. If a year isn't shown, use the next time that date comes. Use the image's times; don't invent one.
+- Put useful details in note: address or place, price, who it's with, a link or code. Keep the title short ("Pole showcase", "Flight to Mexico City").
+- Ignore ads, app buttons, and things in the image that clearly aren't theirs.
+- If the image already matches something on their list, update that item instead of creating it again.
+
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
 // MARK: - Handler
 
-type CaptureRequest = { text: string; now: string; timeZone: string; items: ExistingItem[] };
+type CaptureImage = { mediaType: (typeof IMAGE_TYPES)[number]; data: string };
+type CaptureRequest = { text: string; now: string; timeZone: string; items: ExistingItem[]; images: CaptureImage[] };
 
 export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
   let body: CaptureRequest;
@@ -222,7 +237,7 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
       fallbacks: "default",
       output_config: { effort, format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
       system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: userMessage(body) }],
+      messages: [{ role: "user", content: userContent(body) }],
     });
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) {
@@ -271,19 +286,33 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
 function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text, now, timeZone, items } = raw as Record<string, unknown>;
-  if (typeof text !== "string" || text.trim().length === 0) throw new Error("text is required");
+  const { text = "", now, timeZone, items, images } = raw as Record<string, unknown>;
+  const shared = z
+    .array(z.object({ mediaType: z.enum(IMAGE_TYPES), data: z.string().min(100).max(MAX_IMAGE_BASE64) }))
+    .max(MAX_IMAGES)
+    .parse(images ?? []);
+  if (typeof text !== "string") throw new Error("text must be a string");
+  if (text.trim().length === 0 && shared.length === 0) throw new Error("text or images are required");
   if (text.length > MAX_TEXT) throw new Error(`text is longer than ${MAX_TEXT} characters`);
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
-  return { text: text.trim(), now, timeZone, items: existing };
+  return { text: text.trim(), now, timeZone, items: existing, images: shared };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+/** The images (if any), then the text part of the message. */
+function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam[] {
+  const images: Anthropic.Beta.BetaContentBlockParam[] = body.images.map((image) => ({
+    type: "image",
+    source: { type: "base64", media_type: image.mediaType, data: image.data },
+  }));
+  return [...images, { type: "text", text: userMessage(body) }];
+}
+
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their list, then the text. */
-export function userMessage({ text, now, timeZone, items }: CaptureRequest): string {
+export function userMessage({ text, now, timeZone, items, images = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -294,9 +323,9 @@ export function userMessage({ text, now, timeZone, items }: CaptureRequest): str
 Their list:
 ${list}
 
-What they wrote:
+${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}What they wrote:
 <text>
-${text}
+${text || "(nothing, just the image)"}
 </text>`;
 }
 

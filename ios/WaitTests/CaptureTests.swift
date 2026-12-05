@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import Wait
 
@@ -203,5 +204,24 @@ final class CaptureTests: XCTestCase {
         let text = String(decoding: data, as: UTF8.self)
         XCTAssertFalse(text.contains("secret"))
         XCTAssertTrue(text.contains("\"time\":\"11:00\""))
+    }
+
+    // MARK: - Images
+
+    func testImagesAreShrunkToJPEG() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4032, height: 3024), format: format).image { context in
+            UIColor.systemPink.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4032, height: 3024))
+        }
+        let image = try XCTUnwrap(CaptureImage(photo))
+        let sent = try XCTUnwrap(UIImage(data: image.jpeg))
+        XCTAssertEqual(max(sent.size.width, sent.size.height), CaptureImage.maxSide)
+        XCTAssertEqual(sent.size.width / sent.size.height, 4032.0 / 3024.0, accuracy: 0.01)
+        XCTAssertLessThan(image.jpeg.count, 1_000_000)
+
+        let small = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200), format: format).image { _ in }
+        XCTAssertEqual(CaptureImage.resized(small, maxSide: CaptureImage.maxSide).size, CGSize(width: 300, height: 200))
     }
 }

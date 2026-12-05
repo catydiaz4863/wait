@@ -1,11 +1,14 @@
+import PhotosUI
 import SwiftUI
 
 /// "Tell me anything…": I dump it, wait. adds new things and changes the ones I
 /// already have ("brunch moved to sunday"), saves it all, and shows what it did
-/// with an Undo. I can type it or say it.
+/// with an Undo. I can type it, say it, or show it (flyers, screenshots).
 struct CaptureView: View {
-    /// Opened from the mic: start recording right away.
-    var startsListening = false
+    /// How I opened it: the bar (type), the mic (record right away) or the camera button.
+    enum Start { case typing, voice, photos }
+
+    var start: Start = .typing
 
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
@@ -18,6 +21,10 @@ struct CaptureView: View {
     @State private var editorTarget: ItemEditorView.Target?
     @State private var recorder = VoiceRecorder()
     @State private var appeared = false
+    @State private var images: [CaptureImage] = []
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var showsPhotos = false
+    @State private var showsCamera = false
 
     private enum Phase {
         case writing
@@ -36,6 +43,9 @@ struct CaptureView: View {
     /// Voice goes through the backend, so it's off for private captures
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
+    /// Same for images: only AI can read them.
+    private var imagesAvailable: Bool { aiAvailable }
+    private var hasContent: Bool { !trimmed.isEmpty || !images.isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -59,11 +69,30 @@ struct CaptureView: View {
             .onAppear {
                 guard !appeared else { return }  // only the first time, not after the editor closes
                 appeared = true
-                if startsListening && voiceAvailable {
+                switch start {
+                case .voice where voiceAvailable:
                     Task { await startListening() }
-                } else {
+                case .photos where imagesAvailable:
+                    showsPhotos = true
+                default:
                     focused = true
                 }
+            }
+            .onChange(of: pickerItems) { _, picked in
+                guard !picked.isEmpty else { return }
+                Task { await load(picked) }
+            }
+            .onChange(of: keepPrivate) { _, isPrivate in
+                if isPrivate { images.removeAll() }  // photos can only be read by the AI
+            }
+            .photosPicker(
+                isPresented: $showsPhotos, selection: $pickerItems,
+                maxSelectionCount: max(1, CaptureImage.maxCount - images.count), matching: .images)
+            .fullScreenCover(isPresented: $showsCamera) {
+                CameraPicker { photo in
+                    if let image = CaptureImage(photo) { images.append(image) }
+                }
+                .ignoresSafeArea()
             }
             .onChange(of: recorder.stoppedOnItsOwn) { _, stopped in
                 if stopped, case .listening = phase { Task { await finishListening() } }
@@ -83,7 +112,16 @@ struct CaptureView: View {
     @ViewBuilder
     private var writingSections: some View {
         Section {
-            TextField("New stuff, or changes: \u{201C}brunch moved to sunday\u{201D}… Spanglish welcome", text: $text, axis: .vertical)
+            if !images.isEmpty {
+                ImageStrip(images: images, removable: !isBusy) { removed in
+                    images.removeAll { $0.id == removed.id }
+                }
+            }
+            TextField(
+                images.isEmpty
+                    ? "New stuff, or changes: \u{201C}brunch moved to sunday\u{201D}… Spanglish welcome"
+                    : "Anything to add? \u{201C}remind me to buy tickets\u{201D} (optional)",
+                text: $text, axis: .vertical)
                 .lineLimit(4...12)
                 .focused($focused)
                 .disabled(isBusy)
@@ -100,13 +138,29 @@ struct CaptureView: View {
                     Label(trimmed.isEmpty ? "Say it instead" : "Add more by voice", systemImage: "mic.fill")
                 }
             }
+            if imagesAvailable && !isBusy && images.count < CaptureImage.maxCount {
+                Button {
+                    showsPhotos = true
+                } label: {
+                    Label("Add a photo or screenshot", systemImage: "photo.on.rectangle")
+                }
+                if CameraPicker.isAvailable {
+                    Button {
+                        showsCamera = true
+                    } label: {
+                        Label("Take a photo", systemImage: "camera")
+                    }
+                }
+            }
             if recorder.state == .denied {
                 Text("Mic access is off. Turn it on in the Settings app → wait. → Microphone.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }
         } footer: {
-            if aiAvailable {
+            if aiAvailable && !images.isEmpty {
+                Text("wait. reads the image (sent to Claude) and adds what's in it. You can undo.")
+            } else if aiAvailable {
                 Text("wait. adds new things and updates the ones you already have. You can undo.")
             } else if sync.config == nil {
                 Text("Connect your backend in Settings to have wait. sort it for you. For now you'll fill in the details.")
@@ -224,10 +278,15 @@ struct CaptureView: View {
                 }
             }
 
-            Section("You said") {
-                Text(trimmed)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondaryText)
+            Section(images.isEmpty ? "You said" : "You shared") {
+                if !images.isEmpty {
+                    ImageStrip(images: images, removable: false) { _ in }
+                }
+                if !trimmed.isEmpty {
+                    Text(trimmed)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
             }
 
             Section {
@@ -261,7 +320,11 @@ struct CaptureView: View {
                 Text(trimmed)
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
+            }
+            if hasContent {
                 Button("Try again") { Task { await submit() } }
+            }
+            if !trimmed.isEmpty {
                 Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate) }
             }
             if voiceAvailable {
@@ -299,7 +362,7 @@ struct CaptureView: View {
                 EmptyView()
             default:
                 Button(aiAvailable ? "Add" : "Next") { Task { await submit() } }
-                    .disabled(trimmed.isEmpty)
+                    .disabled(!hasContent)
             }
         }
     }
@@ -352,8 +415,19 @@ struct CaptureView: View {
         }
     }
 
+    /// Turns picked photos into small JPEGs, up to the limit.
+    private func load(_ picked: [PhotosPickerItem]) async {
+        pickerItems = []
+        for item in picked where images.count < CaptureImage.maxCount {
+            if let data = try? await item.loadTransferable(type: Data.self), let image = CaptureImage(data: data) {
+                images.append(image)
+            }
+        }
+        if !images.isEmpty { focused = true }  // room for "remind me to buy tickets"
+    }
+
     private func submit() async {
-        guard !trimmed.isEmpty else { return }
+        guard hasContent else { return }
         guard aiAvailable else {
             editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate)
             return
@@ -363,7 +437,7 @@ struct CaptureView: View {
         focused = false
         let context = CaptureMapper.context(from: store.items, calendar: .current)
         do {
-            let plan = try await CaptureService.plan(trimmed, context: context)
+            let plan = try await CaptureService.plan(trimmed, images: images.map(\.jpeg), context: context)
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             let result = CaptureMapper.result(of: plan, context: latest, now: Date(), calendar: .current)
@@ -475,5 +549,42 @@ private struct LevelMeter: View {
         let shape = 1 - abs(Double(index) - middle) / middle * 0.6
         let wobble = 0.75 + 0.25 * sin(Double(index) * 1.7)
         return max(5, 44 * CGFloat(Double(level) * shape * wobble))
+    }
+}
+
+/// Small previews of the images I'm sharing, each with an ✕ to take it out.
+private struct ImageStrip: View {
+    let images: [CaptureImage]
+    let removable: Bool
+    let remove: (CaptureImage) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(images) { image in
+                    Image(uiImage: image.thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(alignment: .topTrailing) {
+                            if removable {
+                                Button {
+                                    remove(image)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.title3)
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, .black.opacity(0.6))
+                                }
+                                .buttonStyle(.borderless)
+                                .padding(4)
+                                .accessibilityLabel("Remove image")
+                            }
+                        }
+                }
+            }
+            .padding(.vertical, 4)
+        }
     }
 }

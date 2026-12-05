@@ -82,6 +82,12 @@ enum CaptureService {
         let now: String
         let timeZone: String
         let items: [ExistingItem]
+        let images: [SharedImage]
+    }
+
+    private struct SharedImage: Encodable {
+        let mediaType = "image/jpeg"
+        let data: String
     }
 
     private struct Response: Decodable {
@@ -96,7 +102,10 @@ enum CaptureService {
 
     /// `context`: my open items, keyed by the short ref Claude sees ("i3").
     @MainActor
-    static func plan(_ text: String, context: [String: Item], now: Date = Date()) async throws -> Plan {
+    /// `images`: JPEGs I shared (flyers, screenshots), already shrunk; see CaptureImage.
+    static func plan(
+        _ text: String, images: [Data] = [], context: [String: Item], now: Date = Date()
+    ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
         let local = ISO8601DateFormatter()
@@ -109,11 +118,13 @@ enum CaptureService {
 
         var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/capture"))
         request.httpMethod = "POST"
-        request.timeoutInterval = 60
+        request.timeoutInterval = images.isEmpty ? 60 : 90
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONEncoder().encode(
-            Request(text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing))
+            Request(
+                text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
+                images: images.map { SharedImage(data: $0.base64EncodedString()) }))
 
         let data: Data
         let response: URLResponse

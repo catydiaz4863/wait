@@ -10,7 +10,7 @@ struct HomeView: View {
     @State private var editorTarget: ItemEditorView.Target?
     @State private var showsSettings = false
     @State private var showsCapture = false
-    @State private var captureByVoice = false
+    @State private var captureStart: CaptureView.Start = .typing
     @State private var showsDone = false
 
     private static let plansShown = 6
@@ -112,7 +112,7 @@ struct HomeView: View {
                 .environment(store)
         }
         .sheet(isPresented: $showsCapture) {
-            CaptureView(startsListening: captureByVoice)
+            CaptureView(start: captureStart)
                 .environment(store)
                 .environment(SyncService.shared)
         }
@@ -155,12 +155,12 @@ struct HomeView: View {
         }
     }
 
-    /// Tap the bar to type; tap the mic to talk.
+    /// Tap the bar to type, the photo to share a flyer or screenshot, the mic to talk.
     private var captureBar: some View {
         Section {
             HStack(spacing: 10) {
                 Button {
-                    captureByVoice = false
+                    captureStart = .typing
                     showsCapture = true
                 } label: {
                     HStack {
@@ -176,7 +176,19 @@ struct HomeView: View {
                 .accessibilityLabel("Type something to add or change")
 
                 Button {
-                    captureByVoice = true
+                    captureStart = .photos
+                    showsCapture = true
+                } label: {
+                    Image(systemName: "photo")
+                        .font(.title3)
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Add from a photo or screenshot")
+
+                Button {
+                    captureStart = .voice
                     showsCapture = true
                 } label: {
                     Image(systemName: "mic.fill")
