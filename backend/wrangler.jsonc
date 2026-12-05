@@ -3,5 +3,14 @@
   "name": "wait-backend",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wait-db",
+      // Filled in once with the id printed by `npx wrangler d1 create wait-db` (see README).
+      "database_id": "REPLACE_WITH_YOUR_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
