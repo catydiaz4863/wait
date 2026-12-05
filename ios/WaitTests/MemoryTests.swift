@@ -12,11 +12,13 @@ final class MemoryTests: XCTestCase {
     }
 
     func testContextRefsNewestFirst() {
-        store.remember("Works 9-5 on weekdays", category: .routine)
-        let sister = store.remember("Ana is their sister", category: .people)!
-        store.update(sister)  // touched last
+        // Built from fixed times: two saves in a row can land in the same millisecond.
+        let work = Memory(text: "Works 9-5 on weekdays", category: .routine,
+                          createdAt: TestClock.day(1), updatedAt: TestClock.day(1))
+        let sister = Memory(text: "Ana is their sister", category: .people,
+                            createdAt: TestClock.day(2), updatedAt: TestClock.day(3))
 
-        let context = MemoryContext.build(store.memories)
+        let context = MemoryContext.build([work, sister])
         XCTAssertEqual(context.wire.map(\.text), ["Ana is their sister", "Works 9-5 on weekdays"])
         XCTAssertEqual(context.wire.first?.ref, "m1")
         XCTAssertEqual(context.memories["m2"]?.category, .routine)
