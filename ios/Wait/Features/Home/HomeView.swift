@@ -320,16 +320,7 @@ struct HomeView: View {
         Section {
             Button { editorTarget = .edit(item) } label: {
                 HStack(spacing: 14) {
-                    VStack(spacing: 0) {
-                        Text(item.startAt?.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) ?? "")
-                            .font(.title3.weight(.bold))
-                            .monospacedDigit()
-                        Text(item.startAt?.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter) ?? "")
-                            .font(.caption2.weight(.bold))
-                    }
-                    .frame(width: 58, height: 58)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .foregroundStyle(Theme.onAccent)
+                    TimeTile(date: item.startAt ?? now)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Up next · " + Today.countdown(to: item.startAt ?? now, now: now))
@@ -608,5 +599,33 @@ struct WaitingRowView: View {
         if let who = item.waitingOn, !who.isEmpty { return "On \(who)" }
         if let next = item.nextCheckAt { return "Checking back \(ItemFormat.shortDay(next, now: now))" }
         return "Since \(ItemFormat.shortDay(item.createdAt, now: now))"
+    }
+}
+
+/// The clock time of "Up next", in my phone's 12/24-hour setting: "7:30" over "PM", or "19:30".
+struct TimeTile: View {
+    let date: Date
+
+    var body: some View {
+        let parts = date.formatted(date: .omitted, time: .shortened)
+            .split(whereSeparator: \.isWhitespace).map(String.init)
+        let clock = parts.first { $0.contains(where: \.isNumber) } ?? ""
+        let marker = parts.filter { !$0.contains(where: \.isNumber) }.joined(separator: " ")
+        VStack(spacing: 1) {
+            Text(clock)
+                .font(.system(.title3, design: .rounded).weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if !marker.isEmpty {
+                Text(marker.uppercased())
+                    .font(.caption2.weight(.heavy))
+                    .opacity(0.8)
+            }
+        }
+        .foregroundStyle(Theme.accent)
+        .padding(.horizontal, 6)
+        .frame(width: 70, height: 58)
+        .background(Theme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
