@@ -6,9 +6,10 @@
 //   out: { text, engine, seconds }
 //
 // Two engines, both on my Cloudflare account (no extra API key):
-//   nova    Deepgram Nova-3 with language "multi": made for switching languages
-//           mid-sentence, i.e. Spanglish. Default. ≈ $0.005 a minute.
-//   whisper OpenAI Whisper large v3 turbo. ≈ $0.0005 a minute. Used if Nova fails.
+//   whisper OpenAI Whisper large v3 turbo, primed with a Spanglish example so it
+//           keeps both languages. Default. ≈ $0.0005 a minute.
+//   nova    Deepgram Nova-3 with language "multi". ≈ $0.005 a minute. In practice
+//           it dropped the Spanish from my Spanglish, so it's opt-in (and the fallback).
 // eval/voice.mjs compares them on my own recordings.
 //
 // Needs the Workers AI binding in wrangler.jsonc: "ai": { "binding": "AI" }.
@@ -16,7 +17,7 @@
 
 export interface TranscribeEnv {
   AI?: Ai;
-  /** Optional Worker var: "nova" (default) or "whisper". */
+  /** Optional Worker var: "whisper" (default) or "nova". */
   VOICE_ENGINE?: string;
 }
 
@@ -37,9 +38,8 @@ export async function transcribe(request: Request, env: TranscribeEnv): Promise<
   if (audio.byteLength < MIN_BYTES) return Response.json({ error: "audio_too_short" }, { status: 400 });
 
   const contentType = (request.headers.get("Content-Type") ?? "audio/mp4").split(";")[0].trim();
-  const asked = new URL(request.url).searchParams.get("engine") ?? env.VOICE_ENGINE ?? "nova";
-  const first: Engine = asked === "whisper" ? "whisper" : "nova";
-  const order: Engine[] = first === "nova" ? ["nova", "whisper"] : ["whisper"];
+  const asked = new URL(request.url).searchParams.get("engine") ?? env.VOICE_ENGINE ?? "whisper";
+  const order: Engine[] = asked === "nova" ? ["nova", "whisper"] : ["whisper", "nova"];
 
   const started = Date.now();
   for (const engine of order) {
@@ -73,11 +73,27 @@ async function whisper(ai: Ai, audio: Uint8Array): Promise<string> {
     task: "transcribe", // never translate: keep the Spanish in Spanish
     vad_filter: true,
     condition_on_previous_text: false, // avoids repeated-phrase loops
-    initial_prompt: "Voice note in English and Spanish mixed (Spanglish): plans, to-dos, reminders.",
+    // Whisper copies the style of its prompt. A prompt that itself switches languages
+    // (with Spanish accents) keeps it from translating or dropping either one.
+    initial_prompt: SPANGLISH_PROMPT,
   });
   if (typeof output.text !== "string") throw new Error("whisper: no text");
-  return output.text;
+  return withoutPromptEcho(output.text);
 }
+
+/** On silence Whisper sometimes "hears" its own prompt. Drop any sentence of it that shows up word for word. */
+export function withoutPromptEcho(text: string): string {
+  let out = text;
+  for (const sentence of SPANGLISH_PROMPT.split(/(?<=\.)\s+/)) {
+    out = out.split(sentence.trim()).join(" ");
+  }
+  return out;
+}
+
+const SPANGLISH_PROMPT =
+  "Okay so mañana tengo dentist a las tres, y después I need to call the landlord. " +
+  "El brunch con Ana se movió para el domingo, so I'll pick up the cake el sábado. " +
+  "Ah, y tengo que pagarle a Hannah los cuarenta dólares.";
 
 function base64(bytes: Uint8Array): string {
   let binary = "";

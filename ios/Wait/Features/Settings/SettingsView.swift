@@ -12,12 +12,14 @@ struct SettingsView: View {
     @State private var exportURL: URL?
     @State private var showsLab = false
     @State private var confirmsDisconnect = false
+    @AppStorage(TranscribeService.Engine.storageKey) private var voiceEngine = TranscribeService.Engine.whisper.rawValue
 
     var body: some View {
         NavigationStack {
             Form {
                 backupSection
                 dataSection
+                voiceSection
                 developerSection
             }
             .scrollContentBackground(.hidden)
@@ -131,6 +133,20 @@ struct SettingsView: View {
             Text("Your data")
         } footer: {
             Text("A JSON file with every item and its history.")
+        }
+    }
+
+    private var voiceSection: some View {
+        Section {
+            Picker("Voice engine", selection: $voiceEngine) {
+                ForEach(TranscribeService.Engine.allCases) { engine in
+                    Text(engine.label).tag(engine.rawValue)
+                }
+            }
+        } header: {
+            Text("Voice")
+        } footer: {
+            Text("Whisper is best with Spanglish. Try Nova-3 if Whisper gets something wrong, and keep whichever hears you better.")
         }
     }
 

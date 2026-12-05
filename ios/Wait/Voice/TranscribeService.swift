@@ -21,6 +21,24 @@ enum TranscribeService {
         }
     }
 
+    /// Which speech-to-text engine the backend uses. Picked in Settings.
+    enum Engine: String, CaseIterable, Identifiable {
+        case whisper, nova
+
+        static let storageKey = "voiceEngine"
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .whisper: return "Whisper"
+            case .nova: return "Nova-3"
+            }
+        }
+
+        static var current: Engine {
+            UserDefaults.standard.string(forKey: storageKey).flatMap(Engine.init) ?? .whisper
+        }
+    }
+
     private struct Response: Decodable {
         let text: String
     }
@@ -35,7 +53,11 @@ enum TranscribeService {
         defer { try? FileManager.default.removeItem(at: file) }
         guard let config = SyncService.shared.config else { throw TranscribeError.notConnected }
 
-        var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/transcribe"))
+        var components = URLComponents(
+            url: config.baseURL.appendingPathComponent("v1/transcribe"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "engine", value: Engine.current.rawValue)]
+        guard let url = components?.url else { throw TranscribeError.notConnected }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
         request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")

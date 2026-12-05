@@ -84,7 +84,7 @@ Each full run costs roughly $0.30–0.50 and counts toward the daily cap. Result
 
 ## Voice (M4)
 
-`POST /v1/transcribe` turns a voice note into text (`src/transcribe.ts`); the app then sends that text to `/v1/capture`. It runs on Workers AI in my own Cloudflare account, so there's no extra key: Deepgram Nova-3 in "multi" mode (made for switching between English and Spanish mid-sentence), with Whisper as a fallback. A minute of talking costs about half a cent, and the Workers AI free allowance covers a lot of that.
+`POST /v1/transcribe` turns a voice note into text (`src/transcribe.ts`); the app then sends that text to `/v1/capture`. It runs on Workers AI in my own Cloudflare account, so there's no extra key: Whisper large v3 turbo, primed with a Spanglish example so it keeps both languages, with Deepgram Nova-3 as a fallback (Nova's "multi" mode dropped the Spanish from my Spanglish). The app's Settings → Voice can switch engines. A minute of talking costs about half a cent, and the Workers AI free allowance covers a lot of that.
 
 1. In `wrangler.jsonc`, add the Workers AI binding next to `"observability"`:
    ```jsonc
@@ -103,7 +103,7 @@ Each full run costs roughly $0.30–0.50 and counts toward the daily cap. Result
 WAIT_URL=https://wait-backend.<you>.workers.dev WAIT_TOKEN=<your token> node eval/voice.mjs ~/Desktop/voice-notes
 ```
 
-It prints each engine's transcript side by side (and how many words each got wrong, if there's a `.txt`). To switch the default engine, set the Worker variable `VOICE_ENGINE` to `whisper`.
+It prints each engine's transcript side by side (and how many words each got wrong, if there's a `.txt`). To switch the server's default engine, set the Worker variable `VOICE_ENGINE` to `nova`.
 
 ## Local testing
 
