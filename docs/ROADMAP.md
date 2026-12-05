@@ -8,14 +8,14 @@ Development happens on a **free Apple account** (app reinstalled from Xcode ever
 
 ---
 
-## M0 · Setup
+## M0 · Setup — 🟡 code ready, needs a run on the Mac
 - Xcode project (SwiftUI), repo structure (`ios/`, `backend/`, `docs/`)
 - Cloudflare account, empty Worker deployed
 - Design tokens for the palette (light + dark)
 
 **Done when:** a blank "wait." app runs on my iPhone.
 
-## M1 · Spike: notification buttons ⚠️ highest risk
+## M1 · Spike: notification buttons ⚠️ highest risk — 🟡 code ready, test checklist in `ios/README.md`
 - A local notification with **Done · Tomorrow · Drop** buttons
 - Tapping a button **while the app is closed** updates stored data
 - A notification with a text-reply action

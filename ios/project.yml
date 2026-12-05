@@ -1,0 +1,38 @@
+# XcodeGen spec. Generate the Xcode project with:  xcodegen generate
+# The generated Wait.xcodeproj is not committed; this file is the source of truth.
+
+name: Wait
+
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    # 1) Your Apple Team ID (see ios/README.md, "First-time setup").
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  Wait:
+    type: application
+    platform: iOS
+    sources:
+      - path: Wait
+    settings:
+      base:
+        # 2) Must be unique to you, e.g. com.yourhandle.wait
+        PRODUCT_BUNDLE_IDENTIFIER: com.CHANGEME.wait
+        PRODUCT_NAME: Wait
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "wait."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

@@ -1,0 +1,64 @@
+# wait. — iOS app
+
+Native SwiftUI app, iOS 17+. The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). The `.xcodeproj` is not committed; `project.yml` is the source of truth.
+
+## First-time setup (on your Mac)
+
+1. **Install tools.** Xcode (from the App Store), then XcodeGen:
+   ```bash
+   brew install xcodegen
+   ```
+2. **Sign in to Xcode with your Apple ID.** Xcode → Settings → Accounts → **+** → Apple ID. A free "Personal Team" is created for you.
+3. **Set a unique bundle ID.** In `project.yml`, replace `com.CHANGEME.wait` with something unique to you, e.g. `com.yourhandle.wait`.
+4. **Generate and open the project:**
+   ```bash
+   cd ios
+   ```
+   ```bash
+   xcodegen generate && open Wait.xcodeproj
+   ```
+5. **Pick your team.** In Xcode: click the **Wait** project → **Wait** target → **Signing & Capabilities** → Team → your Personal Team.
+   - So you don't have to re-pick it after every `xcodegen generate`: go to **Build Settings**, search `DEVELOPMENT_TEAM`, copy the value into `DEVELOPMENT_TEAM: ""` in `project.yml`.
+6. **Prepare your iPhone.**
+   - Connect it with a cable (the first time; after that Wi-Fi works).
+   - Turn on **Settings → Privacy & Security → Developer Mode** and restart when asked.
+7. **Run.** Choose your iPhone as the run destination in Xcode's toolbar, press **▶︎**.
+   - If iOS says the developer isn't trusted: **Settings → General → VPN & Device Management** → your Apple ID → Trust.
+
+> **Free account limits:** the app stops opening after 7 days. Just press ▶︎ in Xcode again to reinstall. Your data is kept.
+
+## M1 spike: the notification test
+
+**Goal:** prove that I can answer a check-in from the notification itself, without the app opening, reliably, including when the app is fully closed.
+
+**How:** open the app → **Allow notifications** → on any test item tap **Ping** → do one of the scenarios below before the notification arrives (default 5 s; use the stepper to give yourself more time). When it arrives, **long-press** it (or swipe it down on the lock screen) to reveal **Done ✓ · Tomorrow · Drop it · Add a note**.
+
+The **"What happened"** list in the app records every action: which button, the app's state, and **"app was closed ✓"** when iOS had to launch it in the background to handle it.
+
+| # | Scenario | Do this | Pass if |
+|---|---|---|---|
+| A | App open | Stay in the app | Banner appears; Done updates the item instantly |
+| B | App in background | Go to the home screen | Done works; app does **not** open |
+| C | Phone locked | Lock the phone | Done works from the lock screen **without unlocking** |
+| D | App fully closed | Swipe the app away in the app switcher | Done works; log shows **"app was closed ✓"** |
+| E | Tomorrow | Tap Tomorrow (any scenario) | Item shows "back at …"; a new notification arrives ~1 minute later |
+| F | Text note | Locked phone → **Add a note** → type "blocked on Hannah" | Note shows under the item |
+| G | Old notification | Let it sit in Notification Center for a few minutes, then act | Works like the others |
+| H | Reliability | Repeat C and D five times each | 10 / 10 handled correctly |
+
+Also note how it **feels**: is long-press quick enough? Are 4 buttons too many? Is "Did it happen?" the right question?
+
+**Report back:** a screenshot of the "What happened" list, plus anything that failed or felt clunky.
+
+## Layout
+
+```
+ios/
+  project.yml              XcodeGen spec
+  Wait/
+    App/                   App entry point, AppDelegate
+    Notifications/         Notification categories, actions, delegate
+    Spike/                 M1 throwaway test screen and store
+    Design/                Theme tokens (palette, fonts)
+    Resources/             Asset catalog (placeholder icon, accent color)
+```
