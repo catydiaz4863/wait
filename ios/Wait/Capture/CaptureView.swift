@@ -352,12 +352,14 @@ struct CaptureView: View {
         stage = .thinking
         focused = false
         let context = CaptureMapper.context(from: store.items, calendar: .current)
+        let lists = ListContext.build(lists: store.lists, entries: store.entries)
         do {
             let plan = try await CaptureService.plan(
-                message.text, images: message.images.map(\.jpeg), history: history, context: context)
+                message.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists)
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
-            let result = CaptureMapper.result(of: plan, context: latest, now: Date(), calendar: .current)
+            let result = CaptureMapper.result(
+                of: plan, context: latest, lists: lists, existingLists: store.lists, now: Date(), calendar: .current)
             store.applyCapture(result)
             if !result.isEmpty || result.answer != nil { Haptics.success() }
             chat.append(.reply(result, undone: false))
@@ -502,6 +504,9 @@ private struct ReplyBubble: View {
 
                 cards(result.created.map { CardRow(item: $0, tag: "New", change: nil) })
                 cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
+                ForEach(ListCardRow.rows(for: result)) { row in
+                    ListCard(row: row)
+                }
 
                 if let question = result.question {
                     Text(question)
@@ -552,6 +557,69 @@ private struct ReplyBubble: View {
                 }
             }
         }
+    }
+}
+
+/// What one reply did to one list: "Groceries · Added: eggs, conditioner".
+private struct ListCardRow: Identifiable {
+    let list: ItemList
+    let lines: [String]
+    let isNew: Bool
+
+    var id: String { list.id }
+
+    static func rows(for result: CaptureResult) -> [ListCardRow] {
+        let newIds = Set(result.newLists.map(\.id))
+        var order: [String] = []
+        var byList: [String: (list: ItemList, changes: [ListChange])] = [:]
+        for change in result.listChanges {
+            if byList[change.list.id] == nil {
+                order.append(change.list.id)
+                byList[change.list.id] = (change.list, [])
+            }
+            byList[change.list.id]?.changes.append(change)
+        }
+        return order.compactMap { id in
+            guard let group = byList[id] else { return nil }
+            var lines: [String] = []
+            for (kind, label) in [(ListChange.Kind.added, "Added"), (.checked, "Checked off"), (.removed, "Removed")] {
+                let texts = group.changes.filter { $0.kind == kind }.map { change in
+                    change.after.store.map { "\(change.after.text) (\($0))" } ?? change.after.text
+                }
+                if !texts.isEmpty { lines.append("\(label): " + texts.joined(separator: ", ")) }
+            }
+            return ListCardRow(list: group.list, lines: lines, isNew: newIds.contains(id))
+        }
+    }
+}
+
+private struct ListCard: View {
+    let row: ListCardRow
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ListIcon(symbol: row.list.symbol, size: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.list.name)
+                    .font(.subheadline.weight(.semibold))
+                ForEach(row.lines, id: \.self) { line in
+                    Text(line)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 4)
+            Text(row.isNew ? "New list" : "List")
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Theme.brandSurface, in: Capsule())
+                .foregroundStyle(Theme.accent)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

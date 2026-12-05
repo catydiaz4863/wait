@@ -58,9 +58,13 @@ struct CaptureResult {
     var answer: String? = nil
     /// The items that answer is about, as they are now. Soonest first.
     var answerItems: [Item] = []
+    /// Lists this capture started ("Gift ideas for Ana").
+    var newLists: [ItemList] = []
+    /// Things added to, checked off or taken off my lists.
+    var listChanges: [ListChange] = []
 
     /// Nothing was added or changed (there may still be an answer).
-    var isEmpty: Bool { created.isEmpty && changes.isEmpty }
+    var isEmpty: Bool { created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty }
 }
 
 /// An existing item a capture changed: exactly how it was, and how it is now.
@@ -111,6 +115,7 @@ enum CaptureService {
         var question: String
         var answer: String = ""
         var answerRefs: [String] = []
+        var listActions: [ListAction] = []
     }
 
     private struct Request: Encodable {
@@ -120,6 +125,7 @@ enum CaptureService {
         let items: [ExistingItem]
         let images: [SharedImage]
         let history: [Turn]
+        let lists: [ExistingList]
     }
 
     /// One earlier exchange in this chat, so replies like "the work one" make sense.
@@ -139,6 +145,7 @@ enum CaptureService {
         let question: String
         let answer: String?
         let answerRefs: [String]?
+        let listActions: [ListAction]?
     }
 
     private struct ErrorBody: Decodable {
@@ -149,7 +156,8 @@ enum CaptureService {
     @MainActor
     /// `images`: JPEGs I shared (flyers, screenshots), already shrunk; see CaptureImage.
     static func plan(
-        _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item], now: Date = Date()
+        _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
+        lists: ListContext = ListContext(), now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -170,7 +178,7 @@ enum CaptureService {
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
-                history: history))
+                history: history, lists: lists.wire))
 
         let data: Data
         let response: URLResponse
@@ -193,7 +201,8 @@ enum CaptureService {
         let decoded = try JSONDecoder().decode(Response.self, from: data)
         return Plan(
             actions: decoded.actions, summary: decoded.summary, question: decoded.question,
-            answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [])
+            answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],
+            listActions: decoded.listActions ?? [])
     }
 }
 
@@ -364,7 +373,8 @@ enum CaptureMapper {
     /// Works out what a capture does, without saving anything. Actions about
     /// refs I don't have, or that change nothing, are skipped.
     static func result(
-        of plan: CaptureService.Plan, context: [String: Item], now: Date, calendar: Calendar
+        of plan: CaptureService.Plan, context: [String: Item], lists: ListContext = ListContext(),
+        existingLists: [ItemList] = [], now: Date, calendar: Calendar
     ) -> CaptureResult {
         var created: [Item] = []
         var changes: [CaptureChange] = []
@@ -388,10 +398,13 @@ enum CaptureMapper {
             answerItems.append(changes.first { $0.after.id == item.id }?.after ?? item)
         }
 
+        let listSide = listChanges(plan.listActions, context: lists, existing: existingLists, now: now)
+
         return CaptureResult(
             created: created, changes: changes,
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
-            answer: nonEmpty(plan.answer), answerItems: answerItems)
+            answer: nonEmpty(plan.answer), answerItems: answerItems,
+            newLists: listSide.newLists, listChanges: listSide.changes)
     }
 
     /// One update / complete / drop applied to an item I already have.

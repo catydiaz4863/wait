@@ -1,0 +1,288 @@
+import SwiftUI
+
+/// One list: add at the top, tap the circle to check off, tap a thing to edit it.
+/// Shopping lists are grouped by where to get things (Target, H-E-B…).
+struct ListDetailView: View {
+    let listId: String
+
+    @Environment(ItemStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var adding: Bool
+    @State private var newText = ""
+    @State private var editing: ListEntry?
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var confirmsDelete = false
+    @State private var showsDone = false
+
+    var body: some View {
+        if let list = store.lists.first(where: { $0.id == listId }) {
+            content(list)
+        } else {
+            Text("This list is gone.")
+                .foregroundStyle(Theme.secondaryText)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background)
+        }
+    }
+
+    private func content(_ list: ItemList) -> some View {
+        let all = store.entries(in: list)
+        let open = all.filter { !$0.isDone }
+        let done = all.filter(\.isDone)
+        let groups = Self.groups(open, byStore: list.kind == .shopping)
+
+        return List {
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(Theme.accent)
+                    TextField(placeholder(list), text: $newText)
+                        .focused($adding)
+                        .submitLabel(.done)
+                        .onSubmit { add(to: list) }
+                }
+                .listRowBackground(Theme.surface)
+            }
+
+            if open.isEmpty && done.isEmpty {
+                Section {
+                    Text("Nothing here yet. Add above, or tell wait. in the chat.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                        .listRowBackground(Color.clear)
+                }
+            }
+
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.entries) { entry in
+                        row(entry, showsStore: list.kind != .shopping)
+                    }
+                } header: {
+                    if let title = group.title {
+                        Text(title)
+                    }
+                }
+            }
+
+            if !done.isEmpty {
+                Section {
+                    DisclosureGroup(isExpanded: $showsDone) {
+                        ForEach(done) { entry in
+                            row(entry, showsStore: true)
+                        }
+                        Button("Clear checked-off", role: .destructive) {
+                            store.clearDone(in: list)
+                            Haptics.light()
+                        }
+                    } label: {
+                        Text(done.count == 1 ? "1 checked off" : "\(done.count) checked off")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .listRowBackground(Theme.surface)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle(list.name)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        newName = list.name
+                        renaming = true
+                    } label: {
+                        Label("Rename", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        confirmsDelete = true
+                    } label: {
+                        Label("Delete list", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
+        .alert("Rename list", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Save") {
+                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { return }
+                var renamed = list
+                renamed.name = name
+                store.update(renamed)
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+            Button("Delete list", role: .destructive) {
+                store.delete(list)
+                dismiss()
+            }
+        }
+        .sheet(item: $editing) { entry in
+            EntryEditor(entry: entry, showsStore: list.kind == .shopping)
+                .environment(store)
+                .presentationDetents([.medium])
+        }
+    }
+
+    private func row(_ entry: ListEntry, showsStore: Bool) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                store.toggle(entry)
+                if !entry.isDone { Haptics.success() } else { Haptics.tap() }
+            } label: {
+                Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(entry.isDone ? Theme.accent : Theme.secondaryText)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(entry.isDone ? "Uncheck" : "Check off")
+
+            Button {
+                editing = entry
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.text)
+                        .strikethrough(entry.isDone)
+                        .foregroundStyle(entry.isDone ? Theme.secondaryText : Theme.text)
+                    if let detail = detail(entry, showsStore: showsStore) {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .listRowBackground(Theme.surface)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                store.delete(entry)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    private func detail(_ entry: ListEntry, showsStore: Bool) -> String? {
+        let parts = [showsStore ? entry.store.map { "at \($0)" } : nil, entry.note].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func placeholder(_ list: ItemList) -> String {
+        switch list.kind {
+        case .shopping: return "Add something to get…"
+        case .places: return "Add a place…"
+        case .packing: return "Add something to bring…"
+        case .ideas: return "Add an idea…"
+        case .general: return "Add something…"
+        }
+    }
+
+    private func add(to list: ItemList) {
+        guard store.addEntry(newText, to: list) != nil else { return }
+        newText = ""
+        adding = true  // keep typing the next one
+        Haptics.tap()
+    }
+
+    /// Shopping lists: one section per store ("Anywhere" last). Others: one section.
+    struct EntryGroup: Identifiable {
+        let title: String?
+        let entries: [ListEntry]
+        var id: String { title ?? "" }
+    }
+
+    static func groups(_ entries: [ListEntry], byStore: Bool) -> [EntryGroup] {
+        guard byStore, entries.contains(where: { $0.store != nil }) else {
+            return entries.isEmpty ? [] : [EntryGroup(title: nil, entries: entries)]
+        }
+        let named = Dictionary(grouping: entries.filter { $0.store != nil }, by: { $0.store!.capitalized })
+        var out = named.keys.sorted().map { EntryGroup(title: $0, entries: named[$0]!) }
+        let anywhere = entries.filter { $0.store == nil }
+        if !anywhere.isEmpty { out.append(EntryGroup(title: "Anywhere", entries: anywhere)) }
+        return out
+    }
+}
+
+/// Edit one thing on a list.
+private struct EntryEditor: View {
+    let entry: ListEntry
+    let showsStore: Bool
+
+    @Environment(ItemStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var place: String
+    @State private var note: String
+
+    init(entry: ListEntry, showsStore: Bool) {
+        self.entry = entry
+        self.showsStore = showsStore
+        _text = State(initialValue: entry.text)
+        _place = State(initialValue: entry.store ?? "")
+        _note = State(initialValue: entry.note ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What", text: $text)
+                    if showsStore || !place.isEmpty {
+                        TextField("Where from? (Target, H-E-B…)", text: $place)
+                            .textInputAutocapitalization(.words)
+                    }
+                    TextField("Note (optional)", text: $note, axis: .vertical)
+                }
+                let links = DetailLinks.find(location: nil, note: note)
+                if !links.isEmpty {
+                    Section {
+                        ForEach(links) { link in
+                            Link(destination: link.url) {
+                                Label(link.text, systemImage: link.systemImage)
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Button("Delete", role: .destructive) {
+                        store.delete(entry)
+                        dismiss()
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle("Edit")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var changed = entry
+                        changed.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        changed.store = place
+                        changed.note = note
+                        guard !changed.text.isEmpty else { return }
+                        store.update(changed)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .tint(Theme.accent)
+    }
+}

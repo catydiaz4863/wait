@@ -9,6 +9,9 @@ final class ItemStore {
     static let shared = ItemStore(database: .shared)
 
     private(set) var items: [Item] = []
+    /// My lists and everything on them (deleted ones left out). See ItemStore+Lists.
+    private(set) var lists: [ItemList] = []
+    private(set) var entries: [ListEntry] = []
 
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
@@ -24,8 +27,12 @@ final class ItemStore {
 
     func reload() {
         do {
-            items = try database.dbQueue.read { db in
-                try Item.filter(Column("deletedAt") == nil).fetchAll(db)
+            (items, lists, entries) = try database.dbQueue.read { db in
+                (
+                    try Item.filter(Column("deletedAt") == nil).fetchAll(db),
+                    try ItemList.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                    try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
+                )
             }
         } catch {
             print("wait.: failed to load items: \(error)")
@@ -186,6 +193,12 @@ final class ItemStore {
                 try Self.save(change.after, db)
                 try ItemEvent(itemId: change.after.id, kind: change.event, detail: "ai").insert(db)
             }
+            for list in result.newLists {
+                try list.insert(db)
+            }
+            for change in result.listChanges {
+                try Self.saveRecord(change.after, db)
+            }
         }
     }
 
@@ -207,6 +220,23 @@ final class ItemStore {
                 restored.updatedAt = stamp  // newer than the change, so the backup takes it too
                 try Self.save(restored, db)
                 try ItemEvent(itemId: restored.id, kind: .edited, detail: "undo").insert(db)
+            }
+            for change in result.listChanges {
+                if var restored = change.before {
+                    restored.updatedAt = stamp
+                    try Self.saveRecord(restored, db)
+                } else {
+                    var gone = change.after
+                    gone.deletedAt = stamp
+                    gone.updatedAt = stamp
+                    try Self.saveRecord(gone, db)
+                }
+            }
+            for list in result.newLists {
+                var gone = list
+                gone.deletedAt = stamp
+                gone.updatedAt = stamp
+                try Self.saveRecord(gone, db)
             }
         }
     }
@@ -231,7 +261,8 @@ final class ItemStore {
         try db.execute(sql: "UPDATE item SET needsSync = 1 WHERE id = ?", arguments: [item.id])
     }
 
-    private func write(_ updates: (Database) throws -> Void) {
+    /// Runs changes in one transaction, then reloads and tells `onChange`.
+    func write(_ updates: (Database) throws -> Void) {
         do {
             try database.dbQueue.write { db in
                 try updates(db)

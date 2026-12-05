@@ -3,7 +3,7 @@ import SwiftUI
 /// The three tabs, plus the "app woke up" housekeeping they all share.
 struct RootView: View {
     enum Tab: Hashable {
-        case home, calendar, todos
+        case home, calendar, lists
     }
 
     @Environment(ItemStore.self) private var store
@@ -13,15 +13,15 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            HomeView(now: now, showTodos: { tab = .todos })
+            HomeView(now: now)
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(Tab.home)
             CalendarView(now: now)
                 .tabItem { Label("Calendar", systemImage: "calendar") }
                 .tag(Tab.calendar)
-            TodosView(now: now)
-                .tabItem { Label("To-dos", systemImage: "checklist") }
-                .tag(Tab.todos)
+            ListsView()
+                .tabItem { Label("Lists", systemImage: "list.bullet.rectangle") }
+                .tag(Tab.lists)
         }
         .tint(Theme.accent)
         .task {

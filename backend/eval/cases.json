@@ -2662,6 +2662,389 @@
       "items": [],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "list-add-groceries",
+      "text": "need milk and bananas",
+      "items": [],
+      "listChanges": [
+        {
+          "type": "add",
+          "listRef": "l1",
+          "textHas": "milk"
+        },
+        {
+          "type": "add",
+          "listRef": "l1",
+          "textHas": "banana"
+        }
+      ],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
+    },
+    {
+      "id": "list-store",
+      "text": "add a phone charger to my list, i'll get it at target",
+      "items": [],
+      "listChanges": [
+        {
+          "type": "add",
+          "listRef": "l1",
+          "textHas": "charger",
+          "store": "Target"
+        }
+      ],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
+    },
+    {
+      "id": "list-restaurant-someday",
+      "text": "i really want to try that new taco place Los Mariscos someday",
+      "items": [],
+      "listChanges": [
+        {
+          "type": "add",
+          "listRef": "l2",
+          "textHas": "mariscos"
+        }
+      ],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
+    },
+    {
+      "id": "list-new-list",
+      "text": "gift ideas for ana: a silk scarf and that candle she liked",
+      "items": [],
+      "listChanges": [
+        {
+          "type": "add",
+          "newListHas": "ana",
+          "textHas": "scarf"
+        },
+        {
+          "type": "add",
+          "newListHas": "ana",
+          "textHas": "candle"
+        }
+      ],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
+    },
+    {
+      "id": "list-check",
+      "text": "got the eggs!",
+      "items": [],
+      "listChanges": [
+        {
+          "type": "check",
+          "entryRef": "e1"
+        }
+      ],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
+    },
+    {
+      "id": "list-no-duplicate",
+      "text": "i need conditioner",
+      "items": [],
+      "listChanges": [],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
+    },
+    {
+      "id": "list-plan-not-entry",
+      "text": "going to target today at 5 for a pole outfit",
+      "items": [
+        {
+          "titleHas": [
+            "target"
+          ],
+          "kind": [
+            "plan",
+            "task"
+          ],
+          "date": "2026-12-05",
+          "time": "17:00"
+        }
+      ],
+      "allowExtraListChanges": true,
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
+    },
+    {
+      "id": "list-question",
+      "text": "whats on my grocery list?",
+      "items": [],
+      "listChanges": [],
+      "answers": {
+        "has": [
+          [
+            "eggs"
+          ],
+          [
+            "conditioner"
+          ]
+        ],
+        "refs": []
+      },
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Eggs",
+              "store": ""
+            },
+            {
+              "ref": "e2",
+              "text": "Conditioner",
+              "store": "Target"
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": ""
+            }
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York",
+      "changes": []
     }
   ]
 }

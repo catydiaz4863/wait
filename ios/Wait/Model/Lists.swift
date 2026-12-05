@@ -1,0 +1,84 @@
+import Foundation
+import GRDB
+
+/// A list I keep: groceries, restaurants to try, packing, gift ideas…
+/// Lists hold things that aren't on the schedule. See docs/PRD.md.
+struct ItemList: Identifiable, Equatable, Codable {
+    enum Kind: String, Codable, CaseIterable {
+        /// Things to buy; entries can say where (Target).
+        case shopping
+        /// Restaurants, bars, places to go.
+        case places
+        /// Things to bring.
+        case packing
+        /// Gift ideas, movies, books, anything I collect.
+        case ideas
+        case general
+    }
+
+    var id: String = UUID().uuidString
+    var name: String
+    var kind: Kind = .general
+    /// SF Symbol; nil = the kind's default.
+    var icon: String?
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+    var deletedAt: Date?
+
+    var symbol: String { icon ?? kind.defaultIcon }
+}
+
+extension ItemList.Kind {
+    var defaultIcon: String {
+        switch self {
+        case .shopping: return "cart"
+        case .places: return "fork.knife"
+        case .packing: return "suitcase"
+        case .ideas: return "lightbulb"
+        case .general: return "list.bullet"
+        }
+    }
+}
+
+/// One thing on a list. Checking it off keeps it (greyed) until I clear it.
+struct ListEntry: Identifiable, Equatable, Codable {
+    var id: String = UUID().uuidString
+    var listId: String
+    var text: String
+    /// Where to get it ("Target"), for shopping lists.
+    var store: String?
+    var note: String?
+    var isDone: Bool = false
+    var doneAt: Date?
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+    var deletedAt: Date?
+}
+
+// Like items, the sync flag lives in a `needsSync` column only.
+extension ItemList: FetchableRecord, PersistableRecord {
+    static let databaseTableName = "itemList"
+}
+
+extension ListEntry: FetchableRecord, PersistableRecord {
+    static let databaseTableName = "listEntry"
+}
+
+/// Ready-made lists to start from.
+struct ListTemplate: Identifiable {
+    let name: String
+    let kind: ItemList.Kind
+    let icon: String
+    let blurb: String
+
+    var id: String { name }
+
+    static let all: [ListTemplate] = [
+        ListTemplate(name: "Groceries", kind: .shopping, icon: "cart", blurb: "What you need from the store"),
+        ListTemplate(name: "Restaurants to try", kind: .places, icon: "fork.knife", blurb: "Places you want to go"),
+        ListTemplate(name: "Packing", kind: .packing, icon: "suitcase", blurb: "Studio, trip, festival"),
+        ListTemplate(name: "Trip", kind: .general, icon: "airplane", blurb: "Plans, bookings, ideas"),
+        ListTemplate(name: "Gym", kind: .shopping, icon: "dumbbell", blurb: "Gear, supplements"),
+        ListTemplate(name: "Gift ideas", kind: .ideas, icon: "gift", blurb: "For the people you love"),
+    ]
+}

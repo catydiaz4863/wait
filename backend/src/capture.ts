@@ -5,7 +5,9 @@
 //   in:  { text, now: "2026-12-05T14:03:00-05:00", timeZone: "America/New_York",
 //          items?: [ExistingItem],        // my open items, each with a short ref ("i3")
 //          images?: [{ mediaType: "image/jpeg", data: "<base64>" }],  // flyers, screenshots
-//          history?: [{ said, replied }] }   // the last few turns of this chat, oldest first
+//          history?: [{ said, replied }],    // the last few turns of this chat, oldest first
+//          lists?: [ExistingList] }          // my lists (groceries, restaurants to try…) with refs
+//   (out also has listActions: [ListAction]: add to / check off / remove from a list)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
 //
@@ -32,6 +34,10 @@ const MAX_IMAGES = 3;
 const MAX_IMAGE_BASE64 = 5 * 1024 * 1024; // Claude's per-image limit is 5 MB; the app sends ~0.5 MB
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 const MAX_HISTORY = 6;
+const MAX_LISTS = 40;
+const MAX_LIST_ENTRIES = 250; // across all lists
+const LIST_KINDS = ["shopping", "places", "packing", "ideas", "general"] as const;
+const LIST_ACTION_TYPES = ["add", "check", "remove"] as const;
 const MAX_EXISTING = 80;
 
 // $ per million tokens: [input, output, cache read, cache write].
@@ -72,7 +78,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -87,9 +93,27 @@ const OUTPUT_SCHEMA = {
         },
       },
     },
+    listActions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["type", "listRef", "newList", "newListKind", "entryRef", "text", "store", "note"],
+        properties: {
+          type: { type: "string", enum: LIST_ACTION_TYPES },
+          listRef: { type: "string", description: "The list's ref (l2) for add; empty when making a new list" },
+          newList: { type: "string", description: "Name of a new list to make for add; else empty" },
+          newListKind: { type: "string", enum: LIST_KINDS },
+          entryRef: { type: "string", description: "The entry's ref (e7) for check/remove; else empty" },
+          text: { type: "string" },
+          store: { type: "string", description: "Where to get it, if they said (Target); else empty" },
+          note: { type: "string" },
+        },
+      },
+    },
     summary: { type: "string" },
     question: { type: "string" },
-    answer: { type: "string", description: "The answer when they asked something about their list, else empty" },
+    answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
     answerRefs: { type: "array", items: { type: "string" }, description: "Refs of the items the answer is about" },
   },
 } as const;
@@ -118,8 +142,21 @@ export type ItemFields = z.infer<typeof ItemFields>;
 const Action = ItemFields.extend({ type: z.enum(ACTION_TYPES), ref: z.string() });
 export type Action = z.infer<typeof Action>;
 
+const ListAction = z.object({
+  type: z.enum(LIST_ACTION_TYPES),
+  listRef: z.string(),
+  newList: z.string().max(60),
+  newListKind: z.enum(LIST_KINDS),
+  entryRef: z.string(),
+  text: z.string().max(200),
+  store: z.string().max(60),
+  note: z.string().max(500),
+});
+export type ListAction = z.infer<typeof ListAction>;
+
 const CaptureOutput = z.object({
   actions: z.array(Action).max(30),
+  listActions: z.array(ListAction).max(60),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -147,18 +184,31 @@ const ExistingItem = z.object({
 });
 export type ExistingItem = z.infer<typeof ExistingItem>;
 
+/** One of my lists, with the entries still on it (done ones and notes stay on the phone). */
+const ExistingList = z.object({
+  ref: z.string().regex(/^l\d{1,3}$/),
+  name: z.string().max(80),
+  kind: z.enum(LIST_KINDS),
+  entries: z.array(z.object({
+    ref: z.string().regex(/^e\d{1,4}$/),
+    text: z.string().max(200),
+    store: z.string().max(60).default(""),
+  })),
+});
+export type ExistingList = z.infer<typeof ExistingList>;
+
 // MARK: - Prompt
 
 /** Fixed text (no dates, no items) so it can be cached. Those go in the message. */
-const SYSTEM_PROMPT = `You keep one person's list in wait., their personal app for plans, to-dos and loose ends. They tell you things casually, often in Spanglish (English and Spanish mixed): new things to remember, changes to things already on their list, and questions about their list. Turn what they wrote into actions, and answer their questions. Return JSON that matches the schema.
+const SYSTEM_PROMPT = `You keep one person's list in wait., their personal app for plans, to-dos and loose ends. They tell you things casually, often in Spanglish (English and Spanish mixed): new things to remember, changes to things already on their schedule, and questions about their schedule. Turn what they wrote into actions, and answer their questions. Return JSON that matches the schema.
 
 Actions
 - create: something new to remember. ref is empty.
-- update: a change to an item on their list ("Their list" in the message). ref is that item's ref. Return the item's complete new state: copy every field you are not changing.
+- update: a change to an item on their schedule ("Their schedule" in the message). ref is that item's ref. Return the item's complete new state: copy every field you are not changing.
 - complete: they did it, or it happened. ref is the item's ref; copy its fields.
 - drop: cancelled, or they're not doing it anymore. ref is the item's ref; copy its fields.
 - One action per separate thing. "pay hannah back 40 and call the landlord" is two creates.
-- When they mention something already on their list, update it; never create a duplicate.
+- When they mention something already on their schedule, update it; never create a duplicate.
 - Follow the knock-on changes they describe ("brunch moved to sunday so i'll get the cake saturday" updates both).
 - Only touch items the text is actually about. Never change an item just because it's similar or nearby.
 - If you can't tell which item they mean, change nothing for it and ask in question.
@@ -204,20 +254,20 @@ When (resolve everything against "Now" in the message)
 
 waitingOn: for loops, who or what they're waiting on ("Hannah", "the clinic"); otherwise empty.
 location: where it happens, for plans and errands with a real place: a place name and/or address ("Lucia's", "Brooklyn Bowl, 61 Wythe Ave, Brooklyn"). Empty when there's no place. On updates, keep it unless the place changed.
-people: the people involved besides them, by name (["Ana"], ["Hannah", "Mike"]). Use the spelling already on their list. Include who a loop waits on. [] when nobody is named. Not businesses or places.
+people: the people involved besides them, by name (["Ana"], ["Hannah", "Mike"]). Use the spelling already on their schedule. Include who a loop waits on. [] when nobody is named. Not businesses or places.
 note: details worth keeping that don't fit elsewhere, one per line with a label: "Phone: (718) 555-0142", "Email: ana@example.com", "Link: https://…", "Price: $15", "Code: K7Q2PX", "Bring: ID". Copy numbers, emails and links exactly. Don't repeat the title, time, place or people. Otherwise empty. On updates, leave it empty unless they gave new details.
 summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Empty if there are no actions.
 Images
 - They may share images: screenshots of chats, flyers, posters, event posts, tickets, confirmation emails, photos of a whiteboard. Pull out what they'd want to remember: events (date, time, place), deadlines, things to pay, buy or do.
-- What they wrote with the image says what they want ("remind me to buy tickets for this", "this moved to friday"). Follow it. With no words, assume they want the event or task in the image on their list.
+- What they wrote with the image says what they want ("remind me to buy tickets for this", "this moved to friday"). Follow it. With no words, assume they want the event or task in the image on their schedule.
 - A flyer or event post is a plan. A ticket, booking or confirmation is a locked plan.
 - Use the image's own dates. If a year isn't shown, use the next time that date comes. Use the image's times; don't invent one.
 - Put useful details in note: address or place, price, who it's with, a link or code. Keep the title short ("Pole showcase", "Flight to Mexico City").
 - Ignore ads, app buttons, and things in the image that clearly aren't theirs.
-- If the image already matches something on their list, update that item instead of creating it again.
+- If the image already matches something on their schedule, update that item instead of creating it again.
 
-Questions about their list ("am I free tonight?", "anything going on tomorrow?", "when's my next doctor appointment?", "what do I owe Hannah?")
-- Answer in answer, using only "Their list". Never invent or assume anything that isn't on it. If nothing matches, say so plainly ("Nothing on your list for tomorrow ✨").
+Questions about their schedule ("am I free tonight?", "anything going on tomorrow?", "when's my next doctor appointment?", "what do I owe Hannah?")
+- Answer in answer, using only "Their schedule". Never invent or assume anything that isn't on it. If nothing matches, say so plainly ("Nothing on your schedule for tomorrow ✨").
 - Short and friendly: 1-3 sentences, like a friend who knows their calendar. Match their language (English, Spanish or Spanglish). Times in 12-hour style ("7:30 PM"); days as "today", "tomorrow", "Saturday" or "Sat Dec 12".
 - Free or busy: plans and anything with a time make them busy for that time (an exact time with no end: about an hour). "Tonight" is today from about 5 PM; "morning" until noon; "afternoon" noon-5 PM. To-dos without a time don't make them busy, but you can mention one briefly if it's due that day.
 - "Next" means the soonest one from Now on; also mention if there's one later the same day.
@@ -225,6 +275,18 @@ Questions about their list ("am I free tonight?", "anything going on tomorrow?",
 - answerRefs: the refs of the items your answer mentions, soonest first. [] if none.
 - A question alone changes nothing: no actions, empty summary. Asking about something doesn't add it. If they also tell you things in the same message, do both.
 - When they didn't ask anything, answer is empty and answerRefs is [].
+
+Lists ("Their lists" in the message)
+- Lists hold things worth remembering that aren't on the schedule: things to buy, places and restaurants to try, packing, gift ideas, movies, anything they collect.
+- Things to buy go on a list, not the schedule: "need conditioner and eggs" adds two entries to their shopping list. "I want to try Ramen Ishida someday" adds it to a restaurants-to-try list. Only a plan with a when ("going to Target today", "dinner at Ramen Ishida friday") goes on the schedule.
+- Pick the list that fits by meaning. If none does, make one (listRef empty, newList = a clear name like "Groceries", "Restaurants to try", "Gift ideas for Ana", newListKind). Make each new list once per message (later adds to it repeat the same newList), and never a near-duplicate of a list they have.
+- text: short and clear, one thing per entry ("Conditioner", "Ramen Ishida"); keep quantities ("Eggs (2 dozen)"). Skip things already on that list.
+- store: where to get it, only if they said ("from target" → "Target") or the list is for one store. Otherwise empty.
+- note: useful details (address, who recommended it, a link); otherwise empty.
+- "got the eggs", "bought conditioner", "tried Ramen Ishida" → check that entry (entryRef). "take X off the list" → remove it.
+- On list actions, fields that don't apply are empty strings; newListKind is "general" when not making a list.
+- Questions about lists ("what's on my grocery list?") get answered in answer from "Their lists". answerRefs stays for schedule items only.
+- Mention list changes in summary ("Added conditioner and eggs to Groceries.").
 
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
@@ -239,6 +301,7 @@ type CaptureRequest = {
   items: ExistingItem[];
   images: CaptureImage[];
   history?: Turn[];
+  lists?: ExistingList[];
 };
 
 export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
@@ -312,6 +375,7 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
   return Response.json({
     actions: cleanActions(output.actions, body.items),
+    listActions: cleanListActions(output.listActions, body.lists ?? []),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
@@ -324,7 +388,9 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
 function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists } = raw as Record<string, unknown>;
+  const myLists = z.array(ExistingList).max(MAX_LISTS).parse(lists ?? []);
+  if (myLists.reduce((sum, list) => sum + list.entries.length, 0) > MAX_LIST_ENTRIES) throw new Error("too many list entries");
   const turns = z
     .array(z.object({ said: z.string().max(MAX_TEXT), replied: z.string().max(MAX_TEXT) }))
     .max(MAX_HISTORY)
@@ -339,7 +405,7 @@ function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns };
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -353,13 +419,14 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
   return [...images, { type: "text", text: userMessage(body) }];
 }
 
-/** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their list, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+/** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
+export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   const list = items.length ? items.map(describe).join("\n") : "(empty)";
+  const myLists = lists.length ? lists.map(describeList).join("\n") : "(none yet)";
   const earlier = history.length
     ? `Earlier in this chat (already handled; never redo it, only use it to understand what they mean now):\n${history
         .map((turn) => `They: ${turn.said || "(an image)"}\nYou: ${turn.replied}`)
@@ -367,13 +434,49 @@ export function userMessage({ text, now, timeZone, items, images = [], history =
     : "";
   return `Now: ${weekday} ${date} ${time} (${timeZone})
 
-Their list (as it is now, including what earlier messages changed):
+Their schedule (as it is now, including what earlier messages changed):
 ${list}
+
+Their lists:
+${myLists}
 
 ${earlier}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}What they wrote:
 <text>
 ${text || "(nothing, just the image)"}
 </text>`;
+}
+
+/** "l1 Groceries (shopping): e1 Eggs; e2 Conditioner [Target]" */
+export function describeList(list: ExistingList): string {
+  const entries = list.entries.map((entry) => `${entry.ref} ${entry.text}${entry.store ? ` [${entry.store}]` : ""}`);
+  return `${list.ref} ${list.name} (${list.kind}): ${entries.length ? entries.join("; ") : "(empty)"}`;
+}
+
+/** Keeps list actions that point at real lists and entries; new lists need a name. */
+export function cleanListActions(actions: ListAction[], lists: ExistingList[]): ListAction[] {
+  const listRefs = new Set(lists.map((list) => list.ref));
+  const entryRefs = new Set(lists.flatMap((list) => list.entries.map((entry) => entry.ref)));
+  const touched = new Set<string>();
+  const out: ListAction[] = [];
+  for (const action of actions) {
+    const tidy = {
+      ...action,
+      text: action.text.trim(),
+      store: action.store.trim(),
+      note: action.note.trim(),
+      newList: action.newList.trim(),
+    };
+    if (tidy.type === "add") {
+      if (!tidy.text) continue;
+      if (listRefs.has(tidy.listRef)) out.push({ ...tidy, newList: "", newListKind: "general" });
+      else if (tidy.newList) out.push({ ...tidy, listRef: "" });
+      continue;
+    }
+    if (!entryRefs.has(tidy.entryRef) || touched.has(tidy.entryRef)) continue;
+    touched.add(tidy.entryRef);
+    out.push(tidy);
+  }
+  return out;
 }
 
 /** One compact line per existing item: "i3 | plan | Brunch with Ana | Sat 2026-12-12 11:00 | must | locked". */

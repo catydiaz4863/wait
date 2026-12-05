@@ -76,6 +76,14 @@ Built in three slices, each installed on the phone before the next:
 
 **Done when:** I stop opening anything else to check if I'm free.
 
+## M5b · Lists, plans and memory (tabs: Home · Calendar · Lists)
+1. 🟡 **Lists:** the Lists tab replaces To-dos (to-dos are still under Home's "N more to-dos" until step 2). Templates (Groceries, Restaurants to try, Packing, Trip, Gym, Gift ideas), shopping lists grouped by store, check off / clear, synced to the backup. The chat files things onto lists ("need milk and conditioner from Target", "want to try Los Mariscos someday" → Restaurants to try), checks them off ("got the eggs"), and makes a list when none fits; Undo covers it. Built; try it on my phone
+2. **Everything on the schedule:** anything with a time becomes a plan; wait. picks free times itself and says so; old to-dos move onto the schedule; a Someday pile for the rest
+3. **Lists meet plans:** suggestions for vague plans (brunch → restaurants to try, favorites), "while you're at Target: conditioner", packing before trips, "add to favorites?" after
+4. **Memory:** wait. learns how I work (backend), "What wait. knows about you" in Settings to read and fix it
+5. **Calendar views:** Month / Week / 3-Day / Agenda, fast to scroll
+6. **Home polish:** greeting, "3 of 5 done", a timeline for today
+
 ## M6 · Daily driver
 - Join the Apple Developer Program ($99/yr)
 - Push notifications from the Worker (APNs), so check-ins can reflect fresh data even if the app hasn't run

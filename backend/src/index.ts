@@ -30,11 +30,23 @@ type EventPush = {
   event: unknown;
 };
 
+/** Lists, list entries, … : anything besides items, kept as-is like items. */
+type RecordPush = {
+  kind: string;
+  id: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  data: unknown;
+};
+
 type SyncRequest = {
   since: number;
   items: ItemPush[];
   events: EventPush[];
+  records: RecordPush[];
 };
+
+const RECORD_KINDS = new Set(["list", "listEntry"]);
 
 const MAX_ITEMS_PER_SYNC = 500;
 
@@ -89,7 +101,7 @@ async function sync(request: Request, env: Env): Promise<Response> {
   const current = (await env.DB.prepare("SELECT value FROM meta WHERE key = 'rev'").first<number>("value")) ?? 0;
   let cursor = current;
 
-  if (body.items.length > 0 || body.events.length > 0) {
+  if (body.items.length > 0 || body.events.length > 0 || body.records.length > 0) {
     const rev = current + 1;
     const statements: D1PreparedStatement[] = [];
 
@@ -113,6 +125,17 @@ async function sync(request: Request, env: Env): Promise<Response> {
         ).bind(push.id, push.itemId, JSON.stringify(push.event), rev),
       );
     }
+    for (const push of body.records) {
+      statements.push(
+        env.DB.prepare(
+          `INSERT INTO record (kind, id, data, updated_at, deleted_at, rev) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+           ON CONFLICT (kind, id) DO UPDATE SET
+             data = excluded.data, updated_at = excluded.updated_at,
+             deleted_at = excluded.deleted_at, rev = excluded.rev
+           WHERE excluded.updated_at > record.updated_at`,
+        ).bind(push.kind, push.id, JSON.stringify(push.data), push.updatedAt, push.deletedAt, rev),
+      );
+    }
     statements.push(
       env.DB.prepare(
         "INSERT INTO meta (key, value) VALUES ('rev', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -125,11 +148,15 @@ async function sync(request: Request, env: Env): Promise<Response> {
 
   const items = await env.DB.prepare("SELECT data FROM item WHERE rev > ?1 ORDER BY rev").bind(body.since).all<{ data: string }>();
   const events = await env.DB.prepare("SELECT data FROM item_event WHERE rev > ?1 ORDER BY rev").bind(body.since).all<{ data: string }>();
+  const records = await env.DB.prepare("SELECT kind, data FROM record WHERE rev > ?1 ORDER BY rev")
+    .bind(body.since)
+    .all<{ kind: string; data: string }>();
 
   return Response.json({
     cursor,
     items: items.results.map((row) => JSON.parse(row.data)),
     events: events.results.map((row) => JSON.parse(row.data)),
+    records: records.results.map((row) => ({ kind: row.kind, data: JSON.parse(row.data) })),
   });
 }
 
@@ -139,9 +166,13 @@ function parseSyncRequest(raw: unknown): SyncRequest {
   const since = body.since;
   const items = body.items ?? [];
   const events = body.events ?? [];
+  const records = body.records ?? [];
 
   if (typeof since !== "number" || !Number.isInteger(since) || since < 0) throw new Error("since must be a non-negative integer");
-  if (!Array.isArray(items) || !Array.isArray(events)) throw new Error("items and events must be arrays");
+  if (!Array.isArray(items) || !Array.isArray(events) || !Array.isArray(records)) {
+    throw new Error("items, events and records must be arrays");
+  }
+  if (records.length > MAX_ITEMS_PER_SYNC * 2) throw new Error("too many changes in one sync");
   if (items.length > MAX_ITEMS_PER_SYNC || events.length > MAX_ITEMS_PER_SYNC * 4) throw new Error("too many changes in one sync");
 
   for (const item of items) {
@@ -158,7 +189,16 @@ function parseSyncRequest(raw: unknown): SyncRequest {
       throw new Error("each event needs id, itemId and event");
     }
   }
-  return { since, items: items as ItemPush[], events: events as EventPush[] };
+  for (const record of records) {
+    if (!RECORD_KINDS.has(record?.kind) || typeof record?.id !== "string" || typeof record?.updatedAt !== "string" || record.data === undefined) {
+      throw new Error("each record needs a known kind, id, updatedAt and data");
+    }
+    if (record.deletedAt !== null && record.deletedAt !== undefined && typeof record.deletedAt !== "string") {
+      throw new Error("deletedAt must be a string or null");
+    }
+    record.deletedAt ??= null;
+  }
+  return { since, items: items as ItemPush[], events: events as EventPush[], records: records as RecordPush[] };
 }
 
 // MARK: - Export
@@ -166,10 +206,12 @@ function parseSyncRequest(raw: unknown): SyncRequest {
 async function exportAll(env: Env): Promise<Response> {
   const items = await env.DB.prepare("SELECT data FROM item ORDER BY updated_at").all<{ data: string }>();
   const events = await env.DB.prepare("SELECT data FROM item_event ORDER BY rev").all<{ data: string }>();
+  const records = await env.DB.prepare("SELECT kind, data FROM record ORDER BY updated_at").all<{ kind: string; data: string }>();
   return Response.json({
     exportedAt: new Date().toISOString(),
     items: items.results.map((row) => JSON.parse(row.data)),
     events: events.results.map((row) => JSON.parse(row.data)),
+    records: records.results.map((row) => ({ kind: row.kind, data: JSON.parse(row.data) })),
   });
 }
 

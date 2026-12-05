@@ -1,0 +1,159 @@
+import SwiftUI
+
+/// The Lists tab: groceries, restaurants to try, packing… plus templates to start one.
+struct ListsView: View {
+    @Environment(ItemStore.self) private var store
+    @State private var path: [String] = []
+    @State private var naming = false
+    @State private var newName = ""
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                if store.lists.isEmpty {
+                    Section {
+                        Text("Lists hold the stuff that isn't on your schedule: groceries, places to try, packing, gift ideas. Tell wait. \u{201C}need eggs\u{201D} or \u{201C}I want to try that ramen place\u{201D} and it files it for you.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                            .listRowBackground(Theme.surface)
+                    }
+                } else {
+                    Section {
+                        ForEach(store.lists) { list in
+                            NavigationLink(value: list.id) {
+                                ListRow(list: list, open: store.openCount(in: list),
+                                        total: store.entries.filter { $0.listId == list.id }.count)
+                            }
+                            .listRowBackground(Theme.surface)
+                        }
+                    } header: {
+                        SectionTitle("Your lists")
+                    }
+                }
+
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+                        ForEach(ListTemplate.all) { template in
+                            TemplateTile(title: template.name, icon: template.icon) { start(template) }
+                        }
+                        TemplateTile(title: "Custom", icon: "plus") {
+                            newName = ""
+                            naming = true
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                } header: {
+                    SectionTitle("Start a list")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle("Lists")
+            .navigationDestination(for: String.self) { id in
+                ListDetailView(listId: id)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        newName = ""
+                        naming = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("New list")
+                }
+            }
+            .alert("New list", isPresented: $naming) {
+                TextField("Name", text: $newName)
+                Button("Create") {
+                    let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !name.isEmpty else { return }
+                    let list = store.createList(name: name)
+                    path.append(list.id)
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+        .tint(Theme.accent)
+    }
+
+    /// Opens the template's list, making it first if I don't have one by that name.
+    private func start(_ template: ListTemplate) {
+        Haptics.tap()
+        if let existing = store.lists.first(where: { $0.name.localizedCaseInsensitiveCompare(template.name) == .orderedSame }) {
+            path.append(existing.id)
+        } else {
+            let list = store.createList(name: template.name, kind: template.kind, icon: template.icon)
+            path.append(list.id)
+        }
+    }
+}
+
+/// A list in the overview: icon, name, how much is left.
+private struct ListRow: View {
+    let list: ItemList
+    let open: Int
+    let total: Int
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ListIcon(symbol: list.symbol)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(list.name)
+                    .font(.body.weight(.semibold))
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var subtitle: String {
+        if total == 0 { return "Empty" }
+        if open == 0 { return "All done ✓" }
+        return open == 1 ? "1 to go" : "\(open) to go"
+    }
+}
+
+/// The rounded icon tile lists use.
+struct ListIcon: View {
+    let symbol: String
+    var size: CGFloat = 44
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(Theme.accent)
+            .frame(width: size, height: size)
+            .background(Theme.chip, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+    }
+}
+
+private struct TemplateTile: View {
+    let title: String
+    let icon: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 84)
+            .padding(.horizontal, 6)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}

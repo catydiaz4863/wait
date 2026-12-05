@@ -96,6 +96,33 @@ final class AppDatabase {
             }
         }
 
-        return migrator
+        migrator.registerMigration("v6-lists") { db in
+            // No foreign key from entries to lists: they can arrive from sync in any order.
+            try db.create(table: "itemList") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("kind", .text).notNull()
+                t.column("icon", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+            try db.create(table: "listEntry") { t in
+                t.primaryKey("id", .text)
+                t.column("listId", .text).notNull().indexed()
+                t.column("text", .text).notNull()
+                t.column("store", .text)
+                t.column("note", .text)
+                t.column("isDone", .boolean).notNull()
+                t.column("doneAt", .datetime)
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+        }
+
+                return migrator
     }
 }

@@ -8,6 +8,44 @@ enum SyncWire {
         let since: Int
         let items: [ItemPush]
         let events: [EventPush]
+        let records: [RecordPush]
+    }
+
+    /// A list or list entry, as the backend's generic `record`.
+    struct RecordPush: Encodable {
+        let kind: String
+        let id: String
+        let updatedAt: String
+        let deletedAt: String?
+        let list: ItemList?
+        let entry: ListEntry?
+
+        private enum CodingKeys: String, CodingKey { case kind, id, updatedAt, deletedAt, data }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(id, forKey: .id)
+            try c.encode(updatedAt, forKey: .updatedAt)
+            try c.encode(deletedAt, forKey: .deletedAt)
+            if let list { try c.encode(list, forKey: .data) }
+            if let entry { try c.encode(entry, forKey: .data) }
+        }
+    }
+
+    /// A record from the backend. Kinds this version doesn't know are skipped.
+    struct RemoteRecord: Decodable {
+        let list: ItemList?
+        let entry: ListEntry?
+
+        private enum CodingKeys: String, CodingKey { case kind, data }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let kind = try c.decode(String.self, forKey: .kind)
+            list = kind == "list" ? try? c.decode(ItemList.self, forKey: .data) : nil
+            entry = kind == "listEntry" ? try? c.decode(ListEntry.self, forKey: .data) : nil
+        }
     }
 
     struct ItemPush: Encodable {
@@ -27,6 +65,11 @@ enum SyncWire {
         let cursor: Int
         let items: [Item]
         let events: [ItemEvent]
+        /// Missing from a backend older than lists.
+        let records: [RemoteRecord]?
+
+        var lists: [ItemList] { records?.compactMap(\.list) ?? [] }
+        var entries: [ListEntry] { records?.compactMap(\.entry) ?? [] }
     }
 
     static func request(since: Int, pending: PendingChanges) -> Request {
@@ -39,7 +82,16 @@ enum SyncWire {
                     deletedAt: item.deletedAt.map { Self.string(from: $0) },
                     item: item)
             },
-            events: pending.events.map { EventPush(id: $0.id, itemId: $0.itemId, event: $0) })
+            events: pending.events.map { EventPush(id: $0.id, itemId: $0.itemId, event: $0) },
+            records: pending.lists.map { list in
+                RecordPush(
+                    kind: "list", id: list.id, updatedAt: Self.string(from: list.updatedAt),
+                    deletedAt: list.deletedAt.map { Self.string(from: $0) }, list: list, entry: nil)
+            } + pending.entries.map { entry in
+                RecordPush(
+                    kind: "listEntry", id: entry.id, updatedAt: Self.string(from: entry.updatedAt),
+                    deletedAt: entry.deletedAt.map { Self.string(from: $0) }, list: nil, entry: entry)
+            })
     }
 
     // MARK: - Dates

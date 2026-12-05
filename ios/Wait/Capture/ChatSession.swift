@@ -87,7 +87,18 @@ final class ChatSession {
             parts.append(summary)
         } else if !result.isEmpty {
             let titles = result.created.map(\.title) + result.changes.map(\.after.title)
-            parts.append("Saved: " + titles.joined(separator: ", "))
+            if !titles.isEmpty { parts.append("Saved: " + titles.joined(separator: ", ")) }
+        }
+        if result.summary == nil {
+            for change in result.listChanges {
+                let verb: String
+                switch change.kind {
+                case .added: verb = "Added"
+                case .checked: verb = "Checked off"
+                case .removed: verb = "Removed"
+                }
+                parts.append("\(verb) \(change.after.text) on \(change.list.name).")
+            }
         }
         if let question = result.question { parts.append(question) }
         if undone { parts.append("(They tapped Undo, so none of that was kept.)") }

@@ -105,19 +105,40 @@ async function loadImages(paths = []) {
   })));
 }
 
+/** Checks list actions against "listChanges": [{ type, listRef | newListHas, textHas, entryRef, store }]. */
+function gradeListChanges(testCase, actions = []) {
+  const wanted = testCase.listChanges;
+  if (!wanted) return [];
+  const issues = [];
+  const unused = [...actions];
+  for (const want of wanted) {
+    const index = unused.findIndex((got) =>
+      got.type === want.type &&
+      (!want.listRef || got.listRef === want.listRef) &&
+      (!want.newListHas || got.newList.toLowerCase().includes(want.newListHas)) &&
+      (!want.entryRef || got.entryRef === want.entryRef) &&
+      (!want.textHas || got.text.toLowerCase().includes(want.textHas)) &&
+      (!want.store || got.store.toLowerCase() === want.store.toLowerCase()));
+    if (index < 0) issues.push(`missing list ${want.type}: ${JSON.stringify(want)}`);
+    else unused.splice(index, 1);
+  }
+  if (unused.length && !testCase.allowExtraListChanges) issues.push(`extra list actions: ${JSON.stringify(unused.map((a) => [a.type, a.text || a.entryRef]))}`);
+  return issues;
+}
+
 async function run(testCase) {
   const images = await loadImages(testCase.images);
   const started = Date.now();
   const response = await fetch(`${url}/v1/capture`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [], images, history: testCase.history ?? [] }),
+    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [], images, history: testCase.history ?? [], lists: testCase.lists ?? [] }),
   });
   const body = await response.json();
   const seconds = (Date.now() - started) / 1000;
   if (!response.ok) return { id: testCase.id, ok: false, issues: [`HTTP ${response.status}: ${body.error}`], seconds, cost: 0 };
   const created = body.actions.filter((a) => a.type === "create");
-  const issues = [...grade(testCase, created), ...gradeChanges(testCase, body.actions)];
+  const issues = [...grade(testCase, created), ...gradeChanges(testCase, body.actions), ...gradeListChanges(testCase, body.listActions)];
   if (testCase.asks && !body.question) issues.push("expected a question");
   if (testCase.answers) {
     const answer = (body.answer ?? "").toLowerCase();
@@ -132,7 +153,7 @@ async function run(testCase) {
   } else if (body.answer) {
     issues.push(`unexpected answer: "${body.answer}"`);
   }
-  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, answer: body.answer, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
+  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, answer: body.answer, listActions: body.listActions, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
 }
 
 // A few at a time, to stay friendly with rate limits.

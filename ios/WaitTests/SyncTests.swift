@@ -168,6 +168,77 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual((object?["events"] as? [Any])?.count, 1)
     }
 
+    // MARK: - Lists
+
+    func testListsAndEntriesSyncLikeItems() {
+        let groceries = store.createList(name: "Groceries", kind: .shopping)
+        let eggs = store.addEntry("Eggs", to: groceries)!
+        var pending = store.pendingChanges()
+        XCTAssertEqual(pending.lists.map(\.name), ["Groceries"])
+        XCTAssertEqual(pending.entries.map(\.text), ["Eggs"])
+
+        store.markSynced(pending)
+        XCTAssertFalse(store.hasPendingChanges)
+
+        store.toggle(store.entries.first { $0.id == eggs.id }!)
+        pending = store.pendingChanges()
+        XCTAssertEqual(pending.entries.first?.isDone, true)
+
+        store.markSynced(pending)
+        store.delete(store.lists[0])
+        pending = store.pendingChanges()
+        XCTAssertNotNil(pending.lists.first?.deletedAt)
+        XCTAssertNotNil(pending.entries.first?.deletedAt)  // its entries go with it
+        XCTAssertTrue(store.lists.isEmpty)
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
+    func testNewerRemoteListWinsOlderDoesNot() {
+        var list = ItemList(name: "Groceries", kind: .shopping)
+        list.updatedAt = TestClock.date(2026, 12, 9, 10)
+        XCTAssertTrue(store.applyRemote(items: [], events: [], lists: [list]))
+        XCTAssertFalse(store.hasPendingChanges)
+
+        var older = list
+        older.name = "Old name"
+        older.updatedAt = TestClock.date(2026, 12, 8, 10)
+        XCTAssertFalse(store.applyRemote(items: [], events: [], lists: [older]))
+
+        var newer = list
+        newer.name = "Food"
+        newer.updatedAt = TestClock.date(2026, 12, 10, 10)
+        XCTAssertTrue(store.applyRemote(items: [], events: [], lists: [newer]))
+        XCTAssertEqual(store.lists.map(\.name), ["Food"])
+    }
+
+    func testRecordsOnTheWire() throws {
+        var list = ItemList(name: "Groceries", kind: .shopping)
+        list.createdAt = TestClock.now  // whole seconds: the wire keeps milliseconds only
+        list.updatedAt = TestClock.now
+        var entry = ListEntry(listId: list.id, text: "Conditioner", store: "Target")
+        entry.updatedAt = TestClock.now
+        let request = SyncWire.request(since: 0, pending: PendingChanges(lists: [list], entries: [entry]))
+        let json = try encode(request)
+        XCTAssertTrue(json.contains(#""kind":"list""#), json)
+        XCTAssertTrue(json.contains(#""kind":"listEntry""#), json)
+        XCTAssertTrue(json.contains(#""store":"Target""#), json)
+
+        let payload = """
+            {"cursor": 3, "items": [], "events": [], "records": [
+              {"kind": "list", "data": \(try encode(list))},
+              {"kind": "listEntry", "data": \(try encode(entry))},
+              {"kind": "somethingNew", "data": {"x": 1}}
+            ]}
+            """
+        let response = try SyncWire.makeDecoder().decode(SyncWire.Response.self, from: Data(payload.utf8))
+        XCTAssertEqual(response.lists, [list])
+        XCTAssertEqual(response.entries.map(\.text), ["Conditioner"])
+
+        let old = try SyncWire.makeDecoder().decode(
+            SyncWire.Response.self, from: Data(#"{"cursor": 1, "items": [], "events": []}"#.utf8))
+        XCTAssertTrue(old.lists.isEmpty)  // a backend from before lists still works
+    }
+
     private func encode<T: Encodable>(_ value: T) throws -> String {
         String(decoding: try SyncWire.makeEncoder().encode(value), as: UTF8.self)
     }

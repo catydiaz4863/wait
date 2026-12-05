@@ -163,12 +163,12 @@ final class SyncService {
                 continue
             }
 
-            store.applyRemote(items: response.items, events: response.events)
+            store.applyRemote(
+                items: response.items, events: response.events, lists: response.lists, entries: response.entries)
             store.markSynced(pending)
             cursor = response.cursor
 
-            let wasFull = pending.items.count >= 500 || pending.events.count >= 2000
-            if !wasFull { return }
+            if !pending.wasFull { return }
         }
     }
 

@@ -3,8 +3,6 @@ import SwiftUI
 /// "Your day": today's schedule and to-dos, upcoming plans, and what I'm waiting on.
 struct HomeView: View {
     let now: Date
-    /// Opens the To-dos tab.
-    let showTodos: () -> Void
 
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
@@ -13,6 +11,8 @@ struct HomeView: View {
     /// and photo buttons always open the right thing.
     @State private var capture: CaptureRequest?
     @State private var showsDone = false
+    /// Until step 2 puts every to-do on the schedule, the rest live here.
+    @State private var showsTodos = false
 
     private static let plansShown = 6
 
@@ -88,7 +88,7 @@ struct HomeView: View {
 
                 if moreTodos > 0 {
                     Section {
-                        Button(action: showTodos) {
+                        Button { showsTodos = true } label: {
                             HStack {
                                 Text(moreTodos == 1 ? "1 more to-do" : "\(moreTodos) more to-dos")
                                 Spacer()
@@ -116,6 +116,11 @@ struct HomeView: View {
             CaptureView(start: request.start)
                 .environment(store)
                 .environment(SyncService.shared)
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showsTodos) {
+            TodosView(now: now)
+                .environment(store)
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showsSettings) {
