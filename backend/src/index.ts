@@ -4,10 +4,13 @@
 //   GET  /health      → {"app":"wait.","ok":true}             (no auth)
 //   POST /v1/sync     → push changes, pull everything newer     (auth)
 //   GET  /v1/export   → every item and event as JSON            (auth)
+//   POST /v1/capture  → what I typed → clean items, via Claude  (auth; see capture.ts)
 //
 // Auth: `Authorization: Bearer <API_TOKEN>`, where API_TOKEN is a Worker secret.
 
-export interface Env {
+import { capture, type CaptureEnv } from "./capture";
+
+export interface Env extends CaptureEnv {
   DB: D1Database;
   API_TOKEN: string;
 }
@@ -54,6 +57,9 @@ export default {
         }
         if (url.pathname === "/v1/export" && request.method === "GET") {
           return await exportAll(env);
+        }
+        if (url.pathname === "/v1/capture" && request.method === "POST") {
+          return await capture(request, env);
         }
       } catch (error) {
         console.error("wait. backend error", error);

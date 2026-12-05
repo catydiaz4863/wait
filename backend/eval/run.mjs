@@ -1,0 +1,101 @@
+// Runs eval/cases.json against a deployed (or local) backend's /v1/capture and scores it.
+//
+//   WAIT_URL=https://wait-backend.you.workers.dev WAIT_TOKEN=... node eval/run.mjs
+//   ... node eval/run.mjs dishes-in-an-hour spotify     (only some cases)
+//
+// Each run costs real money (about 1-2¢ per case on the default model).
+// Results are saved to eval/results/ (not committed).
+
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+
+const url = process.env.WAIT_URL?.replace(/\/+$/, "");
+const token = process.env.WAIT_TOKEN;
+if (!url || !token) {
+  console.error("Set WAIT_URL and WAIT_TOKEN first.");
+  process.exit(1);
+}
+
+const { cases: allCases } = JSON.parse(await readFile(new URL("./cases.json", import.meta.url), "utf8"));
+const only = process.argv.slice(2);
+const cases = only.length ? allCases.filter((c) => only.includes(c.id)) : allCases;
+
+const FIELDS = ["kind", "importance", "firmness", "precision", "date", "time", "endDate", "endTime"];
+
+function matches(want, got) {
+  return Array.isArray(want) ? want.includes(got) : want === got;
+}
+
+/** Problems with one actual item against one expected item ([] = perfect). */
+function problems(want, got) {
+  const out = [];
+  const title = got.title.toLowerCase();
+  for (const word of want.titleHas ?? []) if (!title.includes(word)) out.push(`title missing "${word}"`);
+  for (const word of want.titleNot ?? []) if (title.includes(word)) out.push(`title has "${word}"`);
+  for (const field of FIELDS) {
+    if (field in want && !matches(want[field], got[field])) {
+      out.push(`${field}: got "${got[field]}", want ${JSON.stringify(want[field])}`);
+    }
+  }
+  if (want.waitingOnHas && !got.waitingOn.toLowerCase().includes(want.waitingOnHas)) {
+    out.push(`waitingOn: got "${got.waitingOn}", want "${want.waitingOnHas}"`);
+  }
+  return out;
+}
+
+/** Pairs each expected item with the actual item that fits it best. */
+function grade(testCase, items) {
+  const issues = [];
+  const extra = items.length - testCase.items.length;
+  if (testCase.items.length === 0 && items.length > 0) issues.push(`expected nothing, got ${items.length} item(s)`);
+  else if (extra > 0 && !testCase.allowExtraItems) issues.push(`${extra} extra item(s)`);
+
+  const unused = [...items];
+  for (const want of testCase.items) {
+    let best = null;
+    for (const got of unused) {
+      const found = problems(want, got);
+      if (!best || found.length < best.found.length) best = { got, found };
+    }
+    if (!best) {
+      issues.push(`missing item (${(want.titleHas ?? []).join(" ") || want.kind})`);
+      continue;
+    }
+    unused.splice(unused.indexOf(best.got), 1);
+    issues.push(...best.found.map((p) => `"${best.got.title}": ${p}`));
+  }
+  return issues;
+}
+
+async function run(testCase) {
+  const started = Date.now();
+  const response = await fetch(`${url}/v1/capture`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone }),
+  });
+  const body = await response.json();
+  const seconds = (Date.now() - started) / 1000;
+  if (!response.ok) return { id: testCase.id, ok: false, issues: [`HTTP ${response.status}: ${body.error}`], seconds, cost: 0 };
+  const issues = grade(testCase, body.items);
+  return { id: testCase.id, ok: issues.length === 0, issues, items: body.items, question: body.question, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
+}
+
+// A few at a time, to stay friendly with rate limits.
+const results = [];
+for (let i = 0; i < cases.length; i += 4) {
+  results.push(...(await Promise.all(cases.slice(i, i + 4).map(run))));
+}
+
+for (const result of results) {
+  console.log(`${result.ok ? "✅" : "❌"} ${result.id}  (${result.seconds.toFixed(1)}s)`);
+  for (const issue of result.issues) console.log(`     ${issue}`);
+}
+const passed = results.filter((r) => r.ok).length;
+const cost = results.reduce((sum, r) => sum + r.cost, 0);
+const seconds = results.map((r) => r.seconds).sort((a, b) => a - b);
+console.log(`\n${passed}/${results.length} passed · $${cost.toFixed(3)} · median ${seconds[Math.floor(seconds.length / 2)]?.toFixed(1)}s · ${results.find((r) => r.model)?.model ?? "?"}`);
+
+await mkdir(new URL("./results/", import.meta.url), { recursive: true });
+const file = new URL(`./results/${new Date().toISOString().replace(/[:.]/g, "-")}.json`, import.meta.url);
+await writeFile(file, JSON.stringify({ passed, total: results.length, cost, results }, null, 2));
+console.log(`Saved ${file.pathname}`);

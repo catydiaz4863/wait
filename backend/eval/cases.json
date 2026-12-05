@@ -1,0 +1,461 @@
+{
+  "about": "Real-life captures for wait. with what they should become. Now = Sat Dec 5 2026, 2:03 PM New York. Only the fields listed are checked; a list means any of those values is fine. DRAFT: correct anything that isn't how you'd want it.",
+  "cases": [
+    {
+      "id": "dishes-in-an-hour",
+      "text": "i gotta wash the dishes in an hour from now",
+      "items": [
+        {
+          "titleHas": [
+            "dishes"
+          ],
+          "titleNot": [
+            "hour",
+            "gotta"
+          ],
+          "kind": "task",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "15:03"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "two-things",
+      "text": "pay hannah back 40 and call the landlord sometime this week",
+      "items": [
+        {
+          "titleHas": [
+            "hannah",
+            "40"
+          ],
+          "kind": "money",
+          "importance": "must"
+        },
+        {
+          "titleHas": [
+            "landlord"
+          ],
+          "kind": "task"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "spanglish-dentist",
+      "text": "mañana tengo dentist a las 3",
+      "items": [
+        {
+          "titleHas": [
+            "dentist"
+          ],
+          "kind": "plan",
+          "importance": "must",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "15:00"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "bf-vague-plan",
+      "text": "my bf said we're hanging out tomorrow but idk what time",
+      "items": [
+        {
+          "kind": "plan",
+          "precision": "day",
+          "date": "2026-12-06",
+          "firmness": [
+            "tentative",
+            "flexible"
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "concert-locked",
+      "text": "concert march 14 doors at 7, cant miss this",
+      "items": [
+        {
+          "titleHas": [
+            "concert"
+          ],
+          "kind": "plan",
+          "firmness": "locked",
+          "precision": "exact",
+          "date": "2027-03-14",
+          "time": "19:00"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "trip-range",
+      "text": "trip to mexico dec 20 to 27",
+      "items": [
+        {
+          "titleHas": [
+            "mexico"
+          ],
+          "kind": "plan",
+          "firmness": "locked",
+          "precision": "range",
+          "date": "2026-12-20",
+          "endDate": "2026-12-27"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "spotify",
+      "text": "spotify renews on the 12th",
+      "items": [
+        {
+          "titleHas": [
+            "spotify"
+          ],
+          "kind": "recurring",
+          "precision": "day",
+          "date": "2026-12-12"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "waiting-on-hannah",
+      "text": "waiting on hannah to send the photoshoot date",
+      "items": [
+        {
+          "titleHas": [
+            "photoshoot"
+          ],
+          "kind": "loop",
+          "waitingOnHas": "hannah",
+          "precision": "none"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "maybe-clothes",
+      "text": "maybe go buy clothes sometime",
+      "items": [
+        {
+          "titleHas": [
+            "clothes"
+          ],
+          "titleNot": [
+            "maybe"
+          ],
+          "kind": "task",
+          "importance": "nice",
+          "precision": "none"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "ballet",
+      "text": "ballet recital dec 12",
+      "items": [
+        {
+          "titleHas": [
+            "ballet"
+          ],
+          "kind": "plan",
+          "precision": "day",
+          "date": "2026-12-12"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "pole-meeting",
+      "text": "pole team meeting jan 8 at 9am",
+      "items": [
+        {
+          "titleHas": [
+            "pole",
+            "meeting"
+          ],
+          "kind": "plan",
+          "precision": "exact",
+          "date": "2027-01-08",
+          "time": "09:00"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "pole-workshop-range",
+      "text": "pole workshops feb 6 7-8:30pm",
+      "items": [
+        {
+          "titleHas": [
+            "workshop"
+          ],
+          "kind": "plan",
+          "precision": "exact",
+          "date": "2027-02-06",
+          "time": "19:00",
+          "endTime": "20:30"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "garfield",
+      "text": "find garfield's tracker",
+      "items": [
+        {
+          "titleHas": [
+            "garfield",
+            "tracker"
+          ],
+          "kind": "task",
+          "precision": "none"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "call-mom-tonight",
+      "text": "call mom tonight",
+      "items": [
+        {
+          "titleHas": [
+            "mom"
+          ],
+          "titleNot": [
+            "tonight"
+          ],
+          "kind": "task",
+          "precision": [
+            "partOfDay",
+            "exact"
+          ],
+          "date": "2026-12-05"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "rent",
+      "text": "rent due on the 1st",
+      "items": [
+        {
+          "titleHas": [
+            "rent"
+          ],
+          "kind": [
+            "recurring",
+            "money"
+          ],
+          "importance": "must",
+          "precision": "day",
+          "date": "2027-01-01"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "nothing-to-do",
+      "text": "ugh i feel so tired today",
+      "items": [],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "dinner-and-drinks",
+      "text": "dinner w ana friday at 8 y despues drinks",
+      "items": [
+        {
+          "titleHas": [
+            "ana"
+          ],
+          "kind": "plan",
+          "precision": "exact",
+          "date": "2026-12-11",
+          "time": "20:00"
+        }
+      ],
+      "allowExtraItems": true,
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "weekend-closet",
+      "text": "this weekend clean the closet",
+      "items": [
+        {
+          "titleHas": [
+            "closet"
+          ],
+          "kind": "task",
+          "precision": [
+            "range",
+            "day"
+          ],
+          "date": [
+            "2026-12-05",
+            "2026-12-06"
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "meds-tonight",
+      "text": "remind me to take my meds at 9 tonight",
+      "items": [
+        {
+          "titleHas": [
+            "meds"
+          ],
+          "titleNot": [
+            "remind"
+          ],
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "21:00"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "ropa-media-hora",
+      "text": "lavar ropa en media hora",
+      "items": [
+        {
+          "titleHas": [
+            "ropa"
+          ],
+          "kind": "task",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "14:33"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "doctor-next-friday",
+      "text": "doctor appt next friday morning",
+      "items": [
+        {
+          "titleHas": [
+            "doctor"
+          ],
+          "kind": "plan",
+          "importance": "must",
+          "precision": "partOfDay",
+          "date": [
+            "2026-12-11",
+            "2026-12-18"
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "jose-owes-me",
+      "text": "jose owes me $25 for the uber",
+      "items": [
+        {
+          "titleHas": [
+            "jose",
+            "25"
+          ],
+          "kind": "money"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "essay-deadline",
+      "text": "submit the scholarship essay by wednesday",
+      "items": [
+        {
+          "titleHas": [
+            "essay"
+          ],
+          "kind": "task",
+          "importance": "must",
+          "precision": "day",
+          "date": "2026-12-09"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "clinic-results",
+      "text": "need to hear back from the clinic about my results",
+      "items": [
+        {
+          "kind": "loop",
+          "waitingOnHas": "clinic",
+          "importance": "must"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "gym-at-6",
+      "text": "gym at 6",
+      "items": [
+        {
+          "titleHas": [
+            "gym"
+          ],
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "18:00"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "photoshoot-january",
+      "text": "the promo photoshoot is sometime in january, they havent decided the day",
+      "items": [
+        {
+          "titleHas": [
+            "photoshoot"
+          ],
+          "kind": [
+            "plan",
+            "loop"
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    }
+  ]
+}
