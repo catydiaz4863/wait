@@ -24,6 +24,7 @@ struct SettingsView: View {
                         Label("What wait. knows about you", systemImage: "brain")
                     }
                 }
+                ThemeSection()
                 backupSection
                 dataSection
                 voiceSection

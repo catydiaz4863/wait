@@ -2,47 +2,138 @@ import SwiftUI
 import UIKit
 
 /// Design tokens. Views use these semantic names, never raw hex values,
-/// so the palette can be refined in one place. See docs/PRD.md §6.
+/// so the palette can be changed in one place. See docs/PRD.md §6.
+///
+/// The colors come from the theme I picked in Settings (rose, sage, blue, paper),
+/// in regular or higher contrast. Each theme is a light palette; dark mode is
+/// made from the same colors (its text color becomes the background).
+/// Views read these inside `body`, so changing the theme redraws them.
 enum Theme {
-    enum Palette {
-        static let dustyPink: UInt32 = 0xE9CED5
-        static let burgundy: UInt32 = 0x693747
-        static let softWhite: UInt32 = 0xFAF5F6
-        static let mutedRose: UInt32 = 0xB58B99
-        static let darkPlum: UInt32 = 0x30252A
-        /// Not in the brand palette: a lifted plum for cards in dark mode.
-        static let plumSurface: UInt32 = 0x3D3036
-        /// Not in the brand palette: a deeper rose for secondary buttons (white text 5:1+).
-        static let roseDeep: UInt32 = 0x8A5A6A
-        /// Not in the brand palette: soft pink / lifted plum for unselected chips.
-        static let chipLight: UInt32 = 0xF3E4E8
-        static let chipDark: UInt32 = 0x4A3A41
-    }
-
-    static let background = Color(dynamic(light: Palette.softWhite, dark: Palette.darkPlum))
-    static let surface = Color(dynamic(light: 0xFFFFFF, dark: Palette.plumSurface))
-    static let text = Color(dynamic(light: Palette.darkPlum, dark: Palette.softWhite))
-    static let secondaryText = text.opacity(0.65)
-
-    /// Burgundy in light mode, dusty pink in dark mode
-    /// (burgundy on plum is only 1.6:1).
-    static let accent = Color(dynamic(light: Palette.burgundy, dark: Palette.dustyPink))
+    static var background: Color { color(\.background) }
+    static var surface: Color { color(\.surface) }
+    static var text: Color { color(\.text) }
+    static var secondaryText: Color { color(\.secondaryText) }
+    /// The theme's deep color in light mode, its soft color in dark mode.
+    static var accent: Color { color(\.accent) }
     /// Text/icons placed on top of `accent`.
-    static let onAccent = Color(dynamic(light: Palette.softWhite, dark: Palette.darkPlum))
-    static let brandSurface = Color(dynamic(light: Palette.dustyPink, dark: Palette.plumSurface))
+    static var onAccent: Color { color(\.onAccent) }
+    static var brandSurface: Color { color(\.brandSurface) }
     /// Unselected chips.
-    static let chip = Color(dynamic(light: Palette.chipLight, dark: Palette.chipDark))
+    static var chip: Color { color(\.chip) }
     /// Secondary swipe actions ("Tomorrow", "Undo").
-    static let secondaryAction = Color(UIColor(hex: Palette.roseDeep))
+    static var secondaryAction: Color { color(\.secondaryAction) }
+    static var border: Color { color(\.border) }
 
     static func wordmark(size: CGFloat) -> Font {
         .system(size: size, weight: .bold, design: .rounded)
     }
 
-    private static func dynamic(light: UInt32, dark: UInt32) -> UIColor {
-        UIColor { traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+    /// A token in the current theme, following light/dark mode and contrast.
+    /// "More contrast" in Settings or iOS's Increase Contrast picks the high palette.
+    private static func color(_ token: KeyPath<Tokens, UInt32>) -> Color {
+        let choice = ThemeSettings.shared.choice
+        let moreContrast = ThemeSettings.shared.moreContrast
+        return Color(UIColor { traits in
+            let high = moreContrast || traits.accessibilityContrast == .high
+            let palette = high ? choice.high : choice.regular
+            let tokens = traits.userInterfaceStyle == .dark ? Tokens.dark(palette) : Tokens.light(palette)
+            return UIColor(hex: tokens[keyPath: token])
+        })
+    }
+
+    // MARK: - Palettes
+
+    /// One theme at one contrast, as designed.
+    struct Palette: Equatable {
+        let background, surface, primary, accent, muted, text, secondaryText, border: UInt32
+    }
+
+    enum Name: String, CaseIterable, Identifiable {
+        case rose, sage, blue, paper
+
+        var id: String { rawValue }
+        var label: String { rawValue.capitalized }
+
+        var regular: Palette {
+            switch self {
+            case .rose: return Palette(background: 0xFAF5F6, surface: 0xFFFFFF, primary: 0x693747, accent: 0xE9CED5,
+                                       muted: 0xB58B99, text: 0x30252A, secondaryText: 0x75616A, border: 0xE4D4DA)
+            case .sage: return Palette(background: 0xF4F6F1, surface: 0xFFFFFF, primary: 0x3E5948, accent: 0xD5E2D2,
+                                       muted: 0x8FA68F, text: 0x28332B, secondaryText: 0x606E62, border: 0xD5DED3)
+            case .blue: return Palette(background: 0xF2F5F9, surface: 0xFFFFFF, primary: 0x3F5675, accent: 0xD4DFED,
+                                       muted: 0x8EA4BF, text: 0x293442, secondaryText: 0x606D80, border: 0xD4DDE8)
+            case .paper: return Palette(background: 0xFAFAF8, surface: 0xFFFFFF, primary: 0x424240, accent: 0xEBEBE7,
+                                        muted: 0xA3A39D, text: 0x292927, secondaryText: 0x686864, border: 0xDEDEDA)
+            }
         }
+
+        var high: Palette {
+            switch self {
+            case .rose: return Palette(background: 0xFFF7F9, surface: 0xFFFFFF, primary: 0x502034, accent: 0xE9CED5,
+                                       muted: 0x96566D, text: 0x211019, secondaryText: 0x58404B, border: 0x9D7886)
+            case .sage: return Palette(background: 0xF7FAF4, surface: 0xFFFFFF, primary: 0x234532, accent: 0xD5E2D2,
+                                       muted: 0x57765C, text: 0x14271A, secondaryText: 0x405747, border: 0x7B9380)
+            case .blue: return Palette(background: 0xF5F8FC, surface: 0xFFFFFF, primary: 0x233F65, accent: 0xD4DFED,
+                                       muted: 0x58769A, text: 0x152438, secondaryText: 0x40546D, border: 0x7B91AE)
+            case .paper: return Palette(background: 0xFFFFFF, surface: 0xFFFFFF, primary: 0x171717, accent: 0xE8E8E8,
+                                        muted: 0x737373, text: 0x101010, secondaryText: 0x454545, border: 0x858585)
+            }
+        }
+    }
+
+    /// What the views use, worked out from a palette for light or dark mode.
+    struct Tokens: Equatable {
+        let background, surface, text, secondaryText, accent, onAccent, brandSurface, chip, secondaryAction, border: UInt32
+
+        static func light(_ p: Palette) -> Tokens {
+            Tokens(background: p.background, surface: p.surface, text: p.text, secondaryText: p.secondaryText,
+                   accent: p.primary, onAccent: p.background, brandSurface: p.accent,
+                   chip: mix(p.accent, 0xFFFFFF, 0.45),
+                   secondaryAction: mix(p.primary, p.muted, 0.35), border: p.border)
+        }
+
+        /// The text color becomes the background, lifted a little for cards; the soft
+        /// accent becomes the accent (the deep one is too dark to read on it).
+        static func dark(_ p: Palette) -> Tokens {
+            let surface = mix(p.text, 0xFFFFFF, 0.08)
+            return Tokens(background: p.text, surface: surface, text: p.background,
+                          secondaryText: mix(p.background, p.text, 0.32),
+                          accent: p.accent, onAccent: p.text, brandSurface: surface,
+                          chip: mix(p.text, 0xFFFFFF, 0.14),
+                          secondaryAction: mix(p.primary, p.muted, 0.35), border: mix(p.text, 0xFFFFFF, 0.2))
+        }
+    }
+
+    /// `a` moved `amount` of the way to `b`, channel by channel.
+    static func mix(_ a: UInt32, _ b: UInt32, _ amount: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let x = Double((a >> shift) & 0xFF), y = Double((b >> shift) & 0xFF)
+            return UInt32((x + (y - x) * amount).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
+}
+
+/// The theme I picked, remembered on this phone.
+@Observable
+final class ThemeSettings {
+    static let shared = ThemeSettings()
+
+    private static let choiceKey = "themeName"
+    private static let contrastKey = "themeMoreContrast"
+    private let defaults: UserDefaults
+
+    var choice: Theme.Name {
+        didSet { defaults.set(choice.rawValue, forKey: Self.choiceKey) }
+    }
+    var moreContrast: Bool {
+        didSet { defaults.set(moreContrast, forKey: Self.contrastKey) }
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        choice = defaults.string(forKey: Self.choiceKey).flatMap(Theme.Name.init) ?? .rose
+        moreContrast = defaults.bool(forKey: Self.contrastKey)
     }
 }
 
