@@ -2520,6 +2520,148 @@
       ],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "followup-answering-wait",
+      "text": "the work one",
+      "history": [
+        {
+          "said": "the meeting moved to thursday",
+          "replied": "Which meeting do you mean: Pole team meeting (Tue) or Team meeting at work (Wed)?"
+        }
+      ],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Brunch with Ana",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-12",
+          "time": "11:00",
+          "endDate": "",
+          "endTime": "13:00",
+          "partOfDay": "",
+          "waitingOn": ""
+        },
+        {
+          "ref": "i2",
+          "title": "Pick up the cake",
+          "kind": "task",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-12",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": ""
+        },
+        {
+          "ref": "i3",
+          "title": "Pole team meeting",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-08",
+          "time": "19:00",
+          "endDate": "",
+          "endTime": "20:30",
+          "partOfDay": "",
+          "waitingOn": ""
+        },
+        {
+          "ref": "i4",
+          "title": "Call the landlord",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": ""
+        },
+        {
+          "ref": "i5",
+          "title": "Hear back on photoshoot",
+          "kind": "loop",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "waiting",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "Hannah"
+        },
+        {
+          "ref": "i6",
+          "title": "Pay Hannah back $40",
+          "kind": "money",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": ""
+        },
+        {
+          "ref": "i7",
+          "title": "Dentist",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-07",
+          "time": "15:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": ""
+        },
+        {
+          "ref": "i8",
+          "title": "Team meeting at work",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-09",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": ""
+        }
+      ],
+      "changes": [
+        {
+          "ref": "i8",
+          "type": "update",
+          "date": "2026-12-10"
+        }
+      ],
+      "items": [],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

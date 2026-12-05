@@ -1,0 +1,96 @@
+import Foundation
+import Observation
+import UIKit
+
+/// One message in the "Tell me anything" chat.
+struct ChatMessage: Identifiable {
+    enum Kind {
+        /// What I said, typed or spoken, maybe with images.
+        case mine(text: String, images: [UIImage])
+        /// What wait. did and/or answered. `undone` after I tap Undo.
+        case reply(CaptureResult, undone: Bool)
+        /// Something went wrong; I can resend what I said.
+        case failed(String, retry: PendingSend?)
+        /// A plain line from wait. ("Opened it for you to fill in.")
+        case note(String)
+    }
+
+    let id = UUID()
+    var kind: Kind
+}
+
+/// What to (re)send: the words and the shrunk images.
+struct PendingSend {
+    var text: String
+    var images: [CaptureImage]
+}
+
+/// The chat, kept while the app runs so closing the sheet doesn't lose it.
+/// Starts fresh after a couple of quiet hours.
+@MainActor
+@Observable
+final class ChatSession {
+    static let shared = ChatSession()
+
+    private(set) var messages: [ChatMessage] = []
+    @ObservationIgnored private var lastActivity = Date.distantPast
+
+    private static let staleAfter: TimeInterval = 2 * 60 * 60
+    private static let turnsSent = 4
+
+    nonisolated init() {}
+
+    func startFreshIfStale(now: Date = Date()) {
+        if now.timeIntervalSince(lastActivity) > Self.staleAfter { messages.removeAll() }
+    }
+
+    func clear() {
+        messages.removeAll()
+    }
+
+    func append(_ kind: ChatMessage.Kind) {
+        messages.append(ChatMessage(kind: kind))
+        lastActivity = Date()
+    }
+
+    func markUndone(_ id: UUID) {
+        guard let index = messages.firstIndex(where: { $0.id == id }),
+              case .reply(let result, _) = messages[index].kind else { return }
+        messages[index].kind = .reply(result, undone: true)
+    }
+
+    /// The last few exchanges, for the backend to understand follow-ups.
+    var history: [CaptureService.Turn] {
+        var turns: [CaptureService.Turn] = []
+        var said: String?
+        for message in messages {
+            switch message.kind {
+            case .mine(let text, let images):
+                said = text.isEmpty && !images.isEmpty ? "(shared an image)" : text
+            case .reply(let result, let undone):
+                if let saidText = said {
+                    turns.append(CaptureService.Turn(said: saidText, replied: Self.describe(result, undone: undone)))
+                }
+                said = nil
+            case .failed, .note:
+                said = nil
+            }
+        }
+        return Array(turns.suffix(Self.turnsSent))
+    }
+
+    /// What wait. "said" in a turn, in words.
+    static func describe(_ result: CaptureResult, undone: Bool) -> String {
+        var parts: [String] = []
+        if let answer = result.answer { parts.append(answer) }
+        if let summary = result.summary {
+            parts.append(summary)
+        } else if !result.isEmpty {
+            let titles = result.created.map(\.title) + result.changes.map(\.after.title)
+            parts.append("Saved: " + titles.joined(separator: ", "))
+        }
+        if let question = result.question { parts.append(question) }
+        if undone { parts.append("(They tapped Undo, so none of that was kept.)") }
+        return parts.isEmpty ? "(Nothing to add or change.)" : parts.joined(separator: " ")
+    }
+}

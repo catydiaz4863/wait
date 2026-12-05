@@ -291,4 +291,31 @@ final class CaptureTests: XCTestCase {
         XCTAssertNotNil(result.answer)
         XCTAssertTrue(result.answerItems.isEmpty)
     }
+
+    // MARK: - Chat memory
+
+    @MainActor
+    func testChatHistoryPairsWhatISaidWithWhatWaitDid() {
+        let chat = ChatSession()
+        chat.append(.mine(text: "the meeting moved to thursday", images: []))
+        chat.append(.reply(CaptureResult(
+            created: [], changes: [], summary: nil, question: "Which meeting: pole or work?"), undone: false))
+        chat.append(.mine(text: "oops", images: []))
+        chat.append(.failed("You're offline.", retry: nil))
+        chat.append(.mine(text: "", images: [UIImage()]))
+        chat.append(.reply(CaptureResult(
+            created: [Item(title: "Pole showcase")], changes: [], summary: "Added the Pole showcase.", question: nil),
+            undone: true))
+
+        let history = chat.history
+        XCTAssertEqual(history.count, 2)  // the failed one isn't a turn
+        XCTAssertEqual(history[0].said, "the meeting moved to thursday")
+        XCTAssertEqual(history[0].replied, "Which meeting: pole or work?")
+        XCTAssertEqual(history[1].said, "(shared an image)")
+        XCTAssertTrue(history[1].replied.contains("Added the Pole showcase."))
+        XCTAssertTrue(history[1].replied.contains("Undo"))
+
+        chat.startFreshIfStale(now: Date().addingTimeInterval(3 * 60 * 60))
+        XCTAssertTrue(chat.messages.isEmpty)
+    }
 }

@@ -1,11 +1,11 @@
 import PhotosUI
 import SwiftUI
 
-/// "Tell me anything…": I dump it, wait. adds new things and changes the ones I
-/// already have ("brunch moved to sunday"), saves it all, and shows what it did
-/// with an Undo. I can type it, say it, or show it (flyers, screenshots).
+/// "Tell me or ask me anything": a chat with wait. I type, talk or share a
+/// photo; wait. adds things, changes things, answers questions about my plans,
+/// and shows what it did with an Undo. Follow-ups work ("the work one").
 struct CaptureView: View {
-    /// How I opened it: the bar (type), the mic (record right away) or the camera button.
+    /// How I opened it: the bar (type), the mic (record right away) or the photo button.
     enum Start { case typing, voice, photos }
 
     var start: Start = .typing
@@ -15,89 +15,99 @@ struct CaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
 
-    @State private var text = ""
+    @State private var draft = ""
+    @State private var pending: [CaptureImage] = []
     @State private var keepPrivate = false
-    @State private var phase: Phase = .writing
-    @State private var editorTarget: ItemEditorView.Target?
+    @State private var stage: Stage = .idle
     @State private var recorder = VoiceRecorder()
     @State private var appeared = false
-    @State private var images: [CaptureImage] = []
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showsPhotos = false
     @State private var showsCamera = false
+    @State private var editorTarget: ItemEditorView.Target?
 
-    private enum Phase {
-        case writing
+    private enum Stage: Equatable {
+        case idle
         /// Recording my voice.
         case listening
         /// Turning the recording into text.
         case hearing
-        /// Claude is working out what to add or change.
-        case reading
-        case done(CaptureResult)
-        case failed(String)
+        /// Claude is working on it.
+        case thinking
     }
 
-    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var chat: ChatSession { ChatSession.shared }
+    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var aiAvailable: Bool { sync.config != nil && !keepPrivate }
-    /// Voice goes through the backend, so it's off for private captures
+    /// Voice and images go through the backend, so they're off for private messages
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
-    /// Same for images: only AI can read them.
     private var imagesAvailable: Bool { aiAvailable }
-    private var hasContent: Bool { !trimmed.isEmpty || !images.isEmpty }
+    private var canSend: Bool { stage == .idle && (!trimmed.isEmpty || !pending.isEmpty) }
+    private var isBusy: Bool { stage != .idle }
 
     var body: some View {
         NavigationStack {
-            Form {
-                switch phase {
-                case .listening:
-                    listeningSections
-                case .writing, .hearing, .reading:
-                    writingSections
-                case .done(let result):
-                    doneSections(result)
-                case .failed(let message):
-                    failedSections(message)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        if chat.messages.isEmpty {
+                            welcome
+                        }
+                        ForEach(chat.messages) { message in
+                            row(message)
+                                .id(message.id)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                        if stage == .hearing || stage == .thinking {
+                            TypingBubble(label: stage == .hearing ? "Writing down what you said" : "Thinking")
+                                .id("typing")
+                                .transition(.opacity)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+                    .animation(.spring(duration: 0.3), value: chat.messages.count)
+                    .animation(.easeOut(duration: 0.2), value: stage)
+                }
+                .defaultScrollAnchor(.bottom)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: chat.messages.count) { _, _ in
+                    guard let last = chat.messages.last?.id else { return }
+                    withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                }
+                .onChange(of: stage) { _, newStage in
+                    if newStage == .hearing || newStage == .thinking {
+                        withAnimation { proxy.scrollTo("typing", anchor: .bottom) }
+                    }
                 }
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle("Tell me anything")
+            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
-            .onAppear {
-                guard !appeared else { return }  // only the first time, not after the editor closes
-                appeared = true
-                switch start {
-                case .voice where voiceAvailable:
-                    Task { await startListening() }
-                case .photos where imagesAvailable:
-                    showsPhotos = true
-                default:
-                    focused = true
-                }
+            .onAppear(perform: firstAppear)
+            .onChange(of: recorder.stoppedOnItsOwn) { _, stopped in
+                if stopped, stage == .listening { Task { await finishListening() } }
             }
             .onChange(of: pickerItems) { _, picked in
                 guard !picked.isEmpty else { return }
                 Task { await load(picked) }
             }
             .onChange(of: keepPrivate) { _, isPrivate in
-                if isPrivate { images.removeAll() }  // photos can only be read by the AI
+                if isPrivate { pending.removeAll() }  // photos can only be read by the AI
             }
+            .onDisappear { recorder.cancel() }
             .photosPicker(
                 isPresented: $showsPhotos, selection: $pickerItems,
-                maxSelectionCount: max(1, CaptureImage.maxCount - images.count), matching: .images)
+                maxSelectionCount: max(1, CaptureImage.maxCount - pending.count), matching: .images)
             .fullScreenCover(isPresented: $showsCamera) {
                 CameraPicker { photo in
-                    if let image = CaptureImage(photo) { images.append(image) }
+                    if let image = CaptureImage(photo) { pending.append(image) }
                 }
                 .ignoresSafeArea()
             }
-            .onChange(of: recorder.stoppedOnItsOwn) { _, stopped in
-                if stopped, case .listening = phase { Task { await finishListening() } }
-            }
-            .onDisappear { recorder.cancel() }
         }
         .tint(Theme.accent)
         .interactiveDismissDisabled(isBusy)
@@ -107,411 +117,521 @@ struct CaptureView: View {
         }
     }
 
-    // MARK: - Writing
+    // MARK: - Messages
 
-    @ViewBuilder
-    private var writingSections: some View {
-        Section {
-            if !images.isEmpty {
-                ImageStrip(images: images, removable: !isBusy) { removed in
-                    images.removeAll { $0.id == removed.id }
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WaitBubble {
+                Text("Hey 👋 Tell me what's going on, change a plan, or ask me something. Spanglish is fine.")
+                    .font(.body)
+            }
+            if aiAvailable {
+                FlowChips(suggestions: ["Am I free tonight?", "What's tomorrow look like?", "What's coming up this week?"]) { text in
+                    Task { await send(PendingSend(text: text, images: [])) }
                 }
             }
-            TextField(
-                images.isEmpty
-                    ? "Add, change or ask: \u{201C}brunch moved to sunday\u{201D}, \u{201C}am I free tonight?\u{201D}… Spanglish welcome"
-                    : "Anything to add? \u{201C}remind me to buy tickets\u{201D} (optional)",
-                text: $text, axis: .vertical)
-                .lineLimit(4...12)
-                .focused($focused)
-                .disabled(isBusy)
-            if case .hearing = phase {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Writing down what you said…")
-                        .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ message: ChatMessage) -> some View {
+        switch message.kind {
+        case .mine(let text, let images):
+            MyBubble(text: text, images: images)
+        case .reply(let result, let undone):
+            ReplyBubble(
+                result: result, undone: undone,
+                current: { item in store.items.first { $0.id == item.id } ?? item },
+                open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) },
+                undo: {
+                    store.undoCapture(result)
+                    chat.markUndone(message.id)
+                    Haptics.light()
+                })
+        case .failed(let text, let retry):
+            WaitBubble {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(text)
+                    if let retry {
+                        HStack(spacing: 16) {
+                            Button("Try again") { Task { await run(retry, showMine: false) } }
+                                .disabled(isBusy)
+                            if !retry.text.isEmpty {
+                                Button("Add it myself") { editorTarget = .newWithText(retry.text, keepPrivate: false) }
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                    }
                 }
-            } else if voiceAvailable && !isBusy {
+            }
+        case .note(let text):
+            WaitBubble {
+                Text(text)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    // MARK: - Composer
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            if !keepPrivate && sync.config != nil && SensitiveCheck.looksSensitive(draft) {
+                Banner(systemImage: "exclamationmark.shield",
+                       text: "This looks private (health, IDs or banking). Tap the lock to keep it on your phone.")
+            }
+            if keepPrivate {
+                Banner(systemImage: "lock.fill", text: "Private: stays on your phone. You'll fill in the details.")
+            } else if sync.config == nil {
+                Banner(systemImage: "icloud.slash",
+                       text: "Connect your backend in Settings so wait. can sort things for you.")
+            }
+            if recorder.state == .denied {
+                Banner(systemImage: "mic.slash", text: "Mic access is off: Settings app → wait. → Microphone.")
+            }
+            if !pending.isEmpty {
+                ImageStrip(images: pending, removable: stage == .idle) { removed in
+                    pending.removeAll { $0.id == removed.id }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if stage == .listening {
+                RecordingBar(
+                    level: recorder.level, elapsed: recorder.elapsed,
+                    cancel: {
+                        recorder.cancel()
+                        stage = .idle
+                    },
+                    stop: { Task { await finishListening() } })
+            } else {
+                inputRow
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .background(.bar)
+    }
+
+    private var inputRow: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Button {
+                keepPrivate.toggle()
+                Haptics.tap()
+            } label: {
+                Image(systemName: keepPrivate ? "lock.fill" : "lock.open")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(keepPrivate ? Theme.accent : Theme.secondaryText)
+                    .frame(width: 34, height: 40)
+            }
+            .accessibilityLabel(keepPrivate ? "Private on" : "Private off")
+
+            if imagesAvailable {
+                Menu {
+                    Button { showsPhotos = true } label: { Label("Photos & screenshots", systemImage: "photo") }
+                    if CameraPicker.isAvailable {
+                        Button { showsCamera = true } label: { Label("Camera", systemImage: "camera") }
+                    }
+                } label: {
+                    Image(systemName: "photo")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 34, height: 40)
+                } primaryAction: {
+                    showsPhotos = true
+                }
+                .disabled(isBusy || pending.count >= CaptureImage.maxCount)
+                .accessibilityLabel("Add a photo or screenshot")
+            }
+
+            TextField(pending.isEmpty ? "Tell me or ask me anything…" : "Anything to add? (optional)",
+                      text: $draft, axis: .vertical)
+                .lineLimit(1...6)
+                .focused($focused)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Theme.text.opacity(0.08)))
+
+            if canSend || !voiceAvailable {
+                Button {
+                    Task { await sendDraft() }
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.accent.opacity(canSend ? 1 : 0.35), in: Circle())
+                }
+                .disabled(!canSend)
+                .accessibilityLabel("Send")
+            } else {
                 Button {
                     Task { await startListening() }
                 } label: {
-                    Label(trimmed.isEmpty ? "Say it instead" : "Add more by voice", systemImage: "mic.fill")
+                    Image(systemName: "mic.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.accent, in: Circle())
                 }
-            }
-            if imagesAvailable && !isBusy && images.count < CaptureImage.maxCount {
-                Button {
-                    showsPhotos = true
-                } label: {
-                    Label("Add a photo or screenshot", systemImage: "photo.on.rectangle")
-                }
-                if CameraPicker.isAvailable {
-                    Button {
-                        showsCamera = true
-                    } label: {
-                        Label("Take a photo", systemImage: "camera")
-                    }
-                }
-            }
-            if recorder.state == .denied {
-                Text("Mic access is off. Turn it on in the Settings app → wait. → Microphone.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-        } footer: {
-            if aiAvailable && !images.isEmpty {
-                Text("wait. reads the image (sent to Claude) and adds what's in it. You can undo.")
-            } else if aiAvailable {
-                Text("wait. adds new things, updates the ones you already have, and answers questions about your plans. You can undo.")
-            } else if sync.config == nil {
-                Text("Connect your backend in Settings to have wait. sort it for you. For now you'll fill in the details.")
-            } else {
-                Text("Stays on your phone. You'll fill in the details.")
-            }
-        }
-
-        Section {
-            Toggle(isOn: $keepPrivate) {
-                Label("Don't send to AI", systemImage: "lock")
-            }
-            .disabled(isBusy)
-            if !keepPrivate && sync.config != nil && SensitiveCheck.looksSensitive(text) {
-                Label {
-                    Text("This looks private (health, IDs or banking). It would be sent to Claude to understand it. Turn on \u{201C}Don't send to AI\u{201D} to keep it on your phone.")
-                        .font(.footnote)
-                } icon: {
-                    Image(systemName: "exclamationmark.shield")
-                        .foregroundStyle(Theme.accent)
-                }
+                .disabled(isBusy)
+                .accessibilityLabel("Talk")
             }
         }
     }
 
-    // MARK: - Listening
-
-    @ViewBuilder
-    private var listeningSections: some View {
-        Section {
-            VStack(spacing: 18) {
-                LevelMeter(level: recorder.level)
-                    .frame(height: 44)
-                Text(Self.clock(recorder.elapsed))
-                    .font(.title3.weight(.semibold))
-                    .monospacedDigit()
-                Button {
-                    Task { await finishListening() }
-                } label: {
-                    Label("Done talking", systemImage: "stop.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(.vertical, 8)
-        } header: {
-            Text("Listening…")
-        } footer: {
-            Text("Talk like you'd text a friend, Spanglish included. New stuff or changes (\u{201C}brunch moved to sunday\u{201D}). Up to 3 minutes.")
-        }
-    }
-
-    private static func clock(_ seconds: TimeInterval) -> String {
-        let whole = Int(seconds)
-        return String(format: "%d:%02d", whole / 60, whole % 60)
-    }
-
-    // MARK: - After
-
-    @ViewBuilder
-    private func doneSections(_ result: CaptureResult) -> some View {
-        if let answer = result.answer {
-            Section {
-                Text(answer)
-                    .font(.title3.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                ForEach(result.answerItems) { item in
-                    editableRow(item) { CapturedRow(item: $0) }
-                }
-            }
-        }
-
-        if result.isEmpty && result.answer == nil {
-            Section {
-                Text(result.question ?? "I didn't catch anything to add or change.")
-                Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: false) }
-            }
-        } else if !result.isEmpty {
-            if let summary = result.summary {
-                Section {
-                    Text(summary)
-                        .font(.body.weight(.medium))
-                }
-            }
-
-            if !result.created.isEmpty {
-                Section {
-                    ForEach(result.created) { item in
-                        editableRow(item) { CapturedRow(item: $0) }
-                    }
-                } header: {
-                    Text(result.created.count == 1 ? "Added 1 thing ✨" : "Added \(result.created.count) things ✨")
-                }
-            }
-
-            let updated = result.changes.filter { $0.kind == .edited || $0.kind == .rescheduled }
-            if !updated.isEmpty {
-                Section("Changed") {
-                    ForEach(updated) { change in
-                        editableRow(change.after) { ChangedRow(change: change, current: $0) }
-                    }
-                }
-            }
-
-            let finished = result.changes.filter { $0.kind == .completed || $0.kind == .dropped }
-            if !finished.isEmpty {
-                Section("Done & dropped") {
-                    ForEach(finished) { change in
-                        Label {
-                            Text(change.before.title)
-                                .strikethrough()
-                                .foregroundStyle(Theme.secondaryText)
-                        } icon: {
-                            Image(systemName: change.kind == .completed ? "checkmark.circle.fill" : "xmark.circle")
-                                .foregroundStyle(Theme.accent)
-                        }
-                    }
-                }
-            }
-
-            if let question = result.question {
-                Section("wait. asks") {
-                    Text(question)
-                }
-            }
-
-            Section(images.isEmpty ? "You said" : "You shared") {
-                if !images.isEmpty {
-                    ImageStrip(images: images, removable: false) { _ in }
-                }
-                if !trimmed.isEmpty {
-                    Text(trimmed)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-            }
-
-            Section {
-                Button("Undo all of it", role: .destructive) {
-                    store.undoCapture(result)
-                    Haptics.light()
-                    phase = .writing
-                }
-            } footer: {
-                Text("Tap something to fix it.")
-            }
-        }
-
-        if result.isEmpty, result.answer != nil {
-            Section("You asked") {
-                Text(trimmed)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondaryText)
-                Button("Ask or add something else") {
-                    text = ""
-                    images.removeAll()
-                    phase = .writing
-                    focused = true
-                }
-            }
-        }
-    }
-
-    /// A row that opens the editor with the item as it is now.
-    private func editableRow<Row: View>(_ item: Item, @ViewBuilder row: @escaping (Item) -> Row) -> some View {
-        let current = store.items.first { $0.id == item.id } ?? item
-        return Button {
-            editorTarget = .edit(current)
-        } label: {
-            row(current)
-        }
-        .foregroundStyle(Theme.text)
-    }
-
-    @ViewBuilder
-    private func failedSections(_ message: String) -> some View {
-        Section {
-            Text(message)
-            if !trimmed.isEmpty {
-                Text(trimmed)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            if hasContent {
-                Button("Try again") { Task { await submit() } }
-            }
-            if !trimmed.isEmpty {
-                Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate) }
-            }
-            if voiceAvailable {
-                Button("Record again") { Task { await startListening() } }
-            }
-            Button("Type it instead") {
-                phase = .writing
-                focused = true
-            }
-        }
-    }
-
-    // MARK: - Toolbar & actions
+    // MARK: - Toolbar
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            if case .done = phase {
-                EmptyView()
-            } else {
-                Button("Cancel") {
-                    recorder.cancel()
-                    dismiss()
-                }
-                .disabled(isWorking)
+        ToolbarItem(placement: .topBarLeading) {
+            Button("New chat") {
+                chat.clear()
+                draft = ""
+                pending.removeAll()
             }
+            .disabled(isBusy || chat.messages.isEmpty)
         }
-        ToolbarItem(placement: .confirmationAction) {
-            switch phase {
-            case .done:
-                Button("Done") { dismiss() }
-            case .reading, .hearing:
-                ProgressView()
-            case .listening:
-                EmptyView()
-            default:
-                Button(aiAvailable ? "Add" : "Next") { Task { await submit() } }
-                    .disabled(!hasContent)
+        ToolbarItem(placement: .principal) {
+            Text("wait.")
+                .font(Theme.wordmark(size: 20))
+                .foregroundStyle(Theme.accent)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Done") {
+                recorder.cancel()
+                dismiss()
             }
+            .fontWeight(.semibold)
+            .disabled(stage == .hearing || stage == .thinking)
         }
     }
 
-    /// Waiting on the backend: can't cancel mid-way.
-    private var isWorking: Bool {
-        switch phase {
-        case .reading, .hearing: return true
-        default: return false
+    // MARK: - Actions
+
+    private func firstAppear() {
+        guard !appeared else { return }  // only the first time, not after the editor closes
+        appeared = true
+        chat.startFreshIfStale()
+        switch start {
+        case .voice where voiceAvailable:
+            Task { await startListening() }
+        case .photos where imagesAvailable:
+            showsPhotos = true
+        default:
+            focused = true
         }
     }
 
-    /// Anything in progress, recording included: no swipe-to-dismiss.
-    private var isBusy: Bool {
-        if case .listening = phase { return true }
-        return isWorking
+    private func sendDraft() async {
+        guard canSend else { return }
+        let message = PendingSend(text: trimmed, images: pending)
+        draft = ""
+        pending = []
+        await send(message)
+    }
+
+    private func send(_ message: PendingSend) async {
+        guard stage == .idle else { return }
+        guard aiAvailable else {
+            // No AI: I fill it in myself, and it stays on my phone if I asked.
+            editorTarget = .newWithText(message.text, keepPrivate: keepPrivate)
+            return
+        }
+        await run(message, showMine: true)
+    }
+
+    private func run(_ message: PendingSend, showMine: Bool) async {
+        let history = chat.history
+        if showMine { chat.append(.mine(text: message.text, images: message.images.map(\.thumbnail))) }
+        stage = .thinking
+        focused = false
+        let context = CaptureMapper.context(from: store.items, calendar: .current)
+        do {
+            let plan = try await CaptureService.plan(
+                message.text, images: message.images.map(\.jpeg), history: history, context: context)
+            // My items may have changed while wait. was thinking: change the latest versions.
+            let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
+            let result = CaptureMapper.result(of: plan, context: latest, now: Date(), calendar: .current)
+            store.applyCapture(result)
+            if !result.isEmpty || result.answer != nil { Haptics.success() }
+            chat.append(.reply(result, undone: false))
+        } catch {
+            chat.append(.failed(error.localizedDescription, retry: message))
+        }
+        stage = .idle
     }
 
     private func startListening() async {
+        guard stage == .idle else { return }
         focused = false
         if await recorder.start() {
             Haptics.light()
-            phase = .listening
-        } else {
-            phase = .writing
+            stage = .listening
         }
     }
 
-    /// Stops recording, writes it down, and (if that's all there is) sends it right away.
+    /// Stops recording, writes it down, and sends it, unless I was mid-message
+    /// or it looks private (then it goes in the box for me to check).
     private func finishListening() async {
-        guard case .listening = phase else { return }
+        guard stage == .listening else { return }
         guard let file = recorder.stop() else {
-            phase = .writing  // too short to be anything
+            stage = .idle  // too short to be anything
             return
         }
         Haptics.light()
-        phase = .hearing
+        stage = .hearing
         do {
             let heard = try await TranscribeService.transcribe(file)
-            let wasEmpty = trimmed.isEmpty
-            text = wasEmpty ? heard : trimmed + "\n" + heard
-            if wasEmpty && !SensitiveCheck.looksSensitive(text) {
-                await submit()
+            stage = .idle
+            if trimmed.isEmpty && !SensitiveCheck.looksSensitive(heard) {
+                let message = PendingSend(text: heard, images: pending)
+                pending = []
+                await send(message)
             } else {
-                phase = .writing  // let me look first: it's private-looking, or I'm mid-edit
+                draft = trimmed.isEmpty ? heard : trimmed + " " + heard
                 focused = true
             }
         } catch {
-            phase = .failed(error.localizedDescription)
+            stage = .idle
+            chat.append(.failed(error.localizedDescription, retry: nil))
         }
     }
 
     /// Turns picked photos into small JPEGs, up to the limit.
     private func load(_ picked: [PhotosPickerItem]) async {
         pickerItems = []
-        for item in picked where images.count < CaptureImage.maxCount {
+        for item in picked where pending.count < CaptureImage.maxCount {
             if let data = try? await item.loadTransferable(type: Data.self), let image = CaptureImage(data: data) {
-                images.append(image)
+                pending.append(image)
             }
         }
-        if !images.isEmpty { focused = true }  // room for "remind me to buy tickets"
+        if !pending.isEmpty { focused = true }  // room for "remind me to buy tickets"
     }
+}
 
-    private func submit() async {
-        guard hasContent else { return }
-        guard aiAvailable else {
-            editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate)
-            return
-        }
+// MARK: - Bubbles
 
-        phase = .reading
-        focused = false
-        let context = CaptureMapper.context(from: store.items, calendar: .current)
-        do {
-            let plan = try await CaptureService.plan(trimmed, images: images.map(\.jpeg), context: context)
-            // My items may have changed while wait. was thinking: change the latest versions.
-            let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
-            let result = CaptureMapper.result(of: plan, context: latest, now: Date(), calendar: .current)
-            store.applyCapture(result)
-            if !result.isEmpty || result.answer != nil { Haptics.success() }
-            phase = .done(result)
-        } catch {
-            phase = .failed(error.localizedDescription)
+/// Mine: on the right, in the brand color.
+private struct MyBubble: View {
+    let text: String
+    let images: [UIImage]
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 56)
+            VStack(alignment: .trailing, spacing: 6) {
+                ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 150, height: 150)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                if !text.isEmpty {
+                    Text(text)
+                        .font(.body)
+                        .foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .textSelection(.enabled)
+                }
+            }
         }
     }
 }
 
-/// What wait. understood, in one glance.
-private struct CapturedRow: View {
-    let item: Item
+/// wait.'s: on the left, on a card.
+private struct WaitBubble<Content: View>: View {
+    @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .foregroundStyle(Theme.accent)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.body.weight(.semibold))
-                if let meta = ItemFormat.meta(for: item, now: Date(), showsDay: true) {
-                    Text(meta)
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
+        HStack {
+            content
+                .foregroundStyle(Theme.text)
+                .padding(14)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.text.opacity(0.06)))
+            Spacer(minLength: 32)
+        }
+    }
+}
+
+/// One item card in a reply, with what happened to it.
+private struct CardRow: Identifiable {
+    let item: Item
+    let tag: String?
+    let change: CaptureChange?
+    var id: String { item.id }
+}
+
+/// What wait. did and said for one message.
+private struct ReplyBubble: View {
+    let result: CaptureResult
+    let undone: Bool
+    /// The item as it is now (I may have edited it since).
+    let current: (Item) -> Item
+    let open: (Item) -> Void
+    let undo: () -> Void
+
+    var body: some View {
+        WaitBubble {
+            VStack(alignment: .leading, spacing: 12) {
+                if let answer = result.answer {
+                    Text(answer)
+                        .font(.body)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    cards(result.answerItems.map { CardRow(item: $0, tag: nil, change: nil) })
                 }
-                if let extras = extras {
-                    Text(extras)
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1)
+
+                if let summary = result.summary {
+                    Text(summary)
+                        .font(.body)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if result.isEmpty && result.answer == nil && result.question == nil {
+                    Text("I didn't catch anything to add or change.")
+                }
+
+                cards(result.created.map { CardRow(item: $0, tag: "New", change: nil) })
+                cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
+
+                if let question = result.question {
+                    Text(question)
+                        .font(.body.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !result.isEmpty {
+                    HStack {
+                        Spacer()
+                        if undone {
+                            Label("Undone", systemImage: "arrow.uturn.backward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                        } else {
+                            Button(action: undo) {
+                                Label("Undo", systemImage: "arrow.uturn.backward")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
                 }
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.secondaryText)
+            .opacity(undone ? 0.55 : 1)
         }
     }
 
-    /// "📍 Casa Mono · with Lucia, Mike"
-    private var extras: String? {
-        let parts = [
-            item.location.map { "📍 \($0)" },
-            item.people.flatMap { $0.isEmpty ? nil : "with \($0.joined(separator: ", "))" },
-        ].compactMap { $0 }
+    private static func tag(for kind: CaptureChange.Kind) -> String {
+        switch kind {
+        case .rescheduled: return "Moved"
+        case .edited: return "Updated"
+        case .completed: return "Done"
+        case .dropped: return "Dropped"
+        }
+    }
+
+    @ViewBuilder
+    private func cards(_ rows: [CardRow]) -> some View {
+        if !rows.isEmpty {
+            VStack(spacing: 8) {
+                ForEach(rows) { row in
+                    Button { open(row.item) } label: {
+                        ItemCard(item: undone ? row.item : current(row.item), tag: row.tag, change: row.change)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(undone)
+                }
+            }
+        }
+    }
+}
+
+/// One item inside a reply: date tile, title, when and where, and what happened.
+private struct ItemCard: View {
+    let item: Item
+    let tag: String?
+    let change: CaptureChange?
+
+    private var finished: Bool { change?.kind == .completed || change?.kind == .dropped }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            leading
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.subheadline.weight(.semibold))
+                    .strikethrough(finished)
+                    .lineLimit(2)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            if let tag {
+                Text(tag)
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Theme.brandSurface, in: Capsule())
+                    .foregroundStyle(Theme.accent)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var leading: some View {
+        if let start = item.startAt, item.timePrecision != .none {
+            VStack(spacing: 0) {
+                Text(start.formatted(.dateTime.month(.abbreviated)).uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                Text(start.formatted(.dateTime.day()))
+                    .font(.headline)
+                    .monospacedDigit()
+            }
+            .frame(width: 42, height: 44)
+            .background(Theme.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        } else {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 42, height: 44)
+                .background(Theme.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    /// "Sat 11:00 AM → Sun 12:00 PM", or "7:30 PM · 📍 Body & Pole · with Mia".
+    private var detail: String? {
+        let now = Date()
+        if let change, change.kind == .rescheduled {
+            let before = ItemFormat.timeLabel(for: change.before, now: now, showsDay: true) ?? "No date"
+            let after = ItemFormat.timeLabel(for: item, now: now, showsDay: true) ?? "No date"
+            return "\(before) → \(after)"
+        }
+        if let change, change.kind == .edited, change.before.title != change.after.title {
+            return "Was \u{201C}\(change.before.title)\u{201D}"
+        }
+        var parts: [String] = []
+        if let time = ItemFormat.timeLabel(for: item, now: now, showsDay: true) { parts.append(time) }
+        if let place = item.location { parts.append("📍 \(place)") }
+        if let people = item.people, !people.isEmpty { parts.append("with \(people.joined(separator: ", "))") }
+        if let who = item.waitingOn { parts.append("waiting on \(who)") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -526,56 +646,124 @@ private struct CapturedRow: View {
     }
 }
 
-/// An item wait. changed: what it is now, and what it was.
-private struct ChangedRow: View {
-    let change: CaptureChange
-    /// The item as it is now (I may have edited it since).
-    let current: Item
+/// "wait. is thinking…" with moving dots.
+private struct TypingBubble: View {
+    let label: String
+
+    var body: some View {
+        WaitBubble {
+            HStack(spacing: 8) {
+                Image(systemName: "ellipsis")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                    .symbolEffect(.variableColor.iterative, options: .repeating)
+                Text(label)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .accessibilityLabel(label)
+    }
+}
+
+/// Tappable example questions for an empty chat.
+private struct FlowChips: View {
+    let suggestions: [String]
+    let pick: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(suggestions, id: \.self) { text in
+                    Button { pick(text) } label: {
+                        Text(text)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(Theme.chip, in: Capsule())
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+/// A small heads-up above the message box.
+private struct Banner: View {
+    let systemImage: String
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+        } icon: {
+            Image(systemName: systemImage)
+                .foregroundStyle(Theme.accent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+    }
+}
+
+/// While I'm talking: cancel, my level, the time, and send.
+private struct RecordingBar: View {
+    let level: Float
+    let elapsed: TimeInterval
+    let cancel: () -> Void
+    let stop: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: change.kind == .rescheduled ? "arrow.uturn.right.circle" : "pencil.circle")
-                .foregroundStyle(Theme.accent)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(current.title)
+            Button(action: cancel) {
+                Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.chip, in: Circle())
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.secondaryText)
+            .accessibilityLabel("Cancel recording")
+
+            LevelMeter(level: level)
+                .frame(height: 36)
+
+            Text(clock)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.text)
+
+            Button(action: stop) {
+                Image(systemName: "arrow.up")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.accent, in: Circle())
+            }
+            .accessibilityLabel("Done talking, send")
         }
+        .padding(.vertical, 2)
     }
 
-    private var detail: String {
-        let now = Date()
-        if change.kind == .rescheduled {
-            let before = ItemFormat.timeLabel(for: change.before, now: now, showsDay: true) ?? "No date"
-            let after = ItemFormat.timeLabel(for: current, now: now, showsDay: true) ?? "No date"
-            return "\(before) → \(after)"
-        }
-        if change.before.title != change.after.title {
-            return "Was \u{201C}\(change.before.title)\u{201D}"
-        }
-        return ItemFormat.meta(for: current, now: now, showsDay: true) ?? "Updated"
+    private var clock: String {
+        let whole = Int(elapsed)
+        return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 }
 
 /// A row of bars that move with my voice, so I can see it's listening.
 private struct LevelMeter: View {
     let level: Float
-    private static let bars = 24
+    private static let bars = 22
 
     var body: some View {
-        HStack(alignment: .center, spacing: 4) {
+        HStack(alignment: .center, spacing: 3) {
             ForEach(0..<Self.bars, id: \.self) { index in
                 Capsule()
                     .fill(Theme.accent)
-                    .frame(width: 5, height: height(for: index))
+                    .frame(width: 4, height: height(for: index))
             }
         }
         .frame(maxWidth: .infinity)
@@ -588,11 +776,11 @@ private struct LevelMeter: View {
         let middle = Double(Self.bars - 1) / 2
         let shape = 1 - abs(Double(index) - middle) / middle * 0.6
         let wobble = 0.75 + 0.25 * sin(Double(index) * 1.7)
-        return max(5, 44 * CGFloat(Double(level) * shape * wobble))
+        return max(4, 36 * CGFloat(Double(level) * shape * wobble))
     }
 }
 
-/// Small previews of the images I'm sharing, each with an ✕ to take it out.
+/// Small previews of the images I'm about to send, each with an ✕.
 private struct ImageStrip: View {
     let images: [CaptureImage]
     let removable: Bool
@@ -605,7 +793,7 @@ private struct ImageStrip: View {
                     Image(uiImage: image.thumbnail)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 84, height: 84)
+                        .frame(width: 72, height: 72)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(alignment: .topTrailing) {
                             if removable {
@@ -618,13 +806,12 @@ private struct ImageStrip: View {
                                         .foregroundStyle(.white, .black.opacity(0.6))
                                 }
                                 .buttonStyle(.borderless)
-                                .padding(4)
+                                .padding(3)
                                 .accessibilityLabel("Remove image")
                             }
                         }
                 }
             }
-            .padding(.vertical, 4)
         }
     }
 }

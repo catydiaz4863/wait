@@ -111,7 +111,7 @@ async function run(testCase) {
   const response = await fetch(`${url}/v1/capture`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [], images }),
+    body: JSON.stringify({ text: testCase.text, now: testCase.now, timeZone: testCase.timeZone, items: testCase.existing ?? [], images, history: testCase.history ?? [] }),
   });
   const body = await response.json();
   const seconds = (Date.now() - started) / 1000;

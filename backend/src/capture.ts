@@ -4,7 +4,8 @@
 //
 //   in:  { text, now: "2026-12-05T14:03:00-05:00", timeZone: "America/New_York",
 //          items?: [ExistingItem],        // my open items, each with a short ref ("i3")
-//          images?: [{ mediaType: "image/jpeg", data: "<base64>" }] }  // flyers, screenshots
+//          images?: [{ mediaType: "image/jpeg", data: "<base64>" }],  // flyers, screenshots
+//          history?: [{ said, replied }] }   // the last few turns of this chat, oldest first
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
 //
@@ -30,6 +31,7 @@ const MAX_TEXT = 4000;
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BASE64 = 5 * 1024 * 1024; // Claude's per-image limit is 5 MB; the app sends ~0.5 MB
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+const MAX_HISTORY = 6;
 const MAX_EXISTING = 80;
 
 // $ per million tokens: [input, output, cache read, cache write].
@@ -160,6 +162,7 @@ Actions
 - Follow the knock-on changes they describe ("brunch moved to sunday so i'll get the cake saturday" updates both).
 - Only touch items the text is actually about. Never change an item just because it's similar or nearby.
 - If you can't tell which item they mean, change nothing for it and ask in question.
+- They may be replying to you ("the work one", "make it 8 instead", "yes"): use "Earlier in this chat" to see what they're answering, and act on the list as it is now.
 - If there is nothing to remember or change (a greeting, a feeling), return no actions.
 
 title
@@ -228,7 +231,15 @@ question: almost always empty. Ask one short question only when you couldn't act
 // MARK: - Handler
 
 type CaptureImage = { mediaType: (typeof IMAGE_TYPES)[number]; data: string };
-type CaptureRequest = { text: string; now: string; timeZone: string; items: ExistingItem[]; images: CaptureImage[] };
+type Turn = { said: string; replied: string };
+type CaptureRequest = {
+  text: string;
+  now: string;
+  timeZone: string;
+  items: ExistingItem[];
+  images: CaptureImage[];
+  history?: Turn[];
+};
 
 export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
   let body: CaptureRequest;
@@ -313,7 +324,11 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
 function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history } = raw as Record<string, unknown>;
+  const turns = z
+    .array(z.object({ said: z.string().max(MAX_TEXT), replied: z.string().max(MAX_TEXT) }))
+    .max(MAX_HISTORY)
+    .parse(history ?? []);
   const shared = z
     .array(z.object({ mediaType: z.enum(IMAGE_TYPES), data: z.string().min(100).max(MAX_IMAGE_BASE64) }))
     .max(MAX_IMAGES)
@@ -324,7 +339,7 @@ function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared };
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -339,18 +354,23 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their list, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, images = [], history = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   const list = items.length ? items.map(describe).join("\n") : "(empty)";
+  const earlier = history.length
+    ? `Earlier in this chat (already handled; never redo it, only use it to understand what they mean now):\n${history
+        .map((turn) => `They: ${turn.said || "(an image)"}\nYou: ${turn.replied}`)
+        .join("\n")}\n\n`
+    : "";
   return `Now: ${weekday} ${date} ${time} (${timeZone})
 
-Their list:
+Their list (as it is now, including what earlier messages changed):
 ${list}
 
-${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}What they wrote:
+${earlier}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}What they wrote:
 <text>
 ${text || "(nothing, just the image)"}
 </text>`;

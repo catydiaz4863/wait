@@ -119,6 +119,13 @@ enum CaptureService {
         let timeZone: String
         let items: [ExistingItem]
         let images: [SharedImage]
+        let history: [Turn]
+    }
+
+    /// One earlier exchange in this chat, so replies like "the work one" make sense.
+    struct Turn: Encodable, Equatable {
+        let said: String
+        let replied: String
     }
 
     private struct SharedImage: Encodable {
@@ -142,7 +149,7 @@ enum CaptureService {
     @MainActor
     /// `images`: JPEGs I shared (flyers, screenshots), already shrunk; see CaptureImage.
     static func plan(
-        _ text: String, images: [Data] = [], context: [String: Item], now: Date = Date()
+        _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item], now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -162,7 +169,8 @@ enum CaptureService {
         request.httpBody = try JSONEncoder().encode(
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
-                images: images.map { SharedImage(data: $0.base64EncodedString()) }))
+                images: images.map { SharedImage(data: $0.base64EncodedString()) },
+                history: history))
 
         let data: Data
         let response: URLResponse

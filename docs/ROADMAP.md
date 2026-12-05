@@ -68,7 +68,8 @@ Built in three slices, each installed on the phone before the next:
 **Done when:** a 30-second Spanglish ramble turns into the correct items most of the time, and wrong ones take one tap to fix.
 
 ## M5 · Ask wait.
-- 🟡 **Ask in the same box** ("am I free tonight?", "anything tomorrow?", "when's my next doc appt?"): one short answer plus the real items it's about (tap to open). Claude answers only from my list (the same context capture already sends), never invents. Built; try it on my phone
+- ✅ **Ask in the same box** ("am I free tonight?", "anything tomorrow?", "when's my next doc appt?"): one short answer plus the real items it's about (tap to open). Claude answers only from my list (the same context capture already sends), never invents. Works on my phone
+- 🟡 **Chat UI:** the box is a chat now (my bubbles right, wait.'s left with item cards, message bar with 🔒 / 📷 / 🎤), remembers the last few turns so follow-ups work ("the work one"); Home's bar is pinned at the bottom and the mic/photo buttons open the right thing every time. Built; try it on my phone
 - Conflict indicators: soft ⚠️, hard warnings for 🔒 locked plans (Keep · Move · Drop)
 - Money: IOUs both directions, recurring bills/subscriptions, the "still paying for this?" audit
 - Workouts: recurring yes/no

@@ -9,8 +9,9 @@ struct HomeView: View {
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
     @State private var showsSettings = false
-    @State private var showsCapture = false
-    @State private var captureStart: CaptureView.Start = .typing
+    /// Which way I opened the chat. Passed in with the sheet itself, so the mic
+    /// and photo buttons always open the right thing.
+    @State private var capture: CaptureRequest?
     @State private var showsDone = false
 
     private static let plansShown = 6
@@ -23,7 +24,6 @@ struct HomeView: View {
         NavigationStack {
             List {
                 header
-                captureBar
 
                 Section {
                     if agenda.today.isEmpty {
@@ -106,15 +106,17 @@ struct HomeView: View {
             .background(Theme.background)
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom, spacing: 0) { captureBar }
         }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
         }
-        .sheet(isPresented: $showsCapture) {
-            CaptureView(start: captureStart)
+        .sheet(item: $capture) { request in
+            CaptureView(start: request.start)
                 .environment(store)
                 .environment(SyncService.shared)
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showsSettings) {
             SettingsView()
@@ -155,57 +157,64 @@ struct HomeView: View {
         }
     }
 
-    /// Tap the bar to type, the photo to share a flyer or screenshot, the mic to talk.
+    /// Pinned to the bottom like a message box: tap the bar to type, the photo
+    /// to share a flyer or screenshot, the mic to talk.
     private var captureBar: some View {
-        Section {
-            HStack(spacing: 10) {
-                Button {
-                    captureStart = .typing
-                    showsCapture = true
-                } label: {
-                    HStack {
-                        Text("Tell me or ask me anything…")
-                            .foregroundStyle(Theme.secondaryText)
-                        Spacer()
-                    }
-                    .padding(.leading, 16)
-                    .padding(.vertical, 14)
-                    .contentShape(Rectangle())
+        HStack(spacing: 8) {
+            Button {
+                capture = CaptureRequest(start: .typing)
+            } label: {
+                HStack {
+                    Text("Tell me or ask me anything…")
+                        .foregroundStyle(Theme.secondaryText)
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Type something to add or change")
-
-                Button {
-                    captureStart = .photos
-                    showsCapture = true
-                } label: {
-                    Image(systemName: "photo")
-                        .font(.title3)
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 40, height: 40)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Add from a photo or screenshot")
-
-                Button {
-                    captureStart = .voice
-                    showsCapture = true
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.title3)
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.accent, in: Circle())
-                }
-                .buttonStyle(.borderless)
-                .padding(.trailing, 6)
-                .accessibilityLabel("Say something to add or change")
+                .padding(.horizontal, 16)
+                .frame(height: 46)
+                .background(Theme.surface, in: Capsule())
+                .overlay(Capsule().stroke(Theme.text.opacity(0.08)))
+                .contentShape(Capsule())
             }
-            .background(Theme.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .buttonStyle(.plain)
+            .accessibilityLabel("Type something to add, change or ask")
+
+            Button {
+                capture = CaptureRequest(start: .photos)
+            } label: {
+                Image(systemName: "photo")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 46, height: 46)
+                    .background(Theme.chip, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add from a photo or screenshot")
+
+            Button {
+                capture = CaptureRequest(start: .voice)
+            } label: {
+                Image(systemName: "mic.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: 46, height: 46)
+                    .background(Theme.accent, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Say something to add, change or ask")
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .background(.bar)
     }
+}
+
+/// Opening the chat, and how.
+struct CaptureRequest: Identifiable {
+    let id = UUID()
+    let start: CaptureView.Start
 }
 
 // MARK: - Rows
