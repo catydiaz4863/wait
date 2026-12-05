@@ -220,9 +220,9 @@ One agenda screen, no navigation maze:
 
 | Area | Current thinking |
 |---|---|
-| Client | React Native (Expo, dev client) **vs** native SwiftUI. To decide. Notifications and widgets are now central, which strengthens the case for Swift. |
-| Backend | Needed regardless: hides API keys, runs the scheduler for check-ins, sends push. Lightweight and free tier (Supabase, Cloudflare Workers, or similar). |
-| Data | Cloud database as source of truth plus a local cache on the phone for offline reads. |
+| Client | **Native Swift / SwiftUI** (recommended, pending confirmation). Notifications, widgets, share extension, Siri/App Intents, speech, and calendar access are all native iOS features; React Native would still need Swift for most of them. Local storage via SwiftData or SQLite. |
+| Backend | **Cloudflare Workers (TypeScript)** (decided). Hides API keys, calls AI providers, runs the check-in scheduler via Cron Triggers, sends push via APNs. |
+| Data | **Cloudflare D1** (SQLite) as source of truth, **R2** for captured images and audio, and a local copy on the phone for instant, offline reads. |
 | Calendar | **wait. owns personal plans.** Google Calendar is optional export only. The phone's calendars could be read on-device (no Google sign-in) if needed. |
 | Transcription | Hosted Whisper-class / OpenAI speech-to-text, to be tested on my real Spanglish recordings. Free-tier alternatives compared. |
 | LLM | Small, cheap model for extraction and Q&A, with structured outputs and a thin provider abstraction. Also does vision for images. Estimated under $1–2/month at my volume. Chosen by testing on my own examples. |
@@ -237,10 +237,9 @@ One agenda screen, no navigation maze:
 
 ## 11. Open questions
 
-- [ ] React Native vs SwiftUI (decide after spike 1)
+- [ ] Confirm SwiftUI (recommended)
 - [ ] Exact times for the morning brief and end-of-day sweep, and quiet hours
 - [ ] How many chances a `nice` item gets before auto-dropping
-- [ ] Backend choice (Supabase vs Cloudflare vs other)
 - [ ] Data sent to AI providers: everything, or redact certain categories?
 - [ ] Semantic colors for conflict / done / attention
 - [ ] Whether to import existing phone/Google calendar events at all in v1
@@ -260,4 +259,5 @@ One agenda screen, no navigation maze:
 | 2026-12-05 | No streaks. Done list now; any reward system later uses counts that never reset. |
 | 2026-12-05 | Money = IOUs and recurring bills, amounts optional, no bank connections. Workouts = yes/no. |
 | 2026-12-05 | iPhone only. Free Apple account during development, $99/yr once used daily. |
+| 2026-12-05 | Backend on **Cloudflare** (Workers + D1 + R2 + Cron Triggers). |
 | 2026-12-05 | wait. guesses (importance, kind, time), I correct. Pattern learning later, built on logged history. |
