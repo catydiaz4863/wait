@@ -298,11 +298,6 @@ private final class ScrollTracker {
     var y: CGFloat = 0
 }
 
-private struct ScrollYKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 /// Keeps a view at the top of the timeline while the hours scroll under it.
 private struct Pinned: ViewModifier {
     let tracker: ScrollTracker
@@ -332,6 +327,8 @@ private struct DayColumnsView: View {
     @State private var hourHeight: CGFloat = 52
     @State private var pinch: Pinch?
     @State private var visible: Date?
+    /// The up-down scroll, read and set exactly (iOS 18).
+    @State private var vertical = ScrollPosition(edge: .top)
     @State private var tracker = ScrollTracker()
     /// About a year each way from today, built once.
     @State private var allDays: [Date]
@@ -362,6 +359,8 @@ private struct DayColumnsView: View {
         let hours: CGFloat
         /// Fingers' height in the visible area.
         let y: CGFloat
+        /// The first day on screen when it started: two fingers mustn't move the days.
+        let day: Date?
     }
 
     var body: some View {
@@ -373,78 +372,75 @@ private struct DayColumnsView: View {
             let viewport = geometry.size.height
             let fitHeight = max((viewport - headerHeight - 1) / 24, 8)
 
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    HStack(alignment: .top, spacing: 0) {
-                        hourGutter(headerHeight: headerHeight, fitHeight: fitHeight)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 0) {
-                                ForEach(allDays, id: \.self) { day in
-                                    column(day, width: columnWidth, headerHeight: headerHeight, showsAllDay: showsAllDay,
-                                           dayStart: dayStart)
-                                        .id(day)
-                                }
+            ScrollView(.vertical) {
+                HStack(alignment: .top, spacing: 0) {
+                    hourGutter(headerHeight: headerHeight, fitHeight: fitHeight)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(allDays, id: \.self) { day in
+                                column(day, width: columnWidth, headerHeight: headerHeight, showsAllDay: showsAllDay,
+                                       dayStart: dayStart)
+                                    .id(day)
                             }
-                            .scrollTargetLayout()
                         }
-                        .scrollTargetBehavior(.viewAligned)
-                        .scrollPosition(id: $visible, anchor: .leading)
+                        .scrollTargetLayout()
                     }
-                    .background(GeometryReader { inner in
-                        Color.clear.preference(key: ScrollYKey.self, value: inner.frame(in: .named("timeline")).minY)
-                    })
-                }
-                .coordinateSpace(name: "timeline")
-                .onPreferenceChange(ScrollYKey.self) { tracker.y = $0 }
-                .simultaneousGesture(
-                    MagnifyGesture()
-                        .onChanged { value in
-                            if pinch == nil {
-                                let y = value.startLocation.y
-                                let hours = (y - tracker.y - headerHeight) / hourHeight
-                                pinch = Pinch(baseHeight: hourHeight, hours: min(max(hours, 0), 24), y: y)
-                            }
-                            guard let pinch else { return }
-                            let height = min(max(pinch.baseHeight * value.magnification, fitHeight), Self.maxHourHeight)
-                            hourHeight = height
-                            keep(pinch, at: height, viewport: viewport, headerHeight: headerHeight, proxy: proxy)
-                        }
-                        .onEnded { _ in
-                            pinch = nil
-                            fitsDay = hourHeight <= fitHeight + 0.5
-                            if !fitsDay { savedHourHeight = Double(hourHeight) }
-                        }
-                )
-                .onAppear {
-                    hourHeight = fitsDay ? fitHeight : min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
-                    proxy.scrollTo(firstDay, anchor: .topLeading)
-                    if fitsDay { proxy.scrollTo(0, anchor: .top) } else { scrollToNow(proxy) }
-                }
-                .onChange(of: fitHeight) { _, height in
-                    // The space changed (the trip strip came or went): stay fitted.
-                    if fitsDay && pinch == nil { hourHeight = height }
-                    if hourHeight < height { hourHeight = height }
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollPosition(id: $visible, anchor: .leading)
+                    .scrollDisabled(pinch != nil)
                 }
             }
+            .scrollPosition($vertical)
+            .scrollDisabled(pinch != nil)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, scrolled in
+                tracker.y = -scrolled
+            }
+            .onAppear {
+                hourHeight = fitsDay ? fitHeight : min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
+                if fitsDay {
+                    vertical.scrollTo(edge: .top)
+                } else {
+                    let hour = CGFloat(max(calendar.component(.hour, from: now) - 1, 0))
+                    vertical.scrollTo(y: hour * hourHeight)
+                }
+            }
+            .onChange(of: fitHeight) { _, height in
+                // The space changed (the trip strip came or went): stay fitted.
+                if fitsDay && pinch == nil { hourHeight = height }
+                if hourHeight < height { hourHeight = height }
+            }
+            // On the whole area (not the scroll view), so the fingers' position is on screen.
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        if pinch == nil {
+                            let y = value.startLocation.y
+                            let hours = (y - tracker.y - headerHeight) / hourHeight
+                            pinch = Pinch(baseHeight: hourHeight, hours: min(max(hours, 0), 24), y: y, day: visible)
+                        }
+                        guard let pinch else { return }
+                        let height = min(max(pinch.baseHeight * value.magnification, fitHeight), Self.maxHourHeight)
+                        hourHeight = height
+                        // Keep the time under the fingers where it was, and the days where they were.
+                        vertical.scrollTo(y: max(headerHeight + pinch.hours * height - pinch.y, 0))
+                        if visible != pinch.day { visible = pinch.day }
+                    }
+                    .onEnded { _ in
+                        if let day = pinch?.day, visible != day { visible = day }
+                        pinch = nil
+                        fitsDay = hourHeight <= fitHeight + 0.5
+                        if !fitsDay { savedHourHeight = Double(hourHeight) }
+                    }
+            )
         }
         .onChange(of: visible) { _, day in
             if let day, day != firstDay { firstDay = day }
         }
         .onChange(of: firstDay) { _, day in
             if visible != day { withAnimation(.snappy) { visible = day } }
-        }
-    }
-
-    /// Pinching: scrolls so the time that was under my fingers is under them again.
-    private func keep(_ pinch: Pinch, at height: CGFloat, viewport: CGFloat, headerHeight: CGFloat, proxy: ScrollViewProxy) {
-        let hour = min(Int(pinch.hours), 23)
-        let offset = headerHeight + pinch.hours * height - pinch.y  // how far down to scroll
-        let rowTop = headerHeight + CGFloat(hour) * height - offset  // that hour's row, on screen
-        let room = viewport - height
-        guard room > 1 else { return }
-        // scrollTo lines up the same point of the row and of the screen: solve for it.
-        DispatchQueue.main.async {
-            proxy.scrollTo(hour, anchor: UnitPoint(x: 0, y: rowTop / room))
         }
     }
 
@@ -630,10 +626,6 @@ private struct DayColumnsView: View {
         return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
     }
 
-    private func scrollToNow(_ proxy: ScrollViewProxy) {
-        let hour = max(calendar.component(.hour, from: now) - 1, 0)
-        proxy.scrollTo(min(hour, 17), anchor: .top)
-    }
 }
 
 /// One timed thing on the timeline.

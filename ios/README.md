@@ -1,6 +1,6 @@
 # wait. — iOS app
 
-Native SwiftUI app, iOS 17+. The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). The `.xcodeproj` is not committed; `project.yml` is the source of truth.
+Native SwiftUI app, iOS 18+. The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). The `.xcodeproj` is not committed; `project.yml` is the source of truth.
 
 ## First-time setup (on your Mac)
 
