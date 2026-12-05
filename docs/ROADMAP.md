@@ -55,13 +55,13 @@ Built in three slices, each installed on the phone before the next:
 
 **Done when:** I can delete and reinstall the app and my data comes back.
 
-## M4 · AI capture
-1. **Eval set first:** 20–30 real examples (brain dumps, pasted texts, Spanglish, flyers) with the expected items
-2. **Text → items:** extraction with structured output; auto-save + undo; one follow-up question only when it matters; link to existing items and people
+## M4 · AI capture 🟡 text capture ready (voice and images next)
+1. ✅ **Eval set first:** 20–30 real examples (brain dumps, pasted texts, Spanglish, flyers) with the expected items
+2. ✅ **Text → items:** extraction with structured output; auto-save + undo; one follow-up question only when it matters; link to existing items and people
 3. **Voice:** test 2–3 transcription options on my real recordings (incl. Workers AI Whisper, which may be free); pick one
 4. **Images:** flyers and screenshots → items (R2 for storage)
 5. **Privacy:** private-capture mode + on-device sensitive-content warning
-6. **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits
+6. ✅ **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits
 
 **Done when:** a 30-second Spanglish ramble turns into the correct items most of the time, and wrong ones take one tap to fix.
 

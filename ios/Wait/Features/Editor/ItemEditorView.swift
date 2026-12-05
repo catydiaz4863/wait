@@ -6,12 +6,15 @@ struct ItemEditorView: View {
         case new
         /// New, already on a day (from the calendar).
         case newOn(Date)
+        /// New, starting from text I already typed (capture without AI).
+        case newWithText(String)
         case edit(Item)
 
         var id: String {
             switch self {
             case .new: return "new"
             case .newOn(let day): return "new-\(day.timeIntervalSince1970)"
+            case .newWithText(let text): return "new-text-\(text.hashValue)"
             case .edit(let item): return item.id
             }
         }
@@ -43,7 +46,11 @@ struct ItemEditorView: View {
             if case .edit(let item) = target { return item }
             return nil
         }()
-        _title = State(initialValue: item?.title ?? "")
+        if case .newWithText(let text) = target {
+            _title = State(initialValue: text)
+        } else {
+            _title = State(initialValue: item?.title ?? "")
+        }
         if case .newOn(let day) = target {
             _when = State(initialValue: WhenSelection(kind: .custom, date: day, mode: .allDay))
             _touched = State(initialValue: [.when])  // I picked the day: guesses leave it alone
@@ -156,6 +163,7 @@ struct ItemEditorView: View {
             }
             .onAppear {
                 if isNew { titleFocused = true }
+                if case .newWithText = target { applyGuess(title) }
             }
             .onChange(of: title) { _, newTitle in
                 if isNew { applyGuess(newTitle) }
@@ -199,7 +207,7 @@ struct ItemEditorView: View {
 
         var item: Item
         switch target {
-        case .new, .newOn: item = Item(title: trimmed)
+        case .new, .newOn, .newWithText: item = Item(title: trimmed)
         case .edit(let existing): item = existing
         }
 

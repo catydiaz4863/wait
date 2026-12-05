@@ -9,6 +9,7 @@ struct HomeView: View {
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
     @State private var showsSettings = false
+    @State private var showsCapture = false
     @State private var showsDone = false
 
     private static let plansShown = 6
@@ -109,6 +110,11 @@ struct HomeView: View {
             ItemEditorView(target: target)
                 .environment(store)
         }
+        .sheet(isPresented: $showsCapture) {
+            CaptureView()
+                .environment(store)
+                .environment(SyncService.shared)
+        }
         .sheet(isPresented: $showsSettings) {
             SettingsView()
                 .environment(store)
@@ -151,7 +157,7 @@ struct HomeView: View {
     private var captureBar: some View {
         Section {
             Button {
-                editorTarget = .new
+                showsCapture = true
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "mic")

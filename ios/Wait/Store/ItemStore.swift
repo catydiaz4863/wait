@@ -35,9 +35,18 @@ final class ItemStore {
     // MARK: - Changes
 
     func add(_ item: Item) {
+        add([item])
+    }
+
+    /// Several at once (one save, one re-plan). `detail` is logged on each
+    /// "created" event, e.g. "ai" for things wait. understood from a capture.
+    func add(_ newItems: [Item], detail: String? = nil) {
+        guard !newItems.isEmpty else { return }
         write { db in
-            try item.insert(db)
-            try ItemEvent(itemId: item.id, kind: .created).insert(db)
+            for item in newItems {
+                try item.insert(db)
+                try ItemEvent(itemId: item.id, kind: .created, detail: detail).insert(db)
+            }
         }
     }
 
@@ -145,15 +154,21 @@ final class ItemStore {
 
     /// Hides the item. It stays in the database so the delete reaches the backup.
     func delete(_ item: Item) {
-        var deleted = item
+        delete([item])
+    }
+
+    func delete(_ doomed: [Item]) {
+        guard !doomed.isEmpty else { return }
         let stamp = Date()
-        deleted.deletedAt = stamp
-        deleted.nextCheckAt = nil
-        deleted.updatedAt = stamp
-        let saved = deleted
         write { db in
-            try Self.save(saved, db)
-            try ItemEvent(itemId: saved.id, kind: .deleted).insert(db)
+            for item in doomed {
+                var deleted = item
+                deleted.deletedAt = stamp
+                deleted.nextCheckAt = nil
+                deleted.updatedAt = stamp
+                try Self.save(deleted, db)
+                try ItemEvent(itemId: deleted.id, kind: .deleted).insert(db)
+            }
         }
     }
 
