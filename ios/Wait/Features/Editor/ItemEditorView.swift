@@ -37,6 +37,9 @@ struct ItemEditorView: View {
     @State private var firmness: Item.Firmness
     @State private var waitingOn: String
     @State private var note: String
+    @State private var location: String
+    /// Names, comma-separated while editing: "Ana, Mike".
+    @State private var peopleText: String
     @State private var touched: Set<Field> = []
 
     private static let kindOptions: [Item.Kind] = [.task, .plan, .loop, .money]
@@ -63,6 +66,8 @@ struct ItemEditorView: View {
         _firmness = State(initialValue: item?.firmness ?? .flexible)
         _waitingOn = State(initialValue: item?.waitingOn ?? "")
         _note = State(initialValue: item?.note ?? "")
+        _location = State(initialValue: item?.location ?? "")
+        _peopleText = State(initialValue: (item?.people ?? []).joined(separator: ", "))
     }
 
     private var isNew: Bool {
@@ -136,8 +141,31 @@ struct ItemEditorView: View {
                     }
                 }
 
+                Section {
+                    TextField("Where? (optional)", text: $location)
+                        .textContentType(.fullStreetAddress)
+                    TextField("With who? (optional)", text: $peopleText)
+                        .textInputAutocapitalization(.words)
+                } header: {
+                    Text("Where & who")
+                } footer: {
+                    Text("Separate names with commas.")
+                }
+
                 Section("Note") {
-                    TextField("Optional", text: $note, axis: .vertical)
+                    TextField("Phone, email, link, price… (optional)", text: $note, axis: .vertical)
+                }
+
+                let links = DetailLinks.find(location: location, note: note)
+                if !links.isEmpty {
+                    Section {
+                        ForEach(links) { link in
+                            Link(destination: link.url) {
+                                Label(link.text, systemImage: link.systemImage)
+                                    .lineLimit(2)
+                            }
+                        }
+                    }
                 }
 
                 if case .edit(let item) = target {
@@ -225,6 +253,9 @@ struct ItemEditorView: View {
         item.waitingOn = kind == .loop && !trimmedWaiting.isEmpty ? trimmedWaiting : nil
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         item.note = trimmedNote.isEmpty ? nil : trimmedNote
+        let trimmedLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        item.location = trimmedLocation.isEmpty ? nil : trimmedLocation
+        item.people = CaptureMapper.cleanPeople(peopleText.split(separator: ",").map(String.init))
 
         if item.status == .open && kind == .loop { item.status = .waiting }
         if item.status == .waiting && kind != .loop { item.status = .open }

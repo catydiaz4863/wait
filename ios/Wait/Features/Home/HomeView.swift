@@ -255,6 +255,7 @@ struct ScheduleRowView: View {
 
     private var detail: String? {
         var parts: [String] = []
+        if let place = item.location { parts.append("📍 \(place)") }
         if item.timePrecision == .exact, let end = item.endAt {
             parts.append("Until \(end.formatted(date: .omitted, time: .shortened))")
         }
@@ -301,7 +302,8 @@ struct PlanRowView: View {
 
     private var subtitle: String {
         let when = item.startAt.map { ItemFormat.relativeDay($0, now: now) }
-        return [ItemFormat.timeOfDay(for: item), when].compactMap { $0 }.joined(separator: " · ")
+        return [ItemFormat.timeOfDay(for: item), when, item.location.map { "📍 \($0)" }]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 

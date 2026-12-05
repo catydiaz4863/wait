@@ -60,7 +60,8 @@ Built in three slices, each installed on the phone before the next:
 2. ✅ **Text → items:** extraction with structured output; auto-save + undo; one follow-up question only when it matters; link to existing items and people
 2b. ✅ **Change by talking:** "brunch moved to sunday so i'll get the cake saturday" updates, completes or drops what I already have (knock-on changes included); shows old → new; Undo puts it all back. Works on my phone
 3. ✅ **Voice:** mic on Home → record → Workers AI (Whisper primed with Spanglish; Nova-3 dropped the Spanish, now opt-in in Settings) → the same capture as typing. Works on my phone, Spanglish included
-4. 🟡 **Images:** flyers and screenshots → items. 📷 on Home: photos/screenshots or the camera, up to 3, with an optional comment. Built; try it on my phone. Next: wait. in the iPhone Share menu (needs an App Group; check whether my free account allows it)
+4. ✅ **Images:** flyers and screenshots → items. 📷 on Home: photos/screenshots or the camera, up to 3, with an optional comment. Works on my phone. Next: wait. in the iPhone Share menu (needs an App Group; check whether my free account allows it)
+4b. 🟡 **Details like a calendar invite:** location (tap → Maps), people on each item (contacts linking later), and phone / email / links / price / codes in the note, tappable. Built; try it on my phone
 5. ✅ **Privacy:** private-capture mode + on-device sensitive-content warning
 6. ✅ **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits
 

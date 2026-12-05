@@ -15,6 +15,8 @@ struct CapturedItem: Codable, Equatable {
     var partOfDay: String
     var waitingOn: String
     var note: String
+    var location: String = ""
+    var people: [String] = []
 }
 
 /// What one capture did. Everything here is already saved; `undo` puts it back.
@@ -189,6 +191,8 @@ struct ExistingItem: Encodable, Equatable {
     var endTime: String
     var partOfDay: String
     var waitingOn: String
+    var location: String
+    var people: [String]
 
     init(ref: String, item: Item, calendar: Calendar) {
         let captured = CaptureMapper.captured(from: item, calendar: calendar)
@@ -205,6 +209,8 @@ struct ExistingItem: Encodable, Equatable {
         endTime = captured.endTime
         partOfDay = captured.partOfDay
         waitingOn = captured.waitingOn
+        location = captured.location
+        people = captured.people
     }
 }
 
@@ -221,6 +227,8 @@ enum CaptureMapper {
         item.status = item.kind == .loop ? .waiting : .open
         item.waitingOn = nonEmpty(captured.waitingOn)
         item.note = nonEmpty(captured.note)
+        item.location = nonEmpty(captured.location)
+        item.people = cleanPeople(captured.people)
 
         guard let day = day(captured.date, calendar: calendar) else {
             item.timePrecision = .none
@@ -286,7 +294,8 @@ enum CaptureMapper {
             title: item.title, kind: item.kind.rawValue, importance: item.importance.rawValue,
             firmness: item.firmness.rawValue, precision: TimePrecision.none.rawValue,
             date: "", time: "", endDate: "", endTime: "", partOfDay: "",
-            waitingOn: item.waitingOn ?? "", note: "")
+            waitingOn: item.waitingOn ?? "", note: "",
+            location: item.location ?? "", people: item.people ?? [])
         guard item.timePrecision != .none, let start = item.startAt else { return out }
         out.precision = item.timePrecision.rawValue
         out.date = dayString(start, calendar: calendar)
@@ -355,6 +364,8 @@ enum CaptureMapper {
             after.importance = fresh.importance
             after.firmness = fresh.firmness
             after.waitingOn = fresh.waitingOn
+            after.location = fresh.location ?? existing.location  // an empty answer never wipes my details
+            after.people = fresh.people ?? existing.people
             after.timePrecision = fresh.timePrecision
             // Times come back to the minute; keep mine if it's the same minute (snoozes have seconds).
             after.startAt = sameMinute(fresh.startAt, existing.startAt) ? existing.startAt : fresh.startAt
@@ -402,6 +413,15 @@ enum CaptureMapper {
     static func timeString(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    /// Trimmed, without duplicates (any capitalization), nil when there's nobody.
+    static func cleanPeople(_ names: [String]) -> [String]? {
+        var seen = Set<String>()
+        let people = names
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        return people.isEmpty ? nil : Array(people.prefix(10))
     }
 
     private static func nonEmpty(_ text: String) -> String? {

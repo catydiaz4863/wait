@@ -60,6 +60,8 @@ const ITEM_FIELDS = {
   endTime: { type: "string", description: "HH:MM 24-hour, or empty" },
   partOfDay: { type: "string", enum: PARTS },
   waitingOn: { type: "string" },
+  location: { type: "string", description: "Where it happens: place name and/or address, or empty" },
+  people: { type: "array", items: { type: "string" }, description: "Names of the people involved, or []" },
   note: { type: "string" },
 } as const;
 
@@ -102,6 +104,8 @@ const ItemFields = z.object({
   endTime: z.string(),
   partOfDay: z.enum(PARTS),
   waitingOn: z.string(),
+  location: z.string().max(200),
+  people: z.array(z.string().max(60)).max(10),
   note: z.string(),
 });
 export type ItemFields = z.infer<typeof ItemFields>;
@@ -130,6 +134,9 @@ const ExistingItem = z.object({
   endTime: z.string(),
   partOfDay: z.enum(PARTS),
   waitingOn: z.string().max(100),
+  // Optional so an app from before locations and people still works.
+  location: z.string().max(200).default(""),
+  people: z.array(z.string().max(60)).max(10).default([]),
 });
 export type ExistingItem = z.infer<typeof ExistingItem>;
 
@@ -155,6 +162,7 @@ title
 - Fix typos and capitalize the first letter. Keep names, places and amounts ("Pay Hannah back $40").
 - Keep the language they used for the thing itself; don't translate "Lavar los platos".
 - Never put the date or time, or filler like "i gotta", "remind me to", "tengo que", in the title.
+- For an event from a flyer or post, use the event's own name ("Winter Pole Showcase"). Don't put the place in the title when it's in location.
 - On updates, keep the existing title unless the thing itself changed.
 
 kind
@@ -187,7 +195,9 @@ When (resolve everything against "Now" in the message)
 - endTime only when they gave an end ("7 to 8:30"). If a plan with an end moves, move the end with it.
 
 waitingOn: for loops, who or what they're waiting on ("Hannah", "the clinic"); otherwise empty.
-note: useful details that don't fit elsewhere (an address, what to bring); otherwise empty. On updates, leave it empty unless they gave new details.
+location: where it happens, for plans and errands with a real place: a place name and/or address ("Lucia's", "Brooklyn Bowl, 61 Wythe Ave, Brooklyn"). Empty when there's no place. On updates, keep it unless the place changed.
+people: the people involved besides them, by name (["Ana"], ["Hannah", "Mike"]). Use the spelling already on their list. Include who a loop waits on. [] when nobody is named. Not businesses or places.
+note: details worth keeping that don't fit elsewhere, one per line with a label: "Phone: (718) 555-0142", "Email: ana@example.com", "Link: https://…", "Price: $15", "Code: K7Q2PX", "Bring: ID". Copy numbers, emails and links exactly. Don't repeat the title, time, place or people. Otherwise empty. On updates, leave it empty unless they gave new details.
 summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Empty if there are no actions.
 Images
 - They may share images: screenshots of chats, flyers, posters, event posts, tickets, confirmation emails, photos of a whiteboard. Pull out what they'd want to remember: events (date, time, place), deadlines, things to pay, buy or do.
@@ -334,6 +344,8 @@ export function describe(item: ExistingItem): string {
   const parts = [item.ref, item.kind, item.title, when(item), item.importance];
   if (item.kind === "plan") parts.push(item.firmness);
   if (item.status === "waiting" || item.waitingOn) parts.push(`waiting on ${item.waitingOn || "someone"}`);
+  if (item.location) parts.push(`at ${item.location}`);
+  if (item.people.length) parts.push(`with ${item.people.join(", ")}`);
   return parts.join(" | ");
 }
 
@@ -375,7 +387,8 @@ export function cleanActions(actions: Action[], existing: ExistingItem[]): Actio
 
 /** Makes sure the time fields agree with the precision, so the phone can trust them. */
 export function normalize<T extends ItemFields>(item: T): T {
-  const out = { ...item, title: item.title.trim() };
+  const people = [...new Set(item.people.map((name) => name.trim()).filter(Boolean))];
+  const out = { ...item, title: item.title.trim(), location: item.location.trim(), people };
   const hasDate = DATE.test(out.date);
   if (!hasDate) out.date = "";
   if (!TIME.test(out.time)) out.time = "";

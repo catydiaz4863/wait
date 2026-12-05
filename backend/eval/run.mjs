@@ -41,6 +41,15 @@ function problems(want, got) {
       out.push(`${field}: got "${got[field]}", want ${JSON.stringify(want[field])}`);
     }
   }
+  if (want.locationHas && !got.location.toLowerCase().includes(want.locationHas)) {
+    out.push(`location: got "${got.location}", want "${want.locationHas}"`);
+  }
+  if (want.peopleHas && !got.people.some((name) => name.toLowerCase().includes(want.peopleHas))) {
+    out.push(`people: got ${JSON.stringify(got.people)}, want "${want.peopleHas}"`);
+  }
+  if (want.noteHas && !got.note.toLowerCase().includes(want.noteHas)) {
+    out.push(`note: got "${got.note}", want "${want.noteHas}"`);
+  }
   if (want.waitingOnHas && !got.waitingOn.toLowerCase().includes(want.waitingOnHas)) {
     out.push(`waitingOn: got "${got.waitingOn}", want "${want.waitingOnHas}"`);
   }

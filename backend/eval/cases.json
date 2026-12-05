@@ -1447,6 +1447,56 @@
       ],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "details-pasted-invite",
+      "text": "Lucia's birthday dinner!! Fri Dec 11, 8pm @ Casa Mono, 52 Irving Pl. RSVP to Mike 917-555-0188 or mike.r@gmail.com, $45 pp",
+      "items": [
+        {
+          "titleHas": [
+            "lucia"
+          ],
+          "kind": "plan",
+          "precision": "exact",
+          "date": "2026-12-11",
+          "time": "20:00",
+          "locationHas": "casa mono",
+          "peopleHas": "lucia",
+          "noteHas": "917-555-0188"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "details-people-plan",
+      "text": "drinks with ana and mike tomorrow at 7 at the usual bar on 5th ave",
+      "items": [
+        {
+          "kind": "plan",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "19:00",
+          "peopleHas": "ana",
+          "locationHas": "5th"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "details-no-place",
+      "text": "call mom about christmas",
+      "items": [
+        {
+          "titleHas": [
+            "mom"
+          ],
+          "kind": "task"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

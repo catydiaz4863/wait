@@ -89,6 +89,13 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v5-details") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "location", .text)
+                t.add(column: "people", .text)  // JSON array of names
+            }
+        }
+
         return migrator
     }
 }

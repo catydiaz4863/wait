@@ -224,4 +224,44 @@ final class CaptureTests: XCTestCase {
         let small = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200), format: format).image { _ in }
         XCTAssertEqual(CaptureImage.resized(small, maxSide: CaptureImage.maxSide).size, CGSize(width: 300, height: 200))
     }
+
+    // MARK: - Places, people, details
+
+    func testPlacesAndPeopleComeThrough() {
+        var event = captured("Lucia's birthday dinner", kind: "plan", precision: "exact", date: "2026-12-11", time: "20:00")
+        event.location = " Casa Mono, 52 Irving Pl "
+        event.people = ["Lucia", " Mike", "lucia", ""]
+        let item = map(event)
+        XCTAssertEqual(item?.location, "Casa Mono, 52 Irving Pl")
+        XCTAssertEqual(item?.people, ["Lucia", "Mike"])
+
+        let back = CaptureMapper.captured(from: item!, calendar: calendar)
+        XCTAssertEqual(back.location, "Casa Mono, 52 Irving Pl")
+        XCTAssertEqual(back.people, ["Lucia", "Mike"])
+        XCTAssertNil(map(captured("Call mom"))?.people)
+    }
+
+    func testAnUpdateNeverWipesMyPlaceOrPeople() {
+        var dinner = brunch
+        dinner.location = "Lucia's"
+        dinner.people = ["Ana"]
+        let change = CaptureMapper.change(
+            CaptureAction(type: .update, ref: "i1", item: captured(
+                "Brunch with Ana", kind: "plan", precision: "exact", date: "2026-12-13", time: "11:00", endTime: "13:00")),
+            to: dinner, now: Date(), calendar: calendar)
+        XCTAssertEqual(change?.after.location, "Lucia's")
+        XCTAssertEqual(change?.after.people, ["Ana"])
+        XCTAssertEqual(change?.kind, .rescheduled)
+    }
+
+    func testFindsTappableDetails() {
+        let links = DetailLinks.find(
+            location: "Casa Mono, 52 Irving Pl",
+            note: "Phone: (917) 555-0188\nEmail: mike.r@gmail.com\nLink: https://casamononyc.com\nPrice: $45")
+        XCTAssertEqual(links.map(\.kind), [.place, .phone, .email, .link])
+        XCTAssertEqual(links[0].url.host, "maps.apple.com")
+        XCTAssertEqual(links[1].url.absoluteString, "tel:9175550188")
+        XCTAssertEqual(links[2].text, "mike.r@gmail.com")
+        XCTAssertTrue(DetailLinks.find(location: "  ", note: "Bring: ID").isEmpty)
+    }
 }

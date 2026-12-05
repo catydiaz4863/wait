@@ -38,6 +38,11 @@ struct Item: Identifiable, Equatable, Codable {
     var partOfDay: PartOfDay?
 
     var waitingOn: String?
+    /// Where it happens: "Casa Mono, 52 Irving Pl". Tapping it opens Maps.
+    var location: String?
+    /// Who's involved besides me, by name: ["Ana", "Mike"]. Optional so older
+    /// backups (without the key) still decode.
+    var people: [String]?
     var note: String?
     /// Captured with "Don't send to AI": never sent to Claude, not even as context
     /// for later captures. Optional so older backups (without the key) still decode.

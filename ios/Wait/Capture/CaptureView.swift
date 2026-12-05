@@ -467,12 +467,27 @@ private struct CapturedRow: View {
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
+                if let extras = extras {
+                    Text(extras)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.secondaryText)
         }
+    }
+
+    /// "📍 Casa Mono · with Lucia, Mike"
+    private var extras: String? {
+        let parts = [
+            item.location.map { "📍 \($0)" },
+            item.people.flatMap { $0.isEmpty ? nil : "with \($0.joined(separator: ", "))" },
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var icon: String {
