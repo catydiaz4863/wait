@@ -82,6 +82,29 @@ WAIT_URL=https://wait-backend.<you>.workers.dev WAIT_TOKEN=<your token> node eva
 
 Each full run costs roughly $0.30–0.50 and counts toward the daily cap. Results go to `eval/results/` (not committed).
 
+## Voice (M4)
+
+`POST /v1/transcribe` turns a voice note into text (`src/transcribe.ts`); the app then sends that text to `/v1/capture`. It runs on Workers AI in my own Cloudflare account, so there's no extra key: Deepgram Nova-3 in "multi" mode (made for switching between English and Spanish mid-sentence), with Whisper as a fallback. A minute of talking costs about half a cent, and the Workers AI free allowance covers a lot of that.
+
+1. In `wrangler.jsonc`, add the Workers AI binding next to `"observability"`:
+   ```jsonc
+   "ai": { "binding": "AI" },
+   ```
+2. Deploy:
+   ```bash
+   npm run deploy
+   ```
+
+**Privacy:** the audio goes to Workers AI only to be written down. It isn't stored or logged, and Nova-3 is called with Deepgram's model-improvement opt-out. Voice is off when "Don't send to AI" is on (the keyboard's own dictation mic stays on the phone).
+
+**Comparing engines on my own voice notes:** put some `.m4a` files in a folder (Voice Memos → Share → Save to Files), optionally each with a `.txt` of exactly what I said, then:
+
+```bash
+WAIT_URL=https://wait-backend.<you>.workers.dev WAIT_TOKEN=<your token> node eval/voice.mjs ~/Desktop/voice-notes
+```
+
+It prints each engine's transcript side by side (and how many words each got wrong, if there's a `.txt`). To switch the default engine, set the Worker variable `VOICE_ENGINE` to `whisper`.
+
 ## Local testing
 
 ```bash

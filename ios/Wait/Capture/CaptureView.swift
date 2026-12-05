@@ -2,8 +2,11 @@ import SwiftUI
 
 /// "Tell me anything…": I dump it, wait. adds new things and changes the ones I
 /// already have ("brunch moved to sunday"), saves it all, and shows what it did
-/// with an Undo.
+/// with an Undo. I can type it or say it.
 struct CaptureView: View {
+    /// Opened from the mic: start recording right away.
+    var startsListening = false
+
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
     @Environment(\.dismiss) private var dismiss
@@ -13,9 +16,16 @@ struct CaptureView: View {
     @State private var keepPrivate = false
     @State private var phase: Phase = .writing
     @State private var editorTarget: ItemEditorView.Target?
+    @State private var recorder = VoiceRecorder()
+    @State private var appeared = false
 
     private enum Phase {
         case writing
+        /// Recording my voice.
+        case listening
+        /// Turning the recording into text.
+        case hearing
+        /// Claude is working out what to add or change.
         case reading
         case done(CaptureResult)
         case failed(String)
@@ -23,12 +33,17 @@ struct CaptureView: View {
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var aiAvailable: Bool { sync.config != nil && !keepPrivate }
+    /// Voice goes through the backend, so it's off for private captures
+    /// (the keyboard's own dictation mic stays on the phone).
+    private var voiceAvailable: Bool { aiAvailable }
 
     var body: some View {
         NavigationStack {
             Form {
                 switch phase {
-                case .writing, .reading:
+                case .listening:
+                    listeningSections
+                case .writing, .hearing, .reading:
                     writingSections
                 case .done(let result):
                     doneSections(result)
@@ -41,10 +56,22 @@ struct CaptureView: View {
             .navigationTitle("Tell me anything")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
-            .onAppear { focused = true }
+            .onAppear {
+                guard !appeared else { return }  // only the first time, not after the editor closes
+                appeared = true
+                if startsListening && voiceAvailable {
+                    Task { await startListening() }
+                } else {
+                    focused = true
+                }
+            }
+            .onChange(of: recorder.stoppedOnItsOwn) { _, stopped in
+                if stopped, case .listening = phase { Task { await finishListening() } }
+            }
+            .onDisappear { recorder.cancel() }
         }
         .tint(Theme.accent)
-        .interactiveDismissDisabled(isReading)
+        .interactiveDismissDisabled(isBusy)
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
@@ -59,7 +86,25 @@ struct CaptureView: View {
             TextField("New stuff, or changes: \u{201C}brunch moved to sunday\u{201D}… Spanglish welcome", text: $text, axis: .vertical)
                 .lineLimit(4...12)
                 .focused($focused)
-                .disabled(isReading)
+                .disabled(isBusy)
+            if case .hearing = phase {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Writing down what you said…")
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            } else if voiceAvailable && !isBusy {
+                Button {
+                    Task { await startListening() }
+                } label: {
+                    Label(trimmed.isEmpty ? "Say it instead" : "Add more by voice", systemImage: "mic.fill")
+                }
+            }
+            if recorder.state == .denied {
+                Text("Mic access is off. Turn it on in the Settings app → wait. → Microphone.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
         } footer: {
             if aiAvailable {
                 Text("wait. adds new things and updates the ones you already have. You can undo.")
@@ -74,7 +119,7 @@ struct CaptureView: View {
             Toggle(isOn: $keepPrivate) {
                 Label("Don't send to AI", systemImage: "lock")
             }
-            .disabled(isReading)
+            .disabled(isBusy)
             if !keepPrivate && sync.config != nil && SensitiveCheck.looksSensitive(text) {
                 Label {
                     Text("This looks private (health, IDs or banking). It would be sent to Claude to understand it. Turn on \u{201C}Don't send to AI\u{201D} to keep it on your phone.")
@@ -85,6 +130,40 @@ struct CaptureView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Listening
+
+    @ViewBuilder
+    private var listeningSections: some View {
+        Section {
+            VStack(spacing: 18) {
+                LevelMeter(level: recorder.level)
+                    .frame(height: 44)
+                Text(Self.clock(recorder.elapsed))
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+                Button {
+                    Task { await finishListening() }
+                } label: {
+                    Label("Done talking", systemImage: "stop.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(.vertical, 8)
+        } header: {
+            Text("Listening…")
+        } footer: {
+            Text("Talk like you'd text a friend, Spanglish included. New stuff or changes (\u{201C}brunch moved to sunday\u{201D}). Up to 3 minutes.")
+        }
+    }
+
+    private static func clock(_ seconds: TimeInterval) -> String {
+        let whole = Int(seconds)
+        return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 
     // MARK: - After
@@ -145,6 +224,12 @@ struct CaptureView: View {
                 }
             }
 
+            Section("You said") {
+                Text(trimmed)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+
             Section {
                 Button("Undo all of it", role: .destructive) {
                     store.undoCapture(result)
@@ -172,8 +257,20 @@ struct CaptureView: View {
     private func failedSections(_ message: String) -> some View {
         Section {
             Text(message)
-            Button("Try again") { Task { await submit() } }
-            Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate) }
+            if !trimmed.isEmpty {
+                Text(trimmed)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                Button("Try again") { Task { await submit() } }
+                Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: keepPrivate) }
+            }
+            if voiceAvailable {
+                Button("Record again") { Task { await startListening() } }
+            }
+            Button("Type it instead") {
+                phase = .writing
+                focused = true
+            }
         }
     }
 
@@ -185,16 +282,21 @@ struct CaptureView: View {
             if case .done = phase {
                 EmptyView()
             } else {
-                Button("Cancel") { dismiss() }
-                    .disabled(isReading)
+                Button("Cancel") {
+                    recorder.cancel()
+                    dismiss()
+                }
+                .disabled(isWorking)
             }
         }
         ToolbarItem(placement: .confirmationAction) {
             switch phase {
             case .done:
                 Button("Done") { dismiss() }
-            case .reading:
+            case .reading, .hearing:
                 ProgressView()
+            case .listening:
+                EmptyView()
             default:
                 Button(aiAvailable ? "Add" : "Next") { Task { await submit() } }
                     .disabled(trimmed.isEmpty)
@@ -202,9 +304,52 @@ struct CaptureView: View {
         }
     }
 
-    private var isReading: Bool {
-        if case .reading = phase { return true }
-        return false
+    /// Waiting on the backend: can't cancel mid-way.
+    private var isWorking: Bool {
+        switch phase {
+        case .reading, .hearing: return true
+        default: return false
+        }
+    }
+
+    /// Anything in progress, recording included: no swipe-to-dismiss.
+    private var isBusy: Bool {
+        if case .listening = phase { return true }
+        return isWorking
+    }
+
+    private func startListening() async {
+        focused = false
+        if await recorder.start() {
+            Haptics.light()
+            phase = .listening
+        } else {
+            phase = .writing
+        }
+    }
+
+    /// Stops recording, writes it down, and (if that's all there is) sends it right away.
+    private func finishListening() async {
+        guard case .listening = phase else { return }
+        guard let file = recorder.stop() else {
+            phase = .writing  // too short to be anything
+            return
+        }
+        Haptics.light()
+        phase = .hearing
+        do {
+            let heard = try await TranscribeService.transcribe(file)
+            let wasEmpty = trimmed.isEmpty
+            text = wasEmpty ? heard : trimmed + "\n" + heard
+            if wasEmpty && !SensitiveCheck.looksSensitive(text) {
+                await submit()
+            } else {
+                phase = .writing  // let me look first: it's private-looking, or I'm mid-edit
+                focused = true
+            }
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
     }
 
     private func submit() async {
@@ -303,5 +448,32 @@ private struct ChangedRow: View {
             return "Was \u{201C}\(change.before.title)\u{201D}"
         }
         return ItemFormat.meta(for: current, now: now, showsDay: true) ?? "Updated"
+    }
+}
+
+/// A row of bars that move with my voice, so I can see it's listening.
+private struct LevelMeter: View {
+    let level: Float
+    private static let bars = 24
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 4) {
+            ForEach(0..<Self.bars, id: \.self) { index in
+                Capsule()
+                    .fill(Theme.accent)
+                    .frame(width: 5, height: height(for: index))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.easeOut(duration: 0.12), value: level)
+        .accessibilityHidden(true)
+    }
+
+    /// Taller in the middle, scaled by how loud I am.
+    private func height(for index: Int) -> CGFloat {
+        let middle = Double(Self.bars - 1) / 2
+        let shape = 1 - abs(Double(index) - middle) / middle * 0.6
+        let wobble = 0.75 + 0.25 * sin(Double(index) * 1.7)
+        return max(5, 44 * CGFloat(Double(level) * shape * wobble))
     }
 }

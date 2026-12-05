@@ -59,7 +59,7 @@ Built in three slices, each installed on the phone before the next:
 1. ✅ **Eval set first:** 20–30 real examples (brain dumps, pasted texts, Spanglish, flyers) with the expected items
 2. ✅ **Text → items:** extraction with structured output; auto-save + undo; one follow-up question only when it matters; link to existing items and people
 2b. 🟡 **Change by talking:** "brunch moved to sunday so i'll get the cake saturday" updates, completes or drops what I already have (knock-on changes included); shows old → new; Undo puts it all back. Built; try it on my phone
-3. **Voice:** test 2–3 transcription options on my real recordings (incl. Workers AI Whisper, which may be free); pick one
+3. 🟡 **Voice:** mic on Home → record → Workers AI (Nova-3 "multi" for Spanglish, Whisper fallback) → the same capture as typing. Built; try it on my phone, then compare engines on my real notes with `eval/voice.mjs`
 4. **Images:** flyers and screenshots → items (R2 for storage)
 5. **Privacy:** private-capture mode + on-device sensitive-content warning
 6. ✅ **Spend guard:** a daily AI budget enforced in the Worker, plus provider-side limits

@@ -5,12 +5,14 @@
 //   POST /v1/sync     → push changes, pull everything newer     (auth)
 //   GET  /v1/export   → every item and event as JSON            (auth)
 //   POST /v1/capture  → what I typed → clean items, via Claude  (auth; see capture.ts)
+//   POST /v1/transcribe → a voice note → text, via Workers AI   (auth; see transcribe.ts)
 //
 // Auth: `Authorization: Bearer <API_TOKEN>`, where API_TOKEN is a Worker secret.
 
 import { capture, type CaptureEnv } from "./capture";
+import { transcribe, type TranscribeEnv } from "./transcribe";
 
-export interface Env extends CaptureEnv {
+export interface Env extends CaptureEnv, TranscribeEnv {
   DB: D1Database;
   API_TOKEN: string;
 }
@@ -60,6 +62,9 @@ export default {
         }
         if (url.pathname === "/v1/capture" && request.method === "POST") {
           return await capture(request, env);
+        }
+        if (url.pathname === "/v1/transcribe" && request.method === "POST") {
+          return await transcribe(request, env);
         }
       } catch (error) {
         console.error("wait. backend error", error);

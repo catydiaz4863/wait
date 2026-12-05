@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var editorTarget: ItemEditorView.Target?
     @State private var showsSettings = false
     @State private var showsCapture = false
+    @State private var captureByVoice = false
     @State private var showsDone = false
 
     private static let plansShown = 6
@@ -111,7 +112,7 @@ struct HomeView: View {
                 .environment(store)
         }
         .sheet(isPresented: $showsCapture) {
-            CaptureView()
+            CaptureView(startsListening: captureByVoice)
                 .environment(store)
                 .environment(SyncService.shared)
         }
@@ -154,27 +155,43 @@ struct HomeView: View {
         }
     }
 
+    /// Tap the bar to type; tap the mic to talk.
     private var captureBar: some View {
         Section {
-            Button {
-                showsCapture = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "mic")
-                        .font(.title3)
-                        .foregroundStyle(Theme.accent)
-                    Text("Tell me anything…")
-                        .foregroundStyle(Theme.secondaryText)
-                    Spacer()
+            HStack(spacing: 10) {
+                Button {
+                    captureByVoice = false
+                    showsCapture = true
+                } label: {
+                    HStack {
+                        Text("Tell me anything…")
+                            .foregroundStyle(Theme.secondaryText)
+                        Spacer()
+                    }
+                    .padding(.leading, 16)
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(Theme.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Type something to add or change")
+
+                Button {
+                    captureByVoice = true
+                    showsCapture = true
+                } label: {
+                    Image(systemName: "mic.fill")
+                        .font(.title3)
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.accent, in: Circle())
+                }
+                .buttonStyle(.borderless)
+                .padding(.trailing, 6)
+                .accessibilityLabel("Say something to add or change")
             }
-            .buttonStyle(.plain)
+            .background(Theme.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            .accessibilityLabel("Add something")
         }
     }
 }

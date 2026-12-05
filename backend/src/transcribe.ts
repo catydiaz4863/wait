@@ -1,0 +1,93 @@
+// POST /v1/transcribe: a voice note → text, using speech-to-text on Workers AI.
+// The phone then sends that text to /v1/capture like anything I type.
+//
+//   in:  the audio file as the body (Content-Type: audio/mp4 for the app's .m4a),
+//        optional ?engine=nova|whisper
+//   out: { text, engine, seconds }
+//
+// Two engines, both on my Cloudflare account (no extra API key):
+//   nova    Deepgram Nova-3 with language "multi": made for switching languages
+//           mid-sentence, i.e. Spanglish. Default. ≈ $0.005 a minute.
+//   whisper OpenAI Whisper large v3 turbo. ≈ $0.0005 a minute. Used if Nova fails.
+// eval/voice.mjs compares them on my own recordings.
+//
+// Needs the Workers AI binding in wrangler.jsonc: "ai": { "binding": "AI" }.
+// The audio is never stored or logged.
+
+export interface TranscribeEnv {
+  AI?: Ai;
+  /** Optional Worker var: "nova" (default) or "whisper". */
+  VOICE_ENGINE?: string;
+}
+
+type Engine = "nova" | "whisper";
+
+const MAX_BYTES = 10 * 1024 * 1024; // ≈ 40 minutes at the app's quality; notes are much shorter
+const MIN_BYTES = 1000;
+
+export async function transcribe(request: Request, env: TranscribeEnv): Promise<Response> {
+  if (!env.AI) {
+    return Response.json({ error: "voice_not_configured" }, { status: 503 });
+  }
+
+  const length = Number(request.headers.get("Content-Length") ?? 0);
+  if (length > MAX_BYTES) return Response.json({ error: "audio_too_long" }, { status: 413 });
+  const audio = new Uint8Array(await request.arrayBuffer());
+  if (audio.byteLength > MAX_BYTES) return Response.json({ error: "audio_too_long" }, { status: 413 });
+  if (audio.byteLength < MIN_BYTES) return Response.json({ error: "audio_too_short" }, { status: 400 });
+
+  const contentType = (request.headers.get("Content-Type") ?? "audio/mp4").split(";")[0].trim();
+  const asked = new URL(request.url).searchParams.get("engine") ?? env.VOICE_ENGINE ?? "nova";
+  const first: Engine = asked === "whisper" ? "whisper" : "nova";
+  const order: Engine[] = first === "nova" ? ["nova", "whisper"] : ["whisper"];
+
+  const started = Date.now();
+  for (const engine of order) {
+    try {
+      const text = engine === "nova" ? await nova(env.AI, audio, contentType) : await whisper(env.AI, audio);
+      return Response.json({ text: tidy(text), engine, seconds: (Date.now() - started) / 1000 });
+    } catch (error) {
+      console.error(`wait. transcribe: ${engine} failed`, String(error).slice(0, 200));
+    }
+  }
+  return Response.json({ error: "transcribe_failed" }, { status: 502 });
+}
+
+async function nova(ai: Ai, audio: Uint8Array, contentType: string): Promise<string> {
+  const output = await ai.run("@cf/deepgram/nova-3", {
+    audio: { body: new Response(audio).body!, contentType },
+    language: "multi", // English + Spanish in the same breath
+    smart_format: true,
+    punctuate: true,
+    numerals: true,
+    mip_opt_out: true, // keep my audio out of Deepgram's model improvement program
+  });
+  const text = output.results?.channels?.[0]?.alternatives?.[0]?.transcript;
+  if (typeof text !== "string") throw new Error("nova: no transcript");
+  return text;
+}
+
+async function whisper(ai: Ai, audio: Uint8Array): Promise<string> {
+  const output = await ai.run("@cf/openai/whisper-large-v3-turbo", {
+    audio: base64(audio),
+    task: "transcribe", // never translate: keep the Spanish in Spanish
+    vad_filter: true,
+    condition_on_previous_text: false, // avoids repeated-phrase loops
+    initial_prompt: "Voice note in English and Spanish mixed (Spanglish): plans, to-dos, reminders.",
+  });
+  if (typeof output.text !== "string") throw new Error("whisper: no text");
+  return output.text;
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function tidy(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
