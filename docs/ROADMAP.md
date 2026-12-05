@@ -8,7 +8,7 @@ Development happens on a **free Apple account** (app reinstalled from Xcode ever
 
 ---
 
-## M0 · Setup — ✅ app runs on my iPhone (Worker deploy still optional)
+## M0 · Setup — ✅ app on my iPhone, Worker deployed
 - Xcode project (SwiftUI), repo structure (`ios/`, `backend/`, `docs/`)
 - Cloudflare account, empty Worker deployed
 - Design tokens for the palette (light + dark)
