@@ -9,7 +9,8 @@ final class NotificationScheduler {
     private let center = UNUserNotificationCenter.current()
 
     func reschedule(items: [Item], now: Date = Date(), completion: (() -> Void)? = nil) {
-        let plan = NotificationPlanner.plan(items: items, now: now)
+        let store = ItemStore.shared
+        let plan = NotificationPlanner.plan(items: items, now: now, lists: store.lists, entries: store.entries)
         let plannedIDs = Set(plan.map(\.id))
         let openItemIDs = Set(items.filter { $0.status == .open || $0.status == .waiting }.map(\.id))
         let prefix = NotificationPlanner.idPrefix

@@ -67,6 +67,8 @@ struct CaptureResult {
     var listChanges: [ListChange] = []
     /// Ids of to-dos wait. picked a time for (I didn't say one). See Slotting.
     var pickedTimes: Set<String> = []
+    /// Places from my lists for a vague plan ("Try Sunday in Brooklyn?").
+    var suggestions: [PlaceSuggestion] = []
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool { created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty }
@@ -121,6 +123,7 @@ enum CaptureService {
         var answer: String = ""
         var answerRefs: [String] = []
         var listActions: [ListAction] = []
+        var suggestions: [SuggestionWire] = []
     }
 
     private struct Request: Encodable {
@@ -151,6 +154,7 @@ enum CaptureService {
         let answer: String?
         let answerRefs: [String]?
         let listActions: [ListAction]?
+        let suggestions: [SuggestionWire]?
     }
 
     private struct ErrorBody: Decodable {
@@ -207,7 +211,7 @@ enum CaptureService {
         return Plan(
             actions: decoded.actions, summary: decoded.summary, question: decoded.question,
             answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],
-            listActions: decoded.listActions ?? [])
+            listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [])
     }
 }
 
@@ -385,15 +389,19 @@ enum CaptureMapper {
         var changes: [CaptureChange] = []
         var touched = Set<String>()
         var minutes: [String: Int] = [:]
+        /// Which item each action is about, by the action's index (for suggestions).
+        var itemForAction: [Int: String] = [:]
 
-        for action in plan.actions {
+        for (index, action) in plan.actions.enumerated() {
             if action.type == .create {
                 if let made = item(from: action.item, calendar: calendar) {
                     created.append(made)
                     minutes[made.id] = action.item.minutes
+                    itemForAction[index] = made.id
                 }
                 continue
             }
+            if let existing = context[action.ref] { itemForAction[index] = existing.id }
             guard let existing = context[action.ref], !touched.contains(existing.id),
                   let change = change(action, to: existing, now: now, calendar: calendar) else { continue }
             touched.insert(existing.id)
@@ -437,11 +445,22 @@ enum CaptureMapper {
 
         let listSide = listChanges(plan.listActions, context: lists, existing: existingLists, now: now)
 
+        var suggestions: [PlaceSuggestion] = []
+        for wire in plan.suggestions {
+            guard let itemId = itemForAction[wire.action], let entry = lists.entries[wire.entryRef],
+                  let list = lists.lists.values.first(where: { $0.id == entry.listId }),
+                  !suggestions.contains(where: { $0.itemId == itemId && $0.entry.id == entry.id }) else { continue }
+            suggestions.append(PlaceSuggestion(
+                itemId: itemId, entry: entry, list: list,
+                reason: wire.reason.trimmingCharacters(in: .whitespacesAndNewlines)))
+        }
+
         return CaptureResult(
             created: created, changes: changes,
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
-            newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes)
+            newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes,
+            suggestions: suggestions)
     }
 
     /// One update / complete / drop applied to an item I already have.

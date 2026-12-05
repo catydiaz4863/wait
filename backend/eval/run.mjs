@@ -144,6 +144,13 @@ async function run(testCase) {
   const created = body.actions.filter((a) => a.type === "create");
   const issues = [...grade(testCase, created), ...gradeChanges(testCase, body.actions), ...gradeListChanges(testCase, body.listActions)];
   if (testCase.asks && !body.question) issues.push("expected a question");
+  // "suggests": entry refs that must be suggested (any one of a nested list is fine); "suggestsNone": true.
+  const suggested = (body.suggestions ?? []).map((s) => s.entryRef);
+  for (const want of testCase.suggests ?? []) {
+    const options = Array.isArray(want) ? want : [want];
+    if (!options.some((ref) => suggested.includes(ref))) issues.push(`suggestions missing ${JSON.stringify(want)}: ${JSON.stringify(suggested)}`);
+  }
+  if (testCase.suggestsNone && suggested.length) issues.push(`unexpected suggestions: ${JSON.stringify(suggested)}`);
   if (testCase.answers) {
     const answer = (body.answer ?? "").toLowerCase();
     if (!answer) issues.push("expected an answer");
@@ -157,7 +164,7 @@ async function run(testCase) {
   } else if (body.answer) {
     issues.push(`unexpected answer: "${body.answer}"`);
   }
-  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, answer: body.answer, listActions: body.listActions, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
+  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, answer: body.answer, listActions: body.listActions, suggestions: body.suggestions, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
 }
 
 // A few at a time, to stay friendly with rate limits.

@@ -3106,6 +3106,202 @@
       ],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "suggest-brunch",
+      "text": "brunch with ana next sunday at 11",
+      "items": [
+        {
+          "titleHas": [
+            "brunch"
+          ],
+          "kind": "plan",
+          "date": "2026-12-13",
+          "time": "11:00"
+        }
+      ],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Conditioner",
+              "store": "Target",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e2",
+              "text": "Sunday in Brooklyn",
+              "store": "",
+              "note": "brunch, Ana recommended"
+            },
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": "",
+              "note": "ramen, late night"
+            }
+          ]
+        },
+        {
+          "ref": "l3",
+          "name": "Favorites",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e4",
+              "text": "Lucia's",
+              "store": "",
+              "note": "pasta, date night"
+            }
+          ]
+        }
+      ],
+      "suggests": [
+        "e2"
+      ],
+      "listChanges": [],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "suggest-none-with-place",
+      "text": "dinner with mike friday 8pm at Carbone",
+      "items": [
+        {
+          "titleHas": [
+            "dinner"
+          ],
+          "kind": "plan",
+          "locationHas": "carbone"
+        }
+      ],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Conditioner",
+              "store": "Target",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e2",
+              "text": "Sunday in Brooklyn",
+              "store": "",
+              "note": "brunch, Ana recommended"
+            },
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": "",
+              "note": "ramen, late night"
+            }
+          ]
+        },
+        {
+          "ref": "l3",
+          "name": "Favorites",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e4",
+              "text": "Lucia's",
+              "store": "",
+              "note": "pasta, date night"
+            }
+          ]
+        }
+      ],
+      "suggestsNone": true,
+      "listChanges": [],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "tried-and-loved",
+      "text": "we finally went to ramen ishida and omg it was amazing",
+      "items": [],
+      "lists": [
+        {
+          "ref": "l1",
+          "name": "Groceries",
+          "kind": "shopping",
+          "entries": [
+            {
+              "ref": "e1",
+              "text": "Conditioner",
+              "store": "Target",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "ref": "l2",
+          "name": "Restaurants to try",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e2",
+              "text": "Sunday in Brooklyn",
+              "store": "",
+              "note": "brunch, Ana recommended"
+            },
+            {
+              "ref": "e3",
+              "text": "Ramen Ishida",
+              "store": "",
+              "note": "ramen, late night"
+            }
+          ]
+        },
+        {
+          "ref": "l3",
+          "name": "Favorites",
+          "kind": "places",
+          "entries": [
+            {
+              "ref": "e4",
+              "text": "Lucia's",
+              "store": "",
+              "note": "pasta, date night"
+            }
+          ]
+        }
+      ],
+      "listChanges": [
+        {
+          "type": "check",
+          "entryRef": "e3"
+        },
+        {
+          "type": "add",
+          "listRef": "l3",
+          "textHas": "ishida"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

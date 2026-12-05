@@ -107,6 +107,9 @@ final class ChatSession {
             }
             parts.append("(The app picked free times: " + times.joined(separator: ", ") + ".)")
         }
+        if !result.suggestions.isEmpty {
+            parts.append("(Suggested from their lists: " + result.suggestions.map(\.entry.text).joined(separator: ", ") + ".)")
+        }
         if let question = result.question { parts.append(question) }
         if undone { parts.append("(They tapped Undo, so none of that was kept.)") }
         return parts.isEmpty ? "(Nothing to add or change.)" : parts.joined(separator: " ")

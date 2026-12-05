@@ -10,6 +10,8 @@
 //   (out also has listActions: [ListAction]: add to / check off / remove from a list)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
+//   (and suggestions: [{ action, entryRef, reason }]: places from my lists for a vague plan;
+//    action is the index of that plan's action in `actions`)
 //
 // Dates and times are in my local time ("2026-12-12", "19:00"); the phone turns
 // them into real dates with its own calendar.
@@ -79,7 +81,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -109,6 +111,19 @@ const OUTPUT_SCHEMA = {
           text: { type: "string" },
           store: { type: "string", description: "Where to get it, if they said (Target); else empty" },
           note: { type: "string" },
+        },
+      },
+    },
+    suggestions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["action", "entryRef", "reason"],
+        properties: {
+          action: { type: "integer", description: "Index (from 0) of the plan's action in actions" },
+          entryRef: { type: "string", description: "The list entry suggested (e7)" },
+          reason: { type: "string", description: "Why it fits, a few words" },
         },
       },
     },
@@ -159,6 +174,7 @@ export type ListAction = z.infer<typeof ListAction>;
 const CaptureOutput = z.object({
   actions: z.array(Action).max(30),
   listActions: z.array(ListAction).max(60),
+  suggestions: z.array(z.object({ action: z.number().int(), entryRef: z.string(), reason: z.string().max(200) })).max(10),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -195,6 +211,8 @@ const ExistingList = z.object({
     ref: z.string().regex(/^e\d{1,4}$/),
     text: z.string().max(200),
     store: z.string().max(60).default(""),
+    // Only for place lists, so suggestions can use "Ana recommended it", "great tacos".
+    note: z.string().max(200).default(""),
   })),
 });
 export type ExistingList = z.infer<typeof ExistingList>;
@@ -291,6 +309,12 @@ Lists ("Their lists" in the message)
 - On list actions, fields that don't apply are empty strings; newListKind is "general" when not making a list.
 - Questions about lists ("what's on my grocery list?") get answered in answer from "Their lists". answerRefs stays for schedule items only.
 - Mention list changes in summary ("Added conditioner and eggs to Groceries.").
+- When they went somewhere from a to-try list ("we finally went to Ramen Ishida", "tried Lucia's, amazing"), check it off. If they loved it, also add it to their favorites list (a places list named like "Favorites"; make one named "Favorites" with kind places if they have none).
+
+suggestions (places from their lists for a vague plan)
+- When they create or update a plan to eat, drink or go out (brunch, dinner, drinks, date night, coffee, "hang out") that has no location, suggest up to 2 entries from their places lists that fit: the meal, the day, who it's with, what the notes say. Favorites and to-try places both count; a to-try place is a nice nudge.
+- action: the index (from 0) of that plan's action in your actions array. entryRef: the entry. reason: a few friendly words in their language ("on your to-try list", "Ana's favorite", "good for brunch").
+- Don't set the plan's location to a suggestion yourself, and don't mention suggestions in summary; the app shows them. [] when nothing fits or there are no place lists.
 
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
@@ -377,9 +401,11 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
     return Response.json({ error: "ai_bad_output" }, { status: 502 });
   }
 
+  const cleaned = cleanActionsWithIndex(output.actions, body.items);
   return Response.json({
-    actions: cleanActions(output.actions, body.items),
+    actions: cleaned.actions,
     listActions: cleanListActions(output.listActions, body.lists ?? []),
+    suggestions: cleanSuggestions(output.suggestions, cleaned, body.lists ?? []),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
@@ -452,7 +478,9 @@ ${text || "(nothing, just the image)"}
 
 /** "l1 Groceries (shopping): e1 Eggs; e2 Conditioner [Target]" */
 export function describeList(list: ExistingList): string {
-  const entries = list.entries.map((entry) => `${entry.ref} ${entry.text}${entry.store ? ` [${entry.store}]` : ""}`);
+  const entries = list.entries.map(
+    (entry) => `${entry.ref} ${entry.text}${entry.store ? ` [${entry.store}]` : ""}${entry.note ? ` (${entry.note})` : ""}`,
+  );
   return `${list.ref} ${list.name} (${list.kind}): ${entries.length ? entries.join("; ") : "(empty)"}`;
 }
 
@@ -514,17 +542,50 @@ function when(item: ExistingItem): string {
 
 /** Drops actions that point at items I don't have, and tidies time fields. */
 export function cleanActions(actions: Action[], existing: ExistingItem[]): Action[] {
+  return cleanActionsWithIndex(actions, existing).actions;
+}
+
+/** cleanActions, plus where each kept action was in the original (for suggestions). */
+export function cleanActionsWithIndex(actions: Action[], existing: ExistingItem[]): { actions: Action[]; from: number[] } {
   const refs = new Set(existing.map((item) => item.ref));
   const seen = new Set<string>();
   const out: Action[] = [];
-  for (const action of actions) {
+  const from: number[] = [];
+  actions.forEach((action, index) => {
     if (action.type === "create") {
       out.push({ ...normalize(action), ref: "" });
-      continue;
+      from.push(index);
+      return;
     }
-    if (!refs.has(action.ref) || seen.has(action.ref)) continue; // unknown item, or two changes to one item
+    if (!refs.has(action.ref) || seen.has(action.ref)) return; // unknown item, or two changes to one item
     seen.add(action.ref);
     out.push(normalize(action));
+    from.push(index);
+  });
+  return { actions: out, from };
+}
+
+export type Suggestion = { action: number; entryRef: string; reason: string };
+
+/** Keeps suggestions for plans that survived cleaning, pointing at real place entries.
+ *  At most 2 per plan; `action` is re-pointed at the cleaned actions array. */
+export function cleanSuggestions(
+  suggestions: Suggestion[], cleaned: { actions: Action[]; from: number[] }, lists: ExistingList[],
+): Suggestion[] {
+  const placeRefs = new Set(
+    lists.filter((list) => list.kind === "places").flatMap((list) => list.entries.map((entry) => entry.ref)),
+  );
+  const out: Suggestion[] = [];
+  const seen = new Set<string>();
+  for (const suggestion of suggestions) {
+    const index = cleaned.from.indexOf(suggestion.action);
+    const action = cleaned.actions[index];
+    if (!action || action.kind !== "plan" || (action.type !== "create" && action.type !== "update")) continue;
+    if (!placeRefs.has(suggestion.entryRef)) continue;
+    const key = `${index}:${suggestion.entryRef}`;
+    if (seen.has(key) || out.filter((s) => s.action === index).length >= 2) continue;
+    seen.add(key);
+    out.push({ action: index, entryRef: suggestion.entryRef, reason: suggestion.reason.trim() });
   }
   return out;
 }

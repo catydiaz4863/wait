@@ -10,6 +10,8 @@ struct ExistingList: Encodable, Equatable {
         var ref: String
         var text: String
         var store: String
+        /// Only for place lists ("brunch, Ana recommended"), so suggestions can use it.
+        var note: String = ""
     }
 
     var ref: String
@@ -39,7 +41,8 @@ struct ListContext {
                 entryNumber += 1
                 let entryRef = "e\(entryNumber)"
                 context.entries[entryRef] = entry
-                wireEntries.append(ExistingList.Entry(ref: entryRef, text: entry.text, store: entry.store ?? ""))
+                let note = list.kind == .places ? String((entry.note ?? "").prefix(200)) : ""
+                wireEntries.append(ExistingList.Entry(ref: entryRef, text: entry.text, store: entry.store ?? "", note: note))
             }
             context.wire.append(ExistingList(ref: listRef, name: list.name, kind: list.kind.rawValue, entries: wireEntries))
         }
@@ -153,5 +156,39 @@ extension CaptureMapper {
             }
         }
         return (newLists, changes)
+    }
+}
+
+/// "Try Sunday in Brooklyn?" for a vague plan, from my place lists.
+struct PlaceSuggestion: Identifiable, Equatable {
+    /// The plan it's for.
+    var itemId: String
+    var entry: ListEntry
+    var list: ItemList
+    /// "on your to-try list", "Ana's favorite".
+    var reason: String
+
+    var id: String { itemId + entry.id }
+}
+
+/// What the backend sends: the index of the plan's action, and the entry.
+struct SuggestionWire: Decodable, Equatable {
+    var action: Int
+    var entryRef: String
+    var reason: String = ""
+
+    enum CodingKeys: String, CodingKey { case action, entryRef, reason }
+
+    init(action: Int, entryRef: String, reason: String = "") {
+        self.action = action
+        self.entryRef = entryRef
+        self.reason = reason
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        action = try c.decode(Int.self, forKey: .action)
+        entryRef = try c.decode(String.self, forKey: .entryRef)
+        reason = try c.decodeIfPresent(String.self, forKey: .reason) ?? ""
     }
 }

@@ -34,6 +34,11 @@ struct HomeView: View {
                     findTimesSection(count: needingTimes)
                 }
 
+                if let visit = PlanLinks.visits(
+                    items: store.items, lists: store.lists, entries: store.entries, now: now).first {
+                    visitSection(visit)
+                }
+
                 Section {
                     if agenda.today.isEmpty {
                         Text("Nothing on today ✨")
@@ -41,7 +46,7 @@ struct HomeView: View {
                             .listRowBackground(Theme.surface)
                     }
                     ForEach(agenda.todaySchedule) { item in
-                        ScheduleRowView(item: item, now: now)
+                        ScheduleRowView(item: item, now: now, links: links(for: item))
                             .itemRowActions(item, store: store) { editorTarget = .edit(item) }
                     }
                     ForEach(agenda.todayTodos) { item in
@@ -72,7 +77,7 @@ struct HomeView: View {
                 if !plans.isEmpty {
                     Section {
                         ForEach(plans.prefix(Self.plansShown)) { item in
-                            PlanRowView(item: item, now: now)
+                            PlanRowView(item: item, now: now, links: links(for: item))
                                 .itemRowActions(item, store: store) { editorTarget = .edit(item) }
                         }
                     } header: {
@@ -136,6 +141,59 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+    }
+
+    // MARK: - Lists meet plans
+
+    /// "🛒 While you're there: conditioner, eggs" and "🧳 Pack: 5 things on Packing".
+    private func links(for item: Item) -> [String] {
+        var lines = PlanLinks.errands(for: item, lists: store.lists, entries: store.entries).map { errands in
+            "🛒 While you're there: " + PlanLinks.summary(errands.entries)
+        }
+        if let packing = PlanLinks.packing(for: item, lists: store.lists, entries: store.entries) {
+            let count = packing.entries.count
+            lines.append("🧳 Pack: \(count == 1 ? "1 thing" : "\(count) things") on \(packing.list.name)")
+        }
+        return lines
+    }
+
+    private func visitSection(_ visit: PlanLinks.Visit) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("How was \(visit.entry.text)?")
+                    .font(.body.weight(.semibold))
+                Text("It was on \(visit.list.name).")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+                HStack(spacing: 10) {
+                    Button {
+                        store.finishVisit(visit, loved: true)
+                        Haptics.success()
+                    } label: {
+                        Label("Loved it", systemImage: "heart.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Theme.accent, in: Capsule())
+                            .foregroundStyle(Theme.onAccent)
+                    }
+                    Button {
+                        store.finishVisit(visit, loved: false)
+                        Haptics.light()
+                    } label: {
+                        Text("It was fine")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Theme.chip, in: Capsule())
+                            .foregroundStyle(Theme.text)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Theme.surface)
         }
     }
 
@@ -308,6 +366,8 @@ struct CaptureRequest: Identifiable {
 struct ScheduleRowView: View {
     let item: Item
     let now: Date
+    /// Lines from my lists ("🛒 While you're there: conditioner").
+    var links: [String] = []
 
     var body: some View {
         HStack(spacing: 12) {
@@ -340,6 +400,7 @@ struct ScheduleRowView: View {
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
+                LinkLines(lines: links)
             }
             Spacer(minLength: 0)
         }
@@ -366,6 +427,7 @@ struct ScheduleRowView: View {
 struct PlanRowView: View {
     let item: Item
     let now: Date
+    var links: [String] = []
 
     var body: some View {
         HStack(spacing: 14) {
@@ -385,6 +447,7 @@ struct PlanRowView: View {
                 Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
+                LinkLines(lines: links)
             }
             Spacer(minLength: 0)
             if item.firmness == .tentative {
@@ -398,6 +461,20 @@ struct PlanRowView: View {
         let when = item.startAt.map { ItemFormat.relativeDay($0, now: now) }
         return [ItemFormat.timeOfDay(for: item), when, item.location.map { "📍 \($0)" }]
             .compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// Small accent lines under a row, from my lists.
+struct LinkLines: View {
+    let lines: [String]
+
+    var body: some View {
+        ForEach(lines, id: \.self) { line in
+            Text(line)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.accent)
+                .lineLimit(2)
+        }
     }
 }
 

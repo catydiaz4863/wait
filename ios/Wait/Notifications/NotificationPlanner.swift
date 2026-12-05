@@ -81,7 +81,9 @@ enum NotificationPlanner {
         items: [Item],
         now: Date,
         rules: NotificationRules = .standard,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        lists: [ItemList] = [],
+        entries: [ListEntry] = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -103,6 +105,10 @@ enum NotificationPlanner {
         for item in items where item.status == .open || item.status == .waiting {
             guard item.timePrecision == .exact, let start = item.startAt else { continue }
             let time = start.formatted(date: .omitted, time: .shortened)
+            // "While you're there: conditioner, eggs" when it's at a store I need things from.
+            let errands = PlanLinks.errands(for: item, lists: lists, entries: entries)
+                .map { "\nWhile you're there: " + PlanLinks.summary($0.entries) }
+                .joined()
 
             // A to-do with a time ("dishes in an hour"): one ping, right at that time.
             guard item.kind == .plan else {
@@ -111,7 +117,7 @@ enum NotificationPlanner {
                     kind: .due,
                     fireDate: start,
                     title: item.title,
-                    body: "It's time · \(time)",
+                    body: "It's time · \(time)" + errands,
                     itemID: item.id,
                     category: .due))
                 continue
@@ -124,7 +130,7 @@ enum NotificationPlanner {
                 kind: .reminder,
                 fireDate: start.addingTimeInterval(-rules.reminderLead),
                 title: item.title,
-                body: "In 1 hour · \(time)" + (item.firmness == .locked ? " · 🔒 can't miss" : ""),
+                body: "In 1 hour · \(time)" + (item.firmness == .locked ? " · 🔒 can't miss" : "") + errands,
                 itemID: item.id,
                 category: .reminder))
 
@@ -138,6 +144,21 @@ enum NotificationPlanner {
                 body: "Did it happen?",
                 itemID: item.id,
                 category: .checkIn))
+        }
+
+        // "Pack for Miami?" the evening before a trip, with my packing list.
+        for item in items where item.status == .open {
+            guard let packing = PlanLinks.packing(for: item, lists: lists, entries: entries),
+                  let at = PlanLinks.packingNudge(for: item, now: now, calendar: calendar) else { continue }
+            let count = packing.entries.count
+            planned.append(PlannedNotification(
+                id: "\(idPrefix)pack.\(item.id)",
+                kind: .reminder,
+                fireDate: at,
+                title: "Pack for \(item.title)?",
+                body: "\(count == 1 ? "1 thing" : "\(count) things") on \(packing.list.name): "
+                    + PlanLinks.summary(packing.entries),
+                itemID: item.id))
         }
 
         // Spaced check-ins for undated and leftover things (see Resurfacing).

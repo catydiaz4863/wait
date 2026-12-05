@@ -83,6 +83,29 @@ extension ItemStore {
         write { db in try Self.saveRecord(gone, db) }
     }
 
+    // MARK: Plans meet lists
+
+    /// "How was it?" answered: the place comes off the to-try list, and if I loved it,
+    /// goes on Favorites (made the first time).
+    func finishVisit(_ visit: PlanLinks.Visit, loved: Bool) {
+        if !visit.entry.isDone { toggle(visit.entry) }
+        guard loved else { return }
+        let favorites = lists.first { $0.name.lowercased() == PlanLinks.favoritesName.lowercased() }
+            ?? createList(name: PlanLinks.favoritesName, kind: .places, icon: "heart")
+        let already = entries.contains {
+            $0.listId == favorites.id && $0.text.lowercased() == visit.entry.text.lowercased()
+        }
+        if !already { addEntry(visit.entry.text, to: favorites, note: visit.entry.note) }
+    }
+
+    /// "Go here" on a suggestion: the plan gets that place.
+    func choose(_ suggestion: PlaceSuggestion) {
+        guard let item = items.first(where: { $0.id == suggestion.itemId }) else { return }
+        var changed = item
+        changed.location = suggestion.entry.text
+        update(changed)
+    }
+
     /// Removes the checked-off things from a list.
     func clearDone(in list: ItemList) {
         let stamp = Date()

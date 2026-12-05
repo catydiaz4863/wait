@@ -143,6 +143,11 @@ struct CaptureView: View {
                 result: result, undone: undone,
                 current: { item in store.items.first { $0.id == item.id } ?? item },
                 open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) },
+                location: { id in store.items.first { $0.id == id }?.location },
+                choose: { suggestion in
+                    store.choose(suggestion)
+                    Haptics.success()
+                },
                 undo: {
                     store.undoCapture(result)
                     chat.markUndone(message.id)
@@ -481,6 +486,9 @@ private struct ReplyBubble: View {
     /// The item as it is now (I may have edited it since).
     let current: (Item) -> Item
     let open: (Item) -> Void
+    /// Where a plan is now (to show which suggestion I picked).
+    let location: (String) -> String?
+    let choose: (PlaceSuggestion) -> Void
     let undo: () -> Void
 
     var body: some View {
@@ -507,6 +515,20 @@ private struct ReplyBubble: View {
                 cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
                 ForEach(ListCardRow.rows(for: result)) { row in
                     ListCard(row: row)
+                }
+
+                if !result.suggestions.isEmpty && !undone {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Need a spot? From your lists:")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                        ForEach(result.suggestions) { suggestion in
+                            SuggestionChip(
+                                suggestion: suggestion,
+                                chosen: location(suggestion.itemId) == suggestion.entry.text,
+                                choose: { choose(suggestion) })
+                        }
+                    }
                 }
 
                 if !result.pickedTimes.isEmpty && !undone {
@@ -577,6 +599,47 @@ private struct ReplyBubble: View {
                 }
             }
         }
+    }
+}
+
+/// "📍 Sunday in Brooklyn · on your to-try list   [Go here]"
+private struct SuggestionChip: View {
+    let suggestion: PlaceSuggestion
+    let chosen: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: suggestion.list.symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 32, height: 32)
+                .background(Theme.chip, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(suggestion.entry.text)
+                    .font(.subheadline.weight(.semibold))
+                Text(suggestion.reason.isEmpty ? suggestion.list.name : suggestion.reason)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            if chosen {
+                Label("Going", systemImage: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+            } else {
+                Button("Go here", action: choose)
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Theme.accent, in: Capsule())
+                    .foregroundStyle(Theme.onAccent)
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(10)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
