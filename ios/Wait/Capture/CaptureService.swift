@@ -54,7 +54,12 @@ struct CaptureResult {
     var summary: String?
     /// A follow-up from wait., when something couldn't be understood. Usually nil.
     var question: String?
+    /// When I asked something ("am I free tonight?"): the answer, from my own list.
+    var answer: String? = nil
+    /// The items that answer is about, as they are now. Soonest first.
+    var answerItems: [Item] = []
 
+    /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool { created.isEmpty && changes.isEmpty }
 }
 
@@ -104,6 +109,8 @@ enum CaptureService {
         var actions: [CaptureAction]
         var summary: String
         var question: String
+        var answer: String = ""
+        var answerRefs: [String] = []
     }
 
     private struct Request: Encodable {
@@ -123,6 +130,8 @@ enum CaptureService {
         let actions: [CaptureAction]
         let summary: String
         let question: String
+        let answer: String?
+        let answerRefs: [String]?
     }
 
     private struct ErrorBody: Decodable {
@@ -174,7 +183,9 @@ enum CaptureService {
         }
 
         let decoded = try JSONDecoder().decode(Response.self, from: data)
-        return Plan(actions: decoded.actions, summary: decoded.summary, question: decoded.question)
+        return Plan(
+            actions: decoded.actions, summary: decoded.summary, question: decoded.question,
+            answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [])
     }
 }
 
@@ -362,9 +373,17 @@ enum CaptureMapper {
             changes.append(change)
         }
 
+        // The items an answer is about, with any change this same capture made to them.
+        var answerItems: [Item] = []
+        for ref in plan.answerRefs {
+            guard let item = context[ref], !answerItems.contains(where: { $0.id == item.id }) else { continue }
+            answerItems.append(changes.first { $0.after.id == item.id }?.after ?? item)
+        }
+
         return CaptureResult(
             created: created, changes: changes,
-            summary: nonEmpty(plan.summary), question: nonEmpty(plan.question))
+            summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
+            answer: nonEmpty(plan.answer), answerItems: answerItems)
     }
 
     /// One update / complete / drop applied to an item I already have.

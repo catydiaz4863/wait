@@ -68,7 +68,7 @@ Built in three slices, each installed on the phone before the next:
 **Done when:** a 30-second Spanglish ramble turns into the correct items most of the time, and wrong ones take one tap to fix.
 
 ## M5 · Ask wait.
-- Availability questions ("free Saturday?", "what's next week look like?"): AI parses the question, code computes the answer
+- 🟡 **Ask in the same box** ("am I free tonight?", "anything tomorrow?", "when's my next doc appt?"): one short answer plus the real items it's about (tap to open). Claude answers only from my list (the same context capture already sends), never invents. Built; try it on my phone
 - Conflict indicators: soft ⚠️, hard warnings for 🔒 locked plans (Keep · Move · Drop)
 - Money: IOUs both directions, recurring bills/subscriptions, the "still paying for this?" audit
 - Workouts: recurring yes/no

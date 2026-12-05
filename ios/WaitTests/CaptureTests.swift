@@ -264,4 +264,31 @@ final class CaptureTests: XCTestCase {
         XCTAssertEqual(links[2].text, "mike.r@gmail.com")
         XCTAssertTrue(DetailLinks.find(location: "  ", note: "Bring: ID").isEmpty)
     }
+
+    // MARK: - Questions
+
+    func testAnswersComeWithTheirItemsAsTheyAreNow() {
+        let cake = Item.on(6, "Pick up the cake")
+        let context = ["i1": brunch, "i2": cake]
+        var asked = plan([
+            CaptureAction(type: .update, ref: "i1", item: captured(
+                "Brunch with Ana", kind: "plan", precision: "exact", date: "2026-12-12", time: "12:00", endTime: "14:00")),
+        ])
+        asked.answer = "Brunch with Ana at 12 PM, then the cake."
+        asked.answerRefs = ["i1", "i9", "i2", "i1"]
+
+        let result = CaptureMapper.result(of: asked, context: context, now: TestClock.date(2026, 12, 5, 14), calendar: calendar)
+        XCTAssertEqual(result.answer, "Brunch with Ana at 12 PM, then the cake.")
+        XCTAssertEqual(result.answerItems.map(\.title), ["Brunch with Ana", "Pick up the cake"])  // unknown and repeated refs skipped
+        XCTAssertEqual(result.answerItems.first?.startAt, TestClock.date(2026, 12, 12, 12))  // shows the change just made
+    }
+
+    func testAQuestionAloneChangesNothing() {
+        var asked = plan([])
+        asked.answer = "Nothing on your list for tomorrow ✨"
+        let result = CaptureMapper.result(of: asked, context: [:], now: Date(), calendar: calendar)
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertNotNil(result.answer)
+        XCTAssertTrue(result.answerItems.isEmpty)
+    }
 }

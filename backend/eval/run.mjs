@@ -119,7 +119,20 @@ async function run(testCase) {
   const created = body.actions.filter((a) => a.type === "create");
   const issues = [...grade(testCase, created), ...gradeChanges(testCase, body.actions)];
   if (testCase.asks && !body.question) issues.push("expected a question");
-  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
+  if (testCase.answers) {
+    const answer = (body.answer ?? "").toLowerCase();
+    if (!answer) issues.push("expected an answer");
+    for (const word of testCase.answers.has ?? []) {
+      const options = Array.isArray(word) ? word : [word];
+      if (!options.some((o) => answer.includes(o))) issues.push(`answer missing ${JSON.stringify(word)}: "${body.answer}"`);
+    }
+    const refs = body.answerRefs ?? [];
+    for (const ref of testCase.answers.refs ?? []) if (!refs.includes(ref)) issues.push(`answerRefs missing ${ref}: ${JSON.stringify(refs)}`);
+    for (const ref of refs) if (!(testCase.answers.refs ?? []).includes(ref) && !(testCase.answers.okRefs ?? []).includes(ref)) issues.push(`answerRefs has extra ${ref}`);
+  } else if (body.answer) {
+    issues.push(`unexpected answer: "${body.answer}"`);
+  }
+  return { id: testCase.id, ok: issues.length === 0, issues, actions: body.actions, summary: body.summary, question: body.question, answer: body.answer, seconds, cost: body.usage?.costUsd ?? 0, model: body.usage?.model };
 }
 
 // A few at a time, to stay friendly with rate limits.

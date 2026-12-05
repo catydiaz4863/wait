@@ -1,11 +1,12 @@
 // POST /v1/capture: turns what I typed (or said) into changes to my list, using Claude.
-// New things become items; "brunch moved to sunday" updates the brunch I already have.
+// New things become items; "brunch moved to sunday" updates the brunch I already have;
+// "am I free tonight?" gets an answer from my list.
 //
 //   in:  { text, now: "2026-12-05T14:03:00-05:00", timeZone: "America/New_York",
 //          items?: [ExistingItem],        // my open items, each with a short ref ("i3")
 //          images?: [{ mediaType: "image/jpeg", data: "<base64>" }] }  // flyers, screenshots
 //        (text may be empty when there are images)
-//   out: { actions: [Action], summary, question, usage: { model, costUsd } }
+//   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
 //
 // Dates and times are in my local time ("2026-12-12", "19:00"); the phone turns
 // them into real dates with its own calendar.
@@ -69,7 +70,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "summary", "question"],
+  required: ["actions", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -86,6 +87,8 @@ const OUTPUT_SCHEMA = {
     },
     summary: { type: "string" },
     question: { type: "string" },
+    answer: { type: "string", description: "The answer when they asked something about their list, else empty" },
+    answerRefs: { type: "array", items: { type: "string" }, description: "Refs of the items the answer is about" },
   },
 } as const;
 
@@ -117,6 +120,8 @@ const CaptureOutput = z.object({
   actions: z.array(Action).max(30),
   summary: z.string(),
   question: z.string(),
+  answer: z.string(),
+  answerRefs: z.array(z.string()).max(30),
 });
 
 /** What the phone sends about each open item (no notes: they stay on the phone). */
@@ -143,7 +148,7 @@ export type ExistingItem = z.infer<typeof ExistingItem>;
 // MARK: - Prompt
 
 /** Fixed text (no dates, no items) so it can be cached. Those go in the message. */
-const SYSTEM_PROMPT = `You keep one person's list in wait., their personal app for plans, to-dos and loose ends. They tell you things casually, often in Spanglish (English and Spanish mixed): new things to remember, and changes to things already on their list. Turn what they wrote into actions. Return JSON that matches the schema.
+const SYSTEM_PROMPT = `You keep one person's list in wait., their personal app for plans, to-dos and loose ends. They tell you things casually, often in Spanglish (English and Spanish mixed): new things to remember, changes to things already on their list, and questions about their list. Turn what they wrote into actions, and answer their questions. Return JSON that matches the schema.
 
 Actions
 - create: something new to remember. ref is empty.
@@ -207,6 +212,16 @@ Images
 - Put useful details in note: address or place, price, who it's with, a link or code. Keep the title short ("Pole showcase", "Flight to Mexico City").
 - Ignore ads, app buttons, and things in the image that clearly aren't theirs.
 - If the image already matches something on their list, update that item instead of creating it again.
+
+Questions about their list ("am I free tonight?", "anything going on tomorrow?", "when's my next doctor appointment?", "what do I owe Hannah?")
+- Answer in answer, using only "Their list". Never invent or assume anything that isn't on it. If nothing matches, say so plainly ("Nothing on your list for tomorrow ✨").
+- Short and friendly: 1-3 sentences, like a friend who knows their calendar. Match their language (English, Spanish or Spanglish). Times in 12-hour style ("7:30 PM"); days as "today", "tomorrow", "Saturday" or "Sat Dec 12".
+- Free or busy: plans and anything with a time make them busy for that time (an exact time with no end: about an hour). "Tonight" is today from about 5 PM; "morning" until noon; "afternoon" noon-5 PM. To-dos without a time don't make them busy, but you can mention one briefly if it's due that day.
+- "Next" means the soonest one from Now on; also mention if there's one later the same day.
+- Match by meaning: "doc appt" matches "Dentist", "Dr. Lee", "Checkup"; "plans with ana" matches items with Ana in people or the title.
+- answerRefs: the refs of the items your answer mentions, soonest first. [] if none.
+- A question alone changes nothing: no actions, empty summary. Asking about something doesn't add it. If they also tell you things in the same message, do both.
+- When they didn't ask anything, answer is empty and answerRefs is [].
 
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
@@ -288,6 +303,8 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
     actions: cleanActions(output.actions, body.items),
     summary: output.summary.trim(),
     question: output.question.trim(),
+    answer: output.answer.trim(),
+    answerRefs: [...new Set(output.answerRefs)].filter((ref) => body.items.some((item) => item.ref === ref)),
     usage: { model: message.model, costUsd: Math.round(costUsd * 10_000) / 10_000 },
   });
 }

@@ -164,7 +164,7 @@ struct HomeView: View {
                     showsCapture = true
                 } label: {
                     HStack {
-                        Text("Tell me anything…")
+                        Text("Tell me or ask me anything…")
                             .foregroundStyle(Theme.secondaryText)
                         Spacer()
                     }

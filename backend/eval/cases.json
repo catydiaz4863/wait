@@ -1535,6 +1535,991 @@
       "items": [],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "ask-free-tonight",
+      "text": "am i free tonight?",
+      "answers": {
+        "has": [
+          [
+            "7:30",
+            "workshop",
+            "heels"
+          ]
+        ],
+        "refs": [
+          "i1"
+        ]
+      },
+      "changes": [],
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Heels & Floorwork with Mia",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "19:30",
+          "endDate": "",
+          "endTime": "21:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "Body & Pole",
+          "people": []
+        },
+        {
+          "ref": "i2",
+          "title": "Wash the dishes",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "15:03",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i3",
+          "title": "Brunch with Ana",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "11:00",
+          "endDate": "",
+          "endTime": "13:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Ana"
+          ]
+        },
+        {
+          "ref": "i4",
+          "title": "Pick up the cake",
+          "kind": "task",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-06",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i5",
+          "title": "Dr. Patel checkup",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-10",
+          "time": "09:15",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i6",
+          "title": "Dentist",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-21",
+          "time": "15:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i7",
+          "title": "Pay Hannah back $40",
+          "kind": "money",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Hannah"
+          ]
+        },
+        {
+          "ref": "i8",
+          "title": "Call the landlord",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "ask-tomorrow",
+      "text": "do i have anything going on tomorrow??",
+      "answers": {
+        "has": [
+          [
+            "brunch"
+          ],
+          [
+            "11"
+          ]
+        ],
+        "refs": [
+          "i3"
+        ],
+        "okRefs": [
+          "i4"
+        ]
+      },
+      "changes": [],
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Heels & Floorwork with Mia",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "19:30",
+          "endDate": "",
+          "endTime": "21:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "Body & Pole",
+          "people": []
+        },
+        {
+          "ref": "i2",
+          "title": "Wash the dishes",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "15:03",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i3",
+          "title": "Brunch with Ana",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "11:00",
+          "endDate": "",
+          "endTime": "13:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Ana"
+          ]
+        },
+        {
+          "ref": "i4",
+          "title": "Pick up the cake",
+          "kind": "task",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-06",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i5",
+          "title": "Dr. Patel checkup",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-10",
+          "time": "09:15",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i6",
+          "title": "Dentist",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-21",
+          "time": "15:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i7",
+          "title": "Pay Hannah back $40",
+          "kind": "money",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Hannah"
+          ]
+        },
+        {
+          "ref": "i8",
+          "title": "Call the landlord",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "ask-next-doc",
+      "text": "whens my next doc appt?",
+      "answers": {
+        "has": [
+          [
+            "patel",
+            "checkup"
+          ],
+          [
+            "9:15"
+          ]
+        ],
+        "refs": [
+          "i5"
+        ],
+        "okRefs": [
+          "i6"
+        ]
+      },
+      "changes": [],
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Heels & Floorwork with Mia",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "19:30",
+          "endDate": "",
+          "endTime": "21:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "Body & Pole",
+          "people": []
+        },
+        {
+          "ref": "i2",
+          "title": "Wash the dishes",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "15:03",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i3",
+          "title": "Brunch with Ana",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "11:00",
+          "endDate": "",
+          "endTime": "13:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Ana"
+          ]
+        },
+        {
+          "ref": "i4",
+          "title": "Pick up the cake",
+          "kind": "task",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-06",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i5",
+          "title": "Dr. Patel checkup",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-10",
+          "time": "09:15",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i6",
+          "title": "Dentist",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-21",
+          "time": "15:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i7",
+          "title": "Pay Hannah back $40",
+          "kind": "money",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Hannah"
+          ]
+        },
+        {
+          "ref": "i8",
+          "title": "Call the landlord",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "ask-spanglish",
+      "text": "tengo algo el martes?",
+      "answers": {
+        "has": [
+          [
+            "nada",
+            "nothing",
+            "no tienes",
+            "no hay"
+          ]
+        ],
+        "refs": []
+      },
+      "changes": [],
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Heels & Floorwork with Mia",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "19:30",
+          "endDate": "",
+          "endTime": "21:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "Body & Pole",
+          "people": []
+        },
+        {
+          "ref": "i2",
+          "title": "Wash the dishes",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "15:03",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i3",
+          "title": "Brunch with Ana",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "11:00",
+          "endDate": "",
+          "endTime": "13:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Ana"
+          ]
+        },
+        {
+          "ref": "i4",
+          "title": "Pick up the cake",
+          "kind": "task",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-06",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i5",
+          "title": "Dr. Patel checkup",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-10",
+          "time": "09:15",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i6",
+          "title": "Dentist",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-21",
+          "time": "15:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i7",
+          "title": "Pay Hannah back $40",
+          "kind": "money",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Hannah"
+          ]
+        },
+        {
+          "ref": "i8",
+          "title": "Call the landlord",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "ask-owe",
+      "text": "what do i owe hannah",
+      "answers": {
+        "has": [
+          [
+            "40"
+          ]
+        ],
+        "refs": [
+          "i7"
+        ]
+      },
+      "changes": [],
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Heels & Floorwork with Mia",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "19:30",
+          "endDate": "",
+          "endTime": "21:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "Body & Pole",
+          "people": []
+        },
+        {
+          "ref": "i2",
+          "title": "Wash the dishes",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "15:03",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i3",
+          "title": "Brunch with Ana",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "11:00",
+          "endDate": "",
+          "endTime": "13:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Ana"
+          ]
+        },
+        {
+          "ref": "i4",
+          "title": "Pick up the cake",
+          "kind": "task",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-06",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i5",
+          "title": "Dr. Patel checkup",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-10",
+          "time": "09:15",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i6",
+          "title": "Dentist",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-21",
+          "time": "15:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i7",
+          "title": "Pay Hannah back $40",
+          "kind": "money",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Hannah"
+          ]
+        },
+        {
+          "ref": "i8",
+          "title": "Call the landlord",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "ask-and-tell",
+      "text": "brunch got moved to 12 btw. am i free saturday morning?",
+      "changes": [
+        {
+          "ref": "i3",
+          "type": "update",
+          "time": "12:00"
+        }
+      ],
+      "answers": {
+        "has": [
+          [
+            "free",
+            "nothing",
+            "yes"
+          ]
+        ],
+        "refs": [],
+        "okRefs": [
+          "i3"
+        ]
+      },
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Heels & Floorwork with Mia",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "19:30",
+          "endDate": "",
+          "endTime": "21:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "Body & Pole",
+          "people": []
+        },
+        {
+          "ref": "i2",
+          "title": "Wash the dishes",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-05",
+          "time": "15:03",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i3",
+          "title": "Brunch with Ana",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-06",
+          "time": "11:00",
+          "endDate": "",
+          "endTime": "13:00",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Ana"
+          ]
+        },
+        {
+          "ref": "i4",
+          "title": "Pick up the cake",
+          "kind": "task",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-06",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i5",
+          "title": "Dr. Patel checkup",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-10",
+          "time": "09:15",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i6",
+          "title": "Dentist",
+          "kind": "plan",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "exact",
+          "date": "2026-12-21",
+          "time": "15:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        },
+        {
+          "ref": "i7",
+          "title": "Pay Hannah back $40",
+          "kind": "money",
+          "importance": "must",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": [
+            "Hannah"
+          ]
+        },
+        {
+          "ref": "i8",
+          "title": "Call the landlord",
+          "kind": "task",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "none",
+          "date": "",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

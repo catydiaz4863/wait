@@ -119,7 +119,7 @@ struct CaptureView: View {
             }
             TextField(
                 images.isEmpty
-                    ? "New stuff, or changes: \u{201C}brunch moved to sunday\u{201D}… Spanglish welcome"
+                    ? "Add, change or ask: \u{201C}brunch moved to sunday\u{201D}, \u{201C}am I free tonight?\u{201D}… Spanglish welcome"
                     : "Anything to add? \u{201C}remind me to buy tickets\u{201D} (optional)",
                 text: $text, axis: .vertical)
                 .lineLimit(4...12)
@@ -161,7 +161,7 @@ struct CaptureView: View {
             if aiAvailable && !images.isEmpty {
                 Text("wait. reads the image (sent to Claude) and adds what's in it. You can undo.")
             } else if aiAvailable {
-                Text("wait. adds new things and updates the ones you already have. You can undo.")
+                Text("wait. adds new things, updates the ones you already have, and answers questions about your plans. You can undo.")
             } else if sync.config == nil {
                 Text("Connect your backend in Settings to have wait. sort it for you. For now you'll fill in the details.")
             } else {
@@ -224,12 +224,23 @@ struct CaptureView: View {
 
     @ViewBuilder
     private func doneSections(_ result: CaptureResult) -> some View {
-        if result.isEmpty {
+        if let answer = result.answer {
+            Section {
+                Text(answer)
+                    .font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(result.answerItems) { item in
+                    editableRow(item) { CapturedRow(item: $0) }
+                }
+            }
+        }
+
+        if result.isEmpty && result.answer == nil {
             Section {
                 Text(result.question ?? "I didn't catch anything to add or change.")
                 Button("Add it myself") { editorTarget = .newWithText(trimmed, keepPrivate: false) }
             }
-        } else {
+        } else if !result.isEmpty {
             if let summary = result.summary {
                 Section {
                     Text(summary)
@@ -297,6 +308,20 @@ struct CaptureView: View {
                 }
             } footer: {
                 Text("Tap something to fix it.")
+            }
+        }
+
+        if result.isEmpty, result.answer != nil {
+            Section("You asked") {
+                Text(trimmed)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                Button("Ask or add something else") {
+                    text = ""
+                    images.removeAll()
+                    phase = .writing
+                    focused = true
+                }
             }
         }
     }
@@ -442,7 +467,7 @@ struct CaptureView: View {
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             let result = CaptureMapper.result(of: plan, context: latest, now: Date(), calendar: .current)
             store.applyCapture(result)
-            if !result.isEmpty { Haptics.success() }
+            if !result.isEmpty || result.answer != nil { Haptics.success() }
             phase = .done(result)
         } catch {
             phase = .failed(error.localizedDescription)
