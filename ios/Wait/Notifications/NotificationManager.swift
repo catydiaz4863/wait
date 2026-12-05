@@ -11,6 +11,7 @@ enum CheckInAction: String {
     case keep = "WAIT_KEEP"
     case carry = "WAIT_CARRY"
     case letGo = "WAIT_LET_GO"
+    case snooze = "WAIT_SNOOZE"
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -20,6 +21,7 @@ enum CheckInAction: String {
         case CheckInAction.note.rawValue: return "Note"
         case CheckInAction.notNow.rawValue: return "Not now"
         case CheckInAction.keep.rawValue: return "Keep"
+        case CheckInAction.snooze.rawValue: return "15 min"
         case UNNotificationDefaultActionIdentifier: return "Opened app"
         case UNNotificationDismissActionIdentifier: return "Dismissed"
         default: return identifier
@@ -61,6 +63,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             identifier: CheckInAction.drop.rawValue, title: "Can't make it", options: [.destructive])
         let reminder = Self.category(.reminder, [moveToTomorrow, cantMakeIt])
 
+        // A to-do at its time.
+        let due = Self.category(.due, [done, Self.action(.snooze, "⏰ 15 min"), tomorrow])
+
         // Spaced check-ins for undated and leftover things.
         let resurface = Self.category(.resurface, [
             done, Self.action(.notNow, "Not now"), drop,
@@ -79,7 +84,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             Self.action(.letGo, "Let the nice stuff go", destructive: true),
         ])
 
-        center.setNotificationCategories([checkIn, reminder, resurface, lastCall, waiting, money, sweep])
+        center.setNotificationCategories([checkIn, reminder, due, resurface, lastCall, waiting, money, sweep])
     }
 
     private static func action(_ id: CheckInAction, _ title: String, destructive: Bool = false) -> UNNotificationAction {
@@ -218,6 +223,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             store.notNow(item)
         case CheckInAction.keep.rawValue:
             store.keep(item)
+        case CheckInAction.snooze.rawValue:
+            store.snooze(item)
         default:
             break  // Tapped the notification itself: the app opens.
         }

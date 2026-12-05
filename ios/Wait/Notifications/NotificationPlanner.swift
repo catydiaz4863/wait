@@ -11,7 +11,9 @@ struct NotificationRules {
     var quietStartMinute = 0
     var quietEndHour = 7
     var quietEndMinute = 30
-    /// Heads-up before something with an exact time.
+    /// How long "⏰ 15 min" pushes a timed to-do.
+    var snooze: TimeInterval = 15 * 60
+    /// Heads-up before a plan with an exact time.
     var reminderLead: TimeInterval = 60 * 60
     /// "Did it happen?" this long after an exact start (when there's no end time).
     var checkInAfterStart: TimeInterval = 60 * 60
@@ -41,6 +43,8 @@ enum NotificationCategory: String {
     case checkIn = "WAIT_CHECKIN"
     /// Move to tomorrow · Can't make it
     case reminder = "WAIT_REMINDER"
+    /// Done · 15 min · Tomorrow (a timed to-do, at its time)
+    case due = "WAIT_DUE"
     /// Done · Not now · Drop it
     case resurface = "WAIT_RESURFACE"
     /// Keep it · Drop it
@@ -55,7 +59,7 @@ enum NotificationCategory: String {
 
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, reminder, checkIn, resurface
+        case brief, sweep, due, reminder, checkIn, resurface
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -96,10 +100,24 @@ enum NotificationPlanner {
             }
         }
 
-        // Heads-up and "did it happen?" for anything with an exact time.
         for item in items where item.status == .open || item.status == .waiting {
             guard item.timePrecision == .exact, let start = item.startAt else { continue }
             let time = start.formatted(date: .omitted, time: .shortened)
+
+            // A to-do with a time ("dishes in an hour"): one ping, right at that time.
+            guard item.kind == .plan else {
+                planned.append(PlannedNotification(
+                    id: "\(idPrefix)due.\(item.id)",
+                    kind: .due,
+                    fireDate: start,
+                    title: item.title,
+                    body: "It's time · \(time)",
+                    itemID: item.id,
+                    category: .due))
+                continue
+            }
+
+            // A plan: heads-up before, "did it happen?" after.
 
             planned.append(PlannedNotification(
                 id: "\(idPrefix)remind.\(item.id)",
@@ -131,7 +149,11 @@ enum NotificationPlanner {
 
         return Array(
             planned
-                .filter { $0.fireDate > now && $0.fireDate < horizon && !rules.isQuiet($0.fireDate, calendar: calendar) }
+                .filter { note in
+                    // A time I picked myself rings even in quiet hours.
+                    note.fireDate > now && note.fireDate < horizon
+                        && (note.kind == .due || !rules.isQuiet(note.fireDate, calendar: calendar))
+                }
                 .sorted { $0.fireDate < $1.fireDate }
                 .prefix(rules.maxPending))
     }

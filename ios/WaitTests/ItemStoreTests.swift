@@ -85,6 +85,18 @@ final class ItemStoreTests: XCTestCase {
         XCTAssertEqual(kinds, [.created, .rescheduled])
     }
 
+    func testSnoozeMovesATimedToDoFifteenMinutesOut() {
+        var dishes = Item(title: "Dishes")
+        dishes.timePrecision = .exact
+        dishes.startAt = TestClock.date(2026, 12, 9, 9, 45)
+        store.add(dishes)
+
+        store.snooze(store.items[0], now: TestClock.now)
+
+        XCTAssertEqual(store.items[0].startAt, TestClock.date(2026, 12, 9, 10, 15))
+        XCTAssertEqual(store.items[0].timePrecision, .exact)
+    }
+
     func testDeleteRemovesItem() {
         store.add(Item(title: "Oops"))
         store.delete(store.items[0])

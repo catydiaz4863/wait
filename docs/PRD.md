@@ -279,3 +279,4 @@ One agenda screen, no navigation maze:
 | 2026-12-05 | Rewards v1: rolling "done in the last 7 days" count (never resets to zero), shown in the agenda and sweep. |
 | 2026-12-05 | wait. guesses (importance, kind, time), I correct. Pattern learning later, built on logged history. |
 | 2026-12-05 | Sync v1: the phone owns the data; the Worker + D1 is a backup and sync server. Items travel as JSON with a server revision cursor; the newest edit wins (by updatedAt); deletes are soft. Auth is one secret token. Spend guard moves to M4. |
+| 2026-12-05 | Timed to-dos ("dishes in an hour") ping right at their time with ✓ Done · ⏰ 15 min · Tomorrow, even in quiet hours, because I picked the time. Plans keep the heads-up before + "Did it happen?" after. Times like "in 20 min", "at 3", "a las 8 de la noche", "mañana" are read on the phone as I type. |

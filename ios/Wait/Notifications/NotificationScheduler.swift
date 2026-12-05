@@ -61,7 +61,7 @@ final class NotificationScheduler {
                 .lazy
                 .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
                 .first
-        case .reminder, .checkIn: preview = nil
+        case .due, .reminder, .checkIn: preview = nil
         }
         let planned = preview ?? PlannedNotification(
             id: "", kind: kind, fireDate: now,

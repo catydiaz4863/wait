@@ -8,8 +8,10 @@ final class NotificationPlannerTests: XCTestCase {
         NotificationPlanner.plan(items: items, now: now, calendar: calendar)
     }
 
-    private func exact(_ title: String, day: Int, hour: Int, minute: Int = 0) -> Item {
+    /// A plan at an exact time (heads-up before, check-in after).
+    private func exact(_ title: String, day: Int, hour: Int, minute: Int = 0, kind: Item.Kind = .plan) -> Item {
         var item = Item(title: title)
+        item.kind = kind
         item.timePrecision = .exact
         item.startAt = TestClock.date(2026, 12, day, hour, minute)
         return item
@@ -49,6 +51,21 @@ final class NotificationPlannerTests: XCTestCase {
             TestClock.date(2026, 12, 10, 12),
         ])
         XCTAssertEqual(notes.last?.body, "Did it happen?")
+    }
+
+    func testTimedToDoPingsRightAtItsTime() {
+        let dishes = exact("Wash the dishes", day: 9, hour: 11, kind: .task)
+        let notes = plan([dishes]).filter { $0.itemID == dishes.id }
+
+        XCTAssertEqual(notes.map(\.kind), [.due])
+        XCTAssertEqual(notes.first?.fireDate, TestClock.date(2026, 12, 9, 11))
+        XCTAssertEqual(notes.first?.category, .due)
+    }
+
+    func testTimedToDoRingsEvenInQuietHours() {
+        let pills = exact("Take pills", day: 9, hour: 23, kind: .task)
+        let notes = plan([pills]).filter { $0.itemID == pills.id }
+        XCTAssertEqual(notes.map(\.fireDate), [TestClock.date(2026, 12, 9, 23)])
     }
 
     func testCheckInFollowsTheEndTimeWhenThereIsOne() {

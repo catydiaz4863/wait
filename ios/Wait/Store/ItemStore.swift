@@ -126,6 +126,18 @@ final class ItemStore {
         }
     }
 
+    /// "⏰ 15 min": the to-do moves to 15 minutes from now (and pings again then).
+    func snooze(_ item: Item, by interval: TimeInterval = NotificationRules.standard.snooze, now: Date = Date()) {
+        let newStart = now.addingTimeInterval(interval)
+        mutate(item, event: .rescheduled) { item in
+            if let start = item.startAt, let end = item.endAt {
+                item.endAt = newStart.addingTimeInterval(end.timeIntervalSince(start))
+            }
+            item.timePrecision = .exact
+            item.startAt = newStart
+        }
+    }
+
     func pushToTomorrow(_ item: Item) {
         let moved = item.movedToTomorrow(now: Date(), calendar: calendar)
         mutate(moved, event: .rescheduled) { _ in }
