@@ -1,0 +1,79 @@
+import XCTest
+@testable import Wait
+
+/// Week / 3-Day timelines and the Agenda. Now = Wed Dec 9 2026, 10:00 New York.
+final class CalendarLayoutTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    private func timed(_ title: String, day: Int = 9, _ from: (Int, Int), _ to: (Int, Int)? = nil,
+                       kind: Item.Kind = .plan) -> Item {
+        var item = Item(title: title)
+        item.kind = kind
+        item.timePrecision = .exact
+        item.startAt = TestClock.date(2026, 12, day, from.0, from.1)
+        item.endAt = to.map { TestClock.date(2026, 12, day, $0.0, $0.1) }
+        return item
+    }
+
+    func testTimedAndAllDaySplit() {
+        let items = [timed("Dentist", (15, 0), (16, 0)), .on(9, "Laundry"), timed("Tomorrow thing", day: 10, (9, 0))]
+        let day = CalendarLayout.layout(items, on: TestClock.day(9), calendar: calendar)
+        XCTAssertEqual(day.allDay.map(\.title), ["Laundry"])
+        XCTAssertEqual(day.blocks.map(\.item.title), ["Dentist"])
+        XCTAssertEqual(day.blocks.first?.start, 15 * 60)
+        XCTAssertEqual(day.blocks.first?.end, 16 * 60)
+    }
+
+    func testDefaultLengthsAndMinimumHeight() {
+        let plan = timed("Call", (9, 0))
+        let todo = timed("Dishes", (20, 0), kind: .task)
+        let blocks = CalendarLayout.layout([plan, todo], on: TestClock.day(9), calendar: calendar).blocks
+        XCTAssertEqual(blocks.first { $0.item.title == "Call" }?.end, 10 * 60)  // plans: an hour
+        XCTAssertEqual(blocks.first { $0.item.title == "Dishes" }?.end, 20 * 60 + 30)  // to-dos: 30 min
+    }
+
+    func testOverlapsShareTheWidth() {
+        let blocks = CalendarLayout.layout([
+            timed("A", (9, 0), (11, 0)),
+            timed("B", (10, 0), (12, 0)),
+            timed("C", (11, 0), (11, 30)),
+            timed("D", (13, 0), (14, 0)),
+        ], on: TestClock.day(9), calendar: calendar).blocks
+        func block(_ title: String) -> CalendarLayout.Block? { blocks.first { $0.item.title == title } }
+
+        XCTAssertEqual(block("A")?.column, 0)
+        XCTAssertEqual(block("B")?.column, 1)
+        XCTAssertEqual(block("C")?.column, 0)  // A ended at 11: C takes its column
+        XCTAssertEqual(block("A")?.columns, 2)
+        XCTAssertEqual(block("C")?.columns, 2)
+        XCTAssertEqual(block("D")?.column, 0)
+        XCTAssertEqual(block("D")?.columns, 1)  // on its own
+    }
+
+    func testLateNightIsClippedToTheDay() {
+        let party = timed("Party", (22, 0), (23, 59))
+        var late = party
+        late.endAt = TestClock.date(2026, 12, 10, 2)
+        let block = CalendarLayout.layout([late], on: TestClock.day(9), calendar: calendar).blocks.first
+        XCTAssertEqual(block?.end, 24 * 60)
+    }
+
+    func testWeekStartsOnTheCalendarsFirstDay() {
+        // en_US: weeks start on Sunday. Wed Dec 9 → Sun Dec 6.
+        XCTAssertEqual(CalendarLayout.weekStart(for: TestClock.now, calendar: calendar), TestClock.day(6))
+        XCTAssertEqual(CalendarLayout.days(from: TestClock.now, count: 3, calendar: calendar),
+                       [TestClock.day(9), TestClock.day(10), TestClock.day(11)])
+    }
+
+    func testAgendaSkipsEmptyDaysAndSpansRanges() {
+        var trip = Item.on(12, "Miami", precision: .range)
+        trip.kind = .plan
+        trip.endAt = TestClock.day(13)
+        var dropped = Item.on(10, "Nope")
+        dropped.status = .dropped
+        let agenda = CalendarLayout.agenda(
+            [trip, dropped, .on(9, "Laundry"), .on(1, "Old")], from: TestClock.now, days: 30, calendar: calendar)
+        XCTAssertEqual(agenda.map(\.day), [TestClock.day(9), TestClock.day(12), TestClock.day(13)])
+        XCTAssertEqual(agenda.last?.items.map(\.title), ["Miami"])
+    }
+}

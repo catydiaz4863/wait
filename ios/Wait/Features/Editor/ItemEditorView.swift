@@ -6,6 +6,8 @@ struct ItemEditorView: View {
         case new
         /// New, already on a day (from the calendar).
         case newOn(Date)
+        /// New plan at a time (tapping an empty hour in the Week / 3-Day view).
+        case newAt(Date)
         /// New, starting from text I already typed (capture without AI).
         /// `keepPrivate`: I chose "Don't send to AI", so the item stays away from it.
         case newWithText(String, keepPrivate: Bool)
@@ -15,6 +17,7 @@ struct ItemEditorView: View {
             switch self {
             case .new: return "new"
             case .newOn(let day): return "new-\(day.timeIntervalSince1970)"
+            case .newAt(let moment): return "new-at-\(moment.timeIntervalSince1970)"
             case .newWithText(let text, _): return "new-text-\(text.hashValue)"
             case .edit(let item): return item.id
             }
@@ -58,10 +61,17 @@ struct ItemEditorView: View {
         if case .newOn(let day) = target {
             _when = State(initialValue: WhenSelection(kind: .custom, date: day, mode: .allDay))
             _touched = State(initialValue: [.when])  // I picked the day: guesses leave it alone
+        } else if case .newAt(let moment) = target {
+            _when = State(initialValue: WhenSelection(kind: .custom, date: moment, mode: .exact))
+            _touched = State(initialValue: [.when, .kind])
         } else {
             _when = State(initialValue: item.map(WhenSelection.from) ?? WhenSelection())
         }
-        _kind = State(initialValue: item?.kind ?? .task)
+        if case .newAt = target {
+            _kind = State(initialValue: .plan)
+        } else {
+            _kind = State(initialValue: item?.kind ?? .task)
+        }
         _importance = State(initialValue: item?.importance ?? .nice)
         _firmness = State(initialValue: item?.firmness ?? .flexible)
         _waitingOn = State(initialValue: item?.waitingOn ?? "")
@@ -236,7 +246,7 @@ struct ItemEditorView: View {
 
         var item: Item
         switch target {
-        case .new, .newOn: item = Item(title: trimmed)
+        case .new, .newOn, .newAt: item = Item(title: trimmed)
         case .newWithText(_, let keepPrivate):
             item = Item(title: trimmed)
             item.keepPrivate = keepPrivate ? true : nil
