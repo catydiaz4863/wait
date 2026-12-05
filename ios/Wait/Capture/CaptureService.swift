@@ -19,6 +19,33 @@ struct CapturedItem: Codable, Equatable {
     var people: [String] = []
 }
 
+extension CapturedItem {
+    private enum CodingKeys: String, CodingKey {
+        case title, kind, importance, firmness, precision, date, time, endDate, endTime, partOfDay, waitingOn, note
+        case location, people
+    }
+
+    /// location and people are optional, so a backend from before they existed still works.
+    /// (Written in an extension so the memberwise init stays.)
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decode(String.self, forKey: .title)
+        kind = try c.decode(String.self, forKey: .kind)
+        importance = try c.decode(String.self, forKey: .importance)
+        firmness = try c.decode(String.self, forKey: .firmness)
+        precision = try c.decode(String.self, forKey: .precision)
+        date = try c.decode(String.self, forKey: .date)
+        time = try c.decode(String.self, forKey: .time)
+        endDate = try c.decode(String.self, forKey: .endDate)
+        endTime = try c.decode(String.self, forKey: .endTime)
+        partOfDay = try c.decode(String.self, forKey: .partOfDay)
+        waitingOn = try c.decode(String.self, forKey: .waitingOn)
+        note = try c.decode(String.self, forKey: .note)
+        location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
+        people = try c.decodeIfPresent([String].self, forKey: .people) ?? []
+    }
+}
+
 /// What one capture did. Everything here is already saved; `undo` puts it back.
 struct CaptureResult {
     var created: [Item]
