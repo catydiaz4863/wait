@@ -1497,6 +1497,44 @@
       ],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "update-real-name-from-invite",
+      "text": "here's the info for tonight's workshop: HEELS & FLOORWORK with Mia, 7:30-9pm at Body & Pole, 30 W 26th St. $40, bring kneepads",
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Pole workshop",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "flexible",
+          "status": "open",
+          "precision": "day",
+          "date": "2026-12-05",
+          "time": "",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": "",
+          "location": "",
+          "people": []
+        }
+      ],
+      "changes": [
+        {
+          "ref": "i1",
+          "type": "update",
+          "titleHas": [
+            "heels"
+          ],
+          "time": "19:30",
+          "endTime": "21:00",
+          "locationHas": "body & pole"
+        }
+      ],
+      "items": [],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

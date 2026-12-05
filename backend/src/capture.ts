@@ -163,7 +163,7 @@ title
 - Keep the language they used for the thing itself; don't translate "Lavar los platos".
 - Never put the date or time, or filler like "i gotta", "remind me to", "tengo que", in the title.
 - For an event from a flyer or post, use the event's own name ("Winter Pole Showcase"). Don't put the place in the title when it's in location.
-- On updates, keep the existing title unless the thing itself changed.
+- On updates, keep the existing title, except: use the new one when they ask for it ("call it…", "rename"), when the thing itself changed, or when a flyer, ticket, invite or post shows the thing's real name (their "Pole workshop" + a flyer for "Heels & Floorwork with Mia" → "Heels & Floorwork with Mia").
 
 kind
 - plan: something that happens at a time or place, usually with other people: hangouts, dates, appointments, classes, events, trips.
