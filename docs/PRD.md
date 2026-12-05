@@ -35,7 +35,7 @@ Every feature should be judged against that question.
 3. **Capture is lossless and lazy.** Talk, type, or snap a photo. wait. does the structuring. The original input is always kept.
 4. **Never invent.** Ambiguity is stored *as* ambiguity ("Saturday, afternoon-ish"). wait. asks only when it actually matters.
 5. **Guess, then let me correct.** Defaults over questions. Corrections are one tap.
-6. **Flexible, not strict.** Overlaps are allowed. Conflicts are *flagged*, never blocked.
+6. **Flexible by default, firm when it counts.** Most overlaps are fine and only *flagged*. But some things are **🔒 can't-miss** (a trip, a flight, a concert): anything that collides with those gets a clear warning, never a silent overlap.
 7. **Never shame.** No red overdue counters, no broken streaks, no guilt backlog. Stale optional things quietly expire.
 8. **Survives being ignored.** After a week away, I get a short "here's what's still live" summary, not a wall of overdue items.
 9. **One app, not five.** Plans, tasks, bills, IOUs, and workouts live together, but as one simple model, not five feature silos.
@@ -51,6 +51,7 @@ Plans, tasks, open loops, IOUs, bills, and workouts are all the same underlying 
 |---|---|
 | `title` | Short, human. |
 | `kind` | `plan` · `task` · `loop` (waiting on someone or something) · `money` · `recurring` (bills, subscriptions, workouts). Mostly inferred. |
+| `firmness` | For plans: **`tentative`** (maybe) · **`flexible`** (default; can be moved or ditched) · **`🔒 locked`** (can't miss). Inferred by wait. (trips, flights, tickets, weddings → locked); I correct with one tap. |
 | `importance` | **`must`** (carries forward, escalates gently) vs **`nice`** (gets a couple of chances, then expires quietly). Inferred by wait.; I correct when needed. |
 | `when` | See the time model (4.2). Optional. |
 | `state` | `open` · `waiting` · `done` · `dropped`. "Waiting" includes blocked and waiting on someone. |
@@ -74,7 +75,9 @@ Plans are often vague. Time has a **precision level**, and conflicts and availab
 | Range of days | "A Sunday in January, TBD" |
 | None | "Sometime soon" |
 
-- **Conflicts are soft.** Brunch at 11 and a doctor's appointment at 11 can coexist. wait. shows a ⚠️ indicator, never blocks, and never forces a choice.
+- **Conflicts are soft by default.** Brunch at 11 and a doctor's appointment at 11 can coexist. wait. shows a ⚠️ indicator and doesn't force a choice.
+- **Conflicts with 🔒 locked plans are hard warnings.** wait. still saves the new item, but it tells me right away and asks one question: *"That's during your Mexico trip (Dec 20–27), you'll be away. Keep anyway · Move it · Drop it"*. This is the one case where wait. interrupts at capture time.
+- **Multi-day locked plans (trips) cover the whole span.** Anything local during a trip conflicts, even without a specific time.
 - **Fuzzy overlaps are flagged softly** ("You have something Saturday afternoon, time TBD").
 - There are **no fixed work hours**. Plans can land anywhere, including weekday mornings.
 
@@ -105,6 +108,7 @@ Answered **directly from the notification** via long-press / expand action butto
 |---|---|---|
 | Check-in | "Call landlord about the house: did it happen?" | Done · Not today · Tomorrow · Drop it |
 | Plan reminder | "Brunch w/ Ana, 11am · ⚠️ overlaps doctor" | Going · Cancelled · Snooze |
+| Locked heads-up | "🔒 Concert Sat 8pm. Tickets? Ride?" (earlier lead time, e.g. day before + day of) | Ready · Remind me later |
 | Money | "You still owe Hannah $40" | Paid · Later |
 | Recurring | "Gym today?" / "Rent due Fri. Paid?" | Yes · No · Skip |
 | Subscription audit (every few months) | "Still paying for [service], or nah?" | Keep · Cancelled |
@@ -135,7 +139,8 @@ One agenda screen, no navigation maze:
 "Am I free on the 12th?" · "What am I doing next Saturday?" · "Free Friday after 6?" · "When am I free next week?"
 
 - Answered from wait.'s own items (including fuzzy and tentative plans), plus any imported phone calendars.
-- Answers distinguish: confirmed · tentative · all-day · time unknown.
+- Answers distinguish: 🔒 locked · confirmed · tentative · all-day · time unknown.
+- A locked plan gives a clear no: *"Nope, you're in Mexico that week."*
 - Example: *"Saturday: hanging out with [bf], time TBD. Morning's probably open."*
 
 ### 5.5 Leftovers & decay
@@ -179,7 +184,7 @@ One agenda screen, no navigation maze:
 3. Actionable notifications: check-ins, morning brief, end-of-day sweep
 4. Agenda screen (today / 7 days / loops & money)
 5. Availability questions in natural language
-6. Soft conflict indicators
+6. Conflict indicators: soft ⚠️ by default, hard warning for 🔒 locked plans
 7. IOUs, recurring bills and subscriptions (optional amounts), yes/no workouts
 8. Done list
 9. Spend caps on all paid APIs
@@ -249,6 +254,7 @@ One agenda screen, no navigation maze:
 | 2026-12-05 | Unified Item model. Tasks, plans, loops, money, bills, and workouts are one concept. |
 | 2026-12-05 | Notifications are the primary interface; actions are handled from the notification without opening the app. |
 | 2026-12-05 | Time is fuzzy by design; conflicts are soft warnings, never blocking. |
+| 2026-12-05 | Exception: **🔒 locked (can't-miss) plans.** Conflicts with them are hard warnings with a Keep / Move / Drop choice. Plans have firmness tentative / flexible / locked. |
 | 2026-12-05 | **wait. owns personal plans.** Google Calendar is optional export only; the work calendar is excluded. |
 | 2026-12-05 | Capture includes images (flyers, screenshots). |
 | 2026-12-05 | No streaks. Done list now; any reward system later uses counts that never reset. |
