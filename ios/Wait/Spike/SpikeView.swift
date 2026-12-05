@@ -98,6 +98,10 @@ struct SpikeView: View {
                 NotificationScheduler.shared.sendPreview(.sweep, items: ItemStore.shared.items)
                 Haptics.light()
             }
+            Button("Preview next spaced check-in (in 5s)") {
+                NotificationScheduler.shared.sendPreview(.resurface, items: ItemStore.shared.items)
+                Haptics.light()
+            }
             Button("Refresh queue") {
                 Task { await loadQueue() }
             }

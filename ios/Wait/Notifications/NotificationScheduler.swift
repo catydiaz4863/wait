@@ -53,11 +53,19 @@ final class NotificationScheduler {
         switch kind {
         case .brief: preview = NotificationPlanner.brief(items: items, at: now)
         case .sweep: preview = NotificationPlanner.sweep(items: items, at: now)
+        case .resurface:
+            // The soonest upcoming spaced check-in, shown now.
+            preview = items
+                .filter { ($0.status == .open || $0.status == .waiting) && $0.nextCheckAt != nil }
+                .sorted { $0.nextCheckAt! < $1.nextCheckAt! }
+                .lazy
+                .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
+                .first
         case .reminder, .checkIn: preview = nil
         }
         let planned = preview ?? PlannedNotification(
             id: "", kind: kind, fireDate: now,
-            title: kind == .brief ? "Today · nothing yet" : "How'd today go?",
+            title: kind == .brief ? "Today · nothing yet" : (kind == .sweep ? "How'd today go?" : "No check-ins scheduled"),
             body: "(Nothing to report: this one would be skipped.)",
             itemID: nil)
 
