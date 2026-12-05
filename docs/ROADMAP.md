@@ -43,7 +43,7 @@ Built in three slices, each installed on the phone before the next:
 
 **Done when:** I use it for a week with manual entry, and the notifications feel helpful rather than annoying.
 
-## M3 · Backend + sync 🟡 code ready
+## M3 · Backend + sync ✅ passed 2026-12-05
 - ✅ Worker + D1: items stored as JSON with a revision number (`backend/migrations/0001_init.sql`)
 - ✅ Phone ↔ backend sync: the phone keeps the real copy (works offline), marks changes "needs sync", pushes them and pulls anything newer; the newest edit wins; deletes are soft so they sync
 - ✅ Auth: one secret token (Worker secret `API_TOKEN`, Keychain on the phone)
