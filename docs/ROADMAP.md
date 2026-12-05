@@ -8,14 +8,17 @@ Development happens on a **free Apple account** (app reinstalled from Xcode ever
 
 ---
 
-## M0 · Setup — 🟡 code ready, needs a run on the Mac
+## M0 · Setup — ✅ app runs on my iPhone (Worker deploy still optional)
 - Xcode project (SwiftUI), repo structure (`ios/`, `backend/`, `docs/`)
 - Cloudflare account, empty Worker deployed
 - Design tokens for the palette (light + dark)
 
 **Done when:** a blank "wait." app runs on my iPhone.
 
-## M1 · Spike: notification buttons ⚠️ highest risk — 🟡 code ready, test checklist in `ios/README.md`
+## M1 · Spike: notification buttons — ✅ passed 2026-12-05
+
+**Result:** all scenarios passed on a real iPhone, including actions from the lock screen and with the app fully closed. The notification-first design is confirmed.
+
 - A local notification with **Done · Tomorrow · Drop** buttons
 - Tapping a button **while the app is closed** updates stored data
 - A notification with a text-reply action

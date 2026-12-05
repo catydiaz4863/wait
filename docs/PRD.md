@@ -274,4 +274,5 @@ One agenda screen, no navigation maze:
 | 2026-12-05 | `nice` items use spaced resurfacing (weeks apart, 2 reminders + final keep/drop), learning over time. |
 | 2026-12-05 | Everything may go to AI by default; per-capture private mode; on-device warning for sensitive content. |
 | 2026-12-05 | No calendar imports in v1 (or planned). Google Calendar export only, later. |
+| 2026-12-05 | **M1 spike passed:** notification actions work from the lock screen and with the app closed. Notification-first design confirmed. |
 | 2026-12-05 | wait. guesses (importance, kind, time), I correct. Pattern learning later, built on logged history. |
