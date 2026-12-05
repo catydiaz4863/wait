@@ -1,0 +1,257 @@
+# wait. — Product Requirements (v0)
+
+> *For everything you swore you'd remember.*
+
+**Status:** Draft v0 · living document · Last updated 2026-12-05
+**Owner / only user:** me
+**How this doc evolves:** we discuss in chat, I update this file. Decisions get logged at the bottom.
+
+---
+
+## 1. The problem
+
+I don't struggle to *organize* information. I struggle to **remember to look at it and keep it up to date.**
+
+- I forget plans even when they're written down, because I don't proactively check.
+- When someone asks "are you free on the 12th?", checking is tedious enough that I just guess.
+- I forget to mark things done, update statuses, or follow up on loose ends.
+- Manual data entry is tedious, so I stop doing it.
+- I think out loud, often in Spanglish, not in structured forms.
+- My plans are spontaneous and fuzzy ("Saturday, sometime in the afternoon"). I pivot constantly during the day.
+- Past systems died because: too many separate apps, too much manual tracking, not customizable, paid subscriptions that didn't fit, and **notifications so useless I forgot the app existed.**
+
+## 2. North star
+
+> **"Did it happen?"**
+
+I can pivot all day long. What matters is that at the end, I know **what got done, what didn't, and what happens to the leftovers**: what has to carry forward and what can be let go.
+
+Every feature should be judged against that question.
+
+## 3. Product principles
+
+1. **Bring it to me.** Notifications, the lock screen, and widgets are the main interface. The app itself is secondary.
+2. **One gesture.** Every notification can be answered without opening the app. Common actions take about 5 seconds or less.
+3. **Capture is lossless and lazy.** Talk, type, or snap a photo. wait. does the structuring. The original input is always kept.
+4. **Never invent.** Ambiguity is stored *as* ambiguity ("Saturday, afternoon-ish"). wait. asks only when it actually matters.
+5. **Guess, then let me correct.** Defaults over questions. Corrections are one tap.
+6. **Flexible, not strict.** Overlaps are allowed. Conflicts are *flagged*, never blocked.
+7. **Never shame.** No red overdue counters, no broken streaks, no guilt backlog. Stale optional things quietly expire.
+8. **Survives being ignored.** After a week away, I get a short "here's what's still live" summary, not a wall of overdue items.
+9. **One app, not five.** Plans, tasks, bills, IOUs, and workouts live together, but as one simple model, not five feature silos.
+10. **Deterministic first, AI where it earns it.** The LLM interprets language and images. Code handles dates, conflicts, scheduling, statuses, and reminders.
+
+## 4. Core concept: everything is an **Item**
+
+Plans, tasks, open loops, IOUs, bills, and workouts are all the same underlying thing with different defaults.
+
+### 4.1 Item fields (conceptual)
+
+| Field | Notes |
+|---|---|
+| `title` | Short, human. |
+| `kind` | `plan` · `task` · `loop` (waiting on someone or something) · `money` · `recurring` (bills, subscriptions, workouts). Mostly inferred. |
+| `importance` | **`must`** (carries forward, escalates gently) vs **`nice`** (gets a couple of chances, then expires quietly). Inferred by wait.; I correct when needed. |
+| `when` | See the time model (4.2). Optional. |
+| `state` | `open` · `waiting` · `done` · `dropped`. "Waiting" includes blocked and waiting on someone. |
+| `waiting_on` | Free text and/or a person ("Hannah to confirm date"). |
+| `next_check_at` | **The engine.** When wait. should bring this back to me. Every open item has one. |
+| `recurrence` | For bills, subscriptions, workouts, and routines. |
+| `people` | Links to people (friend, boyfriend, landlord…). |
+| `amount` / `direction` | For money: "I owe" vs "owed to me". Amount optional. |
+| `source` | The raw capture (voice transcript, text, image) it came from. Always kept. |
+| `history` | Every state change, snooze, reschedule, cancel. Used for the done list and, later, pattern learning. |
+
+### 4.2 Time model: fuzzy by design
+
+Plans are often vague. Time has a **precision level**, and conflicts and availability respect it.
+
+| Precision | Example |
+|---|---|
+| Exact | "Doctor Tue 11:00–11:30" |
+| Part of day | "Saturday morning / afternoon / evening / night" |
+| Day only | "Hanging out Saturday" (no time given) |
+| Range of days | "A Sunday in January, TBD" |
+| None | "Sometime soon" |
+
+- **Conflicts are soft.** Brunch at 11 and a doctor's appointment at 11 can coexist. wait. shows a ⚠️ indicator, never blocks, and never forces a choice.
+- **Fuzzy overlaps are flagged softly** ("You have something Saturday afternoon, time TBD").
+- There are **no fixed work hours**. Plans can land anywhere, including weekday mornings.
+
+### 4.3 People
+
+A lightweight record per person: name, nicknames, relationship, and freeform notes. Used to resolve "my bf", "Hannah", or "the landlord" in captures, and later for pattern insights.
+
+## 5. Key experiences
+
+### 5.1 Capture (voice · text · image)
+
+- **Voice:** ramble in English, Spanish, or both. Transcription must handle code-switching well, aiming for the quality of ChatGPT's voice input.
+- **Text:** a quick box. Paste a text message, type a brain dump.
+- **Image:** a flyer, a screenshot of a text conversation, an appointment card. wait. reads it and proposes items.
+- **Entry points (by phase):** in-app capture button → iOS Shortcut (Action Button / Back Tap / Siri / share sheet) → native share extension and widgets later.
+
+**Extraction behavior:**
+- One capture can produce several items (the landlord + photoshoot example).
+- Clear, complete items are **saved automatically with undo**.
+- Ambiguous items are saved as fuzzy, plus *one* lightweight follow-up when it matters ("Brunch Wed: what time?"), never an interrogation.
+- References to existing items or people are linked ("Hannah confirmed the photoshoot" updates the existing item, no duplicate).
+
+### 5.2 Notifications: the main interface
+
+Answered **directly from the notification** via long-press / expand action buttons. The app is not opened.
+
+| Notification | Example | Actions |
+|---|---|---|
+| Check-in | "Call landlord about the house: did it happen?" | Done · Not today · Tomorrow · Drop it |
+| Plan reminder | "Brunch w/ Ana, 11am · ⚠️ overlaps doctor" | Going · Cancelled · Snooze |
+| Money | "You still owe Hannah $40" | Paid · Later |
+| Recurring | "Gym today?" / "Rent due Fri. Paid?" | Yes · No · Skip |
+| Subscription audit (every few months) | "Still paying for [service], or nah?" | Keep · Cancelled |
+| Loop follow-up | "Still waiting on Hannah for the photoshoot date?" | Got it · Still waiting · Drop |
+
+Plus:
+- **Morning brief** (one notification): today's plans, fuzzy plans, musts due.
+- **End-of-day sweep** (one notification): "7 done today ✨ · 2 left: rent (carrying over), closet (drop it?)". Close the day in one or two taps.
+
+**Notification rules:**
+- Content first, personality second. The info must be readable on the lock screen without opening.
+- Every notification is actionable with one gesture.
+- `must` items escalate gently, then cap. `nice` items get about two chances, then quietly expire.
+- "Tomorrow" pushed repeatedly triggers a different question: "Keep, reschedule, or drop?"
+- Batch where possible. No notification for something that can wait for the next brief.
+- Quiet hours. I rarely use Focus modes, so wait. needs its own.
+
+### 5.3 The app (secondary surface)
+
+One agenda screen, no navigation maze:
+- **Today**, including fuzzy "sometime today" items
+- **Next 7 days** (chronological, agenda style, not a month grid)
+- **Open loops & money** (waiting on / owed)
+- A **capture** button always within reach
+
+### 5.4 Availability questions
+
+"Am I free on the 12th?" · "What am I doing next Saturday?" · "Free Friday after 6?" · "When am I free next week?"
+
+- Answered from wait.'s own items (including fuzzy and tentative plans), plus any imported phone calendars.
+- Answers distinguish: confirmed · tentative · all-day · time unknown.
+- Example: *"Saturday: hanging out with [bf], time TBD. Morning's probably open."*
+
+### 5.5 Leftovers & decay
+
+- Unfinished `must` → carried to tomorrow, shown in the sweep.
+- Unfinished `nice` → offered "drop it?", then auto-dropped after N chances.
+- Coming back after days away → a "welcome back" triage of what's still live, not a backlog.
+
+### 5.6 Done list (the reward that already fits)
+
+- Every "done" is logged with a timestamp.
+- The end-of-day sweep and a satisfying completion haptic make progress visible.
+- **No streaks.** Any future reward system uses counts that never reset ("gym 3× this week").
+
+## 6. Brand & tone
+
+- **Name:** `wait.`, lowercase, with the period. Captures the "wait, did I…?" moment.
+- **Personality:** conversational, concise, friendly, a little witty, never judgmental. Wit only in low-stakes moments (empty states, confirmations), never in conflicts, deadlines, or repeat snoozes.
+- **Palette:**
+
+| Role | Light | Dark |
+|---|---|---|
+| Background | Soft white `#FAF5F6` | Dark plum `#30252A` |
+| Primary text | Dark plum `#30252A` (13.7:1) | Soft white |
+| Accent / actions | Burgundy `#693747` (8.7:1 on soft white) | Dusty pink `#E9CED5` (10:1 on plum) |
+| Brand surface | Dusty pink `#E9CED5` | – |
+| Secondary accent | Muted rose `#B58B99`: **decorative only** in light mode (2.7:1 fails) | OK for secondary text (5:1) |
+
+  - Burgundy on plum is 1.6:1, so it can't be the dark-mode accent.
+  - Pink surfaces on soft white need a border or spacing to separate.
+  - Semantic colors (conflict / done / attention) are still to be defined, and state is never conveyed by color alone.
+- **Icon:** dusty pink background, bold rounded burgundy "wait." wordmark. Dark variant: plum background with a pink wordmark. Plus a tinted variant.
+- **Type:** SF Pro / SF Rounded for UI (Dynamic Type support), a custom rounded face for the wordmark only.
+
+## 7. Scope
+
+### MVP (v1)
+
+1. Capture: voice, text, **image** → extracted items with the raw source kept
+2. Unified items with fuzzy time, must/nice, states, recurrence
+3. Actionable notifications: check-ins, morning brief, end-of-day sweep
+4. Agenda screen (today / 7 days / loops & money)
+5. Availability questions in natural language
+6. Soft conflict indicators
+7. IOUs, recurring bills and subscriptions (optional amounts), yes/no workouts
+8. Done list
+9. Spend caps on all paid APIs
+
+### Later
+
+- Home screen and lock screen widgets (incl. interactive)
+- Native share extension, Siri / App Intents
+- Optional "add to Google Calendar" per plan; reading phone calendars
+- **Pattern insights** ("you've rescheduled the dentist 3 times", "Hannah usually confirms last minute"). Computed deterministically from item history; the LLM only phrases them. History is logged from day one so this is possible later.
+- Rewards beyond the done list
+- Optional personal-profile import (e.g. a ChatGPT-written summary)
+- Embeddings / semantic memory (only if structured records stop being enough)
+
+### Non-goals
+
+- Bank or card connections, budgeting, spending analytics
+- Workout logging beyond yes/no
+- Journaling, habit streaks, smart home
+- Work calendar (separate Google account, explicitly excluded)
+- Multi-user / App Store release (TestFlight for a friend is a maybe, later)
+- Android
+
+## 8. Constraints
+
+- **Platform:** iPhone only. I have a Mac.
+- **Budget:** target about $0–5/month in usage. Hard ceiling $20/month. The Apple Developer Program ($99/yr) is accepted once I use wait. daily; develop on a free account until then.
+- **Cost safety:** provider-side spend limits plus wait.'s own daily usage cap.
+- **Privacy:** wait. owns all data, independent of AI provider. I can view, edit, export, and delete anything. Clear rules on what gets sent to external AI services.
+- **Language:** English, Spanish, and mixed, both in and out.
+
+## 9. Technical direction (preliminary, not decided)
+
+| Area | Current thinking |
+|---|---|
+| Client | React Native (Expo, dev client) **vs** native SwiftUI. To decide. Notifications and widgets are now central, which strengthens the case for Swift. |
+| Backend | Needed regardless: hides API keys, runs the scheduler for check-ins, sends push. Lightweight and free tier (Supabase, Cloudflare Workers, or similar). |
+| Data | Cloud database as source of truth plus a local cache on the phone for offline reads. |
+| Calendar | **wait. owns personal plans.** Google Calendar is optional export only. The phone's calendars could be read on-device (no Google sign-in) if needed. |
+| Transcription | Hosted Whisper-class / OpenAI speech-to-text, to be tested on my real Spanglish recordings. Free-tier alternatives compared. |
+| LLM | Small, cheap model for extraction and Q&A, with structured outputs and a thin provider abstraction. Also does vision for images. Estimated under $1–2/month at my volume. Chosen by testing on my own examples. |
+| Notifications | Local notifications (free account) first; server push via APNs once on the paid account. |
+
+## 10. Risks & first experiments ("spikes")
+
+1. **Notification action buttons work reliably when the app is closed.** The whole product depends on this. Prototype first, in both React Native and Swift if needed.
+2. **Spanglish transcription quality.** Test 2–3 options on 10–20 real recordings.
+3. **Extraction quality.** Build a small test set from real brain dumps, texts, and flyers, and score models on it.
+4. **Notification fatigue.** Dogfood the cadence for a week before adding more types.
+
+## 11. Open questions
+
+- [ ] React Native vs SwiftUI (decide after spike 1)
+- [ ] Exact times for the morning brief and end-of-day sweep, and quiet hours
+- [ ] How many chances a `nice` item gets before auto-dropping
+- [ ] Backend choice (Supabase vs Cloudflare vs other)
+- [ ] Data sent to AI providers: everything, or redact certain categories?
+- [ ] Semantic colors for conflict / done / attention
+- [ ] Whether to import existing phone/Google calendar events at all in v1
+
+## 12. Decision log
+
+| Date | Decision |
+|---|---|
+| 2026-12-05 | Name **wait.**, palette and tone as in §6. |
+| 2026-12-05 | North star: **"Did it happen?"** |
+| 2026-12-05 | Unified Item model. Tasks, plans, loops, money, bills, and workouts are one concept. |
+| 2026-12-05 | Notifications are the primary interface; actions are handled from the notification without opening the app. |
+| 2026-12-05 | Time is fuzzy by design; conflicts are soft warnings, never blocking. |
+| 2026-12-05 | **wait. owns personal plans.** Google Calendar is optional export only; the work calendar is excluded. |
+| 2026-12-05 | Capture includes images (flyers, screenshots). |
+| 2026-12-05 | No streaks. Done list now; any reward system later uses counts that never reset. |
+| 2026-12-05 | Money = IOUs and recurring bills, amounts optional, no bank connections. Workouts = yes/no. |
+| 2026-12-05 | iPhone only. Free Apple account during development, $99/yr once used daily. |
+| 2026-12-05 | wait. guesses (importance, kind, time), I correct. Pattern learning later, built on logged history. |
