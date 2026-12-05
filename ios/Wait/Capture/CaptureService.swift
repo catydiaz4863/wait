@@ -17,12 +17,14 @@ struct CapturedItem: Codable, Equatable {
     var note: String
     var location: String = ""
     var people: [String] = []
+    /// About how long a to-do takes, so wait. can find it a slot. 0 = no idea.
+    var minutes: Int = 0
 }
 
 extension CapturedItem {
     private enum CodingKeys: String, CodingKey {
         case title, kind, importance, firmness, precision, date, time, endDate, endTime, partOfDay, waitingOn, note
-        case location, people
+        case location, people, minutes
     }
 
     /// location and people are optional, so a backend from before they existed still works.
@@ -43,6 +45,7 @@ extension CapturedItem {
         note = try c.decode(String.self, forKey: .note)
         location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
         people = try c.decodeIfPresent([String].self, forKey: .people) ?? []
+        minutes = try c.decodeIfPresent(Int.self, forKey: .minutes) ?? 0
     }
 }
 
@@ -62,6 +65,8 @@ struct CaptureResult {
     var newLists: [ItemList] = []
     /// Things added to, checked off or taken off my lists.
     var listChanges: [ListChange] = []
+    /// Ids of to-dos wait. picked a time for (I didn't say one). See Slotting.
+    var pickedTimes: Set<String> = []
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool { created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty }
@@ -374,21 +379,53 @@ enum CaptureMapper {
     /// refs I don't have, or that change nothing, are skipped.
     static func result(
         of plan: CaptureService.Plan, context: [String: Item], lists: ListContext = ListContext(),
-        existingLists: [ItemList] = [], now: Date, calendar: Calendar
+        existingLists: [ItemList] = [], schedule: [Item]? = nil, now: Date, calendar: Calendar
     ) -> CaptureResult {
         var created: [Item] = []
         var changes: [CaptureChange] = []
         var touched = Set<String>()
+        var minutes: [String: Int] = [:]
 
         for action in plan.actions {
             if action.type == .create {
-                if let made = item(from: action.item, calendar: calendar) { created.append(made) }
+                if let made = item(from: action.item, calendar: calendar) {
+                    created.append(made)
+                    minutes[made.id] = action.item.minutes
+                }
                 continue
             }
             guard let existing = context[action.ref], !touched.contains(existing.id),
                   let change = change(action, to: existing, now: now, calendar: calendar) else { continue }
             touched.insert(existing.id)
             changes.append(change)
+            minutes[existing.id] = action.item.minutes
+        }
+
+        // To-dos without a clock time get one, from my free time. Only new ones and
+        // ones this message moved: an old to-do I just added a note to stays as it is.
+        var pickedTimes = Set<String>()
+        if let schedule {
+            let changedIds = Set(changes.map(\.after.id))
+            var around = schedule.filter { !changedIds.contains($0.id) } + changes.map(\.after) + created
+            for index in created.indices {
+                guard let picked = Slotting.scheduled(
+                    created[index], minutes: minutes[created[index].id].flatMap { $0 > 0 ? $0 : nil },
+                    among: around, now: now, calendar: calendar) else { continue }
+                created[index] = picked
+                around.removeAll { $0.id == picked.id }
+                around.append(picked)
+                pickedTimes.insert(picked.id)
+            }
+            for index in changes.indices where changes[index].kind == .rescheduled {
+                let after = changes[index].after
+                guard let picked = Slotting.scheduled(
+                    after, minutes: minutes[after.id].flatMap { $0 > 0 ? $0 : nil },
+                    among: around, now: now, calendar: calendar) else { continue }
+                changes[index].after = picked
+                around.removeAll { $0.id == picked.id }
+                around.append(picked)
+                pickedTimes.insert(picked.id)
+            }
         }
 
         // The items an answer is about, with any change this same capture made to them.
@@ -404,7 +441,7 @@ enum CaptureMapper {
             created: created, changes: changes,
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
-            newLists: listSide.newLists, listChanges: listSide.changes)
+            newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes)
     }
 
     /// One update / complete / drop applied to an item I already have.

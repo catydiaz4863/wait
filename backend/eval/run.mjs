@@ -50,6 +50,10 @@ function problems(want, got) {
   if (want.noteHas && !got.note.toLowerCase().includes(want.noteHas)) {
     out.push(`note: got "${got.note}", want "${want.noteHas}"`);
   }
+  if (want.minutesBetween) {
+    const [low, high] = want.minutesBetween;
+    if (!(got.minutes >= low && got.minutes <= high)) out.push(`minutes: got ${got.minutes}, want ${low}-${high}`);
+  }
   if (want.waitingOnHas && !got.waitingOn.toLowerCase().includes(want.waitingOnHas)) {
     out.push(`waitingOn: got "${got.waitingOn}", want "${want.waitingOnHas}"`);
   }

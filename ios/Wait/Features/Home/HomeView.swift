@@ -11,19 +11,28 @@ struct HomeView: View {
     /// and photo buttons always open the right thing.
     @State private var capture: CaptureRequest?
     @State private var showsDone = false
-    /// Until step 2 puts every to-do on the schedule, the rest live here.
-    @State private var showsTodos = false
+    /// The Someday pile: things with no time on purpose.
+    @State private var showsSomeday = false
+    /// What "Find times" just did, shown with Undo until I close it.
+    @State private var picked: CaptureResult?
 
     private static let plansShown = 6
 
     var body: some View {
         let agenda = Agenda.build(from: store.items, now: now)
-        let plans = agenda.upcomingPlans
-        let moreTodos = agenda.anytime.count + agenda.upcomingTodos.count
+        let plans = agenda.upcomingAll
+        let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
+        let needingTimes = store.needingTimes.count
 
         NavigationStack {
             List {
                 header
+
+                if let picked {
+                    pickedSection(picked)
+                } else if needingTimes > 0 {
+                    findTimesSection(count: needingTimes)
+                }
 
                 Section {
                     if agenda.today.isEmpty {
@@ -67,7 +76,7 @@ struct HomeView: View {
                                 .itemRowActions(item, store: store) { editorTarget = .edit(item) }
                         }
                     } header: {
-                        SectionTitle("Upcoming plans")
+                        SectionTitle("Upcoming")
                     } footer: {
                         if plans.count > Self.plansShown {
                             Text("+\(plans.count - Self.plansShown) more in Calendar")
@@ -86,11 +95,11 @@ struct HomeView: View {
                     }
                 }
 
-                if moreTodos > 0 {
+                if someday > 0 {
                     Section {
-                        Button { showsTodos = true } label: {
+                        Button { showsSomeday = true } label: {
                             HStack {
-                                Text(moreTodos == 1 ? "1 more to-do" : "\(moreTodos) more to-dos")
+                                Label("Someday · \(someday)", systemImage: "sparkles")
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.footnote.weight(.semibold))
@@ -118,7 +127,7 @@ struct HomeView: View {
                 .environment(SyncService.shared)
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showsTodos) {
+        .sheet(isPresented: $showsSomeday) {
             TodosView(now: now)
                 .environment(store)
                 .presentationDragIndicator(.visible)
@@ -127,6 +136,77 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+    }
+
+    // MARK: - Picking times
+
+    private func findTimesSection(count: Int) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(count == 1 ? "1 to-do doesn't have a time yet" : "\(count) to-dos don't have a time yet")
+                    .font(.body.weight(.semibold))
+                Text("I'll put them in your free time so they don't get forgotten. You can move any of them.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    let result = store.pickTimes(now: Date())
+                    Haptics.success()
+                    withAnimation { picked = result }
+                } label: {
+                    Label("Find times", systemImage: "clock.badge.checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Theme.accent, in: Capsule())
+                        .foregroundStyle(Theme.onAccent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Theme.surface)
+        }
+    }
+
+    private func pickedSection(_ result: CaptureResult) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(result.changes.isEmpty
+                     ? "Couldn't find free time this week. Try moving something."
+                     : "Put \(result.changes.count) on your schedule ✨")
+                    .font(.body.weight(.semibold))
+                ForEach(result.changes) { change in
+                    HStack {
+                        Text(change.after.title)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(change.after.startAt.map { ItemFormat.shortDay($0, now: now) + ", "
+                            + $0.formatted(date: .omitted, time: .shortened) } ?? "")
+                            .foregroundStyle(Theme.secondaryText)
+                            .monospacedDigit()
+                    }
+                    .font(.subheadline)
+                }
+                HStack {
+                    if !result.changes.isEmpty {
+                        Button {
+                            store.undoCapture(result)
+                            withAnimation { picked = nil }
+                        } label: {
+                            Label("Undo", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                    Spacer()
+                    Button("Done") { withAnimation { picked = nil } }
+                        .fontWeight(.semibold)
+                }
+                .font(.subheadline)
+                .buttonStyle(.borderless)
+                .padding(.top, 2)
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Theme.surface)
         }
     }
 

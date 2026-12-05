@@ -1,52 +1,35 @@
 import SwiftUI
 
-/// Every to-do in one calm list: today, coming up, then musts and maybes.
-/// (Plans live on Home and in the Calendar.)
+/// The Someday pile: things with no time on purpose (maybes, plans without a date).
+/// To-dos that matter get a time on the schedule instead (see Slotting).
 struct TodosView: View {
     let now: Date
 
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
-    @State private var showsDone = false
 
     var body: some View {
         let agenda = Agenda.build(from: store.items, now: now)
-        let today = agenda.today.filter { $0.kind != .plan }
-        let musts = agenda.anytime.filter { $0.importance == .must }
-        let maybes = agenda.anytime.filter { $0.importance == .nice }
-        let isEmpty = today.isEmpty && agenda.upcomingTodos.isEmpty && agenda.anytime.isEmpty
+        let someday = agenda.anytime.filter { !Slotting.needsTime($0) }
+        let plans = someday.filter { $0.kind == .plan }
+        let maybes = someday.filter { $0.kind != .plan }
 
         NavigationStack {
             List {
-                if isEmpty {
+                if someday.isEmpty {
                     Section {
-                        Text("No to-dos. Enjoy it ✨")
+                        Text("Nothing in Someday ✨")
                             .foregroundStyle(Theme.secondaryText)
                             .listRowBackground(Theme.surface)
                     }
                 }
-                section("Today", today, showsDay: false)
-                section("Coming up", agenda.upcomingTodos, showsDay: true)
-                section("Must do", musts, showsDay: false)
+                section("Plans without a date", plans, showsDay: false)
                 section("Maybe someday", maybes, showsDay: false)
-
-                if !agenda.doneToday.isEmpty || agenda.doneThisWeek > 0 {
-                    Section {
-                        DisclosureGroup(isExpanded: $showsDone) {
-                            ForEach(agenda.doneToday) { row($0, showsDay: false) }
-                        } label: {
-                            Text(DoneLabel.text(today: agenda.doneToday.count, week: agenda.doneThisWeek))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                        .listRowBackground(Theme.surface)
-                    }
-                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .foregroundStyle(Theme.text)
-            .navigationTitle("To-dos")
+            .navigationTitle("Someday")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

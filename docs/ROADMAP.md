@@ -78,7 +78,7 @@ Built in three slices, each installed on the phone before the next:
 
 ## M5b · Lists, plans and memory (tabs: Home · Calendar · Lists)
 1. 🟡 **Lists:** the Lists tab replaces To-dos (to-dos are still under Home's "N more to-dos" until step 2). Templates (Groceries, Restaurants to try, Packing, Trip, Gym, Gift ideas), shopping lists grouped by store, check off / clear, synced to the backup. The chat files things onto lists ("need milk and conditioner from Target", "want to try Los Mariscos someday" → Restaurants to try), checks them off ("got the eggs"), and makes a list when none fits; Undo covers it. Built; try it on my phone
-2. **Everything on the schedule:** anything with a time becomes a plan; wait. picks free times itself and says so; old to-dos move onto the schedule; a Someday pile for the rest
+2. 🟡 **Everything on the schedule:** to-dos with a day or "tonight" but no clock time get a real slot in my free time (around plans, on the quarter hour, sized by how long Claude thinks it takes), and the reply says "I picked a free time for Laundry". Must-dos with no date get a time in the next week; maybes stay in the Someday pile. Home: "N to-dos don't have a time yet → Find times" with Undo; "Upcoming" shows to-dos too. Built; try it on my phone
 3. **Lists meet plans:** suggestions for vague plans (brunch → restaurants to try, favorites), "while you're at Target: conditioner", packing before trips, "add to favorites?" after
 4. **Memory:** wait. learns how I work (backend), "What wait. knows about you" in Settings to read and fix it
 5. **Calendar views:** Month / Week / 3-Day / Agenda, fast to scroll

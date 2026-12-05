@@ -100,6 +100,13 @@ final class ChatSession {
                 parts.append("\(verb) \(change.after.text) on \(change.list.name).")
             }
         }
+        let picked = (result.created + result.changes.map(\.after)).filter { result.pickedTimes.contains($0.id) }
+        if !picked.isEmpty {
+            let times = picked.map { item in
+                "\(item.title) at \(item.startAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "?")"
+            }
+            parts.append("(The app picked free times: " + times.joined(separator: ", ") + ".)")
+        }
         if let question = result.question { parts.append(question) }
         if undone { parts.append("(They tapped Undo, so none of that was kept.)") }
         return parts.isEmpty ? "(Nothing to add or change.)" : parts.joined(separator: " ")

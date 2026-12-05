@@ -359,7 +359,8 @@ struct CaptureView: View {
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             let result = CaptureMapper.result(
-                of: plan, context: latest, lists: lists, existingLists: store.lists, now: Date(), calendar: .current)
+                of: plan, context: latest, lists: lists, existingLists: store.lists,
+                schedule: store.items, now: Date(), calendar: .current)
             store.applyCapture(result)
             if !result.isEmpty || result.answer != nil { Haptics.success() }
             chat.append(.reply(result, undone: false))
@@ -508,6 +509,13 @@ private struct ReplyBubble: View {
                     ListCard(row: row)
                 }
 
+                if !result.pickedTimes.isEmpty && !undone {
+                    Label(Self.pickedLine(result), systemImage: "clock.badge.checkmark")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let question = result.question {
                     Text(question)
                         .font(.body.weight(.semibold))
@@ -533,6 +541,18 @@ private struct ReplyBubble: View {
             }
             .opacity(undone ? 0.55 : 1)
         }
+    }
+
+    /// "I picked a free time for Laundry. Tap it to move it."
+    private static func pickedLine(_ result: CaptureResult) -> String {
+        let count = result.pickedTimes.count
+        let names = (result.created + result.changes.map(\.after))
+            .filter { result.pickedTimes.contains($0.id) }
+            .map(\.title)
+        if count == 1, let name = names.first {
+            return "I picked a free time for \(name). Tap it to move it."
+        }
+        return "I picked free times for these \(count). Tap one to move it."
     }
 
     private static func tag(for kind: CaptureChange.Kind) -> String {

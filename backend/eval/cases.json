@@ -3045,6 +3045,67 @@
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York",
       "changes": []
+    },
+    {
+      "id": "slot-laundry-saturday",
+      "text": "laundry next saturday",
+      "items": [
+        {
+          "titleHas": [
+            "laundry"
+          ],
+          "kind": "task",
+          "precision": "day",
+          "date": "2026-12-12",
+          "time": "",
+          "minutesBetween": [
+            45,
+            180
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "slot-dishes-tonight",
+      "text": "lavar los platos tonight",
+      "items": [
+        {
+          "titleHas": [
+            "platos"
+          ],
+          "kind": "task",
+          "precision": "partOfDay",
+          "date": "2026-12-05",
+          "minutesBetween": [
+            10,
+            45
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "slot-no-date-must",
+      "text": "I need to renew my passport",
+      "items": [
+        {
+          "titleHas": [
+            "passport"
+          ],
+          "kind": "task",
+          "precision": "none",
+          "importance": "must",
+          "minutesBetween": [
+            15,
+            120
+          ]
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

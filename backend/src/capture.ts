@@ -72,6 +72,7 @@ const ITEM_FIELDS = {
   location: { type: "string", description: "Where it happens: place name and/or address, or empty" },
   people: { type: "array", items: { type: "string" }, description: "Names of the people involved, or []" },
   note: { type: "string" },
+  minutes: { type: "integer", description: "About how long a to-do takes, in minutes; 0 if not a to-do or no idea" },
 } as const;
 
 /** JSON schema Claude must follow. "" means "not given". */
@@ -136,6 +137,7 @@ const ItemFields = z.object({
   location: z.string().max(200),
   people: z.array(z.string().max(60)).max(10),
   note: z.string(),
+  minutes: z.number().int().default(0),
 });
 export type ItemFields = z.infer<typeof ItemFields>;
 
@@ -256,7 +258,9 @@ waitingOn: for loops, who or what they're waiting on ("Hannah", "the clinic"); o
 location: where it happens, for plans and errands with a real place: a place name and/or address ("Lucia's", "Brooklyn Bowl, 61 Wythe Ave, Brooklyn"). Empty when there's no place. On updates, keep it unless the place changed.
 people: the people involved besides them, by name (["Ana"], ["Hannah", "Mike"]). Use the spelling already on their schedule. Include who a loop waits on. [] when nobody is named. Not businesses or places.
 note: details worth keeping that don't fit elsewhere, one per line with a label: "Phone: (718) 555-0142", "Email: ana@example.com", "Link: https://…", "Price: $15", "Code: K7Q2PX", "Bring: ID". Copy numbers, emails and links exactly. Don't repeat the title, time, place or people. Otherwise empty. On updates, leave it empty unless they gave new details.
-summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Empty if there are no actions.
+minutes: for to-dos, about how long it takes them, a realistic guess: "call the landlord" 15, "dishes" 20, "groceries" 45, "laundry" 90, "clean the apartment" 120. 0 for anything that isn't a to-do.
+Scheduling to-dos: the app gives every to-do a real slot so it doesn't get forgotten. When they say a day or part of day without a clock time ("laundry saturday", "dishes tonight"), keep that precision; don't invent a clock time. The app picks a free time in it and tells them. A to-do with no date stays with no date: if it matters (must), the app finds it a time in the next week; "someday" / "maybe" things stay unscheduled.
+summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Don't state a clock time for a to-do they gave none for ("Added laundry for Saturday."): the app adds the time it picks. Empty if there are no actions.
 Images
 - They may share images: screenshots of chats, flyers, posters, event posts, tickets, confirmation emails, photos of a whiteboard. Pull out what they'd want to remember: events (date, time, place), deadlines, things to pay, buy or do.
 - What they wrote with the image says what they want ("remind me to buy tickets for this", "this moved to friday"). Follow it. With no words, assume they want the event or task in the image on their schedule.
@@ -528,7 +532,8 @@ export function cleanActions(actions: Action[], existing: ExistingItem[]): Actio
 /** Makes sure the time fields agree with the precision, so the phone can trust them. */
 export function normalize<T extends ItemFields>(item: T): T {
   const people = [...new Set(item.people.map((name) => name.trim()).filter(Boolean))];
-  const out = { ...item, title: item.title.trim(), location: item.location.trim(), people };
+  const minutes = item.kind === "task" ? Math.min(Math.max(Math.round(item.minutes || 0), 0), 240) : 0;
+  const out = { ...item, title: item.title.trim(), location: item.location.trim(), people, minutes };
   const hasDate = DATE.test(out.date);
   if (!hasDate) out.date = "";
   if (!TIME.test(out.time)) out.time = "";

@@ -33,6 +33,11 @@ struct Agenda {
         (upcoming.flatMap(\.items) + later).filter { $0.kind == .plan }
     }
 
+    /// Everything dated after today, plans and to-dos, soonest first.
+    var upcomingAll: [Item] {
+        upcoming.flatMap(\.items) + later
+    }
+
     /// Dated to-dos after today, soonest first.
     var upcomingTodos: [Item] {
         (upcoming.flatMap(\.items) + later).filter { $0.kind != .plan }
