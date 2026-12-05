@@ -71,14 +71,15 @@ final class CaptureTests: XCTestCase {
 
     // MARK: - Changing what I already have
 
-    private var brunch: Item {
+    /// Stored, so every use in a test is the same item (same id).
+    private let brunch: Item = {
         var item = Item(title: "Brunch with Ana")
         item.kind = .plan
         item.timePrecision = .exact
         item.startAt = TestClock.date(2026, 12, 12, 11)
         item.endAt = TestClock.date(2026, 12, 12, 13)
         return item
-    }
+    }()
 
     private func plan(_ actions: [CaptureAction], summary: String = "", question: String = "") -> CaptureService.Plan {
         CaptureService.Plan(actions: actions, summary: summary, question: question)

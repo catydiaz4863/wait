@@ -184,12 +184,13 @@ struct QuickGuess: Equatable {
             let date = match.date
         else { return nil }
 
-        // Without a time, the detector defaults to 12:00. Treat that as "no time"
-        // unless I actually wrote noon or 12.
+        // The detector invents times: 12:00 when there's none, and a set hour for
+        // words like "tonight". Only trust a time I actually wrote ("7:30", "9pm", "noon").
+        let wroteATime = text.contains(where: \.isNumber) || text.contains("noon") || text.contains("midnight")
         let components = Calendar.current.dateComponents([.hour, .minute], from: date)
         let looksLikeDefaultNoon = components.hour == 12 && components.minute == 0
             && !text.contains("12") && !text.contains("noon")
-        return (date, !looksLikeDefaultNoon)
+        return (date, wroteATime && !looksLikeDefaultNoon)
     }
 
     // MARK: - Kind, importance, firmness
