@@ -36,8 +36,8 @@ enum CalendarLayout {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
-    /// `dayStart`: where things with a day but no time go (minutes after midnight).
-    static func layout(_ items: [Item], on date: Date, calendar: Calendar, dayStart: Int = 9 * 60) -> Day {
+    /// `untimedAt`: where things with a day but no time go (minutes after midnight).
+    static func layout(_ items: [Item], on date: Date, calendar: Calendar, untimedAt: Int = 9 * 60) -> Day {
         let dayStart = calendar.startOfDay(for: date)
         guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return Day(date: dayStart) }
         var day = Day(date: dayStart)
@@ -56,7 +56,7 @@ enum CalendarLayout {
                                     softLabel: (item.partOfDay ?? .evening).label))
                 continue
             case .day, .none:
-                blocks.append(Block(item: item, start: dayStart, end: dayStart + 60, softLabel: "No time yet"))
+                blocks.append(Block(item: item, start: untimedAt, end: untimedAt + 60, softLabel: "No time yet"))
                 continue
             case .exact:
                 break

@@ -505,7 +505,7 @@ private struct DayColumnsView: View {
     private func column(
         _ day: Date, width: CGFloat, headerHeight: CGFloat, showsAllDay: Bool, dayStart: Int
     ) -> some View {
-        let laidOut = CalendarLayout.layout(store.items, on: day, calendar: calendar, dayStart: dayStart)
+        let laidOut = CalendarLayout.layout(store.items, on: day, calendar: calendar, untimedAt: dayStart)
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: headerHeight)
