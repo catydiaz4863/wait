@@ -61,7 +61,12 @@ final class ItemStore {
     }
 
     func update(_ item: Item) {
-        mutate(item, event: .edited) { _ in }
+        // A new day or time is a move (Patterns counts these).
+        let before = items.first { $0.id == item.id }
+        let moved = before.map {
+            $0.startAt != item.startAt || $0.timePrecision != item.timePrecision || $0.partOfDay != item.partOfDay
+        } ?? false
+        mutate(item, event: moved ? .rescheduled : .edited) { _ in }
     }
 
     func complete(_ item: Item) {

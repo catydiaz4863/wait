@@ -83,6 +83,8 @@ Built in three slices, each installed on the phone before the next:
 4. 🟡 **Memory:** the chat remembers lasting facts I tell it ("Ana is my sister", "I work 9-5", "hate mornings") and forgets ones that changed; they go back to Claude as context and sync like lists. My day's hours are learned from when I check things off (or set by me) and used when wait. picks times. Settings → "What wait. knows about you": read, fix, delete, add, turn learning off, forget everything. Built; try it on my phone
 5. 🟡 **Calendar views:** Month · Week · 3 Day · Agenda (remembered). Week and 3 Day are hour timelines that flow sideways day by day (snapping to day edges, about a year each way), with the date row pinned on top; pinch to fit the whole 24 hours on screen or spread them out (remembered), or tap the corner button; all-day strip, blocks side by side when they overlap, a red now-line, tap an empty half hour to add a plan there. Month swipes between months; Agenda lists the next 4 months by day. Built; try it on my phone
 6. 🟡 **Home polish:** a greeting by time of day with "2 plans and 3 things to do", a ring showing "3 of 5 done" today, an "Up next" card with a countdown ("in 25 min") for the next timed thing in 12 hours, and Today as a timeline: a red now-line between what's over (faded) and what's coming. Built; try it on my phone
+7. 🟡 **Patterns:** wait. notices things from my history, one gentle card at a time on Home: something I've moved 3+ times in 60 days (only my own moves, from the chat, the editor, swipes or notifications; not wait.'s automatic ones) with Pick a time / Let it go / Not now; my best weekday once there's enough to tell; a week that's up from the last. "Not now" hides it until it changes. Built; try it on my phone
+8. 🟡 **Siri, Shortcuts, Action Button:** "Hey Siri, tell wait." → "What should I tell wait.?" → it runs like the chat in the background and says what it did; the exchange is in the chat with Undo. Private-looking words, or no connection, become a plain item on my phone. "Talk to wait." opens the chat already listening (put it on the Action Button). Built; try it on my phone
 
 ## M6 · Daily driver
 - Join the Apple Developer Program ($99/yr)
@@ -95,9 +97,7 @@ Built in three slices, each installed on the phone before the next:
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
 - Share extension (share a screenshot straight to wait.)
-- Siri / Shortcuts / Action Button capture
 - Optional "add to Google Calendar" export
-- Pattern insights ("you've rescheduled the dentist 3×")
 - Rewards beyond the done list
 - Profile import (e.g. a ChatGPT-written summary)
 - Settings for brief times, quiet hours, intervals

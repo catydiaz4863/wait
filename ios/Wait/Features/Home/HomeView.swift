@@ -15,6 +15,9 @@ struct HomeView: View {
     @State private var showsSomeday = false
     /// What "Find times" just did, shown with Undo until I close it.
     @State private var picked: CaptureResult?
+    /// Something wait. noticed (Patterns), one at a time.
+    @State private var insight: Patterns.Insight?
+    private let router = AppRouter.shared
 
     private static let plansShown = 6
 
@@ -41,6 +44,10 @@ struct HomeView: View {
                 if let visit = PlanLinks.visits(
                     items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: .current).first {
                     visitSection(visit)
+                }
+
+                if let insight {
+                    insightSection(insight)
                 }
 
                 Section {
@@ -131,6 +138,15 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) { captureBar }
         }
+        .task(id: store.items) { refreshInsight() }
+        .onChange(of: now) { refreshInsight() }
+        // "Talk to wait." from Siri, Shortcuts or the Action Button.
+        .onChange(of: router.capture, initial: true) { _, start in
+            guard let start else { return }
+            router.capture = nil
+            editorTarget = nil
+            capture = CaptureRequest(start: start)
+        }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
@@ -150,6 +166,73 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+    }
+
+    // MARK: - Patterns
+
+    private func refreshInsight() {
+        withAnimation { insight = store.insights(now: Date()).first }
+    }
+
+    private func insightSection(_ insight: Patterns.Insight) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: insight.systemImage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.onComplementary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(insight.title)
+                            .font(.body.weight(.semibold))
+                        Text(insight.message)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                HStack(spacing: 10) {
+                    if case .keepsMoving(let item, _) = insight.kind {
+                        Button {
+                            store.dismiss(insight)
+                            editorTarget = .edit(item)
+                        } label: {
+                            Text("Pick a time")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(Theme.primary, in: Capsule())
+                                .foregroundStyle(Theme.onPrimary)
+                        }
+                        Button {
+                            store.dismiss(insight)
+                            store.drop(item)
+                            Haptics.light()
+                        } label: {
+                            Text("Let it go")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(Theme.surfaceSecondary, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Theme.outline))
+                                .foregroundStyle(Theme.text)
+                        }
+                    }
+                    Button {
+                        store.dismiss(insight)
+                        refreshInsight()
+                    } label: {
+                        Text(insight.isNews ? "Nice" : "Not now")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .foregroundStyle(Theme.primary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Theme.surface)
         }
     }
 
