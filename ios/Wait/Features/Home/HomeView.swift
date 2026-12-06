@@ -17,6 +17,8 @@ struct HomeView: View {
     @State private var picked: CaptureResult?
     /// Something wait. noticed (Patterns), one at a time.
     @State private var insight: Patterns.Insight?
+    /// "Too much? Pick 3 for me."
+    @State private var showsPickThree = false
 
     private static let plansShown = 6
 
@@ -147,6 +149,12 @@ struct HomeView: View {
             CaptureView(start: request.start)
                 .environment(store)
                 .environment(SyncService.shared)
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showsPickThree) {
+            PickThreeView(now: Date())
+                .environment(store)
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showsSomeday) {
@@ -383,6 +391,22 @@ struct HomeView: View {
                     if let progress = Today.progress(agenda) {
                         ProgressRing(progress: progress)
                     }
+                }
+                // Only when there's enough on my plate for choosing to be the hard part.
+                if PickThree.candidates(store.items, now: now, calendar: .current).count >= 3 {
+                    Button {
+                        showsPickThree = true
+                    } label: {
+                        Label("Too much? Pick 3 for me", systemImage: "sparkles")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Theme.primarySoft, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.outline))
+                            .foregroundStyle(Theme.onPrimarySoft)
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.top, 2)
                 }
             }
             .listRowBackground(Color.clear)
