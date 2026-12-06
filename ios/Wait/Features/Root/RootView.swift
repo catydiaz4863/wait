@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The three tabs, plus the "app woke up" housekeeping they all share.
+/// The four tabs, plus the "app woke up" housekeeping they all share.
 struct RootView: View {
     enum Tab: Hashable {
-        case home, calendar, lists
+        case home, calendar, lists, habits
     }
 
     @Environment(ItemStore.self) private var store
@@ -22,6 +22,9 @@ struct RootView: View {
             ListsView()
                 .tabItem { Label("Lists", systemImage: "list.bullet.rectangle") }
                 .tag(Tab.lists)
+            HabitsView(now: now)
+                .tabItem { Label("Habits", systemImage: "leaf") }
+                .tag(Tab.habits)
         }
         .tint(Theme.activeNavigation)
         .task {

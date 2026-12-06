@@ -133,17 +133,25 @@ struct ListIcon: View {
     }
 }
 
-private struct TemplateTile: View {
+/// A "start one" tile, in Lists and Habits.
+struct TemplateTile: View {
     let title: String
+    /// An SF Symbol, used when there's no emoji.
     let icon: String
+    var emoji: String? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.primary)
+                if let emoji {
+                    Text(emoji)
+                        .font(.title2)
+                } else {
+                    Image(systemName: icon)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                }
                 Text(title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.text)

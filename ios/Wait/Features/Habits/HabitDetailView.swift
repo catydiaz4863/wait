@@ -1,9 +1,30 @@
 import SwiftUI
 
-/// One habit: this week (tap a day to log or undo it), how it's going, all time,
-/// and logging a day further back.
+/// A habit's own sheet, opened from Home.
 struct HabitSheet: View {
     let habitId: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            HabitDetailView(habitId: habitId, allowsEditing: false)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+        }
+        .tint(Theme.primary)
+    }
+}
+
+/// One habit: this week (tap a day to log or undo it), how it's going, all time,
+/// and logging a day further back. Pushed in the Habits tab, or in HabitSheet.
+struct HabitDetailView: View {
+    let habitId: String
+    /// Editing lives in the Habits tab; Home's sheet only logs and shows progress.
+    var allowsEditing = true
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -11,30 +32,24 @@ struct HabitSheet: View {
     @State private var otherDay = Date()
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let habit = store.habits.first(where: { $0.id == habitId }) {
-                    content(habit, store.progress(habit))
-                } else {
-                    // Deleted from the editor.
-                    Color.clear.onAppear { dismiss() }
-                }
+        Group {
+            if let habit = store.habits.first(where: { $0.id == habitId }) {
+                content(habit, store.progress(habit))
+            } else {
+                // Deleted from the editor.
+                Color.clear.onAppear { dismiss() }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.background)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if let habit = store.habits.first(where: { $0.id == habitId }) {
-                        Button("Edit") { editing = .edit(habit) }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if allowsEditing, let habit = store.habits.first(where: { $0.id == habitId }) {
+                    Button("Edit") { editing = .edit(habit) }
                 }
             }
         }
-        .tint(Theme.primary)
         .sheet(item: $editing) { target in
             HabitEditorView(target: target)
                 .environment(store)

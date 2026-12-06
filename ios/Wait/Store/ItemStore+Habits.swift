@@ -4,7 +4,7 @@ import GRDB
 /// Habits and check-ins. Not items: no events, no notifications, no calendar.
 /// See Logic/Habits.swift.
 extension ItemStore {
-    /// At most this many on Home, so the row stays a glance.
+    /// Home shows the first this many, so the row stays a glance (the Habits tab has all).
     static let habitLimit = 5
 
     @discardableResult

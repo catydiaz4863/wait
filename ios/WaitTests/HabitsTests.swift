@@ -119,6 +119,17 @@ final class HabitsTests: XCTestCase {
         XCTAssertEqual(Habits.message(thisWeek: 0, target: 3, lastWeek: 3, best: 3), "New week. Any day counts.")
     }
 
+    func testWinsAddUpAcrossHabits() {
+        let gym = progress(habit(3), gymDays)  // 2 this week, 17 all time, 🌳
+        let plants = progress(habit(1, since: (12, 6)), [(12, 7)])  // met this week
+        let summary = Habits.summary([gym, plants])
+        XCTAssertEqual(summary, Habits.Summary(thisWeek: 3, onTrack: 1, habits: 2, allTime: 18, routines: 1,
+                                               madeHabits: 0))
+        XCTAssertEqual(Habits.summary([]).allTime, 0)
+        XCTAssertEqual(HabitsView.stagesLine(summary), "🌳 1 part of your routine")
+        XCTAssertNil(HabitsView.stagesLine(Habits.summary([plants])))
+    }
+
     func testRhythmLabels() {
         XCTAssertEqual(habit(1).rhythm, "Once a week")
         XCTAssertEqual(habit(3).rhythm, "3× a week")

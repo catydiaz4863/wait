@@ -158,6 +158,31 @@ enum Habits {
         return "\(left) more this week, any \(left == 1 ? "day" : "days")."
     }
 
+    // MARK: - Wins, across all habits
+
+    struct Summary: Equatable {
+        /// Check-ins this week, all habits together.
+        let thisWeek: Int
+        /// Habits whose goal is met this week.
+        let onTrack: Int
+        let habits: Int
+        /// Every check-in ever. Only goes up.
+        let allTime: Int
+        /// At 🌳 or ⭐.
+        let routines: Int
+        let madeHabits: Int
+    }
+
+    static func summary(_ progresses: [Progress]) -> Summary {
+        Summary(
+            thisWeek: progresses.reduce(0) { $0 + $1.thisWeek },
+            onTrack: progresses.filter(\.isDoneForTheWeek).count,
+            habits: progresses.count,
+            allTime: progresses.reduce(0) { $0 + $1.allTime },
+            routines: progresses.filter { $0.stage == .routine }.count,
+            madeHabits: progresses.filter { $0.stage == .habit }.count)
+    }
+
     // MARK: - Days and weeks
 
     /// The local day as "2026-12-09".

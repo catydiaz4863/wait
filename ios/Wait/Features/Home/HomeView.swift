@@ -91,7 +91,9 @@ struct HomeView: View {
                     SectionTitle("Today")
                 }
 
-                HabitsSection(now: now)
+                if !store.habits.isEmpty {
+                    HabitsSection(now: now)
+                }
 
                 if !plans.isEmpty {
                     Section {

@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Home's habits row. Tap a habit when I did it today, tap again to undo; hold for
-/// more. Right after a tap, one kind line says how the week is going.
+/// Home's habits row, for logging only (adding and editing live in the Habits tab).
+/// Tap a habit when I did it today, tap again to undo. Right after a tap, one kind
+/// line says how the week is going. Hidden while I have no habits.
 struct HabitsSection: View {
     let now: Date
 
     @Environment(ItemStore.self) private var store
     @State private var opened: Habit?
-    @State private var editing: HabitEditorView.Target?
     /// The habit I just checked, so the line under the row can talk about it.
     @State private var lastLogged: String?
     /// Reached ⭐ for the first time.
@@ -16,36 +16,15 @@ struct HabitsSection: View {
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                if store.habits.isEmpty {
-                    Button { editing = .new } label: {
-                        Label("Start a habit", systemImage: "leaf")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.primary)
-                    }
-                    .buttonStyle(.borderless)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(store.habits.prefix(ItemStore.habitLimit)) { habit in
-                                chip(habit)
-                            }
-                            if store.habits.count < ItemStore.habitLimit {
-                                Button { editing = .new } label: {
-                                    Image(systemName: "plus")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(width: 44, height: 44)
-                                        .background(Theme.surfaceSecondary, in: Circle())
-                                        .overlay(Circle().strokeBorder(Theme.outline))
-                                        .foregroundStyle(Theme.text)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("New habit")
-                            }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.habits.prefix(ItemStore.habitLimit)) { habit in
+                            chip(habit)
                         }
-                        .padding(.vertical, 2)
                     }
-                    footer
+                    .padding(.vertical, 2)
                 }
+                footer
             }
             .padding(.vertical, 4)
             .listRowBackground(Theme.surface)
@@ -53,10 +32,6 @@ struct HabitsSection: View {
                 HabitSheet(habitId: habit.id)
                     .environment(store)
                     .presentationDragIndicator(.visible)
-            }
-            .sheet(item: $editing) { target in
-                HabitEditorView(target: target)
-                    .environment(store)
             }
         } header: {
             SectionTitle("Habits")
@@ -93,9 +68,6 @@ struct HabitsSection: View {
         .contextMenu {
             Button { opened = habit } label: {
                 Label("How it's going", systemImage: "chart.line.uptrend.xyaxis")
-            }
-            Button { editing = .edit(habit) } label: {
-                Label("Edit", systemImage: "pencil")
             }
         }
         .accessibilityLabel("\(habit.name), \(progress.thisWeek) of \(progress.target) this week")
