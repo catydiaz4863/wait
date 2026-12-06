@@ -8,9 +8,9 @@ extension ItemStore {
     /// Insights I haven't waved off, most useful first.
     func insights(now: Date = Date(), calendar: Calendar = .current,
                   defaults: UserDefaults = .standard) -> [Patterns.Insight] {
-        let since = calendar.date(byAdding: .day, value: -Patterns.lookBackDays, to: now) ?? now
+        // Only moves matter here; Patterns picks the time window itself.
         let events = (try? database.dbQueue.read { db in
-            try ItemEvent.filter(Column("at") >= since).fetchAll(db)
+            try ItemEvent.filter(Column("kind") == ItemEvent.Kind.rescheduled.rawValue).fetchAll(db)
         }) ?? []
         let dismissed = Set(defaults.stringArray(forKey: Self.dismissedKey) ?? [])
         return Patterns.insights(items: items, events: events, now: now, calendar: calendar)

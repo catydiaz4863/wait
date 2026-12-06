@@ -80,9 +80,11 @@ final class PatternsTests: XCTestCase {
             moving.startAt = TestClock.day(day)
             store.update(moving)
         }
-        let insight = try XCTUnwrap(store.insights(now: Date(), calendar: calendar, defaults: defaults).first)
+        let soon = Date().addingTimeInterval(60)  // the moves were just logged with the real clock
+        let insight = try XCTUnwrap(store.insights(now: soon, calendar: calendar, defaults: defaults).first)
+        XCTAssertEqual(insight.kind, .keepsMoving(store.items[0], times: 3))
         store.dismiss(insight, defaults: defaults)
-        XCTAssertTrue(store.insights(now: Date(), calendar: calendar, defaults: defaults).isEmpty)
+        XCTAssertTrue(store.insights(now: soon, calendar: calendar, defaults: defaults).isEmpty)
     }
 
     // MARK: Good news
