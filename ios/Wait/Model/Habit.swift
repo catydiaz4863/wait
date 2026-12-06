@@ -1,0 +1,56 @@
+import Foundation
+import GRDB
+
+/// Something I'm trying to make a routine: "Gym, 3 times a week", "Water the plants,
+/// every day". Not an item: it never has a time, never shows on the calendar, and
+/// never goes overdue. Progress is counted by the week, so any days work and a
+/// missed day never breaks anything. See Logic/Habits.swift and docs/PRD.md.
+struct Habit: Identifiable, Equatable, Codable {
+    var id: String = UUID().uuidString
+    var name: String
+    var emoji: String = "✨"
+    /// Times a week I'm going for, 1–7 (7 = every day).
+    var perWeek: Int = 3
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+    var deletedAt: Date?
+
+    static let perWeekRange = 1...7
+
+    /// "3× a week", "Every day".
+    var rhythm: String {
+        perWeek >= 7 ? "Every day" : perWeek == 1 ? "Once a week" : "\(perWeek)× a week"
+    }
+}
+
+/// "I did it" for one habit on one day. One per habit and day: the id is built from
+/// both, so two phones logging the same day make the same record. Undoing a check
+/// soft-deletes it, so the undo syncs too.
+struct HabitCheck: Identifiable, Equatable, Codable {
+    var id: String
+    var habitId: String
+    /// The local day, "2026-12-09".
+    var day: String
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+    var deletedAt: Date?
+
+    init(habitId: String, day: String, now: Date = Date()) {
+        self.id = Self.id(habitId: habitId, day: day)
+        self.habitId = habitId
+        self.day = day
+        self.createdAt = now
+        self.updatedAt = now
+    }
+
+    static func id(habitId: String, day: String) -> String { "\(habitId)_\(day)" }
+}
+
+// Like items, the sync flag lives in a `needsSync` column only.
+extension Habit: FetchableRecord, PersistableRecord {
+    static let databaseTableName = "habit"
+}
+
+extension HabitCheck: FetchableRecord, PersistableRecord {
+    static let databaseTableName = "habitCheck"
+}

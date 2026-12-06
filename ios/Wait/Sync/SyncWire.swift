@@ -11,7 +11,7 @@ enum SyncWire {
         let records: [RecordPush]
     }
 
-    /// A list, list entry or memory, as the backend's generic `record`.
+    /// A list, list entry, memory, habit or habit check, as the backend's generic `record`.
     struct RecordPush: Encodable {
         let kind: String
         let id: String
@@ -44,6 +44,8 @@ enum SyncWire {
         let list: ItemList?
         let entry: ListEntry?
         let memory: Memory?
+        let habit: Habit?
+        let habitCheck: HabitCheck?
 
         private enum CodingKeys: String, CodingKey { case kind, data }
 
@@ -53,6 +55,8 @@ enum SyncWire {
             list = kind == "list" ? try? c.decode(ItemList.self, forKey: .data) : nil
             entry = kind == "listEntry" ? try? c.decode(ListEntry.self, forKey: .data) : nil
             memory = kind == "memory" ? try? c.decode(Memory.self, forKey: .data) : nil
+            habit = kind == "habit" ? try? c.decode(Habit.self, forKey: .data) : nil
+            habitCheck = kind == "habitCheck" ? try? c.decode(HabitCheck.self, forKey: .data) : nil
         }
     }
 
@@ -79,6 +83,8 @@ enum SyncWire {
         var lists: [ItemList] { records?.compactMap(\.list) ?? [] }
         var entries: [ListEntry] { records?.compactMap(\.entry) ?? [] }
         var memories: [Memory] { records?.compactMap(\.memory) ?? [] }
+        var habits: [Habit] { records?.compactMap(\.habit) ?? [] }
+        var habitChecks: [HabitCheck] { records?.compactMap(\.habitCheck) ?? [] }
     }
 
     static func request(since: Int, pending: PendingChanges) -> Request {
@@ -98,6 +104,10 @@ enum SyncWire {
                 RecordPush(kind: "listEntry", id: entry.id, updatedAt: entry.updatedAt, deletedAt: entry.deletedAt, data: entry)
             } + pending.memories.map { memory in
                 RecordPush(kind: "memory", id: memory.id, updatedAt: memory.updatedAt, deletedAt: memory.deletedAt, data: memory)
+            } + pending.habits.map { habit in
+                RecordPush(kind: "habit", id: habit.id, updatedAt: habit.updatedAt, deletedAt: habit.deletedAt, data: habit)
+            } + pending.habitChecks.map { check in
+                RecordPush(kind: "habitCheck", id: check.id, updatedAt: check.updatedAt, deletedAt: check.deletedAt, data: check)
             })
     }
 

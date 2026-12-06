@@ -91,6 +91,8 @@ struct HomeView: View {
                     SectionTitle("Today")
                 }
 
+                HabitsSection(now: now)
+
                 if !plans.isEmpty {
                     Section {
                         ForEach(plans.prefix(Self.plansShown)) { item in

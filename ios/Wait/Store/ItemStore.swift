@@ -14,6 +14,9 @@ final class ItemStore {
     private(set) var entries: [ListEntry] = []
     /// What wait. knows about me (deleted ones left out). See ItemStore+Memory.
     private(set) var memories: [Memory] = []
+    /// Habits I'm building and the days I did them (deleted ones left out). See ItemStore+Habits.
+    private(set) var habits: [Habit] = []
+    private(set) var habitChecks: [HabitCheck] = []
 
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
@@ -29,12 +32,14 @@ final class ItemStore {
 
     func reload() {
         do {
-            (items, lists, entries, memories) = try database.dbQueue.read { db in
+            (items, lists, entries, memories, habits, habitChecks) = try database.dbQueue.read { db in
                 (
                     try Item.filter(Column("deletedAt") == nil).fetchAll(db),
                     try ItemList.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                     try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
-                    try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
+                    try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                    try Habit.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                    try HabitCheck.filter(Column("deletedAt") == nil).order(Column("day")).fetchAll(db)
                 )
             }
         } catch {

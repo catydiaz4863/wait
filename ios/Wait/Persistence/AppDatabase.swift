@@ -136,6 +136,28 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v8-habits") { db in
+            try db.create(table: "habit") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("emoji", .text).notNull()
+                t.column("perWeek", .integer).notNull()
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+            try db.create(table: "habitCheck") { t in
+                t.primaryKey("id", .text)
+                t.column("habitId", .text).notNull().indexed()
+                t.column("day", .text).notNull()
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+        }
+
         return migrator
     }
 }

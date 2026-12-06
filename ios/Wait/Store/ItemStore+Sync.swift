@@ -8,11 +8,17 @@ struct PendingChanges {
     var lists: [ItemList] = []
     var entries: [ListEntry] = []
     var memories: [Memory] = []
+    var habits: [Habit] = []
+    var habitChecks: [HabitCheck] = []
 
-    var isEmpty: Bool { items.isEmpty && events.isEmpty && lists.isEmpty && entries.isEmpty && memories.isEmpty }
+    /// The backend takes at most this many records (lists, entries, memories, habits,
+    /// check-ins) in one sync; see MAX_ITEMS_PER_SYNC in backend/src/index.ts.
+    static let recordLimit = 1000
+
+    var recordCount: Int { lists.count + entries.count + memories.count + habits.count + habitChecks.count }
+    var isEmpty: Bool { items.isEmpty && events.isEmpty && recordCount == 0 }
     /// Hit a batch limit: there may be more to send.
-    var wasFull: Bool { items.count >= 500 || events.count >= 2000 || lists.count >= 200 || entries.count >= 800
-        || memories.count >= 200 }
+    var wasFull: Bool { items.count >= 500 || events.count >= 2000 || recordCount >= Self.recordLimit }
 }
 
 /// The store's side of sync. Rows carry a `needsSync` flag (database column only):
@@ -21,22 +27,35 @@ extension ItemStore {
     /// Changed items (deleted ones included) and new events, oldest events first.
     func pendingChanges(itemLimit: Int = 500, eventLimit: Int = 2000) -> PendingChanges {
         do {
-            return try database.dbQueue.read { db in
-                PendingChanges(
+            return try database.dbQueue.read { db -> PendingChanges in
+                var pending = PendingChanges(
                     items: try Item.fetchAll(
                         db, sql: "SELECT * FROM item WHERE needsSync = 1 LIMIT ?", arguments: [itemLimit]),
                     events: try ItemEvent.fetchAll(
                         db, sql: "SELECT * FROM itemEvent WHERE needsSync = 1 ORDER BY rowid LIMIT ?",
-                        arguments: [eventLimit]),
-                    lists: try ItemList.fetchAll(db, sql: "SELECT * FROM itemList WHERE needsSync = 1 LIMIT 200"),
-                    entries: try ListEntry.fetchAll(db, sql: "SELECT * FROM listEntry WHERE needsSync = 1 LIMIT 800"),
-                    memories: try Memory.fetchAll(db, sql: "SELECT * FROM memory WHERE needsSync = 1 LIMIT 200")
-                )
+                        arguments: [eventLimit]))
+                // Records share one budget, so a sync never sends more than the backend takes.
+                pending.lists = try Self.unsynced(ItemList.self, room: PendingChanges.recordLimit, db)
+                pending.entries = try Self.unsynced(ListEntry.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+                pending.memories = try Self.unsynced(Memory.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+                pending.habits = try Self.unsynced(Habit.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+                pending.habitChecks = try Self.unsynced(
+                    HabitCheck.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+                return pending
             }
         } catch {
             print("wait.: failed to read pending changes: \(error)")
             return PendingChanges()
         }
+    }
+
+    /// Up to `room` rows of one record kind that the server doesn't have yet.
+    private static func unsynced<Record: FetchableRecord & TableRecord>(
+        _ type: Record.Type, room: Int, _ db: Database
+    ) throws -> [Record] {
+        guard room > 0 else { return [] }
+        return try Record.fetchAll(
+            db, sql: "SELECT * FROM \(Record.databaseTableName) WHERE needsSync = 1 LIMIT ?", arguments: [room])
     }
 
     var hasPendingChanges: Bool {
@@ -48,6 +67,8 @@ extension ItemStore {
                          + (SELECT COUNT(*) FROM itemList WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM listEntry WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM memory WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM habit WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM habitCheck WHERE needsSync = 1)
                     """)
             }
             return (count ?? 0) > 0
@@ -83,6 +104,16 @@ extension ItemStore {
                         sql: "UPDATE memory SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [memory.id, memory.updatedAt])
                 }
+                for habit in pending.habits {
+                    try db.execute(
+                        sql: "UPDATE habit SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [habit.id, habit.updatedAt])
+                }
+                for check in pending.habitChecks {
+                    try db.execute(
+                        sql: "UPDATE habitCheck SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [check.id, check.updatedAt])
+                }
             }
         } catch {
             print("wait.: failed to mark synced: \(error)")
@@ -98,6 +129,8 @@ extension ItemStore {
                 try db.execute(sql: "UPDATE itemList SET needsSync = 1")
                 try db.execute(sql: "UPDATE listEntry SET needsSync = 1")
                 try db.execute(sql: "UPDATE memory SET needsSync = 1")
+                try db.execute(sql: "UPDATE habit SET needsSync = 1")
+                try db.execute(sql: "UPDATE habitCheck SET needsSync = 1")
             }
         } catch {
             print("wait.: failed to mark everything for sync: \(error)")
@@ -110,7 +143,8 @@ extension ItemStore {
     func applyRemote(
         items remoteItems: [Item], events remoteEvents: [ItemEvent],
         lists remoteLists: [ItemList] = [], entries remoteEntries: [ListEntry] = [],
-        memories remoteMemories: [Memory] = []
+        memories remoteMemories: [Memory] = [], habits remoteHabits: [Habit] = [],
+        habitChecks remoteChecks: [HabitCheck] = []
     ) -> Bool {
         let changed: Bool
         do {
@@ -140,6 +174,12 @@ extension ItemStore {
                     if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
                 }
                 for remote in remoteMemories {
+                    if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
+                }
+                for remote in remoteHabits {
+                    if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
+                }
+                for remote in remoteChecks {
                     if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
                 }
                 return changed
@@ -177,6 +217,8 @@ extension ItemStore {
             let lists: [ItemList]
             let listEntries: [ListEntry]
             let memories: [Memory]
+            let habits: [Habit]
+            let habitChecks: [HabitCheck]
         }
         let export = try database.dbQueue.read { db in
             Export(
@@ -185,7 +227,9 @@ extension ItemStore {
                 events: try ItemEvent.fetchAll(db, sql: "SELECT * FROM itemEvent ORDER BY rowid"),
                 lists: try ItemList.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                 listEntries: try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
-                memories: try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db))
+                memories: try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                habits: try Habit.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                habitChecks: try HabitCheck.filter(Column("deletedAt") == nil).order(Column("day")).fetchAll(db))
         }
         let encoder = SyncWire.makeEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
