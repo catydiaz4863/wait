@@ -28,6 +28,20 @@ final class ThemeTests: XCTestCase {
         }
     }
 
+    func testMoreContrastLightensTheSoftColors() {
+        let regular = Theme.Tokens.light(Theme.Name.sage.high)
+        let airy = Theme.Tokens.light(Theme.Name.sage.high, airy: true)
+        func lightness(_ c: UInt32) -> UInt32 { ((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF) }
+        XCTAssertGreaterThan(lightness(airy.brandSurface), lightness(regular.brandSurface))
+        XCTAssertGreaterThan(lightness(airy.chip), lightness(regular.chip))
+        XCTAssertEqual(airy.accent, regular.accent)  // the deep color stays deep
+    }
+
+    func testStartsInLightMode() {
+        let defaults = UserDefaults(suiteName: "ThemeTests.\(UUID())")!
+        XCTAssertEqual(ThemeSettings(defaults: defaults).appearance, .light)
+    }
+
     func testChoiceIsRemembered() {
         let defaults = UserDefaults(suiteName: "ThemeTests.\(UUID())")!
         XCTAssertEqual(ThemeSettings(defaults: defaults).choice, .rose)

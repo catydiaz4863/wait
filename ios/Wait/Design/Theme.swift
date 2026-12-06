@@ -36,7 +36,7 @@ enum Theme {
         return Color(UIColor { traits in
             let high = moreContrast || traits.accessibilityContrast == .high
             let palette = high ? choice.high : choice.regular
-            let tokens = traits.userInterfaceStyle == .dark ? Tokens.dark(palette) : Tokens.light(palette)
+            let tokens = traits.userInterfaceStyle == .dark ? Tokens.dark(palette) : Tokens.light(palette, airy: high)
             return UIColor(hex: tokens[keyPath: token])
         })
     }
@@ -85,11 +85,15 @@ enum Theme {
     struct Tokens: Equatable {
         let background, surface, text, secondaryText, accent, onAccent, brandSurface, chip, secondaryAction, border: UInt32
 
-        static func light(_ p: Palette) -> Tokens {
-            Tokens(background: p.background, surface: p.surface, text: p.text, secondaryText: p.secondaryText,
-                   accent: p.primary, onAccent: p.background, brandSurface: p.accent,
-                   chip: mix(p.accent, 0xFFFFFF, 0.45),
-                   secondaryAction: mix(p.primary, p.muted, 0.35), border: p.border)
+        /// `airy` (more contrast): the soft colors are lifted most of the way to white,
+        /// so the deep accent and dark text stand out against them.
+        static func light(_ p: Palette, airy: Bool = false) -> Tokens {
+            Tokens(background: airy ? mix(p.background, 0xFFFFFF, 0.6) : p.background,
+                   surface: p.surface, text: p.text, secondaryText: p.secondaryText,
+                   accent: p.primary, onAccent: airy ? 0xFFFFFF : p.background,
+                   brandSurface: airy ? mix(p.accent, 0xFFFFFF, 0.55) : p.accent,
+                   chip: mix(p.accent, 0xFFFFFF, airy ? 0.7 : 0.45),
+                   secondaryAction: mix(p.primary, p.muted, airy ? 0.15 : 0.35), border: p.border)
         }
 
         /// The text color becomes the background, lifted a little for cards; the soft
@@ -121,6 +125,7 @@ final class ThemeSettings {
 
     private static let choiceKey = "themeName"
     private static let contrastKey = "themeMoreContrast"
+    private static let appearanceKey = "themeAppearance"
     private let defaults: UserDefaults
 
     var choice: Theme.Name {
@@ -129,11 +134,37 @@ final class ThemeSettings {
     var moreContrast: Bool {
         didSet { defaults.set(moreContrast, forKey: Self.contrastKey) }
     }
+    /// Light by default: the dark versions are all one color.
+    var appearance: Appearance {
+        didSet { defaults.set(appearance.rawValue, forKey: Self.appearanceKey) }
+    }
+
+    enum Appearance: String, CaseIterable, Identifiable {
+        case light, dark, phone
+
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .light: return "Light"
+            case .dark: return "Dark"
+            case .phone: return "Like my phone"
+            }
+        }
+        /// Nil follows the phone's setting.
+        var scheme: ColorScheme? {
+            switch self {
+            case .light: return .light
+            case .dark: return .dark
+            case .phone: return nil
+            }
+        }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         choice = defaults.string(forKey: Self.choiceKey).flatMap(Theme.Name.init) ?? .rose
         moreContrast = defaults.bool(forKey: Self.contrastKey)
+        appearance = defaults.string(forKey: Self.appearanceKey).flatMap(Appearance.init) ?? .light
     }
 }
 

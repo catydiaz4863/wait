@@ -22,17 +22,20 @@ struct ThemeSection: View {
                 }
             }
             .padding(.vertical, 6)
+            Picker("Mode", selection: $settings.appearance) {
+                ForEach(ThemeSettings.Appearance.allCases) { Text($0.label).tag($0) }
+            }
             Toggle("More contrast", isOn: $settings.moreContrast)
         } header: {
             Text("Look")
         } footer: {
-            Text("Also turns on by itself with iOS's Increase Contrast.")
+            Text("More contrast makes the soft colors lighter and the text and accents deeper. It also turns on by itself with iOS's Increase Contrast.")
         }
     }
 
     private func swatch(_ name: Theme.Name) -> some View {
         let palette = settings.moreContrast ? name.high : name.regular
-        let tokens = scheme == .dark ? Theme.Tokens.dark(palette) : Theme.Tokens.light(palette)
+        let tokens = scheme == .dark ? Theme.Tokens.dark(palette) : Theme.Tokens.light(palette, airy: settings.moreContrast)
         let selected = settings.choice == name
         return VStack(spacing: 6) {
             ZStack {

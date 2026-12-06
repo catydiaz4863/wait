@@ -6,9 +6,19 @@ struct WaitApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(ItemStore.shared)
-                .environment(SyncService.shared)
+            ThemedRoot()
         }
+    }
+}
+
+/// The app in the Light / Dark mode picked in Settings → Look.
+private struct ThemedRoot: View {
+    private let theme = ThemeSettings.shared
+
+    var body: some View {
+        RootView()
+            .environment(ItemStore.shared)
+            .environment(SyncService.shared)
+            .preferredColorScheme(theme.appearance.scheme)
     }
 }
