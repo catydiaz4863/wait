@@ -154,7 +154,7 @@ struct HomeView: View {
         .sheet(isPresented: $showsPickThree) {
             PickThreeView(now: Date())
                 .environment(store)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showsSomeday) {

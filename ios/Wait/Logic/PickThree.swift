@@ -33,6 +33,21 @@ enum PickThree {
         let minutes: Int
         let reason: String
         var id: String { item.id }
+
+        /// The reason as a sentence, so it's clear why this one: "It's due today."
+        var why: String { PickThree.why(reason) }
+    }
+
+    static func why(_ reason: String) -> String {
+        switch reason {
+        case "Overdue": return "It's overdue. Getting it off your plate will feel good."
+        case "Due today": return "It's due today."
+        case "Has to happen": return "You marked it as has to happen."
+        case "Money": return "Money things get more stressful the longer they wait."
+        case "Quick win": return "It's quick, an easy way to get going."
+        case "Been waiting a while": return "It's been on your list for a while."
+        default: return "It fits the time you have."
+        }
     }
 
     /// How much time I have right now: until my next plan (minus 15 minutes to get

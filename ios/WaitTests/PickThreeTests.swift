@@ -82,6 +82,8 @@ final class PickThreeTests: XCTestCase {
         XCTAssertEqual(result.map(\.item.title), ["Call landlord", "Do taxes", "Return library books"])
         XCTAssertEqual(result.map(\.reason), ["Due today", "Has to happen", "Overdue"])
         XCTAssertEqual(result.map(\.minutes), [10, 60, 30])
+        XCTAssertEqual(result.first?.why, "It's due today.")
+        XCTAssertEqual(PickThree.why("Fits your time"), "It fits the time you have.")
     }
 
     func testOnlyWhatFitsTheTime() {

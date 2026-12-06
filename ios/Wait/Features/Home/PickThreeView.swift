@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// "Too much? Pick 3 for me": just these, everything else can wait.
+/// "Too much? Pick 3 for me": the whole list can wait; do these 3, one at a time.
+/// One big card says what to do right now and why, with "I did it" and "Skip this one".
+/// The other two wait underneath; finished ones collapse into "Done".
 struct PickThreeView: View {
     let now: Date
 
@@ -8,158 +10,265 @@ struct PickThreeView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var time: PickThree.Time = .auto
     @State private var energy: PickThree.Energy = .okay
-    /// Shown until I ask for new ones, so checking one off doesn't make it vanish.
+    /// Kept until I ask for new ones, so finishing one doesn't reshuffle the rest.
     @State private var picks: [PickThree.Pick] = []
-    /// "Not this one", and the ones I finished, so "3 more" brings new things.
+    /// Ids I finished, in order.
+    @State private var finished: [String] = []
+    /// "Skip this one" and earlier rounds, so new picks are new things.
     @State private var skipped: Set<String> = []
-    @State private var done: Set<String> = []
+    @State private var showsOptions = false
 
-    private var window: PickThree.Window {
-        PickThree.window(items: store.items, now: now, hours: store.dayHours(now: now), calendar: .current)
+    private var current: PickThree.Pick? { picks.first { !finished.contains($0.id) } }
+    private var upcoming: [PickThree.Pick] {
+        picks.filter { !finished.contains($0.id) }.dropFirst().map { $0 }
     }
+    private var done: [PickThree.Pick] { finished.compactMap { id in picks.first { $0.id == id } } }
+    private var allDone: Bool { !picks.isEmpty && current == nil }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(picks.isEmpty ? "Nothing fits right now" : allDone ? "That's it. You did it." : "Just these.")
-                            .font(.title2.weight(.bold))
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    intro
+                    if let current {
+                        nowCard(current)
+                    } else if allDone {
+                        finishedCard
+                    } else {
+                        nothingFitsCard
                     }
-                    .padding(.vertical, 4)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
+                    if !upcoming.isEmpty { thenList }
+                    if !done.isEmpty { doneList }
+                    options
                 }
-
-                if !picks.isEmpty {
-                    Section {
-                        ForEach(Array(picks.enumerated()), id: \.element.id) { index, pick in
-                            row(pick, number: index + 1)
-                        }
-                    } footer: {
-                        Text(allDone ? "" : "Everything else can wait. Swipe one away if it's not happening.")
-                    }
-                }
-
-                if allDone || picks.isEmpty {
-                    Section {
-                        Button {
-                            skipped.formUnion(done)
-                            refresh()
-                        } label: {
-                            Text(picks.isEmpty ? "Try again" : "Pick 3 more")
-                                .font(.body.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(Theme.primary, in: Capsule())
-                                .foregroundStyle(Theme.onPrimary)
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                    }
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("How much time?")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.secondaryText)
-                        ChipPicker(options: PickThree.Time.choices, selection: $time, label: timeLabel)
-                        Text("How are you feeling?")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.secondaryText)
-                        ChipPicker(options: PickThree.Energy.allCases, selection: $energy, label: \.label)
-                    }
-                    .padding(.vertical, 6)
-                    .listRowBackground(Theme.surface)
-                }
+                .padding(20)
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.background)
             .foregroundStyle(Theme.text)
-            .navigationTitle("Get your shit together")
+            .navigationTitle("Pick 3 for me")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
             }
-            .onAppear(perform: refresh)
+            .onAppear { refresh() }
             .onChange(of: time) { refresh() }
             .onChange(of: energy) { refresh() }
         }
         .tint(Theme.primary)
     }
 
-    private var allDone: Bool {
-        !picks.isEmpty && picks.allSatisfy { done.contains($0.id) }
+    // MARK: - Pieces
+
+    /// Why I'm here and what this is.
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(allDone ? "You did it." : "Let's get your shit together.")
+                .font(.title2.weight(.bold))
+            Text(introText)
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if !picks.isEmpty {
+                StepDots(total: picks.count, done: finished.count)
+                    .padding(.top, 4)
+            }
+        }
     }
 
-    private var subtitle: String {
-        if picks.isEmpty {
-            return energy == .low
-                ? "Nothing small enough on your list. Rest is allowed too."
-                : "Nothing on your list fits this much time. Try more time, or enjoy the break."
-        }
-        if allDone { return "Take a breath. Want three more, or are you good?" }
-        if case .auto = time {
-            let current = self.window
-            if current.minutes < 15, let plan = current.before {
-                return "\(plan.title) is coming up, so here's something quick."
+    private var introText: String {
+        if allDone { return "\(done.count) off your plate. Everything else can still wait." }
+        if picks.isEmpty { return "" }
+        let count = picks.count == 1 ? "1 thing" : "\(picks.count) things"
+        return "Your whole list can wait. I picked \(count) that fit your time. Do them one at a time, starting here."
+    }
+
+    /// The one thing to do right now.
+    private func nowCard(_ pick: PickThree.Pick) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("RIGHT NOW · \(finished.count + 1) OF \(picks.count)")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.onComplementary)
+            Text(pick.item.title)
+                .font(.title3.weight(.bold))
+                .fixedSize(horizontal: false, vertical: true)
+            Label {
+                Text("\(PickThree.label(minutes: pick.minutes)). \(pick.why)")
+            } icon: {
+                Image(systemName: "lightbulb")
             }
-            return PickThree.describe(current) + " Start with the first one."
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Button { finish(pick) } label: {
+                Label("I did it", systemImage: "checkmark")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(Theme.primary, in: Capsule())
+                    .foregroundStyle(Theme.onPrimary)
+            }
+            .buttonStyle(.plain)
+
+            Button { skip(pick) } label: {
+                Text("Skip this one")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .foregroundStyle(Theme.primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Swaps it for something else. It stays on your list.")
         }
-        return "Start with the first one."
+        .padding(18)
+        .background(Theme.complementarySoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.outline))
+    }
+
+    private var finishedCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Take a breath. Want 3 more, or are you good for now?")
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                skipped.formUnion(finished)
+                refresh()
+            } label: {
+                Text("Pick 3 more")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(Theme.primary, in: Capsule())
+                    .foregroundStyle(Theme.onPrimary)
+            }
+            .buttonStyle(.plain)
+            Button { dismiss() } label: {
+                Text("I'm good")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .foregroundStyle(Theme.primary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(18)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.border))
+    }
+
+    private var nothingFitsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Nothing fits right now")
+                .font(.headline)
+            Text(energy == .low
+                 ? "Nothing on your list is small enough. Rest is allowed too."
+                 : "Nothing on your list fits this much time. Try more time below, or enjoy the break.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.border))
+    }
+
+    /// What comes after this one.
+    private var thenList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("THEN")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.secondaryText)
+            ForEach(upcoming) { pick in
+                HStack(spacing: 12) {
+                    Image(systemName: "circle")
+                        .foregroundStyle(Theme.icon)
+                    Text(pick.item.title)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Text(PickThree.label(minutes: pick.minutes))
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .font(.subheadline)
+            }
+        }
+    }
+
+    /// Finished this round; tap to undo.
+    private var doneList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("DONE")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.secondaryText)
+            ForEach(done) { pick in
+                Button { undo(pick) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.primary)
+                        Text(pick.item.title)
+                            .strikethrough()
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text("Undo")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.primary)
+                    }
+                    .font(.subheadline)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Time and energy, tucked away: the defaults are usually right.
+    private var options: some View {
+        DisclosureGroup(isExpanded: $showsOptions) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("How much time?")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                ChipPicker(options: PickThree.Time.choices, selection: $time, label: timeLabel)
+                Text("How are you feeling?")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                ChipPicker(options: PickThree.Energy.allCases, selection: $energy, label: \.label)
+            }
+            .padding(.top, 8)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Not right? Change time or energy")
+                    .font(.subheadline.weight(.semibold))
+                Text(optionsSummary)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.border))
+    }
+
+    private var optionsSummary: String {
+        let timeText: String
+        switch time {
+        case .auto:
+            timeText = PickThree.describe(
+                PickThree.window(items: store.items, now: now, hours: store.dayHours(now: now), calendar: .current))
+        case .minutes:
+            timeText = "Using \(timeLabel(time).lowercased())."
+        }
+        return timeText + (energy == .low ? " Low energy: small things only." : "")
     }
 
     private func timeLabel(_ time: PickThree.Time) -> String {
         switch time {
         case .auto: return "Until my next thing"
         case .minutes(let minutes): return minutes >= 180 ? "Lots" : minutes >= 60 ? "\(minutes / 60) h" : "\(minutes) min"
-        }
-    }
-
-    private func row(_ pick: PickThree.Pick, number: Int) -> some View {
-        let isDone = done.contains(pick.id)
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Button {
-                toggle(pick)
-            } label: {
-                Image(systemName: isDone ? "checkmark.circle.fill" : "\(number).circle")
-                    .font(.title2)
-                    .foregroundStyle(isDone ? Theme.primary : Theme.icon)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isDone ? "Mark as not done" : "Mark as done")
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(pick.item.title)
-                    .font(.body.weight(.semibold))
-                    .strikethrough(isDone)
-                    .foregroundStyle(isDone ? Theme.secondaryText : Theme.text)
-                Text("\(PickThree.label(minutes: pick.minutes)) · \(pick.reason)")
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 6)
-        .listRowBackground(Theme.surface)
-        .swipeActions(edge: .trailing) {
-            if !isDone {
-                Button {
-                    skipped.insert(pick.id)
-                    replace(pick)
-                } label: {
-                    Label("Not this one", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .tint(Theme.secondaryAction)
-            }
         }
     }
 
@@ -170,32 +279,53 @@ struct PickThreeView: View {
             picks = PickThree.picks(
                 store.items, time: time, energy: energy, skipping: skipped,
                 now: now, hours: store.dayHours(now: now), calendar: .current)
-            done = []
+            finished = []
         }
     }
 
-    /// Swaps one pick for the next best that isn't already showing.
-    private func replace(_ pick: PickThree.Pick) {
+    private func finish(_ pick: PickThree.Pick) {
+        if let item = store.items.first(where: { $0.id == pick.id }) {
+            ItemRowActions.complete(item, store: store)
+        }
+        withAnimation(.snappy) { finished.append(pick.id) }
+    }
+
+    private func undo(_ pick: PickThree.Pick) {
+        if let item = store.items.first(where: { $0.id == pick.id }) { store.reopen(item) }
+        withAnimation(.snappy) { finished.removeAll { $0 == pick.id } }
+    }
+
+    /// Swaps this one for the next best thing that isn't showing. It stays on my list.
+    private func skip(_ pick: PickThree.Pick) {
+        skipped.insert(pick.id)
         let showing = Set(picks.map(\.id))
         let next = PickThree.picks(
             store.items, time: time, energy: energy, skipping: skipped.union(showing),
             now: now, hours: store.dayHours(now: now), calendar: .current).first
-        withAnimation {
-            if let index = picks.firstIndex(of: pick) {
-                if let next { picks[index] = next } else { picks.remove(at: index) }
-            }
+        Haptics.light()
+        withAnimation(.snappy) {
+            guard let index = picks.firstIndex(of: pick) else { return }
+            if let next { picks[index] = next } else { picks.remove(at: index) }
         }
     }
+}
 
-    private func toggle(_ pick: PickThree.Pick) {
-        if done.contains(pick.id) {
-            done.remove(pick.id)
-            if let current = store.items.first(where: { $0.id == pick.id }) { store.reopen(current) }
-        } else {
-            done.insert(pick.id)
-            if let current = store.items.first(where: { $0.id == pick.id }) {
-                ItemRowActions.complete(current, store: store)
+/// ● ● ○: how far through the 3 I am.
+private struct StepDots: View {
+    let total: Int
+    let done: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<total, id: \.self) { index in
+                Capsule()
+                    .fill(index < done ? Theme.primary : Theme.surfaceSecondary)
+                    .overlay(Capsule().strokeBorder(index < done ? .clear : Theme.strongBorder, lineWidth: 1))
+                    .frame(width: index == done ? 22 : 10, height: 10)
             }
         }
+        .animation(.snappy, value: done)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(done) of \(total) done")
     }
 }
