@@ -42,12 +42,7 @@ enum Patterns {
 
     /// Open things I've moved 3+ times in the last 60 days, most moved first.
     static func keepsMoving(items: [Item], events: [ItemEvent], now: Date, calendar: Calendar) -> [Insight] {
-        let since = calendar.date(byAdding: .day, value: -lookBackDays, to: now) ?? now
-        var moves: [String: Int] = [:]
-        for event in events where event.kind == .rescheduled && event.at >= since && event.at <= now
-            && !notMyMoves.contains(event.detail ?? "") {
-            moves[event.itemId, default: 0] += 1
-        }
+        let moves = moveCounts(events: events, now: now, calendar: calendar)
         return items
             .filter { ($0.status == .open || $0.status == .waiting) && $0.deletedAt == nil }
             .compactMap { item -> (Item, Int)? in
@@ -64,6 +59,17 @@ enum Patterns {
                         + "or let it go?",
                     systemImage: "arrow.triangle.2.circlepath")
             }
+    }
+
+    /// How many times I moved each item in the last 60 days (not wait.'s own moves).
+    static func moveCounts(events: [ItemEvent], now: Date, calendar: Calendar) -> [String: Int] {
+        let since = calendar.date(byAdding: .day, value: -lookBackDays, to: now) ?? now
+        var moves: [String: Int] = [:]
+        for event in events where event.kind == .rescheduled && event.at >= since && event.at <= now
+            && !notMyMoves.contains(event.detail ?? "") {
+            moves[event.itemId, default: 0] += 1
+        }
+        return moves
     }
 
     /// The weekday with the most done in the last 4 weeks, once there's enough to tell

@@ -375,8 +375,10 @@ struct CaptureView: View {
                 schedule: store.items, hours: store.dayHours(), memories: memories,
                 learns: ItemStore.learnsFromChats, now: Date(), calendar: .current)
             store.applyCapture(result)
+            var checked = result
+            checked.headsUp = store.realityCheck(result)
             if !result.isEmpty || result.answer != nil { Haptics.success() }
-            chat.append(.reply(result, undone: false))
+            chat.append(.reply(checked, undone: false))
         } catch {
             chat.append(.failed(error.localizedDescription, retry: message))
         }
@@ -567,6 +569,10 @@ private struct ReplyBubble: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !result.headsUp.isEmpty && !undone {
+                    HeadsUp(notes: result.headsUp)
                 }
 
                 if let question = result.question {
@@ -1037,5 +1043,30 @@ private struct ImageStrip: View {
                 }
             }
         }
+    }
+}
+
+/// "Heads up" lines (RealityCheck): facts about what I just added, never a block.
+struct HeadsUp: View {
+    let notes: [RealityCheck.Note]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Heads up")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.warning)
+            ForEach(notes) { note in
+                Label {
+                    Text(note.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: note.systemImage)
+                        .foregroundStyle(Theme.warning)
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.text)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

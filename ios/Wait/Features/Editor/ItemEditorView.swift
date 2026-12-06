@@ -113,12 +113,20 @@ struct ItemEditorView: View {
                     }
                 }
 
-                Section("When") {
+                let headsUp = headsUpNotes
+                Section {
                     ChipPicker(options: WhenSelection.Kind.allCases, selection: $when.kind, label: \.label) {
                         touched.insert(.when)
                     }
                     if when.kind == .custom {
                         customWhenControls
+                    }
+                } header: {
+                    Text("When")
+                } footer: {
+                    if !headsUp.isEmpty {
+                        HeadsUp(notes: headsUp)
+                            .padding(.top, 4)
                     }
                 }
 
@@ -228,6 +236,18 @@ struct ItemEditorView: View {
                 DatePicker("Time", selection: $when.date, displayedComponents: .hourAndMinute)
             }
         }
+    }
+
+    /// Heads-up lines for this item as it would be saved: overlaps, trips, a packed day.
+    private var headsUpNotes: [RealityCheck.Note] {
+        guard when.kind != .none else { return [] }
+        var draft: Item
+        if case .edit(let existing) = target { draft = existing } else { draft = Item(title: "") }
+        draft.title = canSave ? savedTitle : "This"
+        draft.kind = kind
+        when.apply(to: &draft, now: Date(), calendar: .current)
+        return RealityCheck.notes(for: [draft], among: store.items, hours: store.dayHours(),
+                                  now: Date(), calendar: .current)
     }
 
     // MARK: - Actions

@@ -73,6 +73,9 @@ struct CaptureResult {
     var remembered: [Memory] = []
     /// Things it knew that aren't true anymore (as they were before).
     var forgotten: [Memory] = []
+    /// "Heads up" lines about what was added or moved: overlaps, trips, packed days.
+    /// Worked out on the phone after it's applied. See RealityCheck.
+    var headsUp: [RealityCheck.Note] = []
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool {
