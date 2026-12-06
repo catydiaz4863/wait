@@ -15,8 +15,7 @@ extension ItemStore {
             .filter { !dismissed.contains($0.id) }
     }
 
-    /// "Ask before I move something again" in Settings. On by default; "Move it, and
-    /// stop asking" in the pop-up turns it off.
+    /// "Ask before I move something again" in Settings → Nudges. On by default.
     static let asksBeforeMovingKey = "asksBeforeMovingAgain"
     static var asksBeforeMovingAgain: Bool {
         get { UserDefaults.standard.object(forKey: asksBeforeMovingKey) as? Bool ?? true }

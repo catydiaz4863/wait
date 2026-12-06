@@ -11,8 +11,8 @@ struct MoveAgainAsk: Identifiable {
 
 extension View {
     /// Asks before I move something I've already moved a few times (see
-    /// ItemStore.movesToAskAbout). Moving again is always allowed; I can also
-    /// drop it, leave it, or turn the question off.
+    /// ItemStore.movesToAskAbout): move it, drop it, or leave it. Settings → Nudges
+    /// turns the question off.
     func askBeforeMovingAgain(_ ask: Binding<MoveAgainAsk?>, store: ItemStore,
                               onDrop: (() -> Void)? = nil) -> some View {
         confirmationDialog(
@@ -26,10 +26,6 @@ extension View {
                 store.drop(store.items.first { $0.id == pending.item.id } ?? pending.item)
                 Haptics.light()
                 onDrop?()
-            }
-            Button("Move it, and stop asking") {
-                ItemStore.asksBeforeMovingAgain = false
-                pending.move()
             }
             Button("Leave it", role: .cancel) {}
         } message: { _ in
