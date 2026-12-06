@@ -27,7 +27,7 @@ struct ItemRowActions: ViewModifier {
                     } label: {
                         Label("Done", systemImage: "checkmark")
                     }
-                    .tint(Theme.success)
+                    .tint(Theme.doneAction)
                 }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -37,7 +37,7 @@ struct ItemRowActions: ViewModifier {
                     } label: {
                         Label("Drop", systemImage: "xmark")
                     }
-                    .tint(Theme.error)
+                    .tint(Theme.dropAction)
                     Button {
                         store.pushToTomorrow(item)
                         Haptics.light()

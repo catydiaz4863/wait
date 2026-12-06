@@ -4,10 +4,11 @@ import UIKit
 /// Design tokens. Views use these semantic names, never raw hex values, so every
 /// theme shares the same views. See docs/PRD.md §6 and "Appearance" in ios/README.md.
 ///
-/// The colors come from the theme and contrast picked in Settings → Appearance
-/// (4 themes × Regular / High = 8 looks). wait. is light-only.
+/// The colors come from the theme, contrast and mode picked in Settings → Appearance
+/// (4 themes × Regular / High × Light / Dark). Each theme is designed light; its dark
+/// version keeps the same three colors on a deep version of its text color.
 /// Views read these inside `body`; the tokens live on an @Observable, so a change
-/// redraws every screen at once.
+/// redraws every screen at once, and each color follows light/dark by itself.
 ///
 /// How the colors are spread (about 60 / 30 / 10):
 /// - 60: `background`, `surface`, white space.
@@ -17,37 +18,42 @@ import UIKit
 ///   lines, today in the calendar). It never means done, urgent or a conflict:
 ///   those are the status colors below, which don't change with the theme.
 enum Theme {
-    private static var tokens: Tokens { ThemeSettings.shared.tokens }
+    /// A token from the current light and dark sets, picked by the screen's mode.
+    private static func color(_ token: KeyPath<Tokens, UInt32>) -> Color {
+        let settings = ThemeSettings.shared
+        let light = settings.light[keyPath: token], dark = settings.dark[keyPath: token]
+        return Color(UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light) })
+    }
 
     // MARK: Theme tokens
 
-    static var background: Color { Color(hex: tokens.background) }
-    static var surface: Color { Color(hex: tokens.surface) }
+    static var background: Color { color(\.background) }
+    static var surface: Color { color(\.surface) }
     /// Unselected chips, tiles, ring tracks.
-    static var surfaceSecondary: Color { Color(hex: tokens.surfaceSecondary) }
+    static var surfaceSecondary: Color { color(\.surfaceSecondary) }
     /// The deep signature color: the brand, buttons, selected things, links.
-    static var primary: Color { Color(hex: tokens.primary) }
-    static var onPrimary: Color { Color(hex: tokens.onPrimary) }
+    static var primary: Color { color(\.primary) }
+    static var onPrimary: Color { color(\.onPrimary) }
     /// The soft signature color.
-    static var primarySoft: Color { Color(hex: tokens.primarySoft) }
-    static var onPrimarySoft: Color { Color(hex: tokens.onPrimarySoft) }
+    static var primarySoft: Color { color(\.primarySoft) }
+    static var onPrimarySoft: Color { color(\.onPrimarySoft) }
     /// The second signature color, for highlights.
-    static var complementary: Color { Color(hex: tokens.complementary) }
+    static var complementary: Color { color(\.complementary) }
     /// A lighter wash of it, for informational cards behind text.
-    static var complementarySoft: Color { Color(hex: tokens.complementarySoft) }
+    static var complementarySoft: Color { color(\.complementarySoft) }
     /// Text and icons on `complementary` / `complementarySoft` (and as a quiet accent on white).
-    static var onComplementary: Color { Color(hex: tokens.onComplementary) }
-    static var text: Color { Color(hex: tokens.text) }
-    static var secondaryText: Color { Color(hex: tokens.secondaryText) }
-    static var border: Color { Color(hex: tokens.border) }
+    static var onComplementary: Color { color(\.onComplementary) }
+    static var text: Color { color(\.text) }
+    static var secondaryText: Color { color(\.secondaryText) }
+    static var border: Color { color(\.border) }
     /// 3:1 against the page: fields, outlines of controls.
-    static var strongBorder: Color { Color(hex: tokens.strongBorder) }
+    static var strongBorder: Color { color(\.strongBorder) }
     /// Icons that aren't buttons.
-    static var icon: Color { Color(hex: tokens.icon) }
-    static var activeNavigation: Color { Color(hex: tokens.activeNavigation) }
-    static var inactiveNavigation: Color { Color(hex: tokens.inactiveNavigation) }
+    static var icon: Color { color(\.icon) }
+    static var activeNavigation: Color { color(\.activeNavigation) }
+    static var inactiveNavigation: Color { color(\.inactiveNavigation) }
     /// Secondary swipe actions ("Tomorrow", "Undo"); white text on it.
-    static var secondaryAction: Color { Color(hex: tokens.secondaryAction) }
+    static var secondaryAction: Color { color(\.secondaryAction) }
 
     /// Text fields' edge: soft in Regular, 3:1+ in High contrast.
     static var inputBorder: Color { isHighContrast ? strongBorder : border }
@@ -58,22 +64,46 @@ enum Theme {
 
     // MARK: Status colors (the same in every theme)
 
-    static var success: Color { Color(hex: tokens.status.success) }
-    static var warning: Color { Color(hex: tokens.status.warning) }
-    static var error: Color { Color(hex: tokens.status.error) }
+    static var success: Color { color(\.status.success) }
+    static var warning: Color { color(\.status.warning) }
+    static var error: Color { color(\.status.error) }
     /// Has to happen / can't miss.
-    static var urgent: Color { Color(hex: tokens.status.urgent) }
+    static var urgent: Color { color(\.status.urgent) }
     /// "Maybe" plans.
-    static var tentative: Color { Color(hex: tokens.status.tentative) }
-    static var disabled: Color { Color(hex: tokens.status.disabled) }
+    static var tentative: Color { color(\.status.tentative) }
+    static var disabled: Color { color(\.status.disabled) }
     /// The red "now" line in Today and the calendar.
-    static var now: Color { Color(hex: tokens.status.now) }
+    static var now: Color { color(\.status.now) }
+    /// Swipe "Done" / "Drop": white labels on them, so mid-tone in light and dark.
+    static var doneAction: Color { color(\.status.doneAction) }
+    static var dropAction: Color { color(\.status.dropAction) }
 
     static func wordmark(size: CGFloat) -> Font {
         .system(size: size, weight: .bold, design: .rounded)
     }
 
     // MARK: - Themes
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case light, dark, phone
+
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .light: return "Light"
+            case .dark: return "Dark"
+            case .phone: return "Auto"
+            }
+        }
+        /// Nil follows the phone.
+        var scheme: ColorScheme? {
+            switch self {
+            case .light: return .light
+            case .dark: return .dark
+            case .phone: return nil
+            }
+        }
+    }
 
     enum Contrast: String, CaseIterable, Identifiable {
         case regular, high
@@ -147,14 +177,25 @@ enum Theme {
         var signature: [UInt32] { [soft, complementary, deep] }
     }
 
-    /// Status colors. Muted to sit with every theme; deeper in High contrast.
+    /// Status colors. Muted to sit with every theme; stronger in High contrast;
+    /// lighter in dark mode so they read on dark backgrounds.
     struct Status: Equatable {
         let success, warning, error, urgent, tentative, disabled, now: UInt32
+        /// Swipe action fills (white labels on them).
+        let doneAction, dropAction: UInt32
 
         static let regular = Status(success: 0x3D7354, warning: 0x8A5A12, error: 0xA8323E,
-                                    urgent: 0x9A4A2E, tentative: 0x66647C, disabled: 0x9B9B9B, now: 0xC23B3B)
+                                    urgent: 0x9A4A2E, tentative: 0x66647C, disabled: 0x9B9B9B, now: 0xC23B3B,
+                                    doneAction: 0x3D7354, dropAction: 0xA8323E)
         static let high = Status(success: 0x23503A, warning: 0x664000, error: 0x841C28,
-                                 urgent: 0x76341C, tentative: 0x4A485E, disabled: 0x737373, now: 0x9E1F1F)
+                                 urgent: 0x76341C, tentative: 0x4A485E, disabled: 0x737373, now: 0x9E1F1F,
+                                 doneAction: 0x23503A, dropAction: 0x841C28)
+        static let regularDark = Status(success: 0x86C29F, warning: 0xE2B866, error: 0xF09097,
+                                        urgent: 0xE7A184, tentative: 0xB4B2CA, disabled: 0x6E6E6E, now: 0xFF8A8A,
+                                        doneAction: 0x3D7354, dropAction: 0xA8323E)
+        static let highDark = Status(success: 0xABDEC0, warning: 0xF2D08F, error: 0xFFB5B8,
+                                     urgent: 0xF6C2A8, tentative: 0xD3D1E5, disabled: 0x8A8A8A, now: 0xFFB8B8,
+                                     doneAction: 0x23503A, dropAction: 0x841C28)
     }
 
     /// Every token, worked out from a theme at a contrast.
@@ -165,7 +206,11 @@ enum Theme {
         let activeNavigation, inactiveNavigation, secondaryAction: UInt32
         let status: Status
 
-        static func make(_ name: Name, _ contrast: Contrast) -> Tokens {
+        static func make(_ name: Name, _ contrast: Contrast, dark: Bool = false) -> Tokens {
+            dark ? makeDark(name, contrast) : makeLight(name, contrast)
+        }
+
+        private static func makeLight(_ name: Name, _ contrast: Contrast) -> Tokens {
             let s = name.spec
             let high = contrast == .high
             let primary = high ? s.high.deep : s.deep
@@ -196,6 +241,37 @@ enum Theme {
                 secondaryAction: mix(primary, secondaryText, 0.5),
                 status: high ? .high : .regular)
         }
+
+        /// Dark: the theme's text color, deepened, becomes the page; the soft color becomes
+        /// the primary (buttons, selection); the deep color tints to-do blocks and tiles;
+        /// the complementary color stays a calm highlight, with light text in its hue.
+        private static func makeDark(_ name: Name, _ contrast: Contrast) -> Tokens {
+            let s = name.spec
+            let high = contrast == .high
+            let background = mix(high ? s.high.text : s.text, 0x000000, 0.15)
+            let text: UInt32 = high ? 0xFFFFFF : s.background
+            let secondaryText = mix(text, background, high ? 0.14 : 0.30)
+            return Tokens(
+                background: background,
+                surface: mix(background, 0xFFFFFF, 0.07),
+                surfaceSecondary: mix(background, 0xFFFFFF, 0.14),
+                primary: s.soft,
+                onPrimary: background,
+                primarySoft: mix(s.deep, background, 0.25),
+                onPrimarySoft: text,
+                complementary: mix(s.complementary, background, 0.74),
+                complementarySoft: mix(s.complementary, background, 0.86),
+                onComplementary: mix(s.complementary, 0xFFFFFF, high ? 0.7 : 0.45),
+                text: text,
+                secondaryText: secondaryText,
+                border: mix(background, 0xFFFFFF, high ? 0.3 : 0.16),
+                strongBorder: mix(background, 0xFFFFFF, high ? 0.55 : 0.42),
+                icon: high ? text : secondaryText,
+                activeNavigation: s.soft,
+                inactiveNavigation: secondaryText,
+                secondaryAction: high ? s.high.deep : s.deep,
+                status: high ? .highDark : .regularDark)
+        }
     }
 
     // MARK: - Color math
@@ -223,8 +299,8 @@ enum Theme {
     }
 }
 
-/// The theme and contrast I picked, remembered on this phone (UserDefaults,
-/// like the rest of wait.'s preferences). New: Rose & Matcha, Regular.
+/// The theme, contrast and mode I picked, remembered on this phone (UserDefaults,
+/// like the rest of wait.'s preferences). New: Rose & Matcha, Regular, Auto.
 @Observable
 final class ThemeSettings {
     static let shared = ThemeSettings()
@@ -232,21 +308,26 @@ final class ThemeSettings {
     /// Keys kept from the first version of themes, so earlier picks carry over.
     private static let nameKey = "themeName"
     private static let contrastKey = "themeMoreContrast"
+    private static let modeKey = "themeAppearance"
     private let defaults: UserDefaults
 
     var choice: Theme.Name {
         didSet {
             defaults.set(choice.rawValue, forKey: Self.nameKey)
-            tokens = .make(choice, contrast)
+            rebuild()
         }
     }
     var contrast: Theme.Contrast {
         didSet {
             defaults.set(contrast == .high, forKey: Self.contrastKey)
-            tokens = .make(choice, contrast)
+            rebuild()
         }
     }
-    private(set) var tokens: Theme.Tokens
+    var mode: Theme.Mode {
+        didSet { defaults.set(mode.rawValue, forKey: Self.modeKey) }
+    }
+    private(set) var light: Theme.Tokens
+    private(set) var dark: Theme.Tokens
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -254,7 +335,14 @@ final class ThemeSettings {
         let contrast: Theme.Contrast = defaults.bool(forKey: Self.contrastKey) ? .high : .regular
         self.choice = choice
         self.contrast = contrast
-        tokens = .make(choice, contrast)
+        mode = defaults.string(forKey: Self.modeKey).flatMap(Theme.Mode.init) ?? .phone
+        light = .make(choice, contrast)
+        dark = .make(choice, contrast, dark: true)
+    }
+
+    private func rebuild() {
+        light = .make(choice, contrast)
+        dark = .make(choice, contrast, dark: true)
     }
 }
 

@@ -1,12 +1,16 @@
 import XCTest
 @testable import Wait
 
-/// Appearance: 4 themes × 2 contrasts. Checks every look against WCAG:
-/// AA (4.5:1 text, 3:1 large/controls) in Regular, AAA (7:1) for text in High.
+/// Appearance: 4 themes × 2 contrasts × light/dark. Checks every look against WCAG:
+/// AA (4.5:1 text, 3:1 controls) in Regular, AAA (7:1) for text in High.
 final class ThemeTests: XCTestCase {
     private var looks: [(String, Theme.Tokens)] {
         Theme.Name.allCases.flatMap { name in
-            Theme.Contrast.allCases.map { ("\(name.label) \($0.label)", Theme.Tokens.make(name, $0)) }
+            [false, true].flatMap { dark in
+                Theme.Contrast.allCases.map {
+                    ("\(name.label) \(dark ? "dark" : "light") \($0.label)", Theme.Tokens.make(name, $0, dark: dark))
+                }
+            }
         }
     }
 
@@ -40,6 +44,8 @@ final class ThemeTests: XCTestCase {
             assertContrast(t.onComplementary, t.complementary, atLeast: body, "\(look) complementary text on its color")
             assertContrast(t.onComplementary, t.complementarySoft, atLeast: body, "\(look) Up next card")
             assertContrast(0xFFFFFF, t.secondaryAction, atLeast: 4.5, "\(look) swipe action label")
+            assertContrast(0xFFFFFF, t.status.doneAction, atLeast: 4.5, "\(look) Done swipe")
+            assertContrast(0xFFFFFF, t.status.dropAction, atLeast: 4.5, "\(look) Drop swipe")
         }
     }
 
@@ -54,8 +60,10 @@ final class ThemeTests: XCTestCase {
 
     func testStatusColorsDontChangeWithTheTheme() {
         for contrast in Theme.Contrast.allCases {
-            let statuses = Set(Theme.Name.allCases.map { Theme.Tokens.make($0, contrast).status.error })
-            XCTAssertEqual(statuses.count, 1)
+            for dark in [false, true] {
+                let statuses = Theme.Name.allCases.map { Theme.Tokens.make($0, contrast, dark: dark).status }
+                XCTAssertTrue(statuses.allSatisfy { $0 == statuses[0] })
+            }
         }
         for (look, t) in looks {
             let s = t.status
@@ -63,7 +71,17 @@ final class ThemeTests: XCTestCase {
             for (color, name) in [(s.success, "success"), (s.warning, "warning"), (s.error, "error"),
                                   (s.urgent, "urgent"), (s.tentative, "tentative"), (s.now, "now")] {
                 assertContrast(color, t.background, atLeast: min, "\(look) \(name)")
+                assertContrast(color, t.surface, atLeast: min, "\(look) \(name) on cards")
             }
+        }
+    }
+
+    func testDarkKeepsTheThemesColors() {
+        for name in Theme.Name.allCases {
+            let dark = Theme.Tokens.make(name, .regular, dark: true)
+            XCTAssertEqual(dark.primary, name.spec.soft, name.label)
+            XCTAssertLessThan(Theme.contrast(dark.background, 0x000000), 2, "\(name.label) is dark")
+            XCTAssertNotEqual(dark.complementary, dark.surface, "\(name.label) highlight shows")
         }
     }
 
@@ -93,14 +111,18 @@ final class ThemeTests: XCTestCase {
         let fresh = ThemeSettings(defaults: defaults)
         XCTAssertEqual(fresh.choice, .roseMatcha)
         XCTAssertEqual(fresh.contrast, .regular)
+        XCTAssertEqual(fresh.mode, .phone)
 
         fresh.choice = .blueberryMilk
         fresh.contrast = .high
-        XCTAssertEqual(fresh.tokens, Theme.Tokens.make(.blueberryMilk, .high))
+        fresh.mode = .dark
+        XCTAssertEqual(fresh.light, Theme.Tokens.make(.blueberryMilk, .high))
+        XCTAssertEqual(fresh.dark, Theme.Tokens.make(.blueberryMilk, .high, dark: true))
 
         let restarted = ThemeSettings(defaults: defaults)
         XCTAssertEqual(restarted.choice, .blueberryMilk)
         XCTAssertEqual(restarted.contrast, .high)
+        XCTAssertEqual(restarted.mode, .dark)
     }
 
     func testEarlierPicksCarryOver() {

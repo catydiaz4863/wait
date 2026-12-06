@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Appearance: four themes, Regular or High contrast (eight looks),
+/// Settings → Appearance: four themes, Regular or High contrast, Light / Dark / Auto,
 /// and a small preview made of the app's own pieces.
 struct ThemeSection: View {
     @Bindable private var settings = ThemeSettings.shared
@@ -17,6 +17,12 @@ struct ThemeSection: View {
             }
             .padding(.vertical, 6)
 
+            Picker("Mode", selection: $settings.mode) {
+                ForEach(Theme.Mode.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.vertical, 4)
+
             Picker("Contrast", selection: $settings.contrast) {
                 ForEach(Theme.Contrast.allCases) { Text($0.label).tag($0) }
             }
@@ -28,7 +34,7 @@ struct ThemeSection: View {
         } header: {
             Text("Appearance")
         } footer: {
-            Text("High contrast keeps your theme's colors, with deeper text, stronger edges and clearer selected states.")
+            Text("Auto follows your phone's light or dark setting. High contrast keeps your theme's colors, with stronger text, edges and selected states.")
         }
     }
 }

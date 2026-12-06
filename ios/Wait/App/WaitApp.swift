@@ -11,7 +11,7 @@ struct WaitApp: App {
     }
 }
 
-/// The app in the theme picked in Settings → Appearance. wait. is light-only.
+/// The app in the theme and Light / Dark / Auto mode picked in Settings → Appearance.
 private struct ThemedRoot: View {
     private let theme = ThemeSettings.shared
 
@@ -19,8 +19,8 @@ private struct ThemedRoot: View {
         RootView()
             .environment(ItemStore.shared)
             .environment(SyncService.shared)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(theme.mode.scheme)
             .onAppear { Chrome.apply() }
-            .onChange(of: theme.tokens) { Chrome.apply() }
+            .onChange(of: theme.light) { Chrome.apply() }
     }
 }
