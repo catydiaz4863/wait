@@ -46,6 +46,7 @@ enum PickThree {
         case "Money": return "Money things get more stressful the longer they wait."
         case "Quick win": return "It's quick, an easy way to get going."
         case "Been waiting a while": return "It's been on your list for a while."
+        case "Coming up": return "It's coming up soon. Doing it now means one less thing later."
         default: return "It fits the time you have."
         }
     }
@@ -81,19 +82,21 @@ enum PickThree {
 
     // MARK: Picking
 
-    /// Things I could do right now: my own open to-dos (and money I owe) for today,
-    /// overdue, or with no date. Not plans (they happen at their time), not things
-    /// I'm waiting on, not things with a later time or day.
+    /// Things I could do right now: my own open to-dos (and money I owe) that are
+    /// overdue, for today (any time: wait. often picked that time for me), undated,
+    /// or coming up in the next week (doing those early is a bonus).
+    /// Not plans (they happen at their time) and not things I'm waiting on.
     static func candidates(_ items: [Item], now: Date, calendar: Calendar) -> [Item] {
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let weekOut = calendar.date(byAdding: .day, value: upcomingDays + 1, to: calendar.startOfDay(for: now)) ?? now
         return items.filter { item in
             guard item.status == .open, item.deletedAt == nil,
                   item.kind == .task || item.kind == .money else { return false }
             guard let start = item.startAt, item.timePrecision != .none else { return true }
-            if item.timePrecision == .exact { return start <= now }
-            return start < tomorrow
+            return start < weekOut
         }
     }
+
+    static let upcomingDays = 7
 
     /// Up to 3 picks that fit the time, most important first, then the quickest one
     /// moved to the front so there's an easy start.
@@ -146,9 +149,14 @@ enum PickThree {
                 let days = calendar.dateComponents([.day], from: span.last, to: today).day ?? 1
                 score += 40 + min(days, 5) * 2
                 reasons.append((90, "Overdue"))
-            } else {
+            } else if span.first <= today {
                 score += 30
                 reasons.append((80, "Due today"))
+            } else {
+                // Later this week: only when there's room, sooner first.
+                let days = calendar.dateComponents([.day], from: today, to: span.first).day ?? 7
+                score += max(8 - days, 0)
+                reasons.append((50, "Coming up"))
             }
         }
         if item.importance == .must {

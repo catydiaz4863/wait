@@ -60,9 +60,11 @@ final class PickThreeTests: XCTestCase {
         waiting.status = .waiting
         let candidates = PickThree.candidates(
             [landlord, bike, library, done, waiting, todo("Friday thing", day: 11), at("Dinner", 19),
-             at("Text Ana later", 16, kind: .task), at("Missed call", 8, kind: .task)],
+             at("Text Ana later", 16, kind: .task), at("Missed call", 8, kind: .task), todo("Far off", day: 20)],
             now: now, calendar: calendar)
-        XCTAssertEqual(Set(candidates.map(\.title)), ["Call landlord", "Fix bike", "Return library books", "Missed call"])
+        XCTAssertEqual(Set(candidates.map(\.title)),
+                       ["Call landlord", "Fix bike", "Return library books", "Missed call", "Text Ana later",
+                        "Friday thing"])  // not plans, not waiting, not past next week
     }
 
     func testEstimatesFromTheWords() {
@@ -109,6 +111,17 @@ final class PickThreeTests: XCTestCase {
         // Plan at 10:40: 25 minutes left, so only the quick call.
         let result = picks(pile + [at("Dentist", 10, 40)], .auto)
         XCTAssertEqual(result.map(\.item.title), ["Call landlord"])
+    }
+
+    func testTodayAndOverdueBeatComingUp() {
+        // A to-do wait. slotted for 4 PM today still counts as today.
+        let laundryLater = at("Do laundry", 16, kind: .task)
+        let friday = todo("Email the school", day: 11)
+        let result = picks([friday, laundryLater, library], .minutes(180))
+        XCTAssertEqual(result.map(\.item.title), ["Email the school", "Return library books", "Do laundry"])
+        XCTAssertEqual(result.first { $0.item.title == "Email the school" }?.reason, "Coming up")
+        XCTAssertEqual(result.first { $0.item.title == "Do laundry" }?.reason, "Due today")
+        // Ranked: library (overdue) 44, laundry (today) 30, email (Fri, quick) 14; the quick one goes first.
     }
 
     func testEmptyWhenNothingFits() {
