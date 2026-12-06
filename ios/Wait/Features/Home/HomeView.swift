@@ -177,8 +177,8 @@ struct HomeView: View {
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(Theme.accent, in: Capsule())
-                            .foregroundStyle(Theme.onAccent)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
                     }
                     Button {
                         store.finishVisit(visit, loved: false)
@@ -188,7 +188,7 @@ struct HomeView: View {
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(Theme.chip, in: Capsule())
+                            .background(Theme.surfaceSecondary, in: Capsule())
                             .foregroundStyle(Theme.text)
                     }
                 }
@@ -219,8 +219,8 @@ struct HomeView: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(Theme.accent, in: Capsule())
-                        .foregroundStyle(Theme.onAccent)
+                        .background(Theme.primary, in: Capsule())
+                        .foregroundStyle(Theme.onPrimary)
                 }
                 .buttonStyle(.plain)
             }
@@ -278,7 +278,7 @@ struct HomeView: View {
                 HStack {
                     Text("wait.")
                         .font(Theme.wordmark(size: 22))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.primary)
                     Spacer()
                     Button {
                         showsSettings = true
@@ -325,7 +325,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Up next · " + Today.countdown(to: item.startAt ?? now, now: now))
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(Theme.onComplementary)
                         Text(item.title)
                             .font(.headline)
                             .foregroundStyle(Theme.text)
@@ -343,7 +343,7 @@ struct HomeView: View {
                 .padding(.vertical, 4)
             }
             .buttonStyle(.plain)
-            .listRowBackground(Theme.brandSurface)
+            .listRowBackground(Theme.complementarySoft)
         }
     }
 
@@ -362,7 +362,7 @@ struct HomeView: View {
                 .padding(.horizontal, 16)
                 .frame(height: 46)
                 .background(Theme.surface, in: Capsule())
-                .overlay(Capsule().stroke(Theme.text.opacity(0.08)))
+                .overlay(Capsule().stroke(Theme.inputBorder))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -373,9 +373,9 @@ struct HomeView: View {
             } label: {
                 Image(systemName: "photo")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.primary)
                     .frame(width: 46, height: 46)
-                    .background(Theme.chip, in: Circle())
+                    .background(Theme.surfaceSecondary, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -386,9 +386,9 @@ struct HomeView: View {
             } label: {
                 Image(systemName: "mic.fill")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.onAccent)
+                    .foregroundStyle(Theme.onPrimary)
                     .frame(width: 46, height: 46)
-                    .background(Theme.accent, in: Circle())
+                    .background(Theme.primary, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -423,13 +423,13 @@ struct ScheduleRowView: View {
             Text(ItemFormat.scheduleLabel(for: item))
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.primary)
                 .frame(width: 76, alignment: .leading)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
 
             RoundedRectangle(cornerRadius: 2)
-                .fill(item.kind == .plan ? Theme.accent : Theme.brandSurface)
+                .fill(item.kind == .plan ? Theme.primary : Theme.primarySoft)
                 .frame(width: 3)
                 .frame(maxHeight: .infinity)
 
@@ -440,7 +440,7 @@ struct ScheduleRowView: View {
                     if item.firmness == .locked {
                         Image(systemName: "lock.fill")
                             .font(.caption)
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(Theme.urgent)
                             .accessibilityLabel("Can't miss")
                     }
                 }
@@ -490,7 +490,7 @@ struct PlanRowView: View {
                     if item.firmness == .locked {
                         Image(systemName: "lock.fill")
                             .font(.caption)
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(Theme.urgent)
                             .accessibilityLabel("Can't miss")
                     }
                 }
@@ -501,7 +501,7 @@ struct PlanRowView: View {
             }
             Spacer(minLength: 0)
             if item.firmness == .tentative {
-                Pill(text: "Maybe")
+                Pill(text: "Maybe", tentative: true)
             }
         }
         .padding(.vertical, 2)
@@ -523,10 +523,10 @@ struct NowLine: View {
             Text(now.formatted(date: .omitted, time: .shortened))
                 .font(.caption.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(Color.red)
+                .foregroundStyle(Theme.now)
                 .frame(width: 76, alignment: .leading)
-            Circle().fill(Color.red).frame(width: 7, height: 7)
-            Rectangle().fill(Color.red.opacity(0.7)).frame(height: 1.5)
+            Circle().fill(Theme.now).frame(width: 7, height: 7)
+            Rectangle().fill(Theme.now.opacity(0.7)).frame(height: 1.5)
         }
         .listRowBackground(Theme.surface)
         .listRowSeparator(.hidden)
@@ -540,10 +540,10 @@ struct ProgressRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Theme.chip, lineWidth: 6)
+            Circle().stroke(Theme.surfaceSecondary, lineWidth: 6)
             Circle()
                 .trim(from: 0, to: progress.fraction)
-                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .stroke(Theme.primary, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.snappy, value: progress.fraction)
             VStack(spacing: 0) {
@@ -569,7 +569,7 @@ struct LinkLines: View {
         ForEach(lines, id: \.self) { line in
             Text(line)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.onComplementary)
                 .lineLimit(2)
         }
     }
@@ -623,9 +623,10 @@ struct TimeTile: View {
                     .opacity(0.8)
             }
         }
-        .foregroundStyle(Theme.accent)
+        .foregroundStyle(Theme.onComplementary)
         .padding(.horizontal, 6)
         .frame(width: 70, height: 58)
-        .background(Theme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.complementary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.outline))
     }
 }

@@ -37,7 +37,7 @@ struct ListDetailView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.primary)
                     TextField(placeholder(list), text: $newText)
                         .focused($adding)
                         .submitLabel(.done)
@@ -140,7 +140,7 @@ struct ListDetailView: View {
             } label: {
                 Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(entry.isDone ? Theme.accent : Theme.secondaryText)
+                    .foregroundStyle(entry.isDone ? Theme.primary : Theme.secondaryText)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(entry.isDone ? "Uncheck" : "Check off")
@@ -283,6 +283,6 @@ private struct EntryEditor: View {
                 }
             }
         }
-        .tint(Theme.accent)
+        .tint(Theme.primary)
     }
 }

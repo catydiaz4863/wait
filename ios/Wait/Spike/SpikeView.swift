@@ -32,7 +32,7 @@ struct SpikeView: View {
             .background(Theme.background)
             .foregroundStyle(Theme.text)
         }
-        .tint(Theme.accent)
+        .tint(Theme.primary)
         .task {
             await refreshPermission()
             await loadQueue()
@@ -51,7 +51,7 @@ struct SpikeView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("wait.")
                     .font(Theme.wordmark(size: 44))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.primary)
                 Text("M1 · notification test")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
@@ -220,7 +220,7 @@ private struct ItemRow: View {
             Spacer()
             Button("Ping", action: onPing)
                 .buttonStyle(.borderedProminent)
-                .foregroundStyle(Theme.onAccent)
+                .foregroundStyle(Theme.onPrimary)
         }
         .padding(.vertical, 2)
     }
@@ -234,7 +234,7 @@ private struct StatusPill: View {
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
-            .background(Theme.brandSurface, in: Capsule())
+            .background(Theme.primarySoft, in: Capsule())
             .foregroundStyle(Theme.text)
     }
 

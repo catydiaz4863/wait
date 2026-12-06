@@ -15,7 +15,7 @@ struct ItemRowView: View {
             Button(action: onToggleDone) {
                 Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(item.importance == .must || isDone ? Theme.accent : Theme.secondaryText)
+                    .foregroundStyle(isDone ? Theme.primary : item.importance == .must ? Theme.urgent : Theme.icon)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isDone ? "Mark as not done" : "Mark as done")
@@ -28,7 +28,7 @@ struct ItemRowView: View {
                     if item.firmness == .locked {
                         Image(systemName: "lock.fill")
                             .font(.caption)
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(Theme.urgent)
                             .accessibilityLabel("Can't miss")
                     }
                 }

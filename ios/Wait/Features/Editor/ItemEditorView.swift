@@ -208,7 +208,7 @@ struct ItemEditorView: View {
                 if isNew { applyGuess(newTitle) }
             }
         }
-        .tint(Theme.accent)
+        .tint(Theme.primary)
     }
 
     @ViewBuilder

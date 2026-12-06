@@ -85,3 +85,19 @@ ios/
     Resources/             Asset catalog (placeholder icon, accent color)
   WaitTests/               Unit tests (⌘U on a simulator)
 ```
+
+## Appearance
+
+Settings → Appearance: four themes (Rose & Matcha, the default; Olive & Honey; Blueberry Milk; Paper & Clay) × Regular / High contrast. Light only. Saved in UserDefaults (`themeName`, `themeMoreContrast`) and applied immediately.
+
+Views never use hex values: they read semantic tokens from `Theme` (`Wait/Design/Theme.swift`), which reads `ThemeSettings.shared.tokens` (@Observable, so every screen redraws on a change). Tokens: `background`, `surface`, `surfaceSecondary`, `primary`/`onPrimary`, `primarySoft`/`onPrimarySoft`, `complementary`/`complementarySoft`/`onComplementary`, `text`, `secondaryText`, `border`, `strongBorder`, `icon`, `activeNavigation`, `inactiveNavigation`, `secondaryAction`, `inputBorder`, `outline` (High contrast only), and status colors that don't change with the theme: `success`, `warning`, `error`, `urgent`, `tentative`, `disabled`, `now`.
+
+Where the colors go (about 60/30/10): page and cards are neutral; the soft color is chips, tiles and to-do blocks; the deep color is the brand, buttons, selected things and the active tab; the complementary color is calm highlights only (Up next, list icons, "while you're there" lines, today in the calendar). Done/urgent/conflict always use status colors, with an icon or label too.
+
+`ThemeTests` checks all eight looks: text AA (4.5:1) in Regular and AAA (7:1) in High, controls and icons 3:1.
+
+Adjusted from the proposed palettes (same hue, for contrast):
+- Blueberry Milk secondary text `#606D80` → `#5B6779` (was 4.46:1 on chips).
+- Paper & Clay ivory `#F5F2EC` → `#EBE5DA` (was 1.06:1 against white; chips vanished).
+- High contrast: complementary text darkened 35% toward black (7.6–9.3:1 on its color); chips lightened so secondary text on them reaches 7:1, with an outline instead; strong borders mixed from the border and text colors.
+- Button text is white on the deep color (was the page color) for the most contrast.

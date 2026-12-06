@@ -23,7 +23,7 @@ struct RootView: View {
                 .tabItem { Label("Lists", systemImage: "list.bullet.rectangle") }
                 .tag(Tab.lists)
         }
-        .tint(Theme.accent)
+        .tint(Theme.activeNavigation)
         .task {
             if await NotificationManager.shared.authorizationStatus() == .notDetermined {
                 _ = await NotificationManager.shared.requestPermission()

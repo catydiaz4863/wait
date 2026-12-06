@@ -21,8 +21,9 @@ struct ChipPicker<Value: Hashable>: View {
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .background(isSelected ? Theme.accent : Theme.chip, in: Capsule())
-                            .foregroundStyle(isSelected ? Theme.onAccent : Theme.text)
+                            .background(isSelected ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+                            .foregroundStyle(isSelected ? Theme.onPrimary : Theme.text)
+                            .overlay { if !isSelected { Capsule().strokeBorder(Theme.outline) } }
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])

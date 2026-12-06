@@ -76,7 +76,7 @@ struct ListsView: View {
                 Button("Cancel", role: .cancel) {}
             }
         }
-        .tint(Theme.accent)
+        .tint(Theme.primary)
     }
 
     /// Opens the template's list, making it first if I don't have one by that name.
@@ -126,9 +126,10 @@ struct ListIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(Theme.onComplementary)
             .frame(width: size, height: size)
-            .background(Theme.chip, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .background(Theme.complementarySoft, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).strokeBorder(Theme.outline))
     }
 }
 
@@ -142,7 +143,7 @@ private struct TemplateTile: View {
             VStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.primary)
                 Text(title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.text)

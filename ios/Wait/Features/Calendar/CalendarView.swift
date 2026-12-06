@@ -243,17 +243,18 @@ private struct MonthModeView: View {
                     .frame(width: 32, height: 32)
                     .background {
                         if isSelected {
-                            Circle().fill(Theme.accent)
+                            Circle().fill(Theme.primary)
                         } else if isToday {
-                            Circle().stroke(Theme.accent, lineWidth: 1.5)
+                            Circle().fill(Theme.complementary)
+                            Circle().strokeBorder(Theme.onComplementary, lineWidth: 1.5)
                         }
                     }
-                    .foregroundStyle(isSelected ? Theme.onAccent : Theme.text)
+                    .foregroundStyle(isSelected ? Theme.onPrimary : isToday ? Theme.onComplementary : Theme.text)
 
                 HStack(spacing: 3) {
                     ForEach(0..<min(pending.count, 3), id: \.self) { index in
                         Circle()
-                            .fill(index == 0 && hasPlan ? Theme.accent : Theme.secondaryText.opacity(0.6))
+                            .fill(index == 0 && hasPlan ? Theme.primary : Theme.secondaryText.opacity(0.6))
                             .frame(width: 5, height: 5)
                     }
                 }
@@ -485,7 +486,7 @@ private struct DayColumnsView: View {
                 } label: {
                     Image(systemName: !fitsDay ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.primary)
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel(!fitsDay ? "Fit the whole day" : "Zoom in")
@@ -515,12 +516,12 @@ private struct DayColumnsView: View {
             }
             .frame(width: width, height: headerHeight)
             .background(Theme.background)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.text.opacity(0.1)).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 0.5) }
             .modifier(Pinned(tracker: tracker))
         }
         .frame(width: width)
         .overlay(alignment: .leading) {
-            Rectangle().fill(Theme.text.opacity(0.06)).frame(width: 0.5)
+            Rectangle().fill(Theme.border).frame(width: 0.5)
         }
     }
 
@@ -529,13 +530,13 @@ private struct DayColumnsView: View {
         return VStack(spacing: 2) {
             Text(day.formatted(.dateTime.weekday(compact ? .narrow : .abbreviated)))
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(isToday ? Theme.accent : Theme.secondaryText)
+                .foregroundStyle(isToday ? Theme.onComplementary : Theme.secondaryText)
             Text(day.formatted(.dateTime.day()))
                 .font(.callout.weight(isToday ? .bold : .regular))
                 .monospacedDigit()
                 .frame(width: 30, height: 30)
-                .background { if isToday { Circle().fill(Theme.accent) } }
-                .foregroundStyle(isToday ? Theme.onAccent : Theme.text)
+                .background { if isToday { Circle().fill(Theme.complementary) } }
+                .foregroundStyle(isToday ? Theme.onComplementary : Theme.text)
         }
         .padding(.top, 4)
         .frame(maxWidth: .infinity)
@@ -554,9 +555,9 @@ private struct DayColumnsView: View {
                         .padding(.horizontal, 4)
                         .padding(.vertical, 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(item.kind == .plan ? Theme.accent : Theme.brandSurface,
+                        .background(item.kind == .plan ? Theme.primary : Theme.primarySoft,
                                     in: RoundedRectangle(cornerRadius: 4))
-                        .foregroundStyle(item.kind == .plan ? Theme.onAccent : Theme.text)
+                        .foregroundStyle(item.kind == .plan ? Theme.onPrimary : Theme.text)
                         .opacity(item.status == .done ? 0.5 : 1)
                 }
                 .buttonStyle(.plain)
@@ -578,7 +579,7 @@ private struct DayColumnsView: View {
             VStack(spacing: 0) {
                 ForEach(0..<24, id: \.self) { _ in
                     Rectangle()
-                        .fill(Theme.text.opacity(0.08))
+                        .fill(Theme.border)
                         .frame(height: 0.5)
                         .frame(maxHeight: .infinity, alignment: .top)
                 }
@@ -607,8 +608,8 @@ private struct DayColumnsView: View {
             if calendar.isDate(day.date, inSameDayAs: now) {
                 let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
                 HStack(spacing: 0) {
-                    Circle().fill(Color.red).frame(width: 8, height: 8)
-                    Rectangle().fill(Color.red).frame(height: 1.5)
+                    Circle().fill(Theme.now).frame(width: 8, height: 8)
+                    Rectangle().fill(Theme.now).frame(height: 1.5)
                 }
                 .frame(width: width)
                 .offset(y: CGFloat(minute) / 60 * hourHeight - 4)
@@ -666,21 +667,21 @@ private struct BlockView: View {
         .padding(.vertical, height < 20 ? 0 : 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
-        .background(isSoft ? Theme.surface : (isPlan ? Theme.accent : Theme.brandSurface),
+        .background(isSoft ? Theme.surface : (isPlan ? Theme.primary : Theme.primarySoft),
                     in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         .overlay {
             if isSoft {
                 // No real time yet: dashed, so it doesn't look like a fixed slot.
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                    .strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             }
         }
         .overlay(alignment: .leading) {
             if !isPlan && !isSoft {
-                RoundedRectangle(cornerRadius: 2).fill(Theme.accent).frame(width: 3)
+                RoundedRectangle(cornerRadius: 2).fill(Theme.primary).frame(width: 3)
             }
         }
-        .foregroundStyle(isSoft ? Theme.text : (isPlan ? Theme.onAccent : Theme.text))
+        .foregroundStyle(isSoft ? Theme.text : (isPlan ? Theme.onPrimary : Theme.text))
         .opacity(isDone ? 0.5 : 1)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

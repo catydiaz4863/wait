@@ -40,7 +40,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .tint(Theme.accent)
+        .tint(Theme.primary)
         .onAppear {
             urlText = sync.config?.baseURL.absoluteString ?? ""
             tokenText = sync.config?.token ?? ""
@@ -68,7 +68,7 @@ struct SettingsView: View {
             if let formError {
                 Text(formError)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.error)
             }
 
             Button(sync.config == nil ? "Connect & back up" : "Save & sync") {
@@ -126,7 +126,7 @@ struct SettingsView: View {
                 Text("Not synced yet").foregroundStyle(Theme.secondaryText)
             }
         case .failed(let message):
-            Text(message).foregroundStyle(.red)
+            Text(message).foregroundStyle(Theme.error)
         }
     }
 

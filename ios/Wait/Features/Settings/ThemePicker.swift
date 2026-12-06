@@ -1,59 +1,134 @@
 import SwiftUI
 
-/// Settings → Look: the color theme and contrast.
+/// Settings → Appearance: four themes, Regular or High contrast (eight looks),
+/// and a small preview made of the app's own pieces.
 struct ThemeSection: View {
     @Bindable private var settings = ThemeSettings.shared
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Section {
-            HStack(spacing: 0) {
+            VStack(spacing: 10) {
                 ForEach(Theme.Name.allCases) { name in
-                    Button {
+                    ThemeOption(name: name, isSelected: settings.choice == name) {
                         settings.choice = name
                         Haptics.light()
-                    } label: {
-                        swatch(name)
                     }
-                    .buttonStyle(.plain)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel(name.label)
-                    .accessibilityAddTraits(settings.choice == name ? .isSelected : [])
                 }
             }
             .padding(.vertical, 6)
-            Picker("Mode", selection: $settings.appearance) {
-                ForEach(ThemeSettings.Appearance.allCases) { Text($0.label).tag($0) }
+
+            Picker("Contrast", selection: $settings.contrast) {
+                ForEach(Theme.Contrast.allCases) { Text($0.label).tag($0) }
             }
-            Toggle("More contrast", isOn: $settings.moreContrast)
+            .pickerStyle(.segmented)
+            .padding(.vertical, 4)
+
+            ThemePreview()
+                .padding(.vertical, 6)
         } header: {
-            Text("Look")
+            Text("Appearance")
         } footer: {
-            Text("More contrast makes the soft colors lighter and the text and accents deeper. It also turns on by itself with iOS's Increase Contrast.")
+            Text("High contrast keeps your theme's colors, with deeper text, stronger edges and clearer selected states.")
         }
     }
+}
 
-    private func swatch(_ name: Theme.Name) -> some View {
-        let palette = settings.moreContrast ? name.high : name.regular
-        let tokens = scheme == .dark ? Theme.Tokens.dark(palette) : Theme.Tokens.light(palette, airy: settings.moreContrast)
-        let selected = settings.choice == name
-        return VStack(spacing: 6) {
-            ZStack {
-                Circle().fill(Color(UIColor(hex: tokens.background)))
-                Circle().trim(from: 0, to: 0.5)
-                    .fill(Color(UIColor(hex: palette.primary)))
-                    .rotationEffect(.degrees(-45))
-                    .padding(9)
-                Circle().trim(from: 0.5, to: 1)
-                    .fill(Color(UIColor(hex: palette.accent)))
-                    .rotationEffect(.degrees(-45))
-                    .padding(9)
+/// One theme: its name, its three signature colors, and a check when it's on.
+private struct ThemeOption: View {
+    let name: Theme.Name
+    let isSelected: Bool
+    let pick: () -> Void
+
+    var body: some View {
+        Button(action: pick) {
+            HStack(spacing: 12) {
+                HStack(spacing: -6) {
+                    ForEach(Array(name.spec.signature.enumerated()), id: \.offset) { _, hex in
+                        Circle()
+                            .fill(Color(hex: hex))
+                            .frame(width: 26, height: 26)
+                            .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
+                    }
+                }
+                Text(name.label)
+                    .font(.body.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? Theme.primary : Theme.icon)
             }
-            .frame(width: 48, height: 48)
-            .overlay(Circle().strokeBorder(selected ? Theme.accent : Theme.border, lineWidth: selected ? 3 : 1))
-            Text(name.label)
-                .font(.caption.weight(selected ? .bold : .regular))
-                .foregroundStyle(selected ? Theme.text : Theme.secondaryText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(isSelected ? Theme.surfaceSecondary : Theme.surface,
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isSelected ? Theme.primary : Theme.border, lineWidth: isSelected ? 2 : 1))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name.label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A slice of Home in the current theme: an Up next card, a timed row, chips and a button.
+private struct ThemePreview: View {
+    @State private var chip = "Plan"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("wait.")
+                .font(Theme.wordmark(size: 20))
+                .foregroundStyle(Theme.primary)
+
+            HStack(spacing: 12) {
+                Text("in 25 min")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.onComplementary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Theme.complementary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Coffee with Ana")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                    Text("🛒 While you're there: oat milk")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.onComplementary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .background(Theme.complementarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            HStack(spacing: 12) {
+                Text("3:00 PM")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.primary)
+                RoundedRectangle(cornerRadius: 2).fill(Theme.primarySoft).frame(width: 3, height: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Dentist").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                    Text("📍 Main St · Must").font(.caption).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.urgent)
+            }
+
+            ChipPicker(options: ["To-do", "Plan", "Waiting on"], selection: $chip, label: { $0 })
+
+            Text("Find times")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Theme.primary, in: Capsule())
+                .foregroundStyle(Theme.onPrimary)
+        }
+        .padding(14)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.border))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview of the selected theme")
     }
 }

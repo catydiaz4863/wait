@@ -27,7 +27,7 @@ struct ItemRowActions: ViewModifier {
                     } label: {
                         Label("Done", systemImage: "checkmark")
                     }
-                    .tint(Theme.accent)
+                    .tint(Theme.success)
                 }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -37,6 +37,7 @@ struct ItemRowActions: ViewModifier {
                     } label: {
                         Label("Drop", systemImage: "xmark")
                     }
+                    .tint(Theme.error)
                     Button {
                         store.pushToTomorrow(item)
                         Haptics.light()
@@ -79,30 +80,40 @@ struct DateTile: View {
         VStack(spacing: 0) {
             Text(date.formatted(.dateTime.month(.abbreviated)).uppercased())
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.primary)
             Text(date.formatted(.dateTime.day(.twoDigits)))
                 .font(.title2.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(Theme.text)
         }
         .frame(width: 52, height: 56)
-        .background(Theme.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.outline))
         .accessibilityElement(children: .combine)
     }
 }
 
-/// A small status label: "Waiting", "Owed".
+/// A small status label: "Waiting", "Owed", "Maybe".
 struct Pill: View {
     let text: String
     var strong = false
+    /// A "Maybe" plan: the tentative color with a dashed edge, so it reads without color too.
+    var tentative = false
 
     var body: some View {
         Text(text)
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(strong ? Theme.brandSurface : Theme.chip, in: Capsule())
-            .foregroundStyle(strong ? Theme.accent : Theme.secondaryText)
+            .background(tentative ? Theme.surface : strong ? Theme.primarySoft : Theme.surfaceSecondary, in: Capsule())
+            .foregroundStyle(tentative ? Theme.tentative : strong ? Theme.primary : Theme.secondaryText)
+            .overlay {
+                if tentative {
+                    Capsule().strokeBorder(Theme.tentative, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                } else {
+                    Capsule().strokeBorder(Theme.outline)
+                }
+            }
     }
 }
 

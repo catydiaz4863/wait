@@ -109,7 +109,7 @@ struct CaptureView: View {
                 .ignoresSafeArea()
             }
         }
-        .tint(Theme.accent)
+        .tint(Theme.primary)
         .interactiveDismissDisabled(isBusy)
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
@@ -233,7 +233,7 @@ struct CaptureView: View {
             } label: {
                 Image(systemName: keepPrivate ? "lock.fill" : "lock.open")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(keepPrivate ? Theme.accent : Theme.secondaryText)
+                    .foregroundStyle(keepPrivate ? Theme.primary : Theme.secondaryText)
                     .frame(width: 34, height: 40)
             }
             .accessibilityLabel(keepPrivate ? "Private on" : "Private off")
@@ -247,7 +247,7 @@ struct CaptureView: View {
                 } label: {
                     Image(systemName: "photo")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.primary)
                         .frame(width: 34, height: 40)
                 } primaryAction: {
                     showsPhotos = true
@@ -265,7 +265,7 @@ struct CaptureView: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Theme.text.opacity(0.08)))
+                        .stroke(Theme.inputBorder))
 
             if canSend || !voiceAvailable {
                 Button {
@@ -273,9 +273,9 @@ struct CaptureView: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.body.weight(.bold))
-                        .foregroundStyle(Theme.onAccent)
+                        .foregroundStyle(Theme.onPrimary)
                         .frame(width: 40, height: 40)
-                        .background(Theme.accent.opacity(canSend ? 1 : 0.35), in: Circle())
+                        .background(Theme.primary.opacity(canSend ? 1 : 0.35), in: Circle())
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -285,9 +285,9 @@ struct CaptureView: View {
                 } label: {
                     Image(systemName: "mic.fill")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.onAccent)
+                        .foregroundStyle(Theme.onPrimary)
                         .frame(width: 40, height: 40)
-                        .background(Theme.accent, in: Circle())
+                        .background(Theme.primary, in: Circle())
                 }
                 .disabled(isBusy)
                 .accessibilityLabel("Talk")
@@ -310,7 +310,7 @@ struct CaptureView: View {
         ToolbarItem(placement: .principal) {
             Text("wait.")
                 .font(Theme.wordmark(size: 20))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.primary)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button("Done") {
@@ -452,10 +452,10 @@ private struct MyBubble: View {
                 if !text.isEmpty {
                     Text(text)
                         .font(.body)
-                        .foregroundStyle(Theme.onAccent)
+                        .foregroundStyle(Theme.onPrimary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(Theme.primary, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .textSelection(.enabled)
                 }
             }
@@ -473,7 +473,7 @@ private struct WaitBubble<Content: View>: View {
                 .foregroundStyle(Theme.text)
                 .padding(14)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.text.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.border))
             Spacer(minLength: 32)
         }
     }
@@ -685,9 +685,9 @@ private struct SuggestionChip: View {
         HStack(spacing: 10) {
             Image(systemName: suggestion.list.symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.primary)
                 .frame(width: 32, height: 32)
-                .background(Theme.chip, in: Circle())
+                .background(Theme.surfaceSecondary, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(suggestion.entry.text)
                     .font(.subheadline.weight(.semibold))
@@ -700,14 +700,14 @@ private struct SuggestionChip: View {
             if chosen {
                 Label("Going", systemImage: "checkmark")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.primary)
             } else {
                 Button("Go here", action: choose)
                     .font(.caption.weight(.bold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Theme.accent, in: Capsule())
-                    .foregroundStyle(Theme.onAccent)
+                    .background(Theme.primary, in: Capsule())
+                    .foregroundStyle(Theme.onPrimary)
                     .buttonStyle(.plain)
             }
         }
@@ -770,8 +770,8 @@ private struct ListCard: View {
                 .font(.caption2.weight(.bold))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Theme.brandSurface, in: Capsule())
-                .foregroundStyle(Theme.accent)
+                .background(Theme.primarySoft, in: Capsule())
+                .foregroundStyle(Theme.primary)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -808,8 +808,8 @@ private struct ItemCard: View {
                     .font(.caption2.weight(.bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Theme.brandSurface, in: Capsule())
-                    .foregroundStyle(Theme.accent)
+                    .background(Theme.primarySoft, in: Capsule())
+                    .foregroundStyle(Theme.primary)
             }
         }
         .padding(10)
@@ -824,19 +824,19 @@ private struct ItemCard: View {
             VStack(spacing: 0) {
                 Text(start.formatted(.dateTime.month(.abbreviated)).uppercased())
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.primary)
                 Text(start.formatted(.dateTime.day()))
                     .font(.headline)
                     .monospacedDigit()
             }
             .frame(width: 42, height: 44)
-            .background(Theme.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         } else {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.primary)
                 .frame(width: 42, height: 44)
-                .background(Theme.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 
@@ -879,7 +879,7 @@ private struct TypingBubble: View {
             HStack(spacing: 8) {
                 Image(systemName: "ellipsis")
                     .font(.title3.weight(.bold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.primary)
                     .symbolEffect(.variableColor.iterative, options: .repeating)
                 Text(label)
                     .font(.subheadline)
@@ -904,8 +904,8 @@ private struct FlowChips: View {
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
-                            .background(Theme.chip, in: Capsule())
-                            .foregroundStyle(Theme.accent)
+                            .background(Theme.surfaceSecondary, in: Capsule())
+                            .foregroundStyle(Theme.primary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -926,7 +926,7 @@ private struct Banner: View {
                 .foregroundStyle(Theme.secondaryText)
         } icon: {
             Image(systemName: systemImage)
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.primary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
@@ -947,7 +947,7 @@ private struct RecordingBar: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.secondaryText)
                     .frame(width: 40, height: 40)
-                    .background(Theme.chip, in: Circle())
+                    .background(Theme.surfaceSecondary, in: Circle())
             }
             .accessibilityLabel("Cancel recording")
 
@@ -962,9 +962,9 @@ private struct RecordingBar: View {
             Button(action: stop) {
                 Image(systemName: "arrow.up")
                     .font(.body.weight(.bold))
-                    .foregroundStyle(Theme.onAccent)
+                    .foregroundStyle(Theme.onPrimary)
                     .frame(width: 44, height: 44)
-                    .background(Theme.accent, in: Circle())
+                    .background(Theme.primary, in: Circle())
             }
             .accessibilityLabel("Done talking, send")
         }
@@ -986,7 +986,7 @@ private struct LevelMeter: View {
         HStack(alignment: .center, spacing: 3) {
             ForEach(0..<Self.bars, id: \.self) { index in
                 Capsule()
-                    .fill(Theme.accent)
+                    .fill(Theme.primary)
                     .frame(width: 4, height: height(for: index))
             }
         }
