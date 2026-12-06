@@ -30,6 +30,14 @@ targets:
       - path: Wait
     dependencies:
       - package: GRDB
+    # Merged with the generated Info.plist. Other names Siri knows the app by:
+    # "wait" alone is too common a word for Siri to match reliably.
+    info:
+      path: Wait/Info.plist
+      properties:
+        INAlternativeAppNames:
+          - INAlternativeAppName: wait app
+          - INAlternativeAppName: the wait app
     scheme:
       testTargets:
         - WaitTests

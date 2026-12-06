@@ -1,8 +1,9 @@
 import AppIntents
 
-/// "Hey Siri, add to wait." → "What should I add?" → "Grocery shopping next Friday."
+/// "Hey Siri, wait app brain dump" → "What should I add?" → "Grocery shopping next Friday."
 /// Runs in the background and answers out loud; works from Shortcuts and the Action Button too.
-/// (No "tell" phrases: Siri treats "tell <name>" as a message to a contact.)
+/// Phrases avoid "tell" (Siri sends it to Messages), "add" / "remind" (Reminders) and "note"
+/// (Notes). Most reliable of all: a personal shortcut with my own name for it.
 struct TellWaitIntent: AppIntent {
     static let title: LocalizedStringResource = "Add to wait."
     static let openAppWhenRun = false
@@ -35,19 +36,20 @@ struct WaitShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: TellWaitIntent(),
             phrases: [
-                "Add to \(.applicationName)",
-                "Add something to \(.applicationName)",
-                "Put it in \(.applicationName)",
+                "\(.applicationName) brain dump",
+                "Brain dump in \(.applicationName)",
+                "Capture in \(.applicationName)",
                 "Ask \(.applicationName)",
-                "New \(.applicationName) plan",
+                "Check \(.applicationName)",
             ],
-            shortTitle: "Add to wait.",
+            shortTitle: "Brain dump",
             systemImageName: "text.bubble")
         AppShortcut(
             intent: TalkToWaitIntent(),
             phrases: [
                 "Talk to \(.applicationName)",
                 "Open \(.applicationName) and listen",
+                "Start \(.applicationName)",
             ],
             shortTitle: "Talk to wait.",
             systemImageName: "mic")
