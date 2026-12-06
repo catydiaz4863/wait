@@ -1,12 +1,13 @@
 import AppIntents
 
-/// "Hey Siri, tell wait." → "What should I tell wait.?" → "Need milk and eggs from Target."
+/// "Hey Siri, add to wait." → "What should I add?" → "Grocery shopping next Friday."
 /// Runs in the background and answers out loud; works from Shortcuts and the Action Button too.
+/// (No "tell" phrases: Siri treats "tell <name>" as a message to a contact.)
 struct TellWaitIntent: AppIntent {
-    static let title: LocalizedStringResource = "Tell wait."
+    static let title: LocalizedStringResource = "Add to wait."
     static let openAppWhenRun = false
 
-    @Parameter(title: "What to tell wait.", requestValueDialog: "What should I tell wait.?")
+    @Parameter(title: "What to add or ask", requestValueDialog: "What should I add?")
     var text: String
 
     @MainActor
@@ -34,11 +35,13 @@ struct WaitShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: TellWaitIntent(),
             phrases: [
-                "Tell \(.applicationName)",
                 "Add to \(.applicationName)",
+                "Add something to \(.applicationName)",
+                "Put it in \(.applicationName)",
                 "Ask \(.applicationName)",
+                "New \(.applicationName) plan",
             ],
-            shortTitle: "Tell wait.",
+            shortTitle: "Add to wait.",
             systemImageName: "text.bubble")
         AppShortcut(
             intent: TalkToWaitIntent(),
