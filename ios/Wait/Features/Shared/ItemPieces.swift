@@ -8,6 +8,7 @@ struct ItemRowActions: ViewModifier {
     let item: Item
     let store: ItemStore
     let onEdit: () -> Void
+    @State private var moveAsk: MoveAgainAsk?
 
     func body(content: Content) -> some View {
         content
@@ -39,8 +40,15 @@ struct ItemRowActions: ViewModifier {
                     }
                     .tint(Theme.dropAction)
                     Button {
-                        store.pushToTomorrow(item)
-                        Haptics.light()
+                        let push = {
+                            store.pushToTomorrow(store.items.first { $0.id == item.id } ?? item)
+                            Haptics.light()
+                        }
+                        if let times = store.movesToAskAbout(item) {
+                            moveAsk = MoveAgainAsk(item: item, times: times, move: push)
+                        } else {
+                            push()
+                        }
                     } label: {
                         Label("Tomorrow", systemImage: "arrow.right")
                     }
@@ -48,6 +56,7 @@ struct ItemRowActions: ViewModifier {
                 }
             }
             .listRowBackground(Theme.surface)
+            .askBeforeMovingAgain($moveAsk, store: store)
     }
 
     static func complete(_ item: Item, store: ItemStore) {

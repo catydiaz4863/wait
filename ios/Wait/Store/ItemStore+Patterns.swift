@@ -15,6 +15,24 @@ extension ItemStore {
             .filter { !dismissed.contains($0.id) }
     }
 
+    /// "Ask before I move something again" in Settings. On by default; "Move it, and
+    /// stop asking" in the pop-up turns it off.
+    static let asksBeforeMovingKey = "asksBeforeMovingAgain"
+    static var asksBeforeMovingAgain: Bool {
+        get { UserDefaults.standard.object(forKey: asksBeforeMovingKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: asksBeforeMovingKey) }
+    }
+    /// Ask from the third move on.
+    static let askAfterMoves = 2
+
+    /// When I'm about to move something myself: how many times I already have, if
+    /// that's enough to ask "move it again, drop it, or leave it?". Nil: just move it.
+    func movesToAskAbout(_ item: Item, now: Date = Date(), calendar: Calendar = .current) -> Int? {
+        guard Self.asksBeforeMovingAgain else { return nil }
+        let times = moveCounts(now: now, calendar: calendar)[item.id] ?? 0
+        return times >= Self.askAfterMoves ? times : nil
+    }
+
     /// How many times I moved each item lately (for "You've moved this 4 times now").
     func moveCounts(now: Date = Date(), calendar: Calendar = .current) -> [String: Int] {
         Patterns.moveCounts(events: moveEvents(), now: now, calendar: calendar)

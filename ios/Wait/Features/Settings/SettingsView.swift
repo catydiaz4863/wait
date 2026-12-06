@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var exportURL: URL?
     @State private var showsLab = false
     @State private var confirmsDisconnect = false
+    @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
     @AppStorage(TranscribeService.Engine.storageKey) private var voiceEngine = TranscribeService.Engine.whisper.rawValue
 
     var body: some View {
@@ -25,6 +26,13 @@ struct SettingsView: View {
                     }
                 }
                 ThemeSection()
+                Section {
+                    Toggle("Ask before I move something again", isOn: $asksBeforeMovingAgain)
+                } header: {
+                    Text("Nudges")
+                } footer: {
+                    Text("From the third time you move something yourself, wait. asks: move it, drop it, or leave it. Off: it just moves.")
+                }
                 backupSection
                 dataSection
                 voiceSection

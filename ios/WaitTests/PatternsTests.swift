@@ -87,6 +87,29 @@ final class PatternsTests: XCTestCase {
         XCTAssertTrue(store.insights(now: soon, calendar: calendar, defaults: defaults).isEmpty)
     }
 
+    func testAsksFromTheThirdMoveUnlessTurnedOff() throws {
+        let saved = UserDefaults.standard.object(forKey: ItemStore.asksBeforeMovingKey)
+        defer { UserDefaults.standard.set(saved, forKey: ItemStore.asksBeforeMovingKey) }
+        UserDefaults.standard.removeObject(forKey: ItemStore.asksBeforeMovingKey)
+
+        let store = ItemStore(database: try AppDatabase.empty(), calendar: calendar)
+        var dentist = Item.on(12, "Dentist")
+        store.add(dentist)
+        let soon = Date().addingTimeInterval(60)
+        XCTAssertNil(store.movesToAskAbout(dentist, now: soon, calendar: calendar))
+
+        dentist.startAt = TestClock.day(13)
+        store.update(dentist)
+        XCTAssertNil(store.movesToAskAbout(dentist, now: soon, calendar: calendar))  // moved once: just move
+
+        dentist.startAt = TestClock.day(14)
+        store.update(dentist)
+        XCTAssertEqual(store.movesToAskAbout(dentist, now: soon, calendar: calendar), 2)  // the 3rd move asks
+
+        ItemStore.asksBeforeMovingAgain = false
+        XCTAssertNil(store.movesToAskAbout(dentist, now: soon, calendar: calendar))
+    }
+
     // MARK: Good news
 
     func testBestDayNeedsEnoughAndALead() {

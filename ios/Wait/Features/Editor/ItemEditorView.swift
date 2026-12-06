@@ -44,6 +44,8 @@ struct ItemEditorView: View {
     /// Names, comma-separated while editing: "Ana, Mike".
     @State private var peopleText: String
     @State private var touched: Set<Field> = []
+    /// "You've moved it 3 times…" before saving a new day or time.
+    @State private var moveAsk: MoveAgainAsk?
 
     private static let kindOptions: [Item.Kind] = [.task, .plan, .loop, .money]
 
@@ -215,6 +217,7 @@ struct ItemEditorView: View {
             .onChange(of: title) { _, newTitle in
                 if isNew { applyGuess(newTitle) }
             }
+            .askBeforeMovingAgain($moveAsk, store: store) { dismiss() }
         }
         .tint(Theme.primary)
     }
@@ -290,6 +293,19 @@ struct ItemEditorView: View {
         if item.status == .open && kind == .loop { item.status = .waiting }
         if item.status == .waiting && kind != .loop { item.status = .open }
 
+        // A new day or time for something I've moved a few times already: ask first.
+        if case .edit(let existing) = target,
+           existing.startAt != item.startAt || existing.timePrecision != item.timePrecision
+               || existing.partOfDay != item.partOfDay,
+           let times = store.movesToAskAbout(existing) {
+            let saved = item
+            moveAsk = MoveAgainAsk(item: existing, times: times) { commit(saved) }
+            return
+        }
+        commit(item)
+    }
+
+    private func commit(_ item: Item) {
         if isNew {
             store.add(item)
         } else {
