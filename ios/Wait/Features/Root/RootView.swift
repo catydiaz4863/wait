@@ -10,7 +10,6 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .home
     @State private var now = Date()
-    private let router = AppRouter.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -29,12 +28,6 @@ struct RootView: View {
             if await NotificationManager.shared.authorizationStatus() == .notDetermined {
                 _ = await NotificationManager.shared.requestPermission()
             }
-        }
-        // Siri / Action Button asked for the chat: it opens from Home.
-        .onChange(of: router.showsHome, initial: true) { _, shows in
-            guard shows else { return }
-            tab = .home
-            router.showsHome = false
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

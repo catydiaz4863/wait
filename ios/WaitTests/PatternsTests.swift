@@ -1,7 +1,7 @@
 import XCTest
 @testable import Wait
 
-/// What wait. notices, and Siri's quick add. Now = Wed Dec 9 2026, 10:00 New York.
+/// What wait. notices. Now = Wed Dec 9 2026, 10:00 New York.
 final class PatternsTests: XCTestCase {
     private let calendar = TestClock.calendar
     private let now = TestClock.now
@@ -126,37 +126,5 @@ final class PatternsTests: XCTestCase {
         let insights = Patterns.insights(
             items: items, events: (1...3).map { moved(dentist, daysAgo: $0) }, now: now, calendar: calendar)
         XCTAssertEqual(insights.map(\.isNews), [false, true])
-    }
-
-    // MARK: Siri
-
-    func testQuickAddGuessesLikeTheEditor() throws {
-        let item = try XCTUnwrap(QuickAdd.item(from: "  call the dentist tomorrow  ", now: now, calendar: calendar))
-        XCTAssertEqual(item.startAt.map { calendar.startOfDay(for: $0) }, TestClock.day(10))
-        XCTAssertFalse(item.title.lowercased().contains("tomorrow"))
-        XCTAssertNil(item.keepPrivate)
-        XCTAssertEqual(QuickAdd.confirmation(item, now: now, calendar: calendar),
-                       "Added \u{201C}\(item.title)\u{201D} for tomorrow.")
-
-        XCTAssertNil(QuickAdd.item(from: "   ", now: now, calendar: calendar))
-        XCTAssertEqual(QuickAdd.item(from: "lab results", keepPrivate: true, now: now, calendar: calendar)?.keepPrivate, true)
-    }
-
-    func testQuickAddConfirmationWithoutADate() {
-        let item = Item(title: "Buy stamps")
-        XCTAssertEqual(QuickAdd.confirmation(item, now: now, calendar: calendar), "Added \u{201C}Buy stamps\u{201D}.")
-    }
-
-    @MainActor
-    func testSiriSaysWhatHappened() {
-        let added = CaptureResult(created: [Item(title: "Milk")], changes: [], summary: "Added milk.", question: nil)
-        XCTAssertEqual(SiriCapture.spoken(added), "Added milk.")
-
-        var answered = CaptureResult(created: [], changes: [], summary: nil, question: nil)
-        answered.answer = "You're free after 6."
-        XCTAssertEqual(SiriCapture.spoken(answered), "You're free after 6.")
-
-        let unsure = CaptureResult(created: [], changes: [], summary: nil, question: "Which Ana?")
-        XCTAssertEqual(SiriCapture.spoken(unsure), "Which Ana? Open wait. to answer.")
     }
 }

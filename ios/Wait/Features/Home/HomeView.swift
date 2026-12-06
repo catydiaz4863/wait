@@ -17,7 +17,6 @@ struct HomeView: View {
     @State private var picked: CaptureResult?
     /// Something wait. noticed (Patterns), one at a time.
     @State private var insight: Patterns.Insight?
-    private let router = AppRouter.shared
 
     private static let plansShown = 6
 
@@ -140,13 +139,6 @@ struct HomeView: View {
         }
         .task(id: store.items) { refreshInsight() }
         .onChange(of: now) { refreshInsight() }
-        // "Talk to wait." from Siri, Shortcuts or the Action Button.
-        .onChange(of: router.capture, initial: true) { _, start in
-            guard let start else { return }
-            router.capture = nil
-            editorTarget = nil
-            capture = CaptureRequest(start: start)
-        }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
