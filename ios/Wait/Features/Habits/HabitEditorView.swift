@@ -22,6 +22,8 @@ struct HabitEditorView: View {
     @State private var emoji = "✨"
     @State private var customEmoji = ""
     @State private var perWeek = 3
+    @State private var whereText = ""
+    @State private var place: Place?
     @State private var confirmsDelete = false
 
     static let suggestions = ["🏋️", "🏃", "🚶", "🧘", "💧", "🪴", "📖", "✍️",
@@ -87,6 +89,27 @@ struct HabitEditorView: View {
                          + "Missing a day never resets anything.")
                 }
 
+                Section {
+                    PlaceField(prompt: "The gym, the park… (optional)", text: $whereText, place: $place)
+                        .listRowBackground(Theme.surface)
+                } header: {
+                    Text("Where?")
+                } footer: {
+                    Text(place == nil
+                         ? "Pick a place from the list to get directions in one tap."
+                         : "Soon, wait. can notice when you're here and log it for you (only if you turn on My places).")
+                }
+
+                let links = DetailLinks.find(location: nil, note: nil, place: place)
+                if !links.isEmpty {
+                    Section {
+                        ForEach(links) { link in
+                            DetailLinkRow(link: link)
+                        }
+                        .listRowBackground(Theme.surface)
+                    }
+                }
+
                 if existing != nil {
                     Section {
                         Button("Delete habit", role: .destructive) { confirmsDelete = true }
@@ -123,7 +146,14 @@ struct HabitEditorView: View {
             name = existing.name
             emoji = existing.emoji
             perWeek = existing.perWeek
+            place = existing.place
+            whereText = existing.place?.label ?? ""
         }
+    }
+
+    /// Only a place picked from search; typed text alone isn't a place.
+    private var chosenPlace: Place? {
+        whereText.trimmingCharacters(in: .whitespaces).isEmpty ? nil : place
     }
 
     private func save() {
@@ -131,9 +161,10 @@ struct HabitEditorView: View {
             habit.name = trimmedName
             habit.emoji = emoji
             habit.perWeek = perWeek
+            habit.place = chosenPlace
             store.update(habit)
         } else {
-            store.addHabit(name: trimmedName, emoji: emoji, perWeek: perWeek)
+            store.addHabit(name: trimmedName, emoji: emoji, perWeek: perWeek, place: chosenPlace)
         }
         Haptics.success()
         dismiss()

@@ -202,10 +202,7 @@ struct ItemEditorView: View {
                 if !links.isEmpty {
                     Section {
                         ForEach(links) { link in
-                            Link(destination: link.url) {
-                                Label(link.text, systemImage: link.systemImage)
-                                    .lineLimit(2)
-                            }
+                            DetailLinkRow(link: link)
                         }
                     }
                 }

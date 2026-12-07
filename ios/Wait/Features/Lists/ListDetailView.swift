@@ -14,6 +14,8 @@ struct ListDetailView: View {
     @State private var newName = ""
     @State private var confirmsDelete = false
     @State private var showsDone = false
+    @State private var search = PlaceSearch.shared
+    @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
 
     var body: some View {
         if let list = store.lists.first(where: { $0.id == listId }) {
@@ -44,6 +46,19 @@ struct ListDetailView: View {
                         .onSubmit { add(to: list) }
                 }
                 .listRowBackground(Theme.surface)
+                .onChange(of: newText) { _, text in
+                    guard list.kind == .places, locationLevel != LocationLevel.off.rawValue, adding else {
+                        return search.clear()
+                    }
+                    search.search(text)
+                }
+                // Places lists: real places as I type; tapping one adds it with its address.
+                if list.kind == .places, !newText.isEmpty {
+                    PlaceSuggestionRows { place in
+                        add(place, to: list)
+                    }
+                    .listRowBackground(Theme.surface)
+                }
             }
 
             if open.isEmpty && done.isEmpty {
@@ -126,7 +141,7 @@ struct ListDetailView: View {
             }
         }
         .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry, showsStore: list.kind == .shopping, showsPlace: list.kind == .places)
+            EntryEditor(entry: entry, showsStore: list.kind == .shopping, showsPlace: list.kind != .shopping)
                 .environment(store)
                 .presentationDetents([.medium])
         }
@@ -175,9 +190,14 @@ struct ListDetailView: View {
     }
 
     private func detail(_ entry: ListEntry, showsStore: Bool) -> String? {
-        let parts = [showsStore ? entry.store.map { "at \($0)" } : nil, entry.place?.address, entry.note]
+        let parts = [showsStore ? entry.store.map { "at \($0)" } : nil,
+                     list(of: entry)?.kind == .shopping ? nil : entry.place?.address, entry.note]
             .compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func list(of entry: ListEntry) -> ItemList? {
+        store.lists.first { $0.id == entry.listId }
     }
 
     private func placeholder(_ list: ItemList) -> String {
@@ -188,6 +208,15 @@ struct ListDetailView: View {
         case .ideas: return "Add an idea…"
         case .general: return "Add something…"
         }
+    }
+
+    private func add(_ place: Place, to list: ItemList) {
+        guard var entry = store.addEntry(place.name, to: list) else { return }
+        entry.place = place
+        store.update(entry)
+        newText = ""
+        adding = true
+        Haptics.tap()
     }
 
     private func add(to list: ItemList) {
@@ -247,12 +276,12 @@ private struct EntryEditor: View {
                 Section {
                     TextField("What", text: $text)
                     if showsStore || !place.isEmpty {
-                        TextField("Where from? (Target, H-E-B…)", text: $place)
+                        PlaceField(prompt: "Where from? (Target, H-E-B…)", text: $place, place: $spot, fill: { $0.name })
                             .textInputAutocapitalization(.words)
                     }
                     TextField("Note (optional)", text: $note, axis: .vertical)
                 }
-                if showsPlace || spot != nil {
+                if showsPlace {
                     Section {
                         PlaceField(prompt: "Find it on the map", text: $whereText, place: $spot)
                     } header: {
@@ -265,9 +294,7 @@ private struct EntryEditor: View {
                 if !links.isEmpty {
                     Section {
                         ForEach(links) { link in
-                            Link(destination: link.url) {
-                                Label(link.text, systemImage: link.systemImage)
-                            }
+                            DetailLinkRow(link: link)
                         }
                     }
                 }
@@ -292,7 +319,8 @@ private struct EntryEditor: View {
                         changed.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
                         changed.store = place
                         changed.note = note
-                        changed.place = whereText.trimmingCharacters(in: .whitespaces).isEmpty ? nil : spot
+                        let typed = showsPlace ? whereText : place
+                        changed.place = typed.trimmingCharacters(in: .whitespaces).isEmpty ? nil : spot
                         guard !changed.text.isEmpty else { return }
                         store.update(changed)
                         dismiss()

@@ -11,6 +11,8 @@ struct Habit: Identifiable, Equatable, Codable {
     var emoji: String = "✨"
     /// Times a week I'm going for, 1–7 (7 = every day).
     var perWeek: Int = 3
+    /// Where I do it (the gym), picked from search. Later wait. can notice I'm there.
+    var place: Place?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

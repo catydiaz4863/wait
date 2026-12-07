@@ -7,7 +7,10 @@ struct DetailLink: Identifiable, Equatable {
     var kind: Kind
     /// What I see: the number, address or link as written.
     var text: String
+    /// Apple Maps for places.
     var url: URL
+    /// Places only: the same place in Google Maps.
+    var googleURL: URL?
 
     var id: String { url.absoluteString }
 
@@ -27,10 +30,10 @@ enum DetailLinks {
     static func find(location: String?, note: String?, place: Place? = nil) -> [DetailLink] {
         var links: [DetailLink] = []
         if let spot = place, let url = spot.mapsURL {
-            links.append(DetailLink(kind: .place, text: spot.label, url: url))
+            links.append(DetailLink(kind: .place, text: spot.label, url: url, googleURL: spot.googleMapsURL))
         } else if let place = location?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty,
            let url = mapsURL(for: place) {
-            links.append(DetailLink(kind: .place, text: place, url: url))
+            links.append(DetailLink(kind: .place, text: place, url: url, googleURL: googleMapsURL(for: place)))
         }
         guard let note, !note.isEmpty,
               let detector = try? NSDataDetector(
@@ -58,6 +61,12 @@ enum DetailLinks {
     static func mapsURL(for place: String) -> URL? {
         var components = URLComponents(string: "https://maps.apple.com/")
         components?.queryItems = [URLQueryItem(name: "q", value: place)]
+        return components?.url
+    }
+
+    static func googleMapsURL(for place: String) -> URL? {
+        var components = URLComponents(string: "https://www.google.com/maps/search/")
+        components?.queryItems = [URLQueryItem(name: "api", value: "1"), URLQueryItem(name: "query", value: place)]
         return components?.url
     }
 

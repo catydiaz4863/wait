@@ -107,6 +107,9 @@ struct PlaceField: View {
     let prompt: String
     @Binding var text: String
     @Binding var place: Place?
+    /// What the field says once a place is picked: "Los Mariscos, 123 Main St" (standard)
+    /// or just the name ("Target", for where to buy things).
+    var fill: (Place) -> String = { $0.label }
 
     @AppStorage(LocationLevel.storageKey) private var level = LocationLevel.search.rawValue
     @FocusState private var focused: Bool
@@ -126,7 +129,7 @@ struct PlaceField: View {
                 .submitLabel(.done)
         }
         .onChange(of: text) { _, text in
-            if let place, text != place.label { self.place = nil }
+            if let place, text != fill(place) { self.place = nil }
             guard searches, focused, place == nil else { return search.clear() }
             search.search(text)
         }
@@ -167,13 +170,81 @@ struct PlaceField: View {
         Task {
             if let found = await search.place(for: result) {
                 place = found  // before the text, so the text change doesn't undo it
-                text = found.label
+                text = fill(found)
             } else {
                 text = result.subtitle.isEmpty ? result.title : "\(result.title), \(result.subtitle)"
             }
             search.clear()
             focused = false
             Haptics.tap()
+        }
+    }
+}
+
+/// A tappable detail (place, phone, email, link). Places open in the Maps app I
+/// picked in Settings → Location, or ask which.
+struct DetailLinkRow: View {
+    let link: DetailLink
+
+    @AppStorage(MapsApp.storageKey) private var mapsApp = MapsApp.apple.rawValue
+    @Environment(\.openURL) private var openURL
+    @State private var asks = false
+
+    var body: some View {
+        Button {
+            guard let google = link.googleURL else { return openURL(link.url) }
+            switch MapsApp(rawValue: mapsApp) ?? .apple {
+            case .apple: openURL(link.url)
+            case .google: openURL(google)
+            case .ask: asks = true
+            }
+        } label: {
+            Label(link.text, systemImage: link.systemImage)
+                .lineLimit(2)
+        }
+        .confirmationDialog("Open \(link.text) in", isPresented: $asks, titleVisibility: .visible) {
+            Button("Apple Maps") { openURL(link.url) }
+            if let google = link.googleURL {
+                Button("Google Maps") { openURL(google) }
+            }
+        }
+    }
+}
+
+/// Place suggestions for a field that isn't a PlaceField (the add bar on a list):
+/// up to 5 rows; tapping one hands back the full place.
+struct PlaceSuggestionRows: View {
+    let onPick: (Place) -> Void
+
+    @State private var search = PlaceSearch.shared
+
+    var body: some View {
+        ForEach(search.results, id: \.self) { result in
+            Button {
+                Task {
+                    guard let place = await search.place(for: result) else { return }
+                    search.clear()
+                    onPick(place)
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "mappin.circle")
+                        .foregroundStyle(Theme.primary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(result.title)
+                            .foregroundStyle(Theme.text)
+                        if !result.subtitle.isEmpty {
+                            Text(result.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 }

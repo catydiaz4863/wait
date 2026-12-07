@@ -4,6 +4,7 @@ import SwiftUI
 /// How much wait. uses location: Off, Search places, or (next) My places.
 struct LocationSettingsView: View {
     @AppStorage(LocationLevel.storageKey) private var level = LocationLevel.search.rawValue
+    @AppStorage(MapsApp.storageKey) private var mapsApp = MapsApp.apple.rawValue
     @Environment(\.openURL) private var openURL
     @State private var status = CLLocationManager().authorizationStatus
 
@@ -36,6 +37,16 @@ struct LocationSettingsView: View {
                 }
             } footer: {
                 Text("Your location stays on your phone. It's never sent to wait.'s backup or to the AI, only the places you pick.")
+            }
+
+            Section {
+                Picker("Open places in", selection: $mapsApp) {
+                    ForEach(MapsApp.allCases) { app in
+                        Text(app.title).tag(app.rawValue)
+                    }
+                }
+            } footer: {
+                Text("Google Maps opens in its app if you have it, otherwise in Safari.")
             }
 
             if level == LocationLevel.search.rawValue {

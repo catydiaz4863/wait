@@ -200,6 +200,12 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v11-habit-places") { db in
+            try db.alter(table: "habit") { t in
+                t.add(column: "place", .text)  // JSON
+            }
+        }
+
         return migrator
     }
 }

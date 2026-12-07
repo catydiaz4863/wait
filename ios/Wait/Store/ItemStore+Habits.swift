@@ -8,9 +8,9 @@ extension ItemStore {
     static let habitLimit = 5
 
     @discardableResult
-    func addHabit(name: String, emoji: String, perWeek: Int) -> Habit? {
+    func addHabit(name: String, emoji: String, perWeek: Int, place: Place? = nil) -> Habit? {
         guard let name = Self.nonEmpty(name) else { return nil }
-        let habit = Habit(name: name, emoji: Self.oneEmoji(emoji), perWeek: Self.clampPerWeek(perWeek))
+        let habit = Habit(name: name, emoji: Self.oneEmoji(emoji), perWeek: Self.clampPerWeek(perWeek), place: place)
         write { db in try habit.insert(db) }
         return habit
     }

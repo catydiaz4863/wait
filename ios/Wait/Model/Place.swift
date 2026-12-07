@@ -29,11 +29,33 @@ struct Place: Codable, Equatable {
         return components?.url
     }
 
+    /// Google Maps on the same place (the app if it's installed, otherwise the web).
+    var googleMapsURL: URL? {
+        DetailLinks.googleMapsURL(for: address.isEmpty ? String(format: "%.6f,%.6f", latitude, longitude) : label)
+    }
+
     /// "123 Main St, Austin" from the bits search returns (any can be missing).
     static func address(number: String?, street: String?, city: String?) -> String {
         let line = [number, street].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")
         return [line, city?.trimmingCharacters(in: .whitespaces) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// Which app opens a place (Settings → Location).
+enum MapsApp: String, CaseIterable, Identifiable {
+    case apple, google, ask
+
+    static let storageKey = "mapsApp"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .apple: return "Apple Maps"
+        case .google: return "Google Maps"
+        case .ask: return "Ask each time"
+        }
     }
 }
 
