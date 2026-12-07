@@ -305,7 +305,6 @@ private struct EntryEditor: View {
                     }
                 }
             }
-            .placeFieldScrolling()
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Edit")

@@ -100,92 +100,157 @@ extension PlaceSearch: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }
 
-/// A "Where?" text field that suggests real places as I type (unless location is Off
-/// in Settings). Picking one fills in the name and address and remembers the spot;
-/// typing over it makes it plain text again.
+/// A "Where?" row. Tapping it opens a place search (like Calendar's Location): a
+/// search bar on top, real places from Apple Maps under it (unless location is Off
+/// in Settings), and "Use …" to keep exactly what I typed. Nothing behind it moves.
 struct PlaceField: View {
     let prompt: String
     @Binding var text: String
     @Binding var place: Place?
-    /// What the field says once a place is picked: "Los Mariscos, 123 Main St" (standard)
+    /// What the row says once a place is picked: "Los Mariscos, 123 Main St" (standard)
     /// or just the name ("Target", for where to buy things).
     var fill: (Place) -> String = { $0.label }
 
-    @AppStorage(LocationLevel.storageKey) private var level = LocationLevel.search.rawValue
-    @Environment(\.scrollToPlaceField) private var scrollTo
-    @FocusState private var focused: Bool
-    @State private var search = PlaceSearch.shared
-    /// This field's row, so the form can scroll it to the top above the keyboard.
-    @State private var anchor = UUID().uuidString
-
-    private var searches: Bool { level != LocationLevel.off.rawValue }
+    @State private var searching = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            if place != nil {
-                Image(systemName: "mappin.circle.fill")
-                    .foregroundStyle(Theme.primary)
-                    .accessibilityLabel("Place from Maps")
-            }
-            TextField(prompt, text: $text)
-                .focused($focused)
-                .submitLabel(.done)
-        }
-        .id(anchor)
-        .onChange(of: text) { _, text in
-            if let place, text != fill(place) { self.place = nil }
-            guard searches, focused, place == nil else { return search.clear() }
-            search.search(text)
-        }
-        .onChange(of: focused) { _, focused in
-            if focused {
-                scrollTo?.show(anchor)
-                return
-            }
-            // A moment's grace, so tapping a suggestion still lands (nothing moves under it).
-            Task {
-                try? await Task.sleep(for: .milliseconds(400))
-                guard !self.focused else { return }
-                search.clear()
-                withAnimation(.smooth(duration: 0.3)) { scrollTo?.done() }
-            }
-        }
-
-        if searches, place == nil, !text.isEmpty {
-            ForEach(search.results, id: \.self) { result in
-                Button {
-                    pick(result)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(result.title)
-                            .foregroundStyle(Theme.text)
-                        if !result.subtitle.isEmpty {
-                            Text(result.subtitle)
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondaryText)
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+        Button {
+            searching = true
+        } label: {
+            HStack(spacing: 8) {
+                if place != nil {
+                    Image(systemName: "mappin.circle.fill")
+                        .foregroundStyle(Theme.primary)
+                        .accessibilityLabel("Place from Maps")
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Use this place")
+                Text(text.isEmpty ? prompt : text)
+                    .foregroundStyle(text.isEmpty ? Theme.secondaryText.opacity(0.7) : Theme.text)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                        place = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear")
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $searching) {
+            PlaceSearchSheet(prompt: prompt, start: place == nil ? text : "") { picked, typed in
+                if let picked {
+                    place = picked  // before the text, so it reads right
+                    text = fill(picked)
+                } else {
+                    place = nil
+                    text = typed
+                }
             }
         }
     }
+}
+
+/// The search screen behind a PlaceField.
+private struct PlaceSearchSheet: View {
+    let prompt: String
+    let start: String
+    /// (a place from Maps, nil) or (nil, exactly what I typed).
+    let onDone: (Place?, String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(LocationLevel.storageKey) private var level = LocationLevel.search.rawValue
+    @State private var query = ""
+    @State private var active = true
+    @State private var search = PlaceSearch.shared
+    @State private var resolving = false
+
+    private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !typed.isEmpty {
+                    Button {
+                        onDone(nil, typed)
+                        dismiss()
+                    } label: {
+                        Label("Use \u{201C}\(typed)\u{201D}", systemImage: "text.cursor")
+                            .foregroundStyle(Theme.text)
+                    }
+                }
+                if level != LocationLevel.off.rawValue {
+                    ForEach(search.results, id: \.self) { result in
+                        Button {
+                            pick(result)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "mappin.circle")
+                                    .foregroundStyle(Theme.primary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(result.title)
+                                        .foregroundStyle(Theme.text)
+                                    if !result.subtitle.isEmpty {
+                                        Text(result.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(Theme.secondaryText)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(resolving)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle("Where?")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, isPresented: $active,
+                        placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+            .onSubmit(of: .search) {
+                guard !typed.isEmpty else { return }
+                onDone(nil, typed)
+                dismiss()
+            }
+            .onChange(of: query) { _, text in
+                guard level != LocationLevel.off.rawValue else { return }
+                search.search(text)
+            }
+            .onAppear {
+                query = start
+                active = true
+            }
+            .onDisappear { search.clear() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .tint(Theme.primary)
+    }
 
     private func pick(_ result: MKLocalSearchCompletion) {
+        resolving = true
         Task {
-            if let found = await search.place(for: result) {
-                place = found  // before the text, so the text change doesn't undo it
-                text = fill(found)
+            let found = await search.place(for: result)
+            if let found {
+                onDone(found, "")
             } else {
-                text = result.subtitle.isEmpty ? result.title : "\(result.title), \(result.subtitle)"
+                onDone(nil, result.subtitle.isEmpty ? result.title : "\(result.title), \(result.subtitle)")
             }
-            search.clear()
-            focused = false
             Haptics.tap()
+            dismiss()
         }
     }
 }
@@ -254,53 +319,6 @@ struct PlaceSuggestionRows: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        }
-    }
-}
-
-/// Lets a PlaceField scroll its form so it sits at the top, above the keyboard.
-struct PlaceFieldScroller {
-    let show: (String) -> Void
-    let done: () -> Void
-}
-
-private struct ScrollToPlaceFieldKey: EnvironmentKey {
-    static let defaultValue: PlaceFieldScroller? = nil
-}
-
-extension EnvironmentValues {
-    var scrollToPlaceField: PlaceFieldScroller? {
-        get { self[ScrollToPlaceFieldKey.self] }
-        set { self[ScrollToPlaceFieldKey.self] = newValue }
-    }
-}
-
-extension View {
-    /// On a Form with a PlaceField: tapping it glides it to the top of the screen in one
-    /// move, together with the keyboard, so neither covers it or its suggestions.
-    func placeFieldScrolling() -> some View {
-        modifier(PlaceFieldScrolling())
-    }
-}
-
-private struct PlaceFieldScrolling: ViewModifier {
-    /// Extra room at the bottom while a place field is in use, so even the last field
-    /// can reach the top right away instead of waiting for the keyboard's room.
-    @State private var room = false
-
-    func body(content: Content) -> some View {
-        ScrollViewReader { proxy in
-            content
-                .contentMargins(.bottom, room ? 420 : 0, for: .scrollContent)
-                .environment(\.scrollToPlaceField, PlaceFieldScroller(
-                    show: { id in
-                        room = true
-                        // One frame later, once the room is there; same curve as the keyboard.
-                        DispatchQueue.main.async {
-                            withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo(id, anchor: .top) }
-                        }
-                    },
-                    done: { room = false }))
         }
     }
 }
