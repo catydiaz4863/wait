@@ -233,6 +233,10 @@ struct ItemEditorView: View {
 
                 Section {
                     PlaceField(prompt: "Where? (optional)", text: $location, place: $place)
+                    if let place {
+                        PlaceMapPreview(place: place, height: 140)
+                            .listRowInsets(EdgeInsets())
+                    }
                     TextField("With who? (optional)", text: $peopleText)
                         .textInputAutocapitalization(.words)
                 } header: {

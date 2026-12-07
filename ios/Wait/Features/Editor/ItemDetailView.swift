@@ -109,16 +109,7 @@ struct ItemDetailView: View {
             }
             if let place = item.place {
                 divider
-                Map(initialPosition: .region(MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
-                    latitudinalMeters: 700, longitudinalMeters: 700))) {
-                    Marker(place.name, coordinate: CLLocationCoordinate2D(
-                        latitude: place.latitude, longitude: place.longitude))
-                        .tint(Theme.primary)
-                }
-                .mapControls { }
-                .allowsHitTesting(false)
-                .frame(height: 150)
+                PlaceMapPreview(place: place)
             }
             if let link = DetailLinks.find(location: item.location, note: nil, place: item.place).first {
                 if item.place == nil { divider }

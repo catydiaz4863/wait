@@ -138,6 +138,10 @@ struct MyPlaceEditor: View {
             Form {
                 Section {
                     PlaceField(prompt: "Search: your gym, your Target…", text: $whereText, place: $place)
+                    if let place {
+                        PlaceMapPreview(place: place, height: 140)
+                            .listRowInsets(EdgeInsets())
+                    }
                     Button {
                         locating = true
                         Task {

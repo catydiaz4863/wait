@@ -25,6 +25,8 @@ struct CaptureView: View {
     @State private var showsPhotos = false
     @State private var showsCamera = false
     @State private var editorTarget: ItemEditorView.Target?
+    /// A list or habit opened from a chat card.
+    @State private var chatLink: ChatLink?
 
     private enum Stage: Equatable {
         case idle
@@ -115,6 +117,24 @@ struct CaptureView: View {
             ItemEditorView(target: target)
                 .environment(store)
         }
+        .sheet(item: $chatLink) { link in
+            switch link {
+            case .list(let id):
+                NavigationStack {
+                    ListDetailView(listId: id)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { chatLink = nil }
+                            }
+                        }
+                }
+                .environment(store)
+                .tint(Theme.primary)
+            case .habit(let id):
+                HabitSheet(habitId: id)
+                    .environment(store)
+            }
+        }
     }
 
     // MARK: - Messages
@@ -157,7 +177,8 @@ struct CaptureView: View {
                     store.undoCapture(result)
                     chat.markUndone(message.id)
                     Haptics.light()
-                })
+                },
+                openLink: { chatLink = $0 })
         case .failed(let text, let retry):
             WaitBubble {
                 VStack(alignment: .leading, spacing: 10) {
@@ -507,6 +528,8 @@ private struct ReplyBubble: View {
     let errands: (Item) -> [PlanLinks.Errands]
     let choose: (PlaceSuggestion) -> Void
     let undo: () -> Void
+    /// Tapping a list or habit card opens it.
+    let openLink: (ChatLink) -> Void
 
     @Environment(ItemStore.self) private var store
 
@@ -542,12 +565,15 @@ private struct ReplyBubble: View {
                 cards(result.created.map { CardRow(item: $0, tag: "New", change: nil) })
                 cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
                 ForEach(ListCardRow.rows(for: result)) { row in
-                    ListCard(row: row)
+                    Button { openLink(.list(row.list.id)) } label: { ListCard(row: row) }
+                        .buttonStyle(.plain)
+                        .disabled(undone)
                 }
 
                 if !undone {
                     ForEach(errandRows) { row in
-                        ErrandCard(row: row)
+                        Button { openLink(.list(row.errands.list.id)) } label: { ErrandCard(row: row) }
+                            .buttonStyle(.plain)
                     }
                 }
 
@@ -581,9 +607,18 @@ private struct ReplyBubble: View {
                 }
 
                 if !result.habitChanges.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         ForEach(result.habitChanges) { change in
-                            Text(habitLine(change))
+                            Button { openLink(.habit(change.habit.id)) } label: {
+                                HStack(spacing: 6) {
+                                    Text(habitLine(change))
+                                        .multilineTextAlignment(.leading)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2.weight(.semibold))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(undone)
                         }
                     }
                     .font(.footnote)
@@ -800,6 +835,10 @@ private struct ListCard: View {
                 }
             }
             Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.top, 4)
             Text(row.isNew ? "New list" : "List")
                 .font(.caption2.weight(.bold))
                 .padding(.horizontal, 8)
@@ -822,33 +861,40 @@ private struct ItemCard: View {
     private var finished: Bool { change?.kind == .completed || change?.kind == .dropped }
 
     var body: some View {
-        HStack(spacing: 12) {
-            leading
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.subheadline.weight(.semibold))
-                    .strikethrough(finished)
-                    .lineLimit(2)
-                if let detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                leading
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .strikethrough(finished)
                         .lineLimit(2)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let tag {
+                    Text(tag)
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Theme.primarySoft, in: Capsule())
+                        .foregroundStyle(Theme.primary)
                 }
             }
-            Spacer(minLength: 4)
-            if let tag {
-                Text(tag)
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Theme.primarySoft, in: Capsule())
-                    .foregroundStyle(Theme.primary)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A place I picked (or linked): show where.
+            if let place = item.place, !finished {
+                PlaceMapPreview(place: place, height: 110)
             }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.background)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -1096,5 +1142,18 @@ struct HeadsUp: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Something a chat card opens.
+enum ChatLink: Identifiable {
+    case list(String)
+    case habit(String)
+
+    var id: String {
+        switch self {
+        case .list(let id): return "list-\(id)"
+        case .habit(let id): return "habit-\(id)"
+        }
     }
 }

@@ -461,3 +461,21 @@ struct PlaceSuggestionRows: View {
         }
     }
 }
+
+/// A small, still map with a pin on a place I picked (details, chat cards).
+struct PlaceMapPreview: View {
+    let place: Place
+    var height: CGFloat = 150
+
+    var body: some View {
+        let spot = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+        Map(initialPosition: .region(MKCoordinateRegion(center: spot, latitudinalMeters: 700, longitudinalMeters: 700))) {
+            Marker(place.name, coordinate: spot)
+                .tint(Theme.primary)
+        }
+        .mapControls { }
+        .allowsHitTesting(false)
+        .frame(height: height)
+        .accessibilityLabel("Map of \(place.label)")
+    }
+}

@@ -92,6 +92,10 @@ struct HabitEditorView: View {
                 Section {
                     PlaceField(prompt: "The gym, the park… (optional)", text: $whereText, place: $place)
                         .listRowBackground(Theme.surface)
+                    if let place {
+                        PlaceMapPreview(place: place, height: 140)
+                            .listRowInsets(EdgeInsets())
+                    }
                 } header: {
                     Text("Where?")
                 } footer: {

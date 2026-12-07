@@ -284,6 +284,10 @@ private struct EntryEditor: View {
                 if showsPlace {
                     Section {
                         PlaceField(prompt: "Find it on the map", text: $whereText, place: $spot)
+                        if let spot {
+                            PlaceMapPreview(place: spot, height: 140)
+                                .listRowInsets(EdgeInsets())
+                        }
                     } header: {
                         Text("Where is it?")
                     } footer: {
