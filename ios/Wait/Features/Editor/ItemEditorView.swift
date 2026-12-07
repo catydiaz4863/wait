@@ -50,6 +50,8 @@ struct ItemEditorView: View {
     @State private var touched: Set<Field> = []
     /// "You've moved it 3 times…" before saving a new day or time.
     @State private var moveAsk: MoveAgainAsk?
+    /// Opening something I have shows its details first; Edit switches to the form.
+    @State private var showsDetails: Bool
 
     private static let kindOptions: [Item.Kind] = [.task, .plan, .loop, .money]
 
@@ -87,6 +89,30 @@ struct ItemEditorView: View {
         _peopleText = State(initialValue: (item?.people ?? []).joined(separator: ", "))
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
+        _showsDetails = State(initialValue: item != nil)
+    }
+
+    /// The form, filled from the item as it is now (it may have changed since opening).
+    private func fill(from item: Item) {
+        title = item.title
+        when = WhenSelection.from(item)
+        kind = item.kind
+        importance = item.importance
+        firmness = item.firmness
+        waitingOn = item.waitingOn ?? ""
+        note = item.note ?? ""
+        location = item.location ?? ""
+        place = item.place
+        peopleText = (item.people ?? []).joined(separator: ", ")
+        repeatOption = RepeatOption.from(item.repeatRule, start: item.startAt)
+        repeatDays = Set(item.repeatRule?.weekdays ?? [])
+        touched = []
+    }
+
+    /// The item behind `.edit`, as it is in the store now.
+    private var editedItem: Item? {
+        guard case .edit(let item) = target else { return nil }
+        return store.items.first { $0.id == item.id } ?? item
     }
 
     private var isNew: Bool {
@@ -108,6 +134,17 @@ struct ItemEditorView: View {
     }
 
     var body: some View {
+        if showsDetails, case .edit(let item) = target {
+            ItemDetailView(itemId: item.id, fallback: item) {
+                if let editedItem { fill(from: editedItem) }
+                showsDetails = false
+            }
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         NavigationStack {
             Form {
                 Section {
@@ -116,6 +153,19 @@ struct ItemEditorView: View {
                         .focused($titleFocused)
                         .submitLabel(.done)
                         .onSubmit { if canSave { save() } }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            menuChip(Self.kindOptions, $kind, Self.kindLabel, .kind)
+                            menuChip(Item.Importance.allCases, $importance, Self.importanceLabel, .importance)
+                            if kind == .plan {
+                                menuChip(Item.Firmness.allCases, $firmness, Self.firmnessLabel, .firmness)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    if kind == .loop {
+                        TextField("Waiting on who or what?", text: $waitingOn)
+                    }
                 } footer: {
                     if isNew, canSave, savedTitle != title.trimmingCharacters(in: .whitespacesAndNewlines) {
                         Text("Saves as \u{201C}\(savedTitle)\u{201D}")
@@ -130,16 +180,6 @@ struct ItemEditorView: View {
                     if when.kind == .custom {
                         customWhenControls
                     }
-                } header: {
-                    Text("When")
-                } footer: {
-                    if !headsUp.isEmpty {
-                        HeadsUp(notes: headsUp)
-                            .padding(.top, 4)
-                    }
-                }
-
-                Section {
                     Picker("Repeat", selection: $repeatOption) {
                         ForEach(repeatOptions, id: \.self) { option in
                             Text(repeatLabel(option)).tag(option)
@@ -148,40 +188,19 @@ struct ItemEditorView: View {
                     if repeatOption == .weekly || repeatOption == .everyTwoWeeks {
                         WeekdayChips(selection: $repeatDays)
                     }
-                } footer: {
-                    if let rule = repeatRule(start: draftStart) {
-                        Text("\(Repeats.describe(rule, start: draftStart, calendar: .current)). "
-                             + "Finishing or skipping one brings the next.")
-                    }
-                }
-
-                Section("What is it?") {
-                    ChipPicker(options: Self.kindOptions, selection: $kind, label: Self.kindLabel) {
-                        touched.insert(.kind)
-                    }
-                    if kind == .loop {
-                        TextField("Waiting on who or what?", text: $waitingOn)
-                    }
-                }
-
-                Section {
-                    ChipPicker(options: Item.Importance.allCases, selection: $importance, label: Self.importanceLabel) {
-                        touched.insert(.importance)
-                    }
                 } header: {
-                    Text("How important?")
+                    Text("When")
                 } footer: {
-                    Text(importance == .must
-                         ? "Keeps coming back until it's done."
-                         : "Comes back now and then, then lets go.")
-                }
-
-                if kind == .plan {
-                    Section("How firm?") {
-                        ChipPicker(options: Item.Firmness.allCases, selection: $firmness, label: Self.firmnessLabel) {
-                            touched.insert(.firmness)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let rule = repeatRule(start: draftStart) {
+                            Text("\(Repeats.describe(rule, start: draftStart, calendar: .current)). "
+                                 + "Finishing or skipping one brings the next.")
+                        }
+                        if !headsUp.isEmpty {
+                            HeadsUp(notes: headsUp)
                         }
                     }
+                    .padding(.top, 4)
                 }
 
                 Section {
@@ -222,10 +241,14 @@ struct ItemEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        // Editing something I have: back to its details.
+                        if isNew { dismiss() } else { showsDetails = true }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
+                        .fontWeight(.semibold)
                         .disabled(!canSave)
                 }
             }
@@ -339,7 +362,43 @@ struct ItemEditorView: View {
             store.update(item)
         }
         Haptics.light()
-        dismiss()
+        // Saved changes show in the details; a new one is done.
+        if isNew { dismiss() } else { showsDetails = true }
+    }
+
+    /// A small "Plan ▾" chip that opens a menu. Picking marks it as mine, so guesses
+    /// from the title leave it alone.
+    private func menuChip<Value: Hashable>(
+        _ options: [Value], _ selection: Binding<Value>, _ label: @escaping (Value) -> String, _ field: Field
+    ) -> some View {
+        let picked = Binding<Value>(
+            get: { selection.wrappedValue },
+            set: {
+                selection.wrappedValue = $0
+                touched.insert(field)
+                Haptics.tap()
+            })
+        return Menu {
+            Picker(selection: picked) {
+                ForEach(options, id: \.self) { option in
+                    Text(label(option)).tag(option)
+                }
+            } label: {
+                EmptyView()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(label(selection.wrappedValue))
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Theme.surfaceSecondary, in: Capsule())
+            .foregroundStyle(Theme.text)
+            .overlay { Capsule().strokeBorder(Theme.outline) }
+        }
     }
 
     // MARK: - Repeat
