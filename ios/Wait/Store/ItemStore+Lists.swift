@@ -124,6 +124,27 @@ extension ItemStore {
         update(changed)
     }
 
+    /// "Save to try" on a new place: onto my to-try list (made if I have none),
+    /// with the place. Nil if it's already there.
+    @discardableResult
+    func saveToTry(_ place: Place) -> ItemList? {
+        let list = Discover.saveList(for: place, lists: lists)
+            ?? createList(name: Discover.newListName(for: place), kind: .places)
+        guard !entries.contains(where: { $0.listId == list.id && Discover.isKnown(place, known: [$0]) }),
+              var entry = addEntry(place.name, to: list) else { return nil }
+        entry.place = place
+        update(entry)
+        return list
+    }
+
+    /// "Go here": the plan happens at this place.
+    func goHere(_ itemId: String, place: Place) {
+        guard var item = items.first(where: { $0.id == itemId }) else { return }
+        item.location = place.label
+        item.place = place
+        update(item)
+    }
+
     /// Removes the checked-off things from a list. Places I loved stay: they're my taste.
     func clearDone(in list: ItemList) {
         let stamp = Date()

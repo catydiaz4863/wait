@@ -90,6 +90,11 @@ struct CaptureResult {
     var forgotten: [Memory] = []
     /// Habit days logged or un-logged ("went to the gym").
     var habitChanges: [HabitChange] = []
+    /// "Find something new nearby": what to search for, and what the phone found.
+    var discover: Discover.Request? = nil
+    var nearby: [Discover.Found] = []
+    /// Why there are no new places ("Turn on Search places…"), when there aren't.
+    var nearbyNote: String? = nil
     /// "Heads up" lines about what was added or moved: overlaps, trips, packed days.
     /// Worked out on the phone after it's applied. See RealityCheck.
     var headsUp: [RealityCheck.Note] = []
@@ -154,6 +159,29 @@ enum CaptureService {
         var remember: [RememberWire] = []
         var forget: [String] = []
         var habitChecks: [HabitCheckWire] = []
+        var discover: DiscoverWire? = nil
+    }
+
+    /// "seafood restaurant", for the plan at `action` (-1: none).
+    struct DiscoverWire: Decodable, Equatable {
+        var query: String
+        var action: Int = -1
+        var reason: String = ""
+
+        enum CodingKeys: String, CodingKey { case query, action, reason }
+
+        init(query: String, action: Int = -1, reason: String = "") {
+            self.query = query
+            self.action = action
+            self.reason = reason
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            query = try c.decodeIfPresent(String.self, forKey: .query) ?? ""
+            action = try c.decodeIfPresent(Int.self, forKey: .action) ?? -1
+            reason = try c.decodeIfPresent(String.self, forKey: .reason) ?? ""
+        }
     }
 
     private struct Request: Encodable {
@@ -197,6 +225,7 @@ enum CaptureService {
         let remember: [RememberWire]?
         let forget: [String]?
         let habitChecks: [HabitCheckWire]?
+        let discover: DiscoverWire?
     }
 
     private struct ErrorBody: Decodable {
@@ -256,7 +285,7 @@ enum CaptureService {
             answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],
             listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [],
             remember: decoded.remember ?? [], forget: decoded.forget ?? [],
-            habitChecks: decoded.habitChecks ?? [])
+            habitChecks: decoded.habitChecks ?? [], discover: decoded.discover)
     }
 }
 
@@ -540,13 +569,24 @@ enum CaptureMapper {
         let memorySide = memoryChanges(
             remember: plan.remember, forget: plan.forget, context: memories, learns: learns, now: now)
 
+        // New places to look for; "Go here" works on the plan it's for (or the one plan
+        // I asked about).
+        var discover: Discover.Request?
+        if let wire = plan.discover, let query = nonEmpty(wire.query) {
+            let askedAbout = answerItems.filter { $0.kind == .plan }
+            discover = Discover.Request(
+                query: query, reason: wire.reason.trimmingCharacters(in: .whitespacesAndNewlines),
+                itemId: itemForAction[wire.action] ?? (askedAbout.count == 1 ? askedAbout[0].id : nil))
+        }
+
         return CaptureResult(
             created: created, changes: changes,
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
             newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes,
             suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten,
-            habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar))
+            habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar),
+            discover: discover)
     }
 
     /// One update / complete / drop applied to an item I already have.

@@ -95,7 +95,7 @@ final class PlaceSearch: NSObject {
         return place
     }
 
-    private static func place(from item: MKMapItem, fallbackName: String = "") -> Place {
+    static func place(from item: MKMapItem, fallbackName: String = "") -> Place {
         let mark = item.placemark
         return Place(
             name: item.name ?? mark.name ?? fallbackName,
@@ -103,6 +103,43 @@ final class PlaceSearch: NSObject {
             latitude: mark.coordinate.latitude,
             longitude: mark.coordinate.longitude,
             category: PlaceKind.name(for: item.pointOfInterestCategory))
+    }
+
+    /// New places for "seafood restaurant" around me, minus ones on my lists. Nil with
+    /// the reason when it can't look (location off in Settings, or not allowed).
+    func nearby(_ query: String, known: [ListEntry]) async -> (found: [Discover.Found], problem: String?) {
+        guard LocationLevel.current != .off else {
+            return ([], "Turn on Search places in Settings → Location to find new places near you.")
+        }
+        guard let here = await whereIAm() else {
+            return ([], "Allow location for wait. (Settings app → wait. → Location → While Using) to search near you.")
+        }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.resultTypes = .pointOfInterest
+        request.region = MKCoordinateRegion(
+            center: here.coordinate, latitudinalMeters: Discover.radius * 2, longitudinalMeters: Discover.radius * 2)
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems else {
+            return ([], "Couldn't search Apple Maps right now.")
+        }
+        let found = Discover.pick(items.map { Self.place(from: $0) }, around: here, known: known)
+        return (found, found.isEmpty ? "Nothing new nearby for \"\(query)\"." : nil)
+    }
+
+    /// Where I am right now, asking for "While using" the first time. Waits a few
+    /// seconds for a fix; nil if I said no or it can't tell.
+    func whereIAm() async -> CLLocation? {
+        if locations.authorizationStatus == .notDetermined { locations.requestWhenInUseAuthorization() }
+        for _ in 0..<40 {  // up to ~8 s, for the permission prompt and a first fix
+            let status = locations.authorizationStatus
+            if status == .denied || status == .restricted { return nil }
+            if canUseLocation {
+                if let last = locations.location, -last.timestamp.timeIntervalSinceNow < 600 { return last }
+                locations.requestLocation()
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return canUseLocation ? locations.location : nil
     }
 
     /// What Maps calls a place I picked before places had kinds: the business with

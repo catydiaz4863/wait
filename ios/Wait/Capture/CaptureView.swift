@@ -389,6 +389,12 @@ struct CaptureView: View {
             store.applyCapture(result)
             var checked = result
             checked.headsUp = store.realityCheck(result)
+            if let discover = result.discover {
+                // The phone looks around me; the AI never learns where I am.
+                let nearby = await PlaceSearch.shared.nearby(discover.query, known: store.entries)
+                checked.nearby = nearby.found
+                checked.nearbyNote = nearby.problem
+            }
             if !result.isEmpty || result.answer != nil { Haptics.success() }
             chat.append(.reply(checked, undone: false))
         } catch {
@@ -575,6 +581,10 @@ struct ReplyBubble: View {
                                 choose: { choose(suggestion) })
                         }
                     }
+                }
+
+                if let discover = result.discover, !undone {
+                    NearbySection(discover: discover, found: result.nearby, note: result.nearbyNote)
                 }
 
                 if !result.remembered.isEmpty || !result.forgotten.isEmpty {

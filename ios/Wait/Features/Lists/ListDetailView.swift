@@ -14,6 +14,7 @@ struct ListDetailView: View {
     @State private var newName = ""
     @State private var confirmsDelete = false
     @State private var showsDone = false
+    @State private var discovering = false
     @State private var search = PlaceSearch.shared
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
 
@@ -108,6 +109,16 @@ struct ListDetailView: View {
         .background(Theme.background)
         .navigationTitle(list.name)
         .toolbar {
+            if list.kind == .places, locationLevel != LocationLevel.off.rawValue {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        discovering = true
+                    } label: {
+                        Image(systemName: "location.magnifyingglass")
+                    }
+                    .accessibilityLabel("Find new places nearby")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -146,6 +157,11 @@ struct ListDetailView: View {
         .task(id: listId) {
             // Places picked before wait. knew kinds (café, bar…) get theirs.
             if list.kind == .places { await search.fillKinds(in: store) }
+        }
+        .sheet(isPresented: $discovering) {
+            DiscoverSheet()
+                .environment(store)
+                .presentationDragIndicator(.visible)
         }
         .sheet(item: $editing) { entry in
             EntryEditor(entry: entry, showsStore: list.kind == .shopping, showsPlace: list.kind != .shopping,

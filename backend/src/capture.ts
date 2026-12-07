@@ -13,6 +13,7 @@
 //   (out also has listActions: [ListAction]: add to / check off / remove from / love (been + loved) a list entry)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
+//   (and discover: { query, action, reason } | null: search Apple Maps near me for new places)
 //   (and suggestions: [{ action, entryRef, reason }]: places from my lists for a vague plan;
 //    action is the index of that plan's action in `actions`)
 //   (and remember: [{ text, category }] new lasting facts about me, forget: ["m3"] ones no longer true)
@@ -109,7 +110,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "remember", "forget", "habitChecks", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -153,6 +154,16 @@ const OUTPUT_SCHEMA = {
           entryRef: { type: "string", description: "The list entry suggested (e7)" },
           reason: { type: "string", description: "Why it fits, a few words" },
         },
+      },
+    },
+    discover: {
+      type: "object",
+      additionalProperties: false,
+      required: ["query", "action", "reason"],
+      properties: {
+        query: { type: "string", description: "Apple Maps search for new places near them (\"seafood restaurant\"); empty for none" },
+        action: { type: "integer", description: "Index of the plan it's for in actions, or -1" },
+        reason: { type: "string", description: "A few words shown above the results" },
       },
     },
     remember: {
@@ -239,6 +250,8 @@ const CaptureOutput = z.object({
   actions: z.array(Action).max(30),
   listActions: z.array(ListAction).max(60),
   suggestions: z.array(z.object({ action: z.number().int(), entryRef: z.string(), reason: z.string().max(200) })).max(10),
+  discover: z.object({ query: z.string().max(100), action: z.number().int(), reason: z.string().max(200) })
+    .default({ query: "", action: -1, reason: "" }),
   remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES) })).max(10).default([]),
   forget: z.array(z.string()).max(20).default([]),
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
@@ -420,6 +433,13 @@ What you know about them ("What you know about them" in the message)
 - "remember that…" means remember it (privacy rules still apply unless they asked). "forget that…" or a fact that changed ("I don't work Fridays anymore") puts the old memory's ref in forget (and remembers the new fact, if there is one).
 - When you remember something, say so briefly in summary ("Got it, Ana's your sister.").
 
+discover (new places near them, found by the phone)
+- When they ask for somewhere new or nearby ("find a good seafood place near me", "somewhere new for brunch", "any bars around here?", "algo nuevo"), or ask where to go and nothing on their lists fits, set query: a short Apple Maps search in English, 1-4 words ("seafood restaurant", "brunch", "cocktail bar", "bakery", "vegetarian restaurant"). Shape it by what they asked, then their tastes and the plan's time of day (brunch → "brunch", late night → "bar"), and who it's with ("Ana is vegetarian" → "vegetarian restaurant").
+- The phone searches near where they are (you never see where), leaves out places already on their lists, and shows the results with a link to Google Maps for reviews. You don't know the results: never name or describe new places yourself, and don't promise ratings.
+- action: the index (from 0) of the plan it's for in your actions array, else -1. reason: a few friendly words in their language shown above the results ("Seafood, since you love it", "Brunch spots near you").
+- You can still give suggestions from their lists at the same time. In summary, at most a short "Here's what's near you." when discover is set and you changed nothing else.
+- Otherwise query is "", action -1, reason "".
+
 Habits ("Their habits" in the message)
 - Habits are things they're trying to do regularly (gym 3 times a week, water the plants every day). They are not on the schedule.
 - When they say they did one ("went to the gym", "fui al gym", "watered the plants yesterday", "did my stretches this morning"), add a habitChecks check: habitRef = that habit, date = the day they did it (today unless they say otherwise). Days they list ("gym monday and wednesday") are one check each.
@@ -543,6 +563,7 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
     actions: cleaned.actions,
     listActions: cleanListActions(output.listActions, body.lists ?? []),
     suggestions: cleanSuggestions(output.suggestions, cleaned, body.lists ?? []),
+    discover: cleanDiscover(output.discover, cleaned),
     ...cleanMemories(output.remember, output.forget, body.memories ?? []),
     habitChecks: cleanHabitChecks(output.habitChecks, body.habits ?? [], body.now.slice(0, 10)),
     summary: output.summary.trim(),
@@ -771,6 +792,19 @@ export function cleanMemories(
 }
 
 export type Suggestion = { action: number; entryRef: string; reason: string };
+
+/** The search for new places, or null. `action` follows the plan through cleaning (-1: none). */
+export function cleanDiscover(
+  discover: { query: string; action: number; reason: string },
+  cleaned: { actions: Action[]; from: number[] },
+): { query: string; action: number; reason: string } | null {
+  const query = discover.query.trim().replace(/\s+/g, " ");
+  if (!query) return null;
+  const index = cleaned.from.indexOf(discover.action);
+  const action = cleaned.actions[index];
+  const isPlan = action && action.kind === "plan" && (action.type === "create" || action.type === "update");
+  return { query: query.slice(0, 80), action: isPlan ? index : -1, reason: discover.reason.trim() };
+}
 /** Picks per plan. */
 const MAX_SUGGESTIONS = 3;
 
