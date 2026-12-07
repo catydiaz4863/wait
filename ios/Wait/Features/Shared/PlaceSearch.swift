@@ -112,8 +112,11 @@ struct PlaceField: View {
     var fill: (Place) -> String = { $0.label }
 
     @AppStorage(LocationLevel.storageKey) private var level = LocationLevel.search.rawValue
+    @Environment(\.scrollToPlaceField) private var scrollTo
     @FocusState private var focused: Bool
     @State private var search = PlaceSearch.shared
+    /// This field's row, so the form can scroll it to the top above the keyboard.
+    @State private var anchor = UUID().uuidString
 
     private var searches: Bool { level != LocationLevel.off.rawValue }
 
@@ -128,13 +131,17 @@ struct PlaceField: View {
                 .focused($focused)
                 .submitLabel(.done)
         }
+        .id(anchor)
         .onChange(of: text) { _, text in
             if let place, text != fill(place) { self.place = nil }
             guard searches, focused, place == nil else { return search.clear() }
             search.search(text)
         }
+        .onChange(of: search.results.isEmpty) { _, isEmpty in
+            if !isEmpty, focused { scrollUp() }
+        }
         .onChange(of: focused) { _, focused in
-            guard !focused else { return }
+            guard !focused else { return scrollUp() }
             // A moment's grace, so tapping a suggestion still lands.
             Task {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -163,6 +170,15 @@ struct PlaceField: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Use this place")
             }
+        }
+    }
+
+    /// Once the keyboard is up: this field at the top, its suggestions under it.
+    private func scrollUp() {
+        guard let scrollTo else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            scrollTo.action(anchor)
         }
     }
 
@@ -245,6 +261,34 @@ struct PlaceSuggestionRows: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+    }
+}
+
+/// Lets a PlaceField scroll its form so it sits at the top, above the keyboard.
+struct PlaceFieldScroller {
+    let action: (String) -> Void
+}
+
+private struct ScrollToPlaceFieldKey: EnvironmentKey {
+    static let defaultValue: PlaceFieldScroller? = nil
+}
+
+extension EnvironmentValues {
+    var scrollToPlaceField: PlaceFieldScroller? {
+        get { self[ScrollToPlaceFieldKey.self] }
+        set { self[ScrollToPlaceFieldKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// On a Form with a PlaceField: typing in it moves it to the top of the screen, so
+    /// the keyboard doesn't cover it or its suggestions.
+    func placeFieldScrolling() -> some View {
+        ScrollViewReader { proxy in
+            self.environment(\.scrollToPlaceField, PlaceFieldScroller { id in
+                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .top) }
+            })
         }
     }
 }

@@ -216,6 +216,7 @@ struct ItemEditorView: View {
                     }
                 }
             }
+            .placeFieldScrolling()
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle(isNew ? "New" : "Edit")

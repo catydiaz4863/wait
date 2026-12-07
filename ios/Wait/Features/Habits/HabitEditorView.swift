@@ -117,6 +117,7 @@ struct HabitEditorView: View {
                     }
                 }
             }
+            .placeFieldScrolling()
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle(existing == nil ? "New habit" : "Edit habit")

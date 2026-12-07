@@ -211,6 +211,7 @@ struct MyPlaceEditor: View {
                     }
                 }
             }
+            .placeFieldScrolling()
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle(existing == nil ? "Tag a place" : "Edit place")
