@@ -17,7 +17,13 @@ final class TestModeTests: XCTestCase {
 
         let test = try store(testing: true)
         TestData.fill(test)
-        XCTAssertEqual(test.items.count, 37)
+        XCTAssertEqual(test.items.filter { $0.sessionFor == nil }.count, 45)
+        // School and work: a deadline with one session done and more booked ahead.
+        let quiz = try XCTUnwrap(test.items.first { $0.title == "Pharm: Ch. 12 quiz" })
+        XCTAssertEqual(quiz.area, .school)
+        XCTAssertEqual(Deadlines.progress(of: quiz, among: test.items).done, 1)
+        XCTAssertGreaterThan(Deadlines.progress(of: quiz, among: test.items).total, 1)
+        XCTAssertTrue(AreaFilter.offered(test.items))
         XCTAssertEqual(test.habits.map(\.name), ["Gym", "Water the plants", "Read"])
         XCTAssertEqual(Set(test.lists.map(\.name)),
                        ["Groceries", "Restaurants to try", "Packing for Miami", "Gift ideas", "Movies to watch"])

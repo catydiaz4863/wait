@@ -145,7 +145,57 @@ enum TestData {
             happened("Clean the apartment", -9, 11, kind: .task),
             happened("Clean the apartment", -2, 10, kind: .task),
         ]
-        store.add(items + history, detail: "sample")
+        // School and work: classes and clinicals on the calendar, deadlines with work
+        // sessions (one already done), one due tonight and one late. See Deadlines.
+        func weekday(_ offset: Int) -> Int { calendar.component(.weekday, from: day(offset)) }
+        func due(_ offset: Int, _ hour: Int = 23, _ minute: Int = 59) -> (inout Item) -> Void {
+            { $0.dueAt = at(offset, hour, minute) }
+        }
+        let quiz = item("Pharm: Ch. 12 quiz", must: true) { due(4)(&$0); $0.area = .school }
+        let report = item("Quarterly report", must: true) { due(5, 17)(&$0); $0.area = .work }
+        let school = [
+            item("Pharmacology", .plan) {
+                $0.timePrecision = .exact
+                $0.startAt = at(1, 9)
+                $0.endAt = at(1, 10, 15)
+                $0.firmness = .locked
+                $0.area = .school
+                $0.location = "Health Sciences 204"
+                $0.repeatRule = RepeatRule(unit: .week, weekdays: [weekday(1), weekday(3)].sorted())
+            },
+            item("Clinicals", .plan) {
+                $0.timePrecision = .exact
+                $0.startAt = at(2, 7)
+                $0.endAt = at(2, 15)
+                $0.firmness = .locked
+                $0.area = .school
+                $0.location = "St. David's Medical Center"
+                $0.repeatRule = RepeatRule(unit: .week)
+            },
+            quiz,
+            item("Care plan", must: true) { due(6)(&$0); $0.area = .school },
+            item("Discussion post", must: true) { due(0)(&$0); $0.area = .school },
+            item("Lab write-up", must: true) { due(-1)(&$0); $0.area = .school },
+            report,
+            item("Team meeting", .plan) {
+                $0.timePrecision = .exact
+                $0.startAt = at(1, 14)
+                $0.endAt = at(1, 15)
+                $0.area = .work
+            },
+            item(Deadlines.sessionTitle(for: quiz), must: true) {
+                $0.timePrecision = .exact
+                $0.startAt = at(-1, 18)
+                $0.endAt = at(-1, 19)
+                $0.area = .school
+                $0.sessionFor = quiz.id
+                $0.status = .done
+                $0.completedAt = at(-1, 19)
+            },
+        ]
+        store.add(items + history + school, detail: "sample")
+        store.planSessions(for: quiz, count: 2, now: now, calendar: calendar)
+        store.planSessions(for: report, count: 2, now: now, calendar: calendar)
 
         // Habits, created weeks ago, with history: one going well, one getting better, one new.
         let gym = Habit(name: "Gym", emoji: "🏋️", perWeek: 3, createdAt: day(-35), updatedAt: day(-35))
