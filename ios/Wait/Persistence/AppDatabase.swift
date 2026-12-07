@@ -24,11 +24,36 @@ final class AppDatabase {
         try AppDatabase(DatabaseQueue())
     }
 
+    /// Test mode's own database, next to the real one. Never synced. See TestMode.
+    static let testing: AppDatabase = {
+        do {
+            return try AppDatabase.onDisk("wait-test.sqlite")
+        } catch {
+            fatalError("wait.: could not open the test database: \(error)")
+        }
+    }()
+
     private static func makeShared() throws -> AppDatabase {
+        try onDisk("wait.sqlite")
+    }
+
+    private static func onDisk(_ file: String) throws -> AppDatabase {
         let folder = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let url = folder.appendingPathComponent("wait.sqlite")
-        return try AppDatabase(DatabaseQueue(path: url.path))
+        return try AppDatabase(DatabaseQueue(path: folder.appendingPathComponent(file).path))
+    }
+
+    /// Deletes every row of every table, for good. Only for test mode's database.
+    func eraseEverything() throws {
+        try dbQueue.write { db in
+            let tables = try String.fetchAll(db, sql: """
+                SELECT name FROM sqlite_master
+                WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
+                """)
+            for table in tables {
+                try db.execute(sql: "DELETE FROM \"\(table)\"")
+            }
+        }
     }
 
     /// Never edit a migration once it has shipped to the phone: add a new one.

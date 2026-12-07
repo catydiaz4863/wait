@@ -10,6 +10,11 @@ final class NotificationScheduler {
 
     func reschedule(items: [Item], now: Date = Date(), completion: (() -> Void)? = nil) {
         let store = ItemStore.shared
+        // Test mode leaves my real reminders as they are; leaving it re-plans them.
+        guard !store.isTesting else {
+            completion?()
+            return
+        }
         let plan = NotificationPlanner.plan(items: items, now: now, lists: store.lists, entries: store.entries)
         let plannedIDs = Set(plan.map(\.id))
         let openItemIDs = Set(items.filter { $0.status == .open || $0.status == .waiting }.map(\.id))

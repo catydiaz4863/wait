@@ -27,6 +27,19 @@ struct RootView: View {
                 .tag(Tab.habits)
         }
         .tint(Theme.activeNavigation)
+        .overlay(alignment: .top) {
+            if store.isTesting {
+                Text("TEST MODE")
+                    .font(.caption2.weight(.bold))
+                    .tracking(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Theme.warning, in: Capsule())
+                    .foregroundStyle(.black)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Test mode is on")
+            }
+        }
         .task {
             if await NotificationManager.shared.authorizationStatus() == .notDetermined {
                 _ = await NotificationManager.shared.requestPermission()

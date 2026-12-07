@@ -12,6 +12,9 @@ struct SettingsView: View {
     @State private var exportURL: URL?
     @State private var showsLab = false
     @State private var confirmsDisconnect = false
+    @State private var confirmsErase = false
+    @State private var confirmsEraseAgain = false
+    @State private var filledSample = false
     @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
     @AppStorage(TranscribeService.Engine.storageKey) private var voiceEngine = TranscribeService.Engine.whisper.rawValue
 
@@ -36,6 +39,7 @@ struct SettingsView: View {
                 backupSection
                 dataSection
                 voiceSection
+                testSection
                 developerSection
             }
             .scrollContentBackground(.hidden)
@@ -117,6 +121,15 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var statusLabel: some View {
+        if store.isTesting {
+            Text("Paused in test mode").foregroundStyle(Theme.secondaryText)
+        } else {
+            syncStatusLabel
+        }
+    }
+
+    @ViewBuilder
+    private var syncStatusLabel: some View {
         switch sync.status {
         case .notConfigured:
             Text("Not connected").foregroundStyle(Theme.secondaryText)
@@ -163,6 +176,73 @@ struct SettingsView: View {
             Text("Voice")
         } footer: {
             Text("Whisper is best with Spanglish. Try Nova-3 if Whisper gets something wrong, and keep whichever hears you better.")
+        }
+    }
+
+    private var testSection: some View {
+        Section {
+            Toggle("Test mode", isOn: Binding(
+                get: { store.isTesting },
+                set: { on in
+                    store.useTestMode(on)
+                    filledSample = false
+                    Haptics.tap()
+                }))
+                .disabled(sync.status == .syncing)
+
+            if store.isTesting {
+                Button {
+                    TestData.fill(store)
+                    filledSample = true
+                    Haptics.success()
+                } label: {
+                    Label(filledSample ? "Added. Tap again for more" : "Add sample stuff", systemImage: "wand.and.stars")
+                }
+                Button(role: .destructive) {
+                    confirmsErase = true
+                } label: {
+                    Label("Erase test data", systemImage: "trash")
+                }
+            } else {
+                Button(role: .destructive) {
+                    confirmsErase = true
+                } label: {
+                    Label("Erase all my data…", systemImage: "trash")
+                }
+            }
+        } header: {
+            Text("Test mode")
+        } footer: {
+            Text(store.isTesting
+                 ? "You're in test mode: a separate, empty-to-start copy of wait. Nothing here is backed up or sends reminders. Your real plans are safe and come back when you turn this off."
+                 : "Test mode is a separate copy of wait. for trying things out. Your real plans stay as they are and keep their reminders and backup.")
+        }
+        .confirmationDialog(
+            store.isTesting ? "Erase all test data?" : "Erase all your data?",
+            isPresented: $confirmsErase, titleVisibility: .visible
+        ) {
+            Button(store.isTesting ? "Erase test data" : "Erase everything", role: .destructive) {
+                if store.isTesting {
+                    store.eraseEverything()
+                    filledSample = false
+                    Haptics.success()
+                } else {
+                    confirmsEraseAgain = true
+                }
+            }
+        } message: {
+            Text(store.isTesting
+                 ? "Everything in test mode goes. Your real data isn't touched."
+                 : "Every plan, to-do, list, habit and memory, on this phone and in your backup. Export your data first if you might want it.")
+        }
+        .alert("Really start fresh?", isPresented: $confirmsEraseAgain) {
+            Button("Erase everything", role: .destructive) {
+                store.eraseEverything()
+                Haptics.success()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone from the app.")
         }
     }
 

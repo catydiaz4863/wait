@@ -6,7 +6,15 @@ import Observation
 /// here so it is saved and logged as an ItemEvent.
 @Observable
 final class ItemStore {
-    static let shared = ItemStore(database: .shared)
+    /// The real database, or test mode's if I left it on. See TestMode.
+    static let shared: ItemStore = {
+        let store = ItemStore(database: TestMode.isOn ? .testing : .shared)
+        store.isTesting = TestMode.isOn
+        return store
+    }()
+
+    /// Test mode: a separate database that never syncs and never schedules notifications.
+    private(set) var isTesting = false
 
     private(set) var items: [Item] = []
     /// My lists and everything on them (deleted ones left out). See ItemStore+Lists.
@@ -21,12 +29,19 @@ final class ItemStore {
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
 
-    let database: AppDatabase
+    @ObservationIgnored private(set) var database: AppDatabase
     private let calendar: Calendar
 
     init(database: AppDatabase, calendar: Calendar = .current) {
         self.database = database
         self.calendar = calendar
+        reload()
+    }
+
+    /// Test mode on or off (see TestMode).
+    func swapDatabase(_ database: AppDatabase, testing: Bool) {
+        self.database = database
+        isTesting = testing
         reload()
     }
 

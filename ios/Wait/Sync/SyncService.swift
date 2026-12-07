@@ -100,7 +100,7 @@ final class SyncService {
 
     /// After a change: waits a moment so a burst of edits goes up as one sync.
     func syncSoon() {
-        guard config != nil, store.hasPendingChanges else { return }
+        guard config != nil, !store.isTesting, store.hasPendingChanges else { return }
         debounce?.cancel()
         debounce = Task {
             try? await Task.sleep(for: .seconds(2))
@@ -111,7 +111,7 @@ final class SyncService {
 
     /// When the app goes to the background: asks iOS for a few seconds to finish.
     func syncBeforeSuspending() {
-        guard config != nil, store.hasPendingChanges else { return }
+        guard config != nil, !store.isTesting, store.hasPendingChanges else { return }
         debounce?.cancel()
         let background = BackgroundTask()
         background.id = UIApplication.shared.beginBackgroundTask(withName: "wait.sync") {
@@ -128,6 +128,7 @@ final class SyncService {
             status = .notConfigured
             return
         }
+        guard !store.isTesting else { return }  // test data never goes to the backup
         if isRunning {
             runAgain = true
             return
@@ -155,6 +156,8 @@ final class SyncService {
             let pending = store.pendingChanges()
             let sent = cursor
             let response = try await post(SyncWire.request(since: sent, pending: pending), config: config)
+            // Switched to test mode while this was in flight: don't apply it to the test data.
+            guard !store.isTesting else { return }
 
             if response.cursor < sent {
                 // The backup was reset or replaced: upload everything again.

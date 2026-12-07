@@ -86,6 +86,10 @@ ios/
   WaitTests/               Unit tests (⌘U on a simulator)
 ```
 
+## Test mode
+
+Settings → Test mode: a separate database (`wait-test.sqlite`, next to `wait.sqlite`) for trying things out. Never synced, never schedules notifications. "Add sample stuff" fills it with a realistic week (Store/TestData.swift); "Erase test data" empties it. Out of test mode, "Erase all my data…" starts fresh, backup included.
+
 ## Appearance
 
 Settings → Appearance: four themes (Rose & Matcha, the default; Olive & Honey; Blueberry Milk; Paper & Clay) × Regular / High contrast × Light / Dark / Auto (follows the phone; the default). Saved in UserDefaults (`themeName`, `themeMoreContrast`, `themeAppearance`) and applied immediately.
