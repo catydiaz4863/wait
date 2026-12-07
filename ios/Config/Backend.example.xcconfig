@@ -1,0 +1,7 @@
+// Copy this file to Backend.xcconfig (same folder) and fill it in.
+// Backend.xcconfig is in .gitignore: your token never goes to GitHub.
+//
+// The host only, no https:// (in these files "//" starts a comment).
+WAIT_BACKEND_HOST = wait-backend.YOUR-NAME.workers.dev
+// The same 64-character token you gave the backend (npx wrangler secret put API_TOKEN).
+WAIT_BACKEND_TOKEN = PASTE_YOUR_TOKEN_HERE

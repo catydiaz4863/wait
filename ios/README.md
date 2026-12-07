@@ -86,9 +86,19 @@ ios/
   WaitTests/               Unit tests (⌘U on a simulator)
 ```
 
+## Backend (built in)
+
+So there's nothing to type in Settings, put your backend in the app at build time:
+
+1. Copy `Config/Backend.example.xcconfig` to `Config/Backend.xcconfig` (same folder).
+2. Fill in `WAIT_BACKEND_HOST` (the host only, no `https://`) and `WAIT_BACKEND_TOKEN` (your API_TOKEN).
+3. `xcodegen generate`, then build.
+
+`Backend.xcconfig` is in `.gitignore`, so the token stays on your Mac. Without the file the app still builds, and you connect in Settings → Backup & your data instead. The token ends up inside the app you install, which is fine for your own phone; don't ship a build like that to other people.
+
 ## Test mode
 
-Settings → Test mode: a separate database (`wait-test.sqlite`, next to `wait.sqlite`) for trying things out. Never synced, never schedules notifications. "Add sample stuff" fills it with a realistic week (Store/TestData.swift); "Erase test data" empties it. Out of test mode, "Erase all my data…" starts fresh, backup included.
+Settings → More → Test mode: a separate database (`wait-test.sqlite`, next to `wait.sqlite`) for trying things out. Never synced, never schedules notifications. "Add sample stuff" fills it with a realistic week (Store/TestData.swift); "Erase test data" empties it. Out of test mode, "Erase all my data…" starts fresh, backup included.
 
 ## Appearance
 

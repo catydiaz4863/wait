@@ -242,4 +242,17 @@ final class SyncTests: XCTestCase {
     private func encode<T: Encodable>(_ value: T) throws -> String {
         String(decoding: try SyncWire.makeEncoder().encode(value), as: UTF8.self)
     }
+
+    func testBackendBuiltIntoTheApp() {
+        let token = String(repeating: "a", count: 64)
+        let config = SyncConfig.builtIn(from: ["WaitBackendHost": " wait-backend.me.workers.dev ", "WaitBackendToken": token])
+        XCTAssertEqual(config?.baseURL.absoluteString, "https://wait-backend.me.workers.dev")
+        XCTAssertEqual(config?.token, token)
+        // No Backend.xcconfig: the build leaves them empty (or unexpanded).
+        XCTAssertNil(SyncConfig.builtIn(from: ["WaitBackendHost": "", "WaitBackendToken": ""]))
+        XCTAssertNil(SyncConfig.builtIn(from: ["WaitBackendHost": "$(WAIT_BACKEND_HOST)", "WaitBackendToken": token]))
+        XCTAssertNil(SyncConfig.builtIn(from: ["WaitBackendHost": "wait-backend.me.workers.dev",
+                                               "WaitBackendToken": "PASTE_YOUR_TOKEN_HERE"]))
+        XCTAssertNil(SyncConfig.builtIn(from: [:]))
+    }
 }

@@ -30,6 +30,15 @@ targets:
       - path: Wait
     dependencies:
       - package: GRDB
+    # Pulls in Config/Backend.xcconfig (your backend, not in git) when it's there.
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    info:
+      path: Wait/Info.plist
+      properties:
+        WaitBackendHost: $(WAIT_BACKEND_HOST)
+        WaitBackendToken: $(WAIT_BACKEND_TOKEN)
     scheme:
       testTargets:
         - WaitTests
