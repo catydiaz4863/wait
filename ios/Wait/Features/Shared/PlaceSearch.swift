@@ -60,6 +60,41 @@ final class PlaceSearch: NSObject {
         return items.prefix(10).map { Self.place(from: $0) }
     }
 
+    /// The place behind a pasted Apple Maps or Google Maps link (short links are opened
+    /// first). The real place at that spot when Maps knows it, so the address is right.
+    func place(fromLink url: URL) async -> Place? {
+        var url = url
+        if MapLinks.needsOpening(url) {
+            guard let opened = try? await URLSession.shared.data(from: url).1.url else { return nil }
+            url = opened
+        }
+        guard let found = MapLinks.parse(url) else { return nil }
+
+        if let lat = found.latitude, let lon = found.longitude {
+            let spot = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            let here = CLLocation(latitude: lat, longitude: lon)
+            // A business with that name right there?
+            if let name = found.name {
+                let request = MKLocalSearch.Request()
+                request.naturalLanguageQuery = name
+                request.region = MKCoordinateRegion(center: spot, latitudinalMeters: 600, longitudinalMeters: 600)
+                if let items = try? await MKLocalSearch(request: request).start().mapItems,
+                   let match = items.first(where: { ($0.placemark.location?.distance(from: here) ?? .infinity) < 250 }) {
+                    return Self.place(from: match, fallbackName: name)
+                }
+            }
+            let mark = try? await CLGeocoder().reverseGeocodeLocation(here).first
+            return Place(
+                name: found.name ?? mark?.areasOfInterest?.first ?? mark?.name ?? "Pinned place",
+                address: Place.address(number: mark?.subThoroughfare, street: mark?.thoroughfare, city: mark?.locality),
+                latitude: lat, longitude: lon)
+        }
+        guard let query = found.query else { return nil }
+        guard var place = await places(for: query).first else { return nil }
+        if let name = found.name, place.name.isEmpty || place.name == place.address { place.name = name }
+        return place
+    }
+
     private static func place(from item: MKMapItem, fallbackName: String = "") -> Place {
         let mark = item.placemark
         return Place(
@@ -188,6 +223,10 @@ private struct PlaceSearchSheet: View {
     @State private var results: [Place] = []
     @State private var selected: Int?
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var loadingLink = false
+
+    /// A pasted Apple Maps / Google Maps link, if that's what's in the search bar.
+    private var link: URL? { MapLinks.url(in: query) }
 
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var searches: Bool { level != LocationLevel.off.rawValue }
@@ -200,7 +239,21 @@ private struct PlaceSearchSheet: View {
                         .frame(height: 230)
                 }
                 List {
-                    if !typed.isEmpty {
+                    if typed.isEmpty {
+                        // Google's "Share" copies a name line and the link: take it all.
+                        PasteButton(payloadType: String.self) { strings in
+                            guard let text = strings.first else { return }
+                            Task { @MainActor in query = text }
+                        }
+                        .buttonBorderShape(.capsule)
+                        .labelStyle(.titleAndIcon)
+                        .listRowSeparator(.hidden)
+                    }
+                    if let link {
+                        Text(loadingLink ? "Opening the map link…" : (results.isEmpty ? "Couldn't find a place in that link." : "From \(link.host() ?? "the map link")"))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    } else if !typed.isEmpty {
                         Button {
                             finish(nil, typed)
                         } label: {
@@ -242,10 +295,19 @@ private struct PlaceSearchSheet: View {
             .searchable(text: $query, isPresented: $active,
                         placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
             .onSubmit(of: .search) {
-                if !typed.isEmpty { finish(nil, typed) }
+                if link == nil, !typed.isEmpty { finish(nil, typed) }
             }
             // Searches a moment after I stop typing (typing again cancels it).
             .task(id: query) {
+                if let link {
+                    loadingLink = true
+                    let found = await PlaceSearch.shared.place(fromLink: link)
+                    guard !Task.isCancelled else { return }
+                    loadingLink = false
+                    show(found.map { [$0] } ?? [])
+                    selected = found == nil ? nil : 0
+                    return
+                }
                 guard searches else { return }
                 guard typed.count >= 2 else { return show(current.map { [$0] } ?? []) }
                 try? await Task.sleep(for: .milliseconds(300))
