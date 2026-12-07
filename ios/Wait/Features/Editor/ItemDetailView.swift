@@ -122,7 +122,7 @@ struct ItemDetailView: View {
             }
             if let link = DetailLinks.find(location: item.location, note: nil, place: item.place).first {
                 if item.place == nil { divider }
-                PlaceRow(link: link, name: item.place?.name ?? item.location ?? "", address: item.place?.address)
+                PlaceRow(link: link, place: item.place, location: item.location)
             }
             if let people = item.people, !people.isEmpty {
                 divider
@@ -274,8 +274,20 @@ private struct IconBubble: View {
 /// "📍 Dr. Patel · 5th Ave   Directions ›": opens in the Maps app I picked.
 private struct PlaceRow: View {
     let link: DetailLink
-    let name: String
-    let address: String?
+    let place: Place?
+    let location: String?
+
+    /// "Gold's Gym" over "1001 N Jackson Rd, McAllen"; just the address when the
+    /// place is a street address itself (no "1001 N Jackson Rd" twice).
+    private var name: String {
+        guard let place else { return location ?? "" }
+        return place.address.localizedCaseInsensitiveContains(place.name) ? place.label : place.name
+    }
+
+    private var address: String? {
+        guard let place, !place.address.localizedCaseInsensitiveContains(place.name) else { return nil }
+        return place.address
+    }
 
     var body: some View {
         DetailLinkRow(link: link) {
