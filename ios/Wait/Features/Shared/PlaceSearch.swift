@@ -142,11 +142,12 @@ struct PlaceField: View {
                 scrollTo?.show(anchor)
                 return
             }
-            scrollTo?.done()
-            // A moment's grace, so tapping a suggestion still lands.
+            // A moment's grace, so tapping a suggestion still lands (nothing moves under it).
             Task {
                 try? await Task.sleep(for: .milliseconds(400))
-                if !self.focused { search.clear() }
+                guard !self.focused else { return }
+                search.clear()
+                withAnimation(.smooth(duration: 0.3)) { scrollTo?.done() }
             }
         }
 
