@@ -67,7 +67,9 @@ enum TestData {
                 $0.completedAt = calendar.date(byAdding: .hour, value: -1, to: now)
             },
             // Already done today: something to talk about in the evening debrief.
-            item("Grocery run", setup: onDay(0)) {
+            item("Grocery run") {
+                $0.timePrecision = .day
+                $0.startAt = day(0)
                 $0.status = .done
                 $0.completedAt = calendar.date(byAdding: .hour, value: -3, to: now)
             },
