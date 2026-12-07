@@ -8,9 +8,13 @@ import Observation
 final class VoiceRecorder {
     enum State: Equatable { case idle, recording, denied, failed }
 
-    static let maxDuration: TimeInterval = 180
+    nonisolated static let maxDuration: TimeInterval = 180
     /// The evening debrief: room to ramble.
-    static let debriefDuration: TimeInterval = 300
+    nonisolated static let debriefDuration: TimeInterval = 300
+
+    /// Turning the audio session on and off can take a moment, so it happens here, in
+    /// order, instead of holding up the screen.
+    private nonisolated static let audioQueue = DispatchQueue(label: "wait.audio-session")
 
     private(set) var state: State = .idle
     /// 0...1, for the little level meter.
@@ -37,9 +41,7 @@ final class VoiceRecorder {
             return false
         }
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .default)
-            try session.setActive(true)
+            try await Self.activateSession()
 
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("voice-\(UUID().uuidString).m4a")
@@ -114,6 +116,23 @@ final class VoiceRecorder {
         recorder = nil
         if deleting, let file { try? FileManager.default.removeItem(at: file) }
         file = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        Self.audioQueue.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    private nonisolated static func activateSession() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            audioQueue.async {
+                do {
+                    let session = AVAudioSession.sharedInstance()
+                    try session.setCategory(.record, mode: .default)
+                    try session.setActive(true)
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
     }
 }

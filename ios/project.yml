@@ -7,6 +7,9 @@ options:
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true
+  # Marks the project as checked against this Xcode, so it doesn't offer
+  # "Update to recommended settings" (those live here instead).
+  xcodeVersion: "26.4"
 
 settings:
   base:
@@ -16,6 +19,10 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    # Xcode's recommended settings.
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 
 packages:
   GRDB:
