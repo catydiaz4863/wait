@@ -23,6 +23,17 @@ enum MapLinks {
         return detector.matches(in: text, range: range).compactMap(\.url).first { isMapLink($0) }
     }
 
+    /// Every maps link in the text, with where it sits in it.
+    static func links(in text: String) -> [(url: URL, range: Range<String.Index>)] {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
+            return []
+        }
+        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let url = match.url, isMapLink(url), let range = Range(match.range, in: text) else { return nil }
+            return (url, range)
+        }
+    }
+
     static func isMapLink(_ url: URL) -> Bool {
         isApple(url) || isGoogle(url) || needsOpening(url)
     }
