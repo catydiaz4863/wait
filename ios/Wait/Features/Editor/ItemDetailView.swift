@@ -15,21 +15,26 @@ struct ItemDetailView: View {
     private var item: Item { store.items.first { $0.id == itemId } ?? fallback }
     private var isOpen: Bool { item.status == .open || item.status == .waiting }
 
+    /// How tall it all is, so the sheet can fit it (see ItemEditorView).
+    var onHeight: (CGFloat) -> Void = { _ in }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 16) {
                     header
-                    whenBlock
-                    whereBlock
-                    peopleBlock
+                    infoCard
                     noteBlock
-                    Spacer(minLength: 8)
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                .padding(.top, 4)
+                .padding(.bottom, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    // + the bar on top and the buttons at the bottom.
+                    onHeight(height + 210)
+                }
             }
+            .scrollBounceBehavior(.basedOnSize)
             .safeAreaInset(edge: .bottom) { actions }
             .background(Theme.background)
             .navigationBarTitleDisplayMode(.inline)
@@ -53,23 +58,21 @@ struct ItemDetailView: View {
 
     // MARK: - Parts
 
+    /// The date tile, the title and its tags.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(item.title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.text)
-                .strikethrough(item.status == .done || item.status == .dropped)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                ForEach(tags, id: \.self) { tag in
-                    Text(tag)
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Theme.surfaceSecondary, in: Capsule())
-                        .foregroundStyle(Theme.text)
-                }
+        HStack(alignment: .top, spacing: 14) {
+            if let start = item.startAt, item.timePrecision != .none {
+                DateTile(date: start)
             }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(item.title)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                    .strikethrough(item.status == .done || item.status == .dropped)
+                    .fixedSize(horizontal: false, vertical: true)
+                FlowTags(tags: tags)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -91,22 +94,21 @@ struct ItemDetailView: View {
         return tags
     }
 
-    private var whenBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            row("calendar", whenText)
+    /// When, repeat, waiting on, where (with its map) and who, as one card of rows.
+    private var infoCard: some View {
+        VStack(spacing: 0) {
+            infoRow("calendar", whenText, detail: whenDetail)
             if let rule = item.repeatRule {
-                row("repeat", Repeats.describe(rule, start: item.startAt, calendar: .current))
+                divider
+                infoRow("repeat", Repeats.describe(rule, start: item.startAt, calendar: .current),
+                        detail: "Finishing or skipping one brings the next")
             }
             if let waitingOn = item.waitingOn, !waitingOn.isEmpty {
-                row("hourglass", "Waiting on \(waitingOn)")
+                divider
+                infoRow("hourglass", "Waiting on \(waitingOn)")
             }
-        }
-    }
-
-    @ViewBuilder
-    private var whereBlock: some View {
-        if let place = item.place {
-            VStack(alignment: .leading, spacing: 8) {
+            if let place = item.place {
+                divider
                 Map(initialPosition: .region(MKCoordinateRegion(
                     center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
                     latitudinalMeters: 700, longitudinalMeters: 700))) {
@@ -117,72 +119,85 @@ struct ItemDetailView: View {
                 .mapControls { }
                 .allowsHitTesting(false)
                 .frame(height: 150)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                placeLinks
             }
-        } else if item.location != nil {
-            placeLinks
+            if let link = DetailLinks.find(location: item.location, note: nil, place: item.place).first {
+                if item.place == nil { divider }
+                PlaceRow(link: link, name: item.place?.name ?? item.location ?? "", address: item.place?.address)
+            }
+            if let people = item.people, !people.isEmpty {
+                divider
+                infoRow("person.2", people.joined(separator: ", "))
+            }
         }
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    @ViewBuilder
-    private var placeLinks: some View {
-        ForEach(DetailLinks.find(location: item.location, note: nil, place: item.place)) { link in
-            DetailLinkRow(link: link)
-                .font(.body)
-        }
+    private var divider: some View {
+        Divider().padding(.leading, 52)
     }
 
-    @ViewBuilder
-    private var peopleBlock: some View {
-        if let people = item.people, !people.isEmpty {
-            row("person.2", people.joined(separator: ", "))
+    private func infoRow(_ icon: String, _ text: String, detail: String? = nil) -> some View {
+        HStack(spacing: 14) {
+            IconBubble(systemName: icon)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .foregroundStyle(Theme.text)
+                if let detail {
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     @ViewBuilder
     private var noteBlock: some View {
         if let note = item.note, !note.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Note")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
                 Text(note)
                     .foregroundStyle(Theme.text)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
                 ForEach(DetailLinks.find(location: nil, note: note)) { link in
                     DetailLinkRow(link: link)
                 }
             }
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 
-    private func row(_ icon: String, _ text: String) -> some View {
-        Label {
-            Text(text).foregroundStyle(Theme.text)
-        } icon: {
-            Image(systemName: icon).foregroundStyle(Theme.secondaryText)
-        }
-    }
-
+    /// Done on its own big button; Tomorrow and Drop under it.
     @ViewBuilder
     private var actions: some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
             if isOpen {
                 action("Done", "checkmark", prominent: true) { store.complete(item) }
-                if item.startAt != nil || item.timePrecision != .none {
-                    action("Tomorrow", "arrow.turn.up.right") { store.pushToTomorrow(item) }
-                }
-                action(item.repeatRule != nil ? "Skip" : "Drop", item.repeatRule != nil ? "forward.end" : "xmark") {
-                    store.drop(item)
+                HStack(spacing: 10) {
+                    if item.timePrecision != .none {
+                        action("Tomorrow", "arrow.turn.up.right") { store.pushToTomorrow(item) }
+                    }
+                    action(item.repeatRule != nil ? "Skip this one" : "Drop it",
+                           item.repeatRule != nil ? "forward.end" : "xmark") {
+                        store.drop(item)
+                    }
                 }
             } else {
                 action("Bring it back", "arrow.uturn.backward", prominent: true) { store.reopen(item) }
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.bar)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(Theme.background)
     }
 
     private func action(_ title: String, _ icon: String, prominent: Bool = false,
@@ -193,13 +208,25 @@ struct ItemDetailView: View {
             dismiss()
         } label: {
             Label(title, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(prominent ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+                .padding(.vertical, 15)
+                .background(prominent ? Theme.primary : Theme.surfaceSecondary,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .foregroundStyle(prominent ? Theme.onPrimary : Theme.text)
         }
         .buttonStyle(.plain)
+    }
+
+    /// "Today · in 3 hours", "Tomorrow", "In 5 days", "2 days ago".
+    private var whenDetail: String? {
+        guard item.timePrecision != .none, let start = item.startAt else { return nil }
+        let now = Date()
+        let day = ItemFormat.relativeDay(start, now: now)
+        if item.timePrecision == .exact, start > now, start.timeIntervalSince(now) < 12 * 3600 {
+            return "\(day) · \(Today.countdown(to: start, now: now))"
+        }
+        return day
     }
 
     // MARK: - Words
@@ -227,6 +254,110 @@ struct ItemDetailView: View {
         case .loop: return "Waiting on"
         case .money: return "Money"
         case .recurring: return "Recurring"
+        }
+    }
+}
+
+/// An SF Symbol in a soft circle, for detail rows.
+private struct IconBubble: View {
+    let systemName: String
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.body.weight(.medium))
+            .foregroundStyle(Theme.primary)
+            .frame(width: 34, height: 34)
+            .background(Theme.surfaceSecondary, in: Circle())
+    }
+}
+
+/// "📍 Dr. Patel · 5th Ave   Directions ›": opens in the Maps app I picked.
+private struct PlaceRow: View {
+    let link: DetailLink
+    let name: String
+    let address: String?
+
+    var body: some View {
+        DetailLinkRow(link: link) {
+            HStack(spacing: 14) {
+                IconBubble(systemName: "mappin.and.ellipse")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(2)
+                    if let address, !address.isEmpty, address != name {
+                        Text(address)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                Text("Directions")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.primary)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Tags that wrap onto a second line when they don't fit.
+private struct FlowTags: View {
+    let tags: [String]
+
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(tags, id: \.self) { tag in
+                Text(tag)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Theme.surfaceSecondary, in: Capsule())
+                    .foregroundStyle(Theme.text)
+            }
+        }
+    }
+}
+
+private struct FlowLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                y += row + spacing
+                x = 0
+                row = 0
+            }
+            x += size.width + spacing
+            row = max(row, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: min(widest, width), height: y + row)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                y += row + spacing
+                x = bounds.minX
+                row = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            row = max(row, size.height)
         }
     }
 }

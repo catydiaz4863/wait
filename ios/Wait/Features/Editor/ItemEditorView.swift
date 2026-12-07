@@ -52,6 +52,9 @@ struct ItemEditorView: View {
     @State private var moveAsk: MoveAgainAsk?
     /// Opening something I have shows its details first; Edit switches to the form.
     @State private var showsDetails: Bool
+    /// The details' height, so the sheet fits them instead of leaving empty space.
+    @State private var detailsHeight: CGFloat
+    @State private var detent: PresentationDetent = .large
 
     private static let kindOptions: [Item.Kind] = [.task, .plan, .loop, .money]
 
@@ -90,6 +93,10 @@ struct ItemEditorView: View {
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
         _showsDetails = State(initialValue: item != nil)
+        // A first guess until they're measured: taller with a map.
+        let guess: CGFloat = item?.place != nil ? 720 : 520
+        _detailsHeight = State(initialValue: guess)
+        _detent = State(initialValue: item != nil ? .height(guess) : .large)
     }
 
     /// The form, filled from the item as it is now (it may have changed since opening).
@@ -134,14 +141,35 @@ struct ItemEditorView: View {
     }
 
     var body: some View {
-        if showsDetails, case .edit(let item) = target {
-            ItemDetailView(itemId: item.id, fallback: item) {
-                if let editedItem { fill(from: editedItem) }
-                showsDetails = false
+        Group {
+            if showsDetails, case .edit(let item) = target {
+                ItemDetailView(
+                    itemId: item.id, fallback: item,
+                    onEdit: {
+                        if let editedItem { fill(from: editedItem) }
+                        showsDetails = false
+                    },
+                    onHeight: { height in
+                        let fitted = min(max(height.rounded(), 380), 900)
+                        if abs(fitted - detailsHeight) > 4 { detailsHeight = fitted }
+                    })
+            } else {
+                editor
             }
-        } else {
-            editor
         }
+        .presentationDetents(detents, selection: $detent)
+        .presentationDragIndicator(showsDetails && !isNew ? .visible : .automatic)
+        .onChange(of: detailsHeight) { _, height in
+            if showsDetails, detent != .large { detent = .height(height) }
+        }
+        .onChange(of: showsDetails) { _, on in
+            detent = on ? .height(detailsHeight) : .large
+        }
+    }
+
+    /// Details: as tall as they are (drag up for full). The editor: full height.
+    private var detents: Set<PresentationDetent> {
+        showsDetails && !isNew ? [.height(detailsHeight), .large] : [.large]
     }
 
     private var editor: some View {

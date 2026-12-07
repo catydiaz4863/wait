@@ -382,12 +382,19 @@ private struct PlaceSearchSheet: View {
 
 /// A tappable detail (place, phone, email, link). Places open in the Maps app I
 /// picked in Settings → Location, or ask which.
-struct DetailLinkRow: View {
+struct DetailLinkRow<Content: View>: View {
     let link: DetailLink
+    /// What the row looks like; standard: the link's icon and text.
+    @ViewBuilder let content: () -> Content
 
     @AppStorage(MapsApp.storageKey) private var mapsApp = MapsApp.apple.rawValue
     @Environment(\.openURL) private var openURL
     @State private var asks = false
+
+    init(link: DetailLink, @ViewBuilder content: @escaping () -> Content) {
+        self.link = link
+        self.content = content
+    }
 
     var body: some View {
         Button {
@@ -398,14 +405,21 @@ struct DetailLinkRow: View {
             case .ask: asks = true
             }
         } label: {
-            Label(link.text, systemImage: link.systemImage)
-                .lineLimit(2)
+            content()
         }
         .confirmationDialog("Open \(link.text) in", isPresented: $asks, titleVisibility: .visible) {
             Button("Apple Maps") { openURL(link.url) }
             if let google = link.googleURL {
                 Button("Google Maps") { openURL(google) }
             }
+        }
+    }
+}
+
+extension DetailLinkRow where Content == AnyView {
+    init(link: DetailLink) {
+        self.init(link: link) {
+            AnyView(Label(link.text, systemImage: link.systemImage).lineLimit(2))
         }
     }
 }
