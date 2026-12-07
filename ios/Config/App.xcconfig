@@ -1,4 +1,5 @@
-// Build settings for the app. Your backend's address and token go in
-// Backend.xcconfig next to this file (not in git). See ios/README.md, "Backend".
+// Build settings for the app. Your backend's address and token, and your Apple
+// Team ID (DEVELOPMENT_TEAM = ABCDE12345), go in Backend.xcconfig next to this
+// file (not in git). See ios/README.md, "First-time setup" and "Backend".
 // Without it, the app builds fine and you connect in Settings instead.
 #include? "Backend.xcconfig"

@@ -18,7 +18,7 @@ Native SwiftUI app, iOS 18+. The Xcode project is generated from `project.yml` w
    xcodegen generate && open Wait.xcodeproj
    ```
 5. **Pick your team.** In Xcode: click the **Wait** project → **Wait** target → **Signing & Capabilities** → Team → your Personal Team.
-   - So you don't have to re-pick it after every `xcodegen generate`: go to **Build Settings**, search `DEVELOPMENT_TEAM`, copy the value into `DEVELOPMENT_TEAM: ""` in `project.yml`.
+   - So you don't have to re-pick it after every `xcodegen generate`: go to **Build Settings**, search `DEVELOPMENT_TEAM`, copy the value, and add a line `DEVELOPMENT_TEAM = <that value>` to `Config/Backend.xcconfig` (make the file if it isn't there; it's not in git).
 6. **Prepare your iPhone.**
    - Connect it with a cable (the first time; after that Wi-Fi works).
    - Turn on **Settings → Privacy & Security → Developer Mode** and restart when asked.

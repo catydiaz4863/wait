@@ -5,3 +5,7 @@
 WAIT_BACKEND_HOST = wait-backend.YOUR-NAME.workers.dev
 // The same 64-character token you gave the backend (npx wrangler secret put API_TOKEN).
 WAIT_BACKEND_TOKEN = PASTE_YOUR_TOKEN_HERE
+
+// Your Apple Team ID, so signing survives `xcodegen generate`. In Xcode: Wait target →
+// Build Settings → search DEVELOPMENT_TEAM → copy the value (10 letters and digits).
+DEVELOPMENT_TEAM = YOUR_TEAM_ID

@@ -13,8 +13,9 @@ options:
 
 settings:
   base:
-    # 1) Your Apple Team ID (see ios/README.md, "First-time setup").
-    DEVELOPMENT_TEAM: ""
+    # 1) Your Apple Team ID goes in Config/Backend.xcconfig (not in git), as
+    #    DEVELOPMENT_TEAM = ABCDE12345, so it survives `xcodegen generate`.
+    #    See ios/README.md, "First-time setup".
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
