@@ -28,7 +28,14 @@ struct BackupSettingsView: View {
                         .disabled(sync.status == .syncing)
                     }
                 }
-                if sync.config == nil {
+                if let config = sync.config {
+                    // What the app is actually using, to compare when something's off.
+                    LabeledContent("Address") {
+                        Text(config.baseURL.absoluteString.replacingOccurrences(of: "https://", with: ""))
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                    }
+                } else {
                     connectionFields
                 }
             } header: {
