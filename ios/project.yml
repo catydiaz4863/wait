@@ -55,6 +55,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NSCameraUsageDescription: "Take a photo of a flyer or poster so wait. can add it to your plans."
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "So place search shows restaurants and addresses near you first. Your location stays on your phone."
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Only for My places: so wait. notices when you're at a place you tagged, like your gym, even when it's closed. It never tracks anywhere else."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "wait. listens only while you record, to turn what you say into plans and to-dos."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

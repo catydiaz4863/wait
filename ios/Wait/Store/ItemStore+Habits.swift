@@ -55,6 +55,15 @@ extension ItemStore {
         return checked
     }
 
+    /// Logs or un-logs one day (from a My places notification). Returns false if it already was.
+    @discardableResult
+    func setCheck(_ habit: Habit, on day: Date, checked: Bool, calendar: Calendar = .current) -> Bool {
+        let key = Habits.dayKey(day, calendar: calendar)
+        guard checkedDays(habit).contains(key) != checked else { return false }
+        write { db in try Self.setHabitCheck(habit, day: key, checked: checked, at: Date(), db) }
+        return true
+    }
+
     /// Logs or un-logs one day, inside a write. Deleted check-ins come back as the same record.
     static func setHabitCheck(_ habit: Habit, day: String, checked: Bool, at stamp: Date, _ db: Database) throws {
         let id = HabitCheck.id(habitId: habit.id, day: day)

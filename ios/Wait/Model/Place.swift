@@ -88,7 +88,7 @@ enum LocationLevel: String, CaseIterable, Identifiable {
         switch self {
         case .off: return "No location. Type addresses yourself."
         case .search: return "Find restaurants and addresses as you type, with directions in one tap."
-        case .myPlaces: return "Also notices when you're at places you tag, like the gym or your Target. Coming next."
+        case .myPlaces: return "Also notices when you're at places you tag, like the gym or your Target. Nowhere else."
         }
     }
 }

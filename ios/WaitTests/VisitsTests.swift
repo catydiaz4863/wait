@@ -1,0 +1,90 @@
+import XCTest
+@testable import Wait
+
+/// My places: what a stay at a tagged place does (and that passing by does nothing).
+final class VisitsTests: XCTestCase {
+    private let spot = Place(name: "Gym", address: "1 Main St", latitude: 30.26, longitude: -97.74)
+    private let gymHabit = Habit(name: "Gym", emoji: "🏋️", perWeek: 3)
+    private let groceries = ItemList(name: "Groceries", kind: .shopping)
+
+    private func gym(_ mode: MyPlace.Mode = .ask) -> MyPlace {
+        MyPlace(name: "the gym", emoji: "🏋️", place: spot, habitId: gymHabit.id, mode: mode)
+    }
+
+    private func entry(_ text: String, at store: String?, done: Bool = false, on list: ItemList? = nil) -> ListEntry {
+        var entry = ListEntry(listId: (list ?? groceries).id, text: text, store: store)
+        entry.isDone = done
+        return entry
+    }
+
+    func testAskingAtTheGymAfterAStay() {
+        let place = gym()
+        let nudges = Visits.arrival(at: place, habits: [gymHabit], loggedToday: [], lists: [], entries: [])
+        XCTAssertEqual(nudges.count, 1)
+        XCTAssertEqual(nudges.first?.kind, .habit)
+        XCTAssertEqual(nudges.first?.after, 20 * 60)
+        XCTAssertEqual(nudges.first?.title, "🏋️ At the gym?")
+        XCTAssertEqual(nudges.first?.body, "Log Gym for today?")
+        XCTAssertEqual(nudges.first?.habitId, gymHabit.id)
+        XCTAssertEqual(nudges.first?.id(for: place), "visit.\(place.id).habit")
+    }
+
+    func testNoAskWhenAlreadyLoggedOrWhenItLogsByItself() {
+        XCTAssertTrue(Visits.arrival(at: gym(), habits: [gymHabit], loggedToday: [gymHabit.id],
+                                     lists: [], entries: []).isEmpty)
+        XCTAssertTrue(Visits.arrival(at: gym(.auto), habits: [gymHabit], loggedToday: [],
+                                     lists: [], entries: []).isEmpty)
+    }
+
+    func testLogsByItselfOnlyAfterARealStay() {
+        let place = gym(.auto)
+        XCTAssertNil(Visits.autoLog(at: place, stayed: 5 * 60, habits: [gymHabit], loggedToday: []))  // drove past
+        XCTAssertEqual(Visits.autoLog(at: place, stayed: 45 * 60, habits: [gymHabit], loggedToday: [])?.id, gymHabit.id)
+        XCTAssertNil(Visits.autoLog(at: place, stayed: 45 * 60, habits: [gymHabit], loggedToday: [gymHabit.id]))
+        XCTAssertNil(Visits.autoLog(at: gym(.ask), stayed: 45 * 60, habits: [gymHabit], loggedToday: []))
+    }
+
+    func testWhatToBuyAtThisStoreOnly() {
+        var heb = MyPlace(name: "HEB on 45th", emoji: "🛒", place: spot)
+        heb.store = "HEB"
+        let ideas = ItemList(name: "Gift ideas", kind: .ideas)
+        let entries = [
+            entry("Eggs", at: "H-E-B"),
+            entry("Tortillas", at: "heb"),
+            entry("Milk", at: "HEB", done: true),
+            entry("Conditioner", at: "Target"),
+            entry("Candle", at: "HEB", on: ideas),
+        ]
+        let nudges = Visits.arrival(at: heb, habits: [], loggedToday: [], lists: [groceries, ideas], entries: entries)
+        XCTAssertEqual(nudges.count, 1)
+        XCTAssertEqual(nudges.first?.kind, .store)
+        XCTAssertEqual(nudges.first?.after, 3 * 60)
+        XCTAssertEqual(nudges.first?.title, "🛒 At HEB")
+        XCTAssertEqual(nudges.first?.body, "Don't forget: Eggs, Tortillas")
+
+        // Nothing on the list for it: nothing at all.
+        XCTAssertTrue(Visits.arrival(at: heb, habits: [], loggedToday: [], lists: [groceries],
+                                     entries: [entry("Conditioner", at: "Target")]).isEmpty)
+    }
+
+    func testMyPlacesAreKeptOnThePhone() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "VisitsTests"))
+        defaults.removePersistentDomain(forName: "VisitsTests")
+        XCTAssertTrue(MyPlaces.load(defaults).isEmpty)
+        let place = gym(.auto)
+        MyPlaces.save([place], defaults)
+        XCTAssertEqual(MyPlaces.load(defaults), [place])
+        MyPlaces.save(Array(repeating: gym(), count: 25), defaults)
+        XCTAssertEqual(MyPlaces.load(defaults).count, MyPlace.limit)
+    }
+
+    func testLoggingFromANotificationOnlyOnce() throws {
+        let store = ItemStore(database: try AppDatabase.empty())
+        let habit = try XCTUnwrap(store.addHabit(name: "Gym", emoji: "🏋️", perWeek: 3))
+        XCTAssertTrue(store.setCheck(habit, on: Date(), checked: true))
+        XCTAssertFalse(store.setCheck(habit, on: Date(), checked: true))  // already logged
+        XCTAssertEqual(store.progress(habit).thisWeek, 1)
+        XCTAssertTrue(store.setCheck(habit, on: Date(), checked: false))  // Undo
+        XCTAssertEqual(store.progress(habit).thisWeek, 0)
+    }
+}

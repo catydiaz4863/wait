@@ -12,6 +12,8 @@ enum CheckInAction: String {
     case carry = "WAIT_CARRY"
     case letGo = "WAIT_LET_GO"
     case snooze = "WAIT_SNOOZE"
+    case logIt = "WAIT_LOG_IT"
+    case undoLog = "WAIT_UNDO_LOG"
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -84,7 +86,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             Self.action(.letGo, "Let the nice stuff go", destructive: true),
         ])
 
-        center.setNotificationCategories([checkIn, reminder, due, resurface, lastCall, waiting, money, sweep])
+        // My places.
+        let atHabit = Self.category(.atHabit, [Self.action(.logIt, "Log it ✓")])
+        let habitLogged = Self.category(.habitLogged, [Self.action(.undoLog, "Undo")])
+
+        center.setNotificationCategories([
+            checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, atHabit, habitLogged,
+        ])
     }
 
     private static func action(_ id: CheckInAction, _ title: String, destructive: Bool = false) -> UNNotificationAction {
@@ -156,6 +164,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             // Real items (M2+). Spike notifications carry no "source".
             if userInfo["source"] as? String == "item", let itemID = userInfo["itemID"] as? String {
                 self.handleItemResponse(response, itemID: itemID, completion: completionHandler)
+                return
+            }
+            if userInfo["source"] as? String == "visit" {
+                self.handleVisitResponse(response, completion: completionHandler)
                 return
             }
             if userInfo["source"] as? String == "sweep" {
@@ -245,6 +257,25 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         NotificationScheduler.shared.reschedule(items: store.items) {
             completion()
         }
+    }
+
+    /// "Log it ✓" at one of my places, or "Undo" on one it logged for me.
+    private func handleVisitResponse(_ response: UNNotificationResponse, completion: @escaping () -> Void) {
+        let store = ItemStore.shared
+        let info = response.notification.request.content.userInfo
+        guard let habitId = info["habitId"] as? String,
+              let habit = store.habits.first(where: { $0.id == habitId }) else { return completion() }
+        let day = (info["day"] as? String).flatMap { Habits.date(fromKey: $0, calendar: .current) }
+            ?? response.notification.date
+        switch response.actionIdentifier {
+        case CheckInAction.logIt.rawValue:
+            store.setCheck(habit, on: day, checked: true)
+        case CheckInAction.undoLog.rawValue:
+            store.setCheck(habit, on: day, checked: false)
+        default:
+            break  // Tapped the notification itself: the app opens.
+        }
+        completion()
     }
 
     private static func describe(_ state: UIApplication.State) -> String {

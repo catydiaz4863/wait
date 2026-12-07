@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // The notification delegate must be set before launch finishes,
         // or actions tapped while the app was closed are never delivered.
         NotificationManager.shared.configure()
+        // My places: must exist at launch so iOS can deliver "arrived at the gym"
+        // even when it relaunched wait. in the background for it.
+        PlaceWatcher.shared.refresh()
 
         // Every change to items re-plans the brief, sweep, reminders and check-ins,
         // and goes up to the cloud backup.

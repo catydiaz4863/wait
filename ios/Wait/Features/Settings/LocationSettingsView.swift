@@ -7,6 +7,7 @@ struct LocationSettingsView: View {
     @AppStorage(MapsApp.storageKey) private var mapsApp = MapsApp.apple.rawValue
     @Environment(\.openURL) private var openURL
     @State private var status = CLLocationManager().authorizationStatus
+    @State private var askedForAlways = false
 
     var body: some View {
         Form {
@@ -15,11 +16,13 @@ struct LocationSettingsView: View {
                     Button {
                         level = option.rawValue
                         Haptics.tap()
+                        if option == .myPlaces, !PlaceWatcher.shared.hasAlways { PlaceWatcher.shared.requestAlways() }
+                        PlaceWatcher.shared.refresh()
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(option.title)
-                                    .foregroundStyle(option == .myPlaces ? Theme.secondaryText : Theme.text)
+                                    .foregroundStyle(Theme.text)
                                 Text(option.detail)
                                     .font(.caption)
                                     .foregroundStyle(Theme.secondaryText)
@@ -33,10 +36,10 @@ struct LocationSettingsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(option == .myPlaces)
                 }
             } footer: {
-                Text("Your location stays on your phone. It's never sent to wait.'s backup or to the AI, only the places you pick.")
+                Text("Your location stays on your phone. It's never sent to wait.'s backup or to the AI, only the places you pick. "
+                     + "My places never keeps a record of where you've been.")
             }
 
             Section {
@@ -47,6 +50,25 @@ struct LocationSettingsView: View {
                 }
             } footer: {
                 Text("Google Maps opens in its app if you have it, otherwise in Safari.")
+            }
+
+            if level == LocationLevel.myPlaces.rawValue {
+                if status != .authorizedAlways {
+                    Section {
+                        Button(status == .notDetermined ? "Allow location" : "Allow \"Always\" in iOS Settings") {
+                            if status == .notDetermined || status == .authorizedWhenInUse && !askedForAlways {
+                                askedForAlways = true
+                                PlaceWatcher.shared.requestAlways()
+                            } else if let url = URL(string: UIApplication.openSettingsURLString) {
+                                openURL(url)
+                            }
+                        }
+                    } footer: {
+                        Text("To notice you're at the gym when wait. is closed, iOS needs location set to \"Always\". "
+                             + "Only your tagged places are watched, by the iPhone itself.")
+                    }
+                }
+                MyPlacesSection()
             }
 
             if level == LocationLevel.search.rawValue {
@@ -68,6 +90,7 @@ struct LocationSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             status = CLLocationManager().authorizationStatus
+            PlaceWatcher.shared.refresh()
         }
     }
 

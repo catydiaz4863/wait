@@ -55,6 +55,10 @@ enum NotificationCategory: String {
     case money = "WAIT_MONEY"
     /// Carry it all · Let the nice stuff go
     case sweep = "WAIT_SWEEP"
+    /// Log it ✓ (at one of my places, a habit's place)
+    case atHabit = "WAIT_AT_HABIT"
+    /// Undo (a habit My places logged for me)
+    case habitLogged = "WAIT_HABIT_LOGGED"
 }
 
 struct PlannedNotification: Equatable {
