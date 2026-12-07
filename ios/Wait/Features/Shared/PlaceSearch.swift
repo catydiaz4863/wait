@@ -46,9 +46,24 @@ final class PlaceSearch: NSObject {
         let request = MKLocalSearch.Request(completion: completion)
         if let nearby { request.region = nearby }
         guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else { return nil }
+        return Self.place(from: item, fallbackName: completion.title)
+    }
+
+    /// Full results with where they are, for the map (up to 10, nearby first).
+    func places(for text: String) async -> [Place] {
+        askForLocationOnce()
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = text
+        request.resultTypes = [.pointOfInterest, .address]
+        if let nearby { request.region = nearby }
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems else { return [] }
+        return items.prefix(10).map { Self.place(from: $0) }
+    }
+
+    private static func place(from item: MKMapItem, fallbackName: String = "") -> Place {
         let mark = item.placemark
         return Place(
-            name: item.name ?? mark.name ?? completion.title,
+            name: item.name ?? mark.name ?? fallbackName,
             address: Place.address(number: mark.subThoroughfare, street: mark.thoroughfare, city: mark.locality),
             latitude: mark.coordinate.latitude,
             longitude: mark.coordinate.longitude)
@@ -143,7 +158,7 @@ struct PlaceField: View {
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $searching) {
-            PlaceSearchSheet(prompt: prompt, start: place == nil ? text : "") { picked, typed in
+            PlaceSearchSheet(prompt: prompt, start: place == nil ? text : "", current: place) { picked, typed in
                 if let picked {
                     place = picked  // before the text, so it reads right
                     text = fill(picked)
@@ -156,10 +171,13 @@ struct PlaceField: View {
     }
 }
 
-/// The search screen behind a PlaceField.
+/// The search screen behind a PlaceField: a map with a pin for each place found,
+/// the list under it. Tapping a row uses that place; tapping a pin shows which one it
+/// is first, with "Use".
 private struct PlaceSearchSheet: View {
     let prompt: String
     let start: String
+    let current: Place?
     /// (a place from Maps, nil) or (nil, exactly what I typed).
     let onDone: (Place?, String) -> Void
 
@@ -167,36 +185,41 @@ private struct PlaceSearchSheet: View {
     @AppStorage(LocationLevel.storageKey) private var level = LocationLevel.search.rawValue
     @State private var query = ""
     @State private var active = true
-    @State private var search = PlaceSearch.shared
-    @State private var resolving = false
+    @State private var results: [Place] = []
+    @State private var selected: Int?
+    @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
 
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var searches: Bool { level != LocationLevel.off.rawValue }
 
     var body: some View {
         NavigationStack {
-            List {
-                if !typed.isEmpty {
-                    Button {
-                        onDone(nil, typed)
-                        dismiss()
-                    } label: {
-                        Label("Use \u{201C}\(typed)\u{201D}", systemImage: "text.cursor")
-                            .foregroundStyle(Theme.text)
-                    }
+            VStack(spacing: 0) {
+                if searches {
+                    map
+                        .frame(height: 230)
                 }
-                if level != LocationLevel.off.rawValue {
-                    ForEach(search.results, id: \.self) { result in
+                List {
+                    if !typed.isEmpty {
                         Button {
-                            pick(result)
+                            finish(nil, typed)
+                        } label: {
+                            Label("Use \u{201C}\(typed)\u{201D}", systemImage: "text.cursor")
+                                .foregroundStyle(Theme.text)
+                        }
+                    }
+                    ForEach(Array(results.enumerated()), id: \.offset) { index, place in
+                        Button {
+                            finish(place, "")
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "mappin.circle")
+                                Image(systemName: selected == index ? "mappin.circle.fill" : "mappin.circle")
                                     .foregroundStyle(Theme.primary)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(result.title)
+                                    Text(place.name)
                                         .foregroundStyle(Theme.text)
-                                    if !result.subtitle.isEmpty {
-                                        Text(result.subtitle)
+                                    if !place.address.isEmpty, place.address != place.name {
+                                        Text(place.address)
                                             .font(.caption)
                                             .foregroundStyle(Theme.secondaryText)
                                             .lineLimit(1)
@@ -207,9 +230,10 @@ private struct PlaceSearchSheet: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(resolving)
                     }
                 }
+                .listStyle(.plain)
+                .scrollDismissesKeyboard(.immediately)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
@@ -218,19 +242,26 @@ private struct PlaceSearchSheet: View {
             .searchable(text: $query, isPresented: $active,
                         placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
             .onSubmit(of: .search) {
-                guard !typed.isEmpty else { return }
-                onDone(nil, typed)
-                dismiss()
+                if !typed.isEmpty { finish(nil, typed) }
             }
-            .onChange(of: query) { _, text in
-                guard level != LocationLevel.off.rawValue else { return }
-                search.search(text)
+            // Searches a moment after I stop typing (typing again cancels it).
+            .task(id: query) {
+                guard searches else { return }
+                guard typed.count >= 2 else { return show(current.map { [$0] } ?? []) }
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                let found = await PlaceSearch.shared.places(for: typed)
+                guard !Task.isCancelled else { return }
+                show(found)
             }
             .onAppear {
                 query = start
                 active = true
+                if let current {
+                    show([current])
+                    selected = 0
+                }
             }
-            .onDisappear { search.clear() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -240,18 +271,50 @@ private struct PlaceSearchSheet: View {
         .tint(Theme.primary)
     }
 
-    private func pick(_ result: MKLocalSearchCompletion) {
-        resolving = true
-        Task {
-            let found = await search.place(for: result)
-            if let found {
-                onDone(found, "")
-            } else {
-                onDone(nil, result.subtitle.isEmpty ? result.title : "\(result.title), \(result.subtitle)")
+    private var map: some View {
+        Map(position: $camera, selection: $selected) {
+            UserAnnotation()
+            ForEach(Array(results.enumerated()), id: \.offset) { index, place in
+                Marker(place.name, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
+                    .tint(Theme.primary)
+                    .tag(index)
             }
-            Haptics.tap()
-            dismiss()
         }
+        .mapControls { }
+        .overlay(alignment: .bottom) {
+            if let selected, results.indices.contains(selected) {
+                let place = results[selected]
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(place.name).font(.subheadline.weight(.semibold))
+                        if !place.address.isEmpty {
+                            Text(place.address).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    Button("Use") { finish(place, "") }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .padding(10)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: selected)
+    }
+
+    private func show(_ places: [Place]) {
+        results = places
+        if let selected, !places.indices.contains(selected) { self.selected = nil }
+        guard !places.isEmpty else { return }
+        withAnimation(.smooth(duration: 0.4)) { camera = .automatic }
+    }
+
+    private func finish(_ place: Place?, _ text: String) {
+        onDone(place, text)
+        if place != nil { Haptics.tap() }
+        dismiss()
     }
 }
 
