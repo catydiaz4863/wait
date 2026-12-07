@@ -55,6 +55,19 @@ extension ItemStore {
         return checked
     }
 
+    /// Logs or un-logs one day, inside a write. Deleted check-ins come back as the same record.
+    static func setHabitCheck(_ habit: Habit, day: String, checked: Bool, at stamp: Date, _ db: Database) throws {
+        let id = HabitCheck.id(habitId: habit.id, day: day)
+        if var check = try HabitCheck.fetchOne(db, key: id) {
+            guard (check.deletedAt == nil) != checked else { return }
+            check.deletedAt = checked ? nil : stamp
+            check.updatedAt = stamp
+            try saveRecord(check, db)
+        } else if checked {
+            try saveRecord(HabitCheck(habitId: habit.id, day: day, now: stamp), db)
+        }
+    }
+
     /// The days I did it, as "2026-12-09".
     func checkedDays(_ habit: Habit) -> Set<String> {
         Set(habitChecks.lazy.filter { $0.habitId == habit.id }.map(\.day))

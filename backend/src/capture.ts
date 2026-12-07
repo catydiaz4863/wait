@@ -7,13 +7,15 @@
 //          images?: [{ mediaType: "image/jpeg", data: "<base64>" }],  // flyers, screenshots
 //          history?: [{ said, replied }],    // the last few turns of this chat, oldest first
 //          lists?: [ExistingList],           // my lists (groceries, restaurants to try…) with refs
-//          memories?: [{ ref: "m3", text, category }] }  // what wait. knows about me
+//          memories?: [{ ref: "m3", text, category }],  // what wait. knows about me
+//          habits?: [{ ref: "h1", name, perWeek, days: ["2026-12-08"] }] }  // habits + days done lately
 //   (out also has listActions: [ListAction]: add to / check off / remove from a list)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
 //   (and suggestions: [{ action, entryRef, reason }]: places from my lists for a vague plan;
 //    action is the index of that plan's action in `actions`)
 //   (and remember: [{ text, category }] new lasting facts about me, forget: ["m3"] ones no longer true)
+//   (and habitChecks: [{ type: "check" | "uncheck", habitRef: "h1", date: "2026-12-08" }]: "went to the gym")
 //
 // Dates and times are in my local time ("2026-12-12", "19:00"); the phone turns
 // them into real dates with its own calendar.
@@ -45,6 +47,9 @@ const MAX_LIST_ENTRIES = 250; // across all lists
 const LIST_KINDS = ["shopping", "places", "packing", "ideas", "general"] as const;
 const LIST_ACTION_TYPES = ["add", "check", "remove"] as const;
 const MAX_EXISTING = 80;
+const MAX_HABITS = 20;
+const HABIT_DAYS_BACK = 60; // how far back the chat can log a habit
+const HABIT_CHECK_TYPES = ["check", "uncheck"] as const;
 
 // $ per million tokens: [input, output, cache read, cache write].
 const PRICES: Record<string, [number, number, number, number]> = {
@@ -85,7 +90,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "remember", "forget", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "remember", "forget", "habitChecks", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -144,6 +149,19 @@ const OUTPUT_SCHEMA = {
       },
     },
     forget: { type: "array", items: { type: "string" }, description: "Refs (m3) of memories that are no longer true" },
+    habitChecks: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["type", "habitRef", "date"],
+        properties: {
+          type: { type: "string", enum: HABIT_CHECK_TYPES },
+          habitRef: { type: "string", description: "The habit's ref (h1)" },
+          date: { type: "string", description: "The day they did it (or didn't), YYYY-MM-DD" },
+        },
+      },
+    },
     summary: { type: "string" },
     question: { type: "string" },
     answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
@@ -194,6 +212,7 @@ const CaptureOutput = z.object({
   suggestions: z.array(z.object({ action: z.number().int(), entryRef: z.string(), reason: z.string().max(200) })).max(10),
   remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES) })).max(10).default([]),
   forget: z.array(z.string()).max(20).default([]),
+  habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -243,6 +262,16 @@ const KnownMemory = z.object({
   category: z.enum(MEMORY_CATEGORIES).default("other"),
 });
 export type KnownMemory = z.infer<typeof KnownMemory>;
+
+/** A habit they're building, with the days they did it lately (local dates). */
+const KnownHabit = z.object({
+  ref: z.string().regex(/^h\d{1,2}$/),
+  name: z.string().max(80),
+  perWeek: z.number().int().min(1).max(7),
+  days: z.array(z.string().regex(DATE)).max(31).default([]),
+});
+export type KnownHabit = z.infer<typeof KnownHabit>;
+export type HabitCheck = { type: (typeof HABIT_CHECK_TYPES)[number]; habitRef: string; date: string };
 
 // MARK: - Prompt
 
@@ -351,6 +380,17 @@ What you know about them ("What you know about them" in the message)
 - "remember that…" means remember it (privacy rules still apply unless they asked). "forget that…" or a fact that changed ("I don't work Fridays anymore") puts the old memory's ref in forget (and remembers the new fact, if there is one).
 - When you remember something, say so briefly in summary ("Got it, Ana's your sister.").
 
+Habits ("Their habits" in the message)
+- Habits are things they're trying to do regularly (gym 3 times a week, water the plants every day). They are not on the schedule.
+- When they say they did one ("went to the gym", "fui al gym", "watered the plants yesterday", "did my stretches this morning"), add a habitChecks check: habitRef = that habit, date = the day they did it (today unless they say otherwise). Days they list ("gym monday and wednesday") are one check each.
+- "I didn't actually go", "undo the gym" → uncheck that day. Days already listed under "done on" don't need another check.
+- Match by meaning, in either language ("gym", "workout", "lifted" → a Gym habit). If it doesn't clearly match one of their habits, don't log anything; never log a habit for something they plan to do later.
+- Never a date in the future, or more than ${HABIT_DAYS_BACK} days ago.
+- If the same thing is also on their schedule today (a "Gym" plan), complete that item too.
+- You can't make habits; if they ask to track something new, say in summary they can add it in the Habits tab.
+- Questions like "how many times did I go to the gym this week?" get answered from "Their habits".
+- Mention it warmly and briefly in summary ("Logged the gym 💪"). Never guilt them about days they missed.
+
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
 // MARK: - Handler
@@ -366,6 +406,7 @@ type CaptureRequest = {
   history?: Turn[];
   lists?: ExistingList[];
   memories?: KnownMemory[];
+  habits?: KnownHabit[];
 };
 
 export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
@@ -443,6 +484,7 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
     listActions: cleanListActions(output.listActions, body.lists ?? []),
     suggestions: cleanSuggestions(output.suggestions, cleaned, body.lists ?? []),
     ...cleanMemories(output.remember, output.forget, body.memories ?? []),
+    habitChecks: cleanHabitChecks(output.habitChecks, body.habits ?? [], body.now.slice(0, 10)),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
@@ -455,8 +497,9 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
 function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists, memories } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists, memories, habits } = raw as Record<string, unknown>;
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
+  const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
   const myLists = z.array(ExistingList).max(MAX_LISTS).parse(lists ?? []);
   if (myLists.reduce((sum, list) => sum + list.entries.length, 0) > MAX_LIST_ENTRIES) throw new Error("too many list entries");
   const turns = z
@@ -473,7 +516,7 @@ function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known };
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -488,7 +531,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -496,6 +539,7 @@ export function userMessage({ text, now, timeZone, items, images = [], history =
   const list = items.length ? items.map(describe).join("\n") : "(empty)";
   const myLists = lists.length ? lists.map(describeList).join("\n") : "(none yet)";
   const knowledge = memories.length ? memories.map((m) => `${m.ref} ${m.text}`).join("\n") : "(nothing yet)";
+  const myHabits = habits.length ? habits.map(describeHabit).join("\n") : "(none)";
   const earlier = history.length
     ? `Earlier in this chat (already handled; never redo it, only use it to understand what they mean now):\n${history
         .map((turn) => `They: ${turn.said || "(an image)"}\nYou: ${turn.replied}`)
@@ -512,6 +556,9 @@ ${myLists}
 What you know about them:
 ${knowledge}
 
+Their habits:
+${myHabits}
+
 ${earlier}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}What they wrote:
 <text>
 ${text || "(nothing, just the image)"}
@@ -524,6 +571,33 @@ export function describeList(list: ExistingList): string {
     (entry) => `${entry.ref} ${entry.text}${entry.store ? ` [${entry.store}]` : ""}${entry.note ? ` (${entry.note})` : ""}`,
   );
   return `${list.ref} ${list.name} (${list.kind}): ${entries.length ? entries.join("; ") : "(empty)"}`;
+}
+
+/** "h1 Gym (3× a week), done on: 2026-12-06, 2026-12-08" */
+export function describeHabit(habit: KnownHabit): string {
+  const goal = habit.perWeek >= 7 ? "every day" : `${habit.perWeek}× a week`;
+  const days = [...new Set(habit.days)].sort();
+  return `${habit.ref} ${habit.name} (${goal}), done on: ${days.length ? days.join(", ") : "(nothing lately)"}`;
+}
+
+/** Keeps checks for real habits on real days from the last 60 days (HABIT_DAYS_BACK) up to today; one per habit and day. */
+export function cleanHabitChecks(checks: HabitCheck[], habits: KnownHabit[], today: string): HabitCheck[] {
+  const refs = new Set(habits.map((habit) => habit.ref));
+  const [y, m, d] = today.split("-").map(Number);
+  const earliest = new Date(Date.UTC(y, m - 1, d - HABIT_DAYS_BACK)).toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  const out: HabitCheck[] = [];
+  for (const check of checks) {
+    const date = check.date.trim();
+    if (!refs.has(check.habitRef) || !DATE.test(date) || date > today || date < earliest) continue;
+    const parsed = new Date(`${date}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) continue; // 2026-02-30
+    const key = `${check.habitRef} ${date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ type: check.type, habitRef: check.habitRef, date });
+  }
+  return out.slice(0, 20);
 }
 
 /** Keeps list actions that point at real lists and entries; new lists need a name. */

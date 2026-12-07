@@ -172,4 +172,62 @@ final class HabitsTests: XCTestCase {
         store.deleteHabit(gym)
         XCTAssertTrue(store.habits.isEmpty)
     }
+
+    // MARK: - From the chat ("went to the gym")
+
+    func testChatSeesRecentDaysWithRefs() {
+        var gym = habit(3)
+        gym.id = "gym"
+        let old = HabitCheck(habitId: "gym", day: "2026-11-01")
+        let recent = HabitCheck(habitId: "gym", day: "2026-12-08")
+        let context = HabitContext.build(habits: [gym], checks: [old, recent], now: now, calendar: calendar)
+        XCTAssertEqual(context.wire, [KnownHabit(ref: "h1", name: "Gym", perWeek: 3, days: ["2026-12-08"])])
+        XCTAssertEqual(context.days["gym"], ["2026-11-01", "2026-12-08"])
+    }
+
+    func testChatChecksOnlyRealHabitsAndDays() {
+        var gym = habit(3)
+        gym.id = "gym"
+        let context = HabitContext.build(
+            habits: [gym], checks: [HabitCheck(habitId: "gym", day: "2026-12-08")], now: now, calendar: calendar)
+        let wires = [
+            HabitCheckWire(type: .check, habitRef: "h1", date: "2026-12-09"),  // today
+            HabitCheckWire(type: .check, habitRef: "h1", date: "2026-12-09"),  // twice
+            HabitCheckWire(type: .check, habitRef: "h1", date: "2026-12-08"),  // already logged
+            HabitCheckWire(type: .check, habitRef: "h1", date: "2026-12-10"),  // tomorrow
+            HabitCheckWire(type: .check, habitRef: "h2", date: "2026-12-07"),  // no such habit
+            HabitCheckWire(type: .check, habitRef: "h1", date: "2026-02-30"),
+            HabitCheckWire(type: .check, habitRef: "h1", date: "2026-09-01"),  // too long ago
+            HabitCheckWire(type: .uncheck, habitRef: "h1", date: "2026-12-07"),  // wasn't logged
+            HabitCheckWire(type: .uncheck, habitRef: "h1", date: "2026-12-08"),
+        ]
+        let changes = CaptureMapper.habitChanges(wires, context: context, now: now, calendar: calendar)
+        XCTAssertEqual(changes.map(\.day), ["2026-12-09", "2026-12-08"])
+        XCTAssertEqual(changes.map(\.checked), [true, false])
+    }
+
+    func testDayNames() {
+        XCTAssertEqual(CaptureMapper.habitDayName("2026-12-09", now: now, calendar: calendar), "today")
+        XCTAssertEqual(CaptureMapper.habitDayName("2026-12-08", now: now, calendar: calendar), "yesterday")
+        XCTAssertEqual(CaptureMapper.habitDayName("2026-12-07", now: now, calendar: calendar), "Monday")
+        XCTAssertEqual(CaptureMapper.habitDayName("2026-11-20", now: now, calendar: calendar), "Nov 20")
+    }
+
+    func testChatLogsAndUndoPutsItBack() throws {
+        let store = ItemStore(database: try AppDatabase.empty(), calendar: calendar)
+        let gym = try XCTUnwrap(store.addHabit(name: "Gym", emoji: "🏋️", perWeek: 3))
+        store.toggleCheck(gym, on: TestClock.day(8), calendar: calendar)
+        let context = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: now, calendar: calendar)
+        let plan = CaptureService.Plan(
+            actions: [], summary: "Logged the gym 💪", question: "",
+            habitChecks: [HabitCheckWire(type: .check, habitRef: "h1", date: "2026-12-09"),
+                          HabitCheckWire(type: .uncheck, habitRef: "h1", date: "2026-12-08")])
+        let result = CaptureMapper.result(of: plan, context: [:], habits: context, now: now, calendar: calendar)
+        XCTAssertFalse(result.isEmpty)
+
+        store.applyCapture(result)
+        XCTAssertEqual(store.checkedDays(gym), ["2026-12-09"])
+        store.undoCapture(result)
+        XCTAssertEqual(store.checkedDays(gym), ["2026-12-08"])
+    }
 }

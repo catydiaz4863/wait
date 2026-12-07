@@ -73,6 +73,8 @@ struct CaptureResult {
     var remembered: [Memory] = []
     /// Things it knew that aren't true anymore (as they were before).
     var forgotten: [Memory] = []
+    /// Habit days logged or un-logged ("went to the gym").
+    var habitChanges: [HabitChange] = []
     /// "Heads up" lines about what was added or moved: overlaps, trips, packed days.
     /// Worked out on the phone after it's applied. See RealityCheck.
     var headsUp: [RealityCheck.Note] = []
@@ -80,7 +82,7 @@ struct CaptureResult {
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool {
         created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty
-            && remembered.isEmpty && forgotten.isEmpty
+            && remembered.isEmpty && forgotten.isEmpty && habitChanges.isEmpty
     }
 }
 
@@ -136,6 +138,7 @@ enum CaptureService {
         var suggestions: [SuggestionWire] = []
         var remember: [RememberWire] = []
         var forget: [String] = []
+        var habitChecks: [HabitCheckWire] = []
     }
 
     private struct Request: Encodable {
@@ -147,6 +150,7 @@ enum CaptureService {
         let history: [Turn]
         let lists: [ExistingList]
         let memories: [KnownMemory]
+        let habits: [KnownHabit]
     }
 
     /// One earlier exchange in this chat, so replies like "the work one" make sense.
@@ -170,6 +174,7 @@ enum CaptureService {
         let suggestions: [SuggestionWire]?
         let remember: [RememberWire]?
         let forget: [String]?
+        let habitChecks: [HabitCheckWire]?
     }
 
     private struct ErrorBody: Decodable {
@@ -181,7 +186,8 @@ enum CaptureService {
     /// `images`: JPEGs I shared (flyers, screenshots), already shrunk; see CaptureImage.
     static func plan(
         _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
-        lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(), now: Date = Date()
+        lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
+        habits: HabitContext = HabitContext(), now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -202,7 +208,7 @@ enum CaptureService {
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
-                history: history, lists: lists.wire, memories: memories.wire))
+                history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire))
 
         let data: Data
         let response: URLResponse
@@ -227,7 +233,8 @@ enum CaptureService {
             actions: decoded.actions, summary: decoded.summary, question: decoded.question,
             answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],
             listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [],
-            remember: decoded.remember ?? [], forget: decoded.forget ?? [])
+            remember: decoded.remember ?? [], forget: decoded.forget ?? [],
+            habitChecks: decoded.habitChecks ?? [])
     }
 }
 
@@ -400,7 +407,8 @@ enum CaptureMapper {
     static func result(
         of plan: CaptureService.Plan, context: [String: Item], lists: ListContext = ListContext(),
         existingLists: [ItemList] = [], schedule: [Item]? = nil, hours: Slotting.Window = Slotting.day,
-        memories: MemoryContext = MemoryContext(), learns: Bool = true, now: Date, calendar: Calendar
+        memories: MemoryContext = MemoryContext(), learns: Bool = true, habits: HabitContext = HabitContext(),
+        now: Date, calendar: Calendar
     ) -> CaptureResult {
         var created: [Item] = []
         var changes: [CaptureChange] = []
@@ -480,7 +488,8 @@ enum CaptureMapper {
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
             newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes,
-            suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten)
+            suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten,
+            habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar))
     }
 
     /// One update / complete / drop applied to an item I already have.

@@ -364,16 +364,17 @@ struct CaptureView: View {
         let context = CaptureMapper.context(from: store.items, calendar: .current)
         let lists = ListContext.build(lists: store.lists, entries: store.entries)
         let memories = MemoryContext.build(store.memories)
+        let habits = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: Date(), calendar: .current)
         do {
             let plan = try await CaptureService.plan(
                 message.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
-                memories: memories)
+                memories: memories, habits: habits)
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             let result = CaptureMapper.result(
                 of: plan, context: latest, lists: lists, existingLists: store.lists,
                 schedule: store.items, hours: store.dayHours(), memories: memories,
-                learns: ItemStore.learnsFromChats, now: Date(), calendar: .current)
+                learns: ItemStore.learnsFromChats, habits: habits, now: Date(), calendar: .current)
             store.applyCapture(result)
             var checked = result
             checked.headsUp = store.realityCheck(result)
@@ -503,6 +504,17 @@ private struct ReplyBubble: View {
     let choose: (PlaceSuggestion) -> Void
     let undo: () -> Void
 
+    @Environment(ItemStore.self) private var store
+
+    /// "🏋️ Gym logged for today · 2 of 3 this week"
+    private func habitLine(_ change: HabitChange) -> String {
+        let day = CaptureMapper.habitDayName(change.day, now: Date(), calendar: .current)
+        guard change.checked else { return "\(change.habit.emoji) Took \(change.habit.name) off \(day)" }
+        let progress = store.progress(change.habit)
+        return "\(change.habit.emoji) \(change.habit.name) logged for \(day) · "
+            + "\(progress.thisWeek) of \(progress.target) this week"
+    }
+
     var body: some View {
         WaitBubble {
             VStack(alignment: .leading, spacing: 12) {
@@ -556,6 +568,18 @@ private struct ReplyBubble: View {
                         }
                         ForEach(result.forgotten) { memory in
                             Label("Forgot: \(memory.text)", systemImage: "eraser")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .strikethrough(undone)
+                }
+
+                if !result.habitChanges.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(result.habitChanges) { change in
+                            Text(habitLine(change))
                         }
                     }
                     .font(.footnote)

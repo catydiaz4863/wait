@@ -222,6 +222,9 @@ final class ItemStore {
                 gone.updatedAt = stamp
                 try Self.saveRecord(gone, db)
             }
+            for change in result.habitChanges {
+                try Self.setHabitCheck(change.habit, day: change.day, checked: change.checked, at: stamp, db)
+            }
         }
     }
 
@@ -272,6 +275,9 @@ final class ItemStore {
                 back.deletedAt = nil
                 back.updatedAt = stamp
                 try Self.saveRecord(back, db)
+            }
+            for change in result.habitChanges {
+                try Self.setHabitCheck(change.habit, day: change.day, checked: !change.checked, at: stamp, db)
             }
         }
     }

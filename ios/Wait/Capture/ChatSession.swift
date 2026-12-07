@@ -110,6 +110,12 @@ final class ChatSession {
         if !result.remembered.isEmpty {
             parts.append("(Remembered: " + result.remembered.map(\.text).joined(separator: "; ") + ".)")
         }
+        if !result.habitChanges.isEmpty {
+            let lines = result.habitChanges.map { change in
+                "\(change.habit.name) \(change.checked ? "done" : "taken off") \(change.day)"
+            }
+            parts.append("(Habits logged: " + lines.joined(separator: "; ") + ".)")
+        }
         if !result.forgotten.isEmpty {
             parts.append("(Forgot: " + result.forgotten.map(\.text).joined(separator: "; ") + ".)")
         }
