@@ -88,12 +88,15 @@ struct ListDetailView: View {
                         ForEach(done) { entry in
                             row(entry, showsStore: true)
                         }
-                        Button("Clear checked-off", role: .destructive) {
+                        Button(list.kind == .places ? "Clear (keeps the ones you loved)" : "Clear checked-off",
+                               role: .destructive) {
                             store.clearDone(in: list)
                             Haptics.light()
                         }
                     } label: {
-                        Text(done.count == 1 ? "1 checked off" : "\(done.count) checked off")
+                        Text(list.kind == .places
+                             ? "Been · \(done.count)"
+                             : (done.count == 1 ? "1 checked off" : "\(done.count) checked off"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -140,8 +143,13 @@ struct ListDetailView: View {
                 dismiss()
             }
         }
+        .task(id: listId) {
+            // Places picked before wait. knew kinds (café, bar…) get theirs.
+            if list.kind == .places { await search.fillKinds(in: store) }
+        }
         .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry, showsStore: list.kind == .shopping, showsPlace: list.kind != .shopping)
+            EntryEditor(entry: entry, showsStore: list.kind == .shopping, showsPlace: list.kind != .shopping,
+                        isPlaces: list.kind == .places)
                 .environment(store)
                 .presentationDetents([.medium])
         }
@@ -164,9 +172,17 @@ struct ListDetailView: View {
                 editing = entry
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.text)
-                        .strikethrough(entry.isDone)
-                        .foregroundStyle(entry.isDone ? Theme.secondaryText : Theme.text)
+                    HStack(spacing: 6) {
+                        Text(entry.text)
+                            .strikethrough(entry.isDone && entry.lovedAt == nil)
+                            .foregroundStyle(entry.isDone && entry.lovedAt == nil ? Theme.secondaryText : Theme.text)
+                        if entry.lovedAt != nil {
+                            Image(systemName: "heart.fill")
+                                .font(.caption)
+                                .foregroundStyle(Theme.primary)
+                                .accessibilityLabel("Loved it")
+                        }
+                    }
                     if let detail = detail(entry, showsStore: showsStore) {
                         Text(detail)
                             .font(.caption)
@@ -187,11 +203,25 @@ struct ListDetailView: View {
                 Label("Delete", systemImage: "trash")
             }
         }
+        .swipeActions(edge: .leading) {
+            if list(of: entry)?.kind == .places {
+                Button {
+                    store.setLoved(entry, entry.lovedAt == nil)
+                    Haptics.success()
+                } label: {
+                    Label(entry.lovedAt == nil ? "Loved it" : "Unlove",
+                          systemImage: entry.lovedAt == nil ? "heart" : "heart.slash")
+                }
+                .tint(Theme.primary)
+            }
+        }
     }
 
     private func detail(_ entry: ListEntry, showsStore: Bool) -> String? {
+        let isShopping = list(of: entry)?.kind == .shopping
+        let kind = entry.place?.category.flatMap { $0.isEmpty ? nil : $0.capitalized }
         let parts = [showsStore ? entry.store.map { "at \($0)" } : nil,
-                     list(of: entry)?.kind == .shopping ? nil : entry.place?.address, entry.note]
+                     isShopping ? nil : kind, isShopping ? nil : entry.place?.address, entry.note]
             .compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -250,6 +280,7 @@ private struct EntryEditor: View {
     let entry: ListEntry
     let showsStore: Bool
     let showsPlace: Bool
+    var isPlaces = false
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -258,11 +289,14 @@ private struct EntryEditor: View {
     @State private var note: String
     @State private var whereText: String
     @State private var spot: Place?
+    @State private var loved: Bool
 
-    init(entry: ListEntry, showsStore: Bool, showsPlace: Bool) {
+    init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false) {
         self.entry = entry
         self.showsStore = showsStore
         self.showsPlace = showsPlace
+        self.isPlaces = isPlaces
+        _loved = State(initialValue: entry.lovedAt != nil)
         _text = State(initialValue: entry.text)
         _place = State(initialValue: entry.store ?? "")
         _note = State(initialValue: entry.note ?? "")
@@ -280,6 +314,15 @@ private struct EntryEditor: View {
                             .textInputAutocapitalization(.words)
                     }
                     TextField("Note (optional)", text: $note, axis: .vertical)
+                    if isPlaces {
+                        Toggle(isOn: $loved) {
+                            Label("Loved it", systemImage: loved ? "heart.fill" : "heart")
+                        }
+                    }
+                } footer: {
+                    if isPlaces {
+                        Text("Places you loved come first when wait. suggests somewhere to go. Notes like \"great brunch\" help too.")
+                    }
                 }
                 if showsPlace {
                     Section {
@@ -325,6 +368,13 @@ private struct EntryEditor: View {
                         changed.note = note
                         let typed = showsPlace ? whereText : place
                         changed.place = typed.trimmingCharacters(in: .whitespaces).isEmpty ? nil : spot
+                        if isPlaces, loved != (entry.lovedAt != nil) {
+                            changed.lovedAt = loved ? (entry.lovedAt ?? Date()) : nil
+                            if loved {
+                                changed.isDone = true
+                                changed.doneAt = entry.doneAt ?? Date()
+                            }
+                        }
                         guard !changed.text.isEmpty else { return }
                         store.update(changed)
                         dismiss()

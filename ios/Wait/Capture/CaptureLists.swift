@@ -4,7 +4,8 @@ import Foundation
 /// done to them, and turning that into changes. Pure, unit-tested.
 
 /// One of my lists as Claude sees it: name, kind and what's still on it.
-/// Checked-off things and notes stay on the phone.
+/// Checked-off things stay on the phone, except places I went to (my taste).
+/// Notes only for places.
 struct ExistingList: Encodable, Equatable {
     struct Entry: Encodable, Equatable {
         var ref: String
@@ -12,6 +13,10 @@ struct ExistingList: Encodable, Equatable {
         var store: String
         /// Only for place lists ("brunch, Ana recommended"), so suggestions can use it.
         var note: String = ""
+        /// Places: "café", "bar"… (from Apple Maps), whether I've been, and loved it.
+        var type: String = ""
+        var been: Bool = false
+        var loved: Bool = false
     }
 
     var ref: String
@@ -28,6 +33,8 @@ struct ListContext {
 
     static let maxLists = 40
     static let maxEntries = 250
+    /// Places I've been to, per list (loved ones first, then the latest).
+    static let maxBeenPerList = 30
 
     static func build(lists: [ItemList], entries: [ListEntry]) -> ListContext {
         var context = ListContext()
@@ -36,13 +43,27 @@ struct ListContext {
             let listRef = "l\(index + 1)"
             context.lists[listRef] = list
             var wireEntries: [ExistingList.Entry] = []
-            for entry in entries where entry.listId == list.id && !entry.isDone && entry.deletedAt == nil {
+            let isPlaces = list.kind == .places
+            // Places I've been to stay in: they're what I like (loved ones first).
+            let mine = entries.filter { $0.listId == list.id && $0.deletedAt == nil }
+            let open = mine.filter { !$0.isDone }
+            let been = isPlaces
+                ? mine.filter(\.isDone).sorted { ($0.lovedAt != nil ? 1 : 0, $0.doneAt ?? .distantPast) > ($1.lovedAt != nil ? 1 : 0, $1.doneAt ?? .distantPast) }
+                    .prefix(maxBeenPerList)
+                : []
+            for entry in open + been {
                 guard entryNumber < maxEntries else { break }
                 entryNumber += 1
                 let entryRef = "e\(entryNumber)"
                 context.entries[entryRef] = entry
-                let note = list.kind == .places ? String((entry.note ?? "").prefix(200)) : ""
-                wireEntries.append(ExistingList.Entry(ref: entryRef, text: entry.text, store: entry.store ?? "", note: note))
+                var wire = ExistingList.Entry(ref: entryRef, text: entry.text, store: entry.store ?? "")
+                if isPlaces {
+                    wire.note = String((entry.note ?? "").prefix(200))
+                    wire.type = entry.place?.category ?? ""
+                    wire.been = entry.isDone || entry.lovedAt != nil
+                    wire.loved = entry.lovedAt != nil
+                }
+                wireEntries.append(wire)
             }
             context.wire.append(ExistingList(ref: listRef, name: list.name, kind: list.kind.rawValue, entries: wireEntries))
         }
@@ -52,7 +73,7 @@ struct ListContext {
 
 /// Add to a list (maybe a new one), check something off, or take it off.
 struct ListAction: Decodable, Equatable {
-    enum Kind: String, Decodable { case add, check, remove }
+    enum Kind: String, Decodable { case add, check, remove, love }
 
     var type: Kind
     var listRef: String = ""
@@ -93,7 +114,7 @@ struct ListAction: Decodable, Equatable {
 
 /// One thing a capture did to a list.
 struct ListChange: Identifiable {
-    enum Kind { case added, checked, removed }
+    enum Kind { case added, checked, removed, loved }
 
     var kind: Kind
     var list: ItemList
@@ -122,37 +143,62 @@ extension CaptureMapper {
             return made
         }
 
+        /// A new entry on a list I have, or on a new one.
+        func newEntry(_ action: ListAction, loved: Bool) -> ListChange? {
+            let text = action.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            let target: ItemList
+            if let known = context.lists[action.listRef] {
+                target = known
+            } else if !action.newList.trimmingCharacters(in: .whitespaces).isEmpty {
+                let kind = loved && action.newListKind == "general" ? "places" : action.newListKind
+                target = list(named: action.newList.trimmingCharacters(in: .whitespaces), kind: kind)
+            } else {
+                return nil
+            }
+            var entry = ListEntry(
+                listId: target.id, text: text,
+                store: ItemStore.nonEmpty(action.store), note: ItemStore.nonEmpty(action.note),
+                createdAt: now, updatedAt: now)
+            if loved {
+                entry.isDone = true
+                entry.doneAt = now
+                entry.lovedAt = now
+            }
+            return ListChange(kind: loved ? .loved : .added, list: target, before: nil, after: entry)
+        }
+
         for action in actions {
             switch action.type {
             case .add:
-                let text = action.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { continue }
-                let target: ItemList
-                if let known = context.lists[action.listRef] {
-                    target = known
-                } else if !action.newList.trimmingCharacters(in: .whitespaces).isEmpty {
-                    target = list(named: action.newList.trimmingCharacters(in: .whitespaces), kind: action.newListKind)
-                } else {
-                    continue
-                }
-                let entry = ListEntry(
-                    listId: target.id, text: text,
-                    store: ItemStore.nonEmpty(action.store), note: ItemStore.nonEmpty(action.note),
-                    createdAt: now, updatedAt: now)
-                changes.append(ListChange(kind: .added, list: target, before: nil, after: entry))
-            case .check, .remove:
+                guard let change = newEntry(action, loved: false) else { continue }
+                changes.append(change)
+            case .love where context.entries[action.entryRef] == nil:
+                // A place I loved that isn't on a list yet: added, already loved.
+                guard let change = newEntry(action, loved: true) else { continue }
+                changes.append(change)
+            case .check, .remove, .love:
                 guard let entry = context.entries[action.entryRef], !touched.contains(entry.id),
                       let owner = context.lists.values.first(where: { $0.id == entry.listId }) else { continue }
                 touched.insert(entry.id)
                 var after = entry
                 after.updatedAt = now
-                if action.type == .check {
+                let kind: ListChange.Kind
+                switch action.type {
+                case .remove:
+                    after.deletedAt = now
+                    kind = .removed
+                case .love:
+                    after.isDone = true
+                    after.doneAt = entry.doneAt ?? now
+                    after.lovedAt = entry.lovedAt ?? now
+                    kind = .loved
+                default:
                     after.isDone = true
                     after.doneAt = now
-                } else {
-                    after.deletedAt = now
+                    kind = .checked
                 }
-                changes.append(ListChange(kind: action.type == .check ? .checked : .removed, list: owner, before: entry, after: after))
+                changes.append(ListChange(kind: kind, list: owner, before: entry, after: after))
             }
         }
         return (newLists, changes)

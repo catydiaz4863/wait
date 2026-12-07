@@ -206,6 +206,12 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v12-loved") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "lovedAt", .datetime)
+            }
+        }
+
         return migrator
     }
 }

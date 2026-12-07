@@ -10,7 +10,7 @@
 //          memories?: [{ ref: "m3", text, category }],  // what wait. knows about me
 //          habits?: [{ ref: "h1", name, perWeek, days: ["2026-12-08"] }],  // habits + days done lately
 //          mode?: "chat" | "debrief" }   // debrief: the evening "tell me about your day"
-//   (out also has listActions: [ListAction]: add to / check off / remove from a list)
+//   (out also has listActions: [ListAction]: add to / check off / remove from / love (been + loved) a list entry)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
 //   (and suggestions: [{ action, entryRef, reason }]: places from my lists for a vague plan;
@@ -48,7 +48,7 @@ const MAX_MEMORIES = 80;
 const MEMORY_CATEGORIES = ["routine", "people", "likes", "other"] as const;
 const MAX_LIST_ENTRIES = 250; // across all lists
 const LIST_KINDS = ["shopping", "places", "packing", "ideas", "general"] as const;
-const LIST_ACTION_TYPES = ["add", "check", "remove"] as const;
+const LIST_ACTION_TYPES = ["add", "check", "remove", "love"] as const;
 const MAX_EXISTING = 80;
 const MAX_HABITS = 20;
 const HABIT_DAYS_BACK = 60; // how far back the chat can log a habit
@@ -135,7 +135,7 @@ const OUTPUT_SCHEMA = {
           listRef: { type: "string", description: "The list's ref (l2) for add; empty when making a new list" },
           newList: { type: "string", description: "Name of a new list to make for add; else empty" },
           newListKind: { type: "string", enum: LIST_KINDS },
-          entryRef: { type: "string", description: "The entry's ref (e7) for check/remove; else empty" },
+          entryRef: { type: "string", description: "The entry's ref (e7) for check/remove/love; else empty" },
           text: { type: "string" },
           store: { type: "string", description: "Where to get it, if they said (Target); else empty" },
           note: { type: "string" },
@@ -281,6 +281,10 @@ const ExistingList = z.object({
     store: z.string().max(60).default(""),
     // Only for place lists, so suggestions can use "Ana recommended it", "great tacos".
     note: z.string().max(200).default(""),
+    // Places only: what Apple Maps calls it ("café", "bar"), whether they've been, and loved it.
+    type: z.string().max(40).default(""),
+    been: z.boolean().default(false),
+    loved: z.boolean().default(false),
   })),
 });
 export type ExistingList = z.infer<typeof ExistingList>;
@@ -395,12 +399,18 @@ Lists ("Their lists" in the message)
 - On list actions, fields that don't apply are empty strings; newListKind is "general" when not making a list.
 - Questions about lists ("what's on my grocery list?") get answered in answer from "Their lists". answerRefs stays for schedule items only.
 - Mention list changes in summary ("Added conditioner and eggs to Groceries.").
-- When they went somewhere from a to-try list ("we finally went to Ramen Ishida", "tried Lucia's, amazing"), check it off. If they loved it, also add it to their favorites list (a places list named like "Favorites"; make one named "Favorites" with kind places if they have none).
+- Places lists show what each place is when known (<café>, <bar>, <restaurant>…), and (been) or (loved it) for places they went to.
+- When they went somewhere from a to-try list ("we finally went to Ramen Ishida"), check it off. When they loved it ("tried Lucia's, amazing", "me encantó"), use love instead (it also counts as been): entryRef = that entry. A place they loved that isn't on any list: love with text = the place and listRef = their favorites or to-try places list (or newList "Favorites", newListKind places, if they have no places list). Also remember what they loved about it when it says something about their taste ("Loves the chilaquiles at Lucia's").
 
 suggestions (places from their lists for a vague plan)
-- When they create or update a plan to eat, drink or go out (brunch, dinner, drinks, date night, coffee, "hang out") that has no location, suggest up to 2 entries from their places lists that fit: the meal, the day, who it's with, what the notes say. Favorites and to-try places both count; a to-try place is a nice nudge.
-- action: the index (from 0) of that plan's action in your actions array. entryRef: the entry. reason: a few friendly words in their language ("on your to-try list", "Ana's favorite", "good for brunch").
+- When they create or update a plan to eat, drink or go out (brunch, dinner, drinks, date night, coffee, dessert, "hang out", "where should we go?") that has no location, suggest up to 3 entries from their places lists, best first.
+- Fit the time of day and the meal first: breakfast, brunch and coffee (mornings, until about 2 PM) → cafés, bakeries, brunch spots; lunch → restaurants and cafés; dinner → restaurants; drinks, date night late, "late night" (after about 9 PM) → bars, breweries, wineries, places open late; dessert → bakeries, dessert and ice cream places. Use the place's <type>, its name and its note. Never a bar for brunch or a bakery for late-night drinks.
+- Then their tastes: likes and dislikes in "What you know about them" (food they love, things they avoid, "doesn't like crowded places"), and what they know about the person it's with ("Ana is vegetarian"). Skip places that clash with a dislike.
+- Places they loved are great picks; to-try places are a nice nudge to finally go; places they've been but didn't love come last.
+- reason: why it fits, a few friendly words in their language, the most personal reason first: "you loved their brunch", "on your to-try list · Ana recommended it", "you love seafood", "open late, good for drinks". Never make up facts about a place (hours, ratings, menus) that aren't in its note or type.
+- action: the index (from 0) of that plan's action in your actions array. entryRef: the entry.
 - Don't set the plan's location to a suggestion yourself, and don't mention suggestions in summary; the app shows them. [] when nothing fits or there are no place lists.
+- They ask where to go for a plan already on their schedule ("where should we go for brunch with Ana?"): answer in answer with 1-3 picks and the reason for each, in the same order and by the same rules; answerRefs = that plan.
 
 What you know about them ("What you know about them" in the message)
 - Use it to understand them: "my sister" is the person they told you is their sister; "after work" means after the hours they work; how long things take them; places and food they like for suggestions. Don't repeat it back to them unless it helps.
@@ -620,7 +630,9 @@ ${text || "(nothing, just the image)"}
 /** "l1 Groceries (shopping): e1 Eggs; e2 Conditioner [Target]" */
 export function describeList(list: ExistingList): string {
   const entries = list.entries.map(
-    (entry) => `${entry.ref} ${entry.text}${entry.store ? ` [${entry.store}]` : ""}${entry.note ? ` (${entry.note})` : ""}`,
+    (entry) =>
+      `${entry.ref} ${entry.text}${entry.type ? ` <${entry.type}>` : ""}${entry.store ? ` [${entry.store}]` : ""}` +
+      `${entry.note ? ` (${entry.note})` : ""}${entry.loved ? " (loved it)" : entry.been ? " (been)" : ""}`,
   );
   return `${list.ref} ${list.name} (${list.kind}): ${entries.length ? entries.join("; ") : "(empty)"}`;
 }
@@ -666,8 +678,10 @@ export function cleanListActions(actions: ListAction[], lists: ExistingList[]): 
       note: action.note.trim(),
       newList: action.newList.trim(),
     };
-    if (tidy.type === "add") {
+    if (tidy.type === "add" || (tidy.type === "love" && !entryRefs.has(tidy.entryRef))) {
+      // A loved place that isn't on a list yet is added (as loved) like any new entry.
       if (!tidy.text) continue;
+      if (tidy.type === "love") tidy.entryRef = "";
       if (listRefs.has(tidy.listRef)) out.push({ ...tidy, newList: "", newListKind: "general" });
       else if (tidy.newList) out.push({ ...tidy, listRef: "" });
       continue;
@@ -757,6 +771,8 @@ export function cleanMemories(
 }
 
 export type Suggestion = { action: number; entryRef: string; reason: string };
+/** Picks per plan. */
+const MAX_SUGGESTIONS = 3;
 
 /** Keeps suggestions for plans that survived cleaning, pointing at real place entries.
  *  At most 2 per plan; `action` is re-pointed at the cleaned actions array. */
@@ -774,7 +790,7 @@ export function cleanSuggestions(
     if (!action || action.kind !== "plan" || (action.type !== "create" && action.type !== "update")) continue;
     if (!placeRefs.has(suggestion.entryRef)) continue;
     const key = `${index}:${suggestion.entryRef}`;
-    if (seen.has(key) || out.filter((s) => s.action === index).length >= 2) continue;
+    if (seen.has(key) || out.filter((s) => s.action === index).length >= MAX_SUGGESTIONS) continue;
     seen.add(key);
     out.push({ action: index, entryRef: suggestion.entryRef, reason: suggestion.reason.trim() });
   }

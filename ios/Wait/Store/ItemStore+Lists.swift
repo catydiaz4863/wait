@@ -76,6 +76,20 @@ extension ItemStore {
         write { db in try Self.saveRecord(changed, db) }
     }
 
+    /// "♥ Loved it": been there, and loved it. Taking the heart off keeps it as been.
+    func setLoved(_ entry: ListEntry, _ loved: Bool, now: Date = Date()) {
+        var changed = entry
+        if loved {
+            changed.isDone = true
+            changed.doneAt = entry.doneAt ?? now
+            changed.lovedAt = entry.lovedAt ?? now
+        } else {
+            changed.lovedAt = nil
+        }
+        changed.updatedAt = now
+        write { db in try Self.saveRecord(changed, db) }
+    }
+
     func delete(_ entry: ListEntry) {
         var gone = entry
         gone.deletedAt = Date()
@@ -110,10 +124,10 @@ extension ItemStore {
         update(changed)
     }
 
-    /// Removes the checked-off things from a list.
+    /// Removes the checked-off things from a list. Places I loved stay: they're my taste.
     func clearDone(in list: ItemList) {
         let stamp = Date()
-        let done = entries.filter { $0.listId == list.id && $0.isDone }
+        let done = entries.filter { $0.listId == list.id && $0.isDone && $0.lovedAt == nil }
         guard !done.isEmpty else { return }
         write { db in
             for entry in done {

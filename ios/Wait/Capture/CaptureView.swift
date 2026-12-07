@@ -793,7 +793,7 @@ private struct ListCardRow: Identifiable {
         return order.compactMap { id in
             guard let group = byList[id] else { return nil }
             var lines: [String] = []
-            for (kind, label) in [(ListChange.Kind.added, "Added"), (.checked, "Checked off"), (.removed, "Removed")] {
+            for (kind, label) in [(ListChange.Kind.added, "Added"), (.loved, "♥ Loved"), (.checked, "Checked off"), (.removed, "Removed")] {
                 let texts = group.changes.filter { $0.kind == kind }.map { change in
                     change.after.store.map { "\(change.after.text) (\($0))" } ?? change.after.text
                 }

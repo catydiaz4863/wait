@@ -17,10 +17,17 @@ final class TestModeTests: XCTestCase {
 
         let test = try store(testing: true)
         TestData.fill(test)
-        XCTAssertEqual(test.items.count, 13)
+        XCTAssertEqual(test.items.count, 25)
         XCTAssertEqual(test.habits.map(\.name), ["Gym", "Water the plants", "Read"])
-        XCTAssertEqual(test.lists.map(\.name), ["Groceries", "Restaurants to try"])
-        XCTAssertEqual(test.memories.count, 2)
+        XCTAssertEqual(Set(test.lists.map(\.name)),
+                       ["Groceries", "Restaurants to try", "Packing for Miami", "Gift ideas", "Movies to watch"])
+        XCTAssertEqual(test.memories.count, 9)
+        // Places for suggestions: each has a kind; two loved, one only been.
+        let places = test.entries.filter { $0.place != nil }
+        XCTAssertEqual(places.count, 8)
+        XCTAssertTrue(places.allSatisfy { !($0.place?.category ?? "").isEmpty })
+        XCTAssertEqual(Set(places.filter { $0.lovedAt != nil }.map(\.text)), ["Lucia's", "Los Mariscos"])
+        XCTAssertEqual(places.filter { $0.isDone && $0.lovedAt == nil }.map(\.text), ["Taquería El Güero"])
         let landlord = try XCTUnwrap(test.items.first { $0.title == "Call landlord" })
         XCTAssertEqual(test.moveCounts()[landlord.id], 2)  // the next move asks
         let gym = try XCTUnwrap(test.habits.first { $0.name == "Gym" })

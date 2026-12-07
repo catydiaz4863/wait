@@ -96,6 +96,7 @@ final class ChatSession {
                 case .added: verb = "Added"
                 case .checked: verb = "Checked off"
                 case .removed: verb = "Removed"
+                case .loved: verb = "Loved"
                 }
                 parts.append("\(verb) \(change.after.text) on \(change.list.name).")
             }

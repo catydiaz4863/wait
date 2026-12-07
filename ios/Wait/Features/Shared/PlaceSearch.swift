@@ -101,7 +101,41 @@ final class PlaceSearch: NSObject {
             name: item.name ?? mark.name ?? fallbackName,
             address: Place.address(number: mark.subThoroughfare, street: mark.thoroughfare, city: mark.locality),
             latitude: mark.coordinate.latitude,
-            longitude: mark.coordinate.longitude)
+            longitude: mark.coordinate.longitude,
+            category: PlaceKind.name(for: item.pointOfInterestCategory))
+    }
+
+    /// What Maps calls a place I picked before places had kinds: the business with
+    /// that name right there. "" when Maps doesn't say (or it's an address).
+    func category(of place: Place) async -> String {
+        let spot = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+        let here = CLLocation(latitude: place.latitude, longitude: place.longitude)
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = place.name
+        request.resultTypes = .pointOfInterest
+        request.region = MKCoordinateRegion(center: spot, latitudinalMeters: 500, longitudinalMeters: 500)
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems,
+              let match = items.first(where: { ($0.placemark.location?.distance(from: here) ?? .infinity) < 150 })
+        else { return "" }
+        return PlaceKind.name(for: match.pointOfInterestCategory)
+    }
+
+    /// Looks up the kind of the places on my places lists that don't have one yet, a
+    /// few at a time (Maps limits how often wait. can ask). Each is only looked up once.
+    func fillKinds(in store: ItemStore, limit: Int = 12) async {
+        guard LocationLevel.current != .off else { return }
+        let placeLists = Set(store.lists.filter { $0.kind == .places && $0.deletedAt == nil }.map(\.id))
+        let missing = store.entries
+            .filter { placeLists.contains($0.listId) && $0.deletedAt == nil && $0.place != nil && $0.place?.category == nil }
+            .prefix(limit)
+        for entry in missing {
+            guard let place = entry.place else { continue }
+            let kind = await category(of: place)
+            // It may have changed while Maps was looking.
+            guard var latest = store.entries.first(where: { $0.id == entry.id }), latest.place != nil else { continue }
+            latest.place?.category = kind
+            store.update(latest)
+        }
     }
 
     /// The first search asks iOS for "While using"; never again after that.

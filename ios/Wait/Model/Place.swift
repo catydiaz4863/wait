@@ -8,6 +8,9 @@ struct Place: Codable, Equatable {
     var address: String
     var latitude: Double
     var longitude: Double
+    /// What Apple Maps calls it ("café", "bar", "restaurant"), so suggestions can fit
+    /// the time of day. Nil: never looked up; "": looked, Maps doesn't say.
+    var category: String? = nil
 
     /// How it reads in an item's "Where": "Los Mariscos, 123 Main St, Austin".
     var label: String {

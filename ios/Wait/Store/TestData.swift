@@ -3,8 +3,10 @@ import GRDB
 
 /// "Add sample stuff" in test mode: a realistic week to try features on, all
 /// relative to now. Something for each part of the app: Up next, overdue and
-/// today's to-dos, Pick 3, a trip, waiting on someone, money, a thing moved
-/// twice already, lists, habits with history, memories.
+/// today's to-dos, things already done today (for the evening debrief), Pick 3,
+/// a trip with a packing list, repeats, waiting on someone, money, a thing moved
+/// twice already, lists (places with kinds, been and loved, for suggestions),
+/// habits with history, and memories including tastes.
 enum TestData {
     @MainActor
     static func fill(_ store: ItemStore, now: Date = Date(), calendar: Calendar = .current) {
@@ -64,6 +66,50 @@ enum TestData {
                 $0.status = .done
                 $0.completedAt = calendar.date(byAdding: .hour, value: -1, to: now)
             },
+            // Already done today: something to talk about in the evening debrief.
+            item("Grocery run", setup: onDay(0)) {
+                $0.status = .done
+                $0.completedAt = calendar.date(byAdding: .hour, value: -3, to: now)
+            },
+            item("Reply to Ana's texts") {
+                $0.status = .done
+                $0.completedAt = calendar.date(byAdding: .minute, value: -30, to: now)
+            },
+            item("Call mom", setup: onDay(-1)),
+            item("Pick up dry cleaning") { $0.timePrecision = .partOfDay; $0.startAt = day(0); $0.partOfDay = .afternoon },
+            item("Book the Miami hotel", must: true, setup: onDay(2)),
+            item("Renew car registration", must: true, setup: onDay(6)),
+            item("Take out the trash") {
+                $0.timePrecision = .partOfDay
+                $0.startAt = day(1)
+                $0.partOfDay = .evening
+                $0.repeatRule = RepeatRule(unit: .week)
+            },
+            item("Pay rent", .money, must: true) {
+                $0.timePrecision = .day
+                $0.startAt = day(5)
+                $0.repeatRule = RepeatRule(unit: .month)
+            },
+            // Vague plans with no place: the chat (and these) suggest from my lists.
+            item("Date night with Angel", .plan) {
+                $0.timePrecision = .partOfDay
+                $0.startAt = day(2)
+                $0.partOfDay = .evening
+                $0.people = ["Angel"]
+            },
+            item("Coffee with Mike", .plan) {
+                $0.timePrecision = .partOfDay
+                $0.startAt = day(5)
+                $0.partOfDay = .morning
+                $0.people = ["Mike"]
+            },
+            item("Haircut", .plan) {
+                $0.timePrecision = .exact
+                $0.startAt = at(3, 16)
+                $0.endAt = at(3, 17)
+                $0.location = "Salon on Congress"
+            },
+            item("Get a gift for Ana's birthday", setup: onDay(8)),
         ]
         store.add(items, detail: "sample")
 
@@ -89,14 +135,71 @@ enum TestData {
         }
 
         let groceries = store.createList(name: "Groceries", kind: .shopping)
-        for (text, shop) in [("Eggs", nil), ("Conditioner", "Target"), ("Oat milk", nil)] as [(String, String?)] {
+        for (text, shop) in [("Eggs", nil), ("Conditioner", "Target"), ("Oat milk", nil), ("Tortillas", "H-E-B"),
+                             ("Electrolyte drink", "Shell"), ("Dish soap", "Target")] as [(String, String?)] {
             _ = store.addEntry(text, to: groceries, store: shop)
         }
+
+        // Places with kinds (from Apple Maps), some been to, some loved: what
+        // suggestions work from. Made-up places around downtown Austin.
         let restaurants = store.createList(name: "Restaurants to try", kind: .places)
-        _ = store.addEntry("Ramen Ishida", to: restaurants, note: "Ana recommended it")
-        _ = store.addEntry("Lucia's", to: restaurants, note: "great brunch")
+        struct Spot {
+            let name, address, kind: String
+            let lat, lon: Double
+            var note: String? = nil
+            var been = false
+            var loved = false
+        }
+        let spots = [
+            Spot(name: "Ramen Ishida", address: "401 E 6th St, Austin", kind: "restaurant",
+                 lat: 30.2672, lon: -97.7390, note: "Ana recommended it"),
+            Spot(name: "Lucia's", address: "1200 S Lamar Blvd, Austin", kind: "café",
+                 lat: 30.2545, lon: -97.7638, note: "great brunch, the chilaquiles", been: true, loved: true),
+            Spot(name: "Los Mariscos", address: "2300 E Cesar Chavez St, Austin", kind: "restaurant",
+                 lat: 30.2560, lon: -97.7189, note: "ceviche and aguachile", been: true, loved: true),
+            Spot(name: "The Night Owl", address: "710 Red River St, Austin", kind: "bar",
+                 lat: 30.2690, lon: -97.7360, note: "cocktails, open till 2"),
+            Spot(name: "Sugar Moon Bakery", address: "1806 E 12th St, Austin", kind: "bakery",
+                 lat: 30.2730, lon: -97.7210, note: "conchas"),
+            Spot(name: "Blue Door Coffee", address: "905 W 29th St, Austin", kind: "café",
+                 lat: 30.2950, lon: -97.7470, note: "quiet, good for working"),
+            Spot(name: "Taquería El Güero", address: "3100 S Congress Ave, Austin", kind: "restaurant",
+                 lat: 30.2400, lon: -97.7520, been: true),
+            Spot(name: "Pizzeria Nonna", address: "1500 W Anderson Ln, Austin", kind: "restaurant",
+                 lat: 30.3530, lon: -97.7340, note: "Angel's pick"),
+        ]
+        for spot in spots {
+            guard var entry = store.addEntry(spot.name, to: restaurants, note: spot.note) else { continue }
+            entry.place = Place(name: spot.name, address: spot.address, latitude: spot.lat, longitude: spot.lon,
+                                category: spot.kind)
+            if spot.been {
+                entry.isDone = true
+                entry.doneAt = day(-9)
+            }
+            if spot.loved { entry.lovedAt = day(-9) }
+            store.update(entry)
+        }
+
+        let packing = store.createList(name: "Packing for Miami", kind: .packing)
+        for text in ["Sunscreen", "Swimsuit", "Phone charger", "Sunglasses"] {
+            _ = store.addEntry(text, to: packing)
+        }
+        let gifts = store.createList(name: "Gift ideas", kind: .ideas, icon: "gift")
+        _ = store.addEntry("Candle from the market", to: gifts, note: "for Ana")
+        _ = store.addEntry("Vinyl record", to: gifts, note: "for Angel, he likes old soul")
+        let movies = store.createList(name: "Movies to watch", kind: .ideas, icon: "film")
+        for text in ["Past Lives", "The one Mike mentioned"] {
+            _ = store.addEntry(text, to: movies)
+        }
 
         _ = store.remember("Ana is their sister", category: .people)
+        _ = store.remember("Angel is their boyfriend", category: .people)
+        _ = store.remember("Mike is their coworker", category: .people)
         _ = store.remember("Works 9-5 on weekdays", category: .routine)
+        _ = store.remember("Gym Monday, Wednesday and Friday mornings", category: .routine)
+        _ = store.remember("Loves seafood", category: .likes)
+        _ = store.remember("Loves the chilaquiles at Lucia's", category: .likes)
+        _ = store.remember("Doesn't like crowded brunch spots", category: .likes)
+        _ = store.remember("Ana is vegetarian", category: .people)
     }
 }

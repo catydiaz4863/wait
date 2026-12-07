@@ -52,6 +52,8 @@ struct ListEntry: Identifiable, Equatable, Codable {
     var place: Place?
     var isDone: Bool = false
     var doneAt: Date?
+    /// Places: I went and loved it ("♥ Loved it"). Counts as been, and wait. leans on it.
+    var lovedAt: Date?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

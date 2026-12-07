@@ -58,6 +58,35 @@ struct MemoryView: View {
                 }
             }
 
+            let loved = store.entries.filter { $0.lovedAt != nil && $0.deletedAt == nil }
+                .sorted { ($0.lovedAt ?? .distantPast) > ($1.lovedAt ?? .distantPast) }
+            if !loved.isEmpty {
+                Section {
+                    ForEach(loved) { entry in
+                        HStack(spacing: 10) {
+                            Image(systemName: "heart.fill")
+                                .font(.caption)
+                                .foregroundStyle(Theme.primary)
+                            Text(entry.text)
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            if let kind = entry.place?.category, !kind.isEmpty {
+                                Text(kind.capitalized)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                    }
+                    .onDelete { offsets in
+                        for index in offsets { store.setLoved(loved[index], false) }
+                    }
+                } header: {
+                    Label("Places you loved", systemImage: "heart")
+                } footer: {
+                    Text("From your lists. wait. suggests these first, and fits picks to the time of day: cafés for brunch, bars late at night.")
+                }
+            }
+
             if store.memories.isEmpty {
                 Section {
                     Text("Nothing yet. Tell the chat things like \"Ana is my sister\" or \"I work 9 to 5\", or add them here.")
