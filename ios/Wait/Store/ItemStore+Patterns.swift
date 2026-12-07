@@ -11,7 +11,7 @@ extension ItemStore {
         // Only moves matter here; Patterns picks the time window itself.
         let events = moveEvents()
         let dismissed = Set(defaults.stringArray(forKey: Self.dismissedKey) ?? [])
-        return Patterns.insights(items: items, events: events, now: now, calendar: calendar)
+        return Patterns.insights(items: items, events: events, memories: memories, now: now, calendar: calendar)
             .filter { !dismissed.contains($0.id) }
     }
 
@@ -54,6 +54,23 @@ extension ItemStore {
         (try? database.dbQueue.read { db in
             try ItemEvent.filter(Column("kind") == ItemEvent.Kind.rescheduled.rawValue).fetchAll(db)
         }) ?? []
+    }
+
+    /// "Remember it" on a routine: saved as a routine memory (so the chat knows), and
+    /// that insight goes away.
+    func remember(_ insight: Patterns.Insight) {
+        guard case .learned(let memory, _, _) = insight.kind else { return }
+        _ = remember(memory, category: .routine, source: .me)
+        dismiss(insight)
+    }
+
+    /// "Make it repeat": the upcoming one repeats every week, 2 weeks or month from now on.
+    func makeRepeat(_ insight: Patterns.Insight) {
+        guard case .learned(_, let upcoming?, let weeks?) = insight.kind,
+              var item = items.first(where: { $0.id == upcoming.id }) else { return }
+        item.repeatRule = weeks == 4 ? RepeatRule(unit: .month) : RepeatRule(every: weeks, unit: .week)
+        update(item)
+        dismiss(insight)
     }
 
     /// "Got it": hidden until the situation changes (moved again, a new week).

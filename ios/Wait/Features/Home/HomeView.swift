@@ -275,6 +275,34 @@ struct HomeView: View {
                                 .foregroundStyle(Theme.text)
                         }
                     }
+                    if case .learned(_, let upcoming, _) = insight.kind {
+                        if upcoming != nil {
+                            Button {
+                                store.makeRepeat(insight)
+                                Haptics.success()
+                                refreshInsight()
+                            } label: {
+                                Text("Make it repeat")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(Theme.primary, in: Capsule())
+                                    .foregroundStyle(Theme.onPrimary)
+                            }
+                        }
+                        Button {
+                            store.remember(insight)
+                            Haptics.success()
+                            refreshInsight()
+                        } label: {
+                            Text("Remember it")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(upcoming == nil ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+                                .foregroundStyle(upcoming == nil ? Theme.onPrimary : Theme.text)
+                        }
+                    }
                     Button {
                         store.dismiss(insight)
                         refreshInsight()

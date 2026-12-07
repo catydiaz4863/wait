@@ -6,7 +6,8 @@ import GRDB
 /// today's to-dos, things already done today (for the evening debrief), Pick 3,
 /// a trip with a packing list, repeats, waiting on someone, money, a thing moved
 /// twice already, lists (places with kinds, been and loved, for suggestions),
-/// habits with history, and memories including tastes.
+/// habits with history, memories including tastes, and weeks of done plans with
+/// routines in them (for Patterns).
 enum TestData {
     @MainActor
     static func fill(_ store: ItemStore, now: Date = Date(), calendar: Calendar = .current) {
@@ -113,7 +114,38 @@ enum TestData {
             },
             item("Get a gift for Ana's birthday", setup: onDay(8)),
         ]
-        store.add(items, detail: "sample")
+        // Weeks of history, so Patterns has routines to find: dinner then drinks with
+        // Angel, brunch with Ana every 2 weeks (the next one is above), cleaning on
+        // the same weekday.
+        func happened(_ title: String, _ offset: Int, _ hour: Int, _ minute: Int = 0,
+                      kind: Item.Kind = .plan, people: [String]? = nil) -> Item {
+            item(title, kind) {
+                if kind == .plan {
+                    $0.timePrecision = .exact
+                    $0.startAt = at(offset, hour, minute)
+                    $0.endAt = at(offset, hour + 1, minute)
+                }
+                $0.people = people
+                $0.status = .done
+                $0.completedAt = at(offset, hour + 1, minute)
+                $0.createdAt = day(offset - 3)
+            }
+        }
+        let history = [
+            happened("Dinner at Los Mariscos", -26, 19, people: ["Angel"]),
+            happened("Drinks at The Night Owl", -26, 21, 30, people: ["Angel"]),
+            happened("Dinner at Pizzeria Nonna", -19, 19, 30, people: ["Angel"]),
+            happened("Cocktails", -19, 22, people: ["Angel"]),
+            happened("Dinner with Angel", -5, 20, people: ["Angel"]),
+            happened("Drinks", -5, 22, people: ["Angel"]),
+            happened("Brunch with Ana", -38, 11, people: ["Ana"]),
+            happened("Brunch with Ana", -24, 11, people: ["Ana"]),
+            happened("Brunch with Ana", -10, 11, 30, people: ["Ana"]),
+            happened("Clean the apartment", -16, 10, kind: .task),
+            happened("Clean the apartment", -9, 11, kind: .task),
+            happened("Clean the apartment", -2, 10, kind: .task),
+        ]
+        store.add(items + history, detail: "sample")
 
         // Habits, created weeks ago, with history: one going well, one getting better, one new.
         let gym = Habit(name: "Gym", emoji: "🏋️", perWeek: 3, createdAt: day(-35), updatedAt: day(-35))

@@ -17,7 +17,7 @@ final class TestModeTests: XCTestCase {
 
         let test = try store(testing: true)
         TestData.fill(test)
-        XCTAssertEqual(test.items.count, 25)
+        XCTAssertEqual(test.items.count, 37)
         XCTAssertEqual(test.habits.map(\.name), ["Gym", "Water the plants", "Read"])
         XCTAssertEqual(Set(test.lists.map(\.name)),
                        ["Groceries", "Restaurants to try", "Packing for Miami", "Gift ideas", "Movies to watch"])

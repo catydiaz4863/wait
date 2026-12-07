@@ -12,6 +12,9 @@ enum Patterns {
             case bestDay(weekday: String, count: Int)
             /// More done this week than last.
             case goodWeek(thisWeek: Int, lastWeek: Int)
+            /// A routine of mine (see Routines): "Remember it" saves `memory`; with a
+            /// `repeatItem`, "Make it repeat" makes that upcoming plan repeat every few weeks.
+            case learned(memory: String, repeatItem: Item?, every: Int?)
         }
 
         /// Stable per situation, so "Got it" hides it until something changes.
@@ -23,8 +26,10 @@ enum Patterns {
 
         /// Good news only: nothing to decide.
         var isNews: Bool {
-            if case .keepsMoving = kind { return false }
-            return true
+            switch kind {
+            case .keepsMoving, .learned: return false
+            case .bestDay, .goodWeek: return true
+            }
         }
     }
 
@@ -34,8 +39,12 @@ enum Patterns {
     static let lookBackDays = 60
 
     /// Most useful first: something to decide on, then good news.
-    static func insights(items: [Item], events: [ItemEvent], now: Date, calendar: Calendar) -> [Insight] {
+    static func insights(items: [Item], events: [ItemEvent], memories: [Memory] = [],
+                         now: Date, calendar: Calendar) -> [Insight] {
         keepsMoving(items: items, events: events, now: now, calendar: calendar)
+            + Routines.regulars(items, memories: memories, now: now, calendar: calendar)
+            + Routines.thenUsually(items, memories: memories, now: now, calendar: calendar)
+            + Routines.usualDays(items, memories: memories, now: now, calendar: calendar)
             + [goodWeek(items: items, now: now, calendar: calendar),
                bestDay(items: items, now: now, calendar: calendar)].compactMap { $0 }
     }
