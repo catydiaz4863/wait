@@ -48,6 +48,8 @@ struct ListEntry: Identifiable, Equatable, Codable {
     /// Where to get it ("Target"), for shopping lists.
     var store: String?
     var note: String?
+    /// Where it is, for places lists ("Restaurants to try"), when picked from search.
+    var place: Place?
     var isDone: Bool = false
     var doneAt: Date?
     var createdAt: Date = Date()

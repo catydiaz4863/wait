@@ -191,6 +191,15 @@ final class AppDatabase {
             try db.create(index: "item_on_seriesId", on: "item", columns: ["seriesId"])
         }
 
+        migrator.registerMigration("v10-places") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "place", .text)  // JSON
+            }
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "place", .text)  // JSON
+            }
+        }
+
         return migrator
     }
 }

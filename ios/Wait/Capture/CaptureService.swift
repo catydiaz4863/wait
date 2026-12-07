@@ -569,6 +569,7 @@ enum CaptureMapper {
             after.firmness = fresh.firmness
             after.waitingOn = fresh.waitingOn
             after.location = fresh.location ?? existing.location  // an empty answer never wipes my details
+            if after.location != existing.location { after.place = nil }  // somewhere else now
             after.people = fresh.people ?? existing.people
             after.timePrecision = fresh.timePrecision
             // Times come back to the minute; keep mine if it's the same minute (snoozes have seconds).

@@ -40,6 +40,8 @@ struct Item: Identifiable, Equatable, Codable {
     var waitingOn: String?
     /// Where it happens: "Casa Mono, 52 Irving Pl". Tapping it opens Maps.
     var location: String?
+    /// The real place behind `location`, when I picked it from search.
+    var place: Place?
     /// Who's involved besides me, by name: ["Ana", "Mike"]. Optional so older
     /// backups (without the key) still decode.
     var people: [String]?

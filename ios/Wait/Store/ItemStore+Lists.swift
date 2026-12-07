@@ -105,7 +105,8 @@ extension ItemStore {
     func choose(_ suggestion: PlaceSuggestion) {
         guard let item = items.first(where: { $0.id == suggestion.itemId }) else { return }
         var changed = item
-        changed.location = suggestion.entry.text
+        changed.location = suggestion.entry.place?.label ?? suggestion.entry.text
+        changed.place = suggestion.entry.place
         update(changed)
     }
 

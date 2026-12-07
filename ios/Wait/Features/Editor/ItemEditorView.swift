@@ -41,6 +41,7 @@ struct ItemEditorView: View {
     @State private var waitingOn: String
     @State private var note: String
     @State private var location: String
+    @State private var place: Place?
     /// Names, comma-separated while editing: "Ana, Mike".
     @State private var peopleText: String
     @State private var repeatOption: RepeatOption
@@ -82,6 +83,7 @@ struct ItemEditorView: View {
         _waitingOn = State(initialValue: item?.waitingOn ?? "")
         _note = State(initialValue: item?.note ?? "")
         _location = State(initialValue: item?.location ?? "")
+        _place = State(initialValue: item?.place)
         _peopleText = State(initialValue: (item?.people ?? []).joined(separator: ", "))
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
@@ -183,8 +185,7 @@ struct ItemEditorView: View {
                 }
 
                 Section {
-                    TextField("Where? (optional)", text: $location)
-                        .textContentType(.fullStreetAddress)
+                    PlaceField(prompt: "Where? (optional)", text: $location, place: $place)
                     TextField("With who? (optional)", text: $peopleText)
                         .textInputAutocapitalization(.words)
                 } header: {
@@ -197,7 +198,7 @@ struct ItemEditorView: View {
                     TextField("Phone, email, link, price… (optional)", text: $note, axis: .vertical)
                 }
 
-                let links = DetailLinks.find(location: location, note: note)
+                let links = DetailLinks.find(location: location, note: note, place: place)
                 if !links.isEmpty {
                     Section {
                         ForEach(links) { link in
@@ -309,6 +310,7 @@ struct ItemEditorView: View {
         item.note = trimmedNote.isEmpty ? nil : trimmedNote
         let trimmedLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
         item.location = trimmedLocation.isEmpty ? nil : trimmedLocation
+        item.place = trimmedLocation.isEmpty ? nil : place
         item.people = CaptureMapper.cleanPeople(peopleText.split(separator: ",").map(String.init))
 
         item.repeatRule = repeatRule(start: item.startAt)

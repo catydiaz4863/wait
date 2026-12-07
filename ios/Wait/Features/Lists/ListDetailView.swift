@@ -126,7 +126,7 @@ struct ListDetailView: View {
             }
         }
         .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry, showsStore: list.kind == .shopping)
+            EntryEditor(entry: entry, showsStore: list.kind == .shopping, showsPlace: list.kind == .places)
                 .environment(store)
                 .presentationDetents([.medium])
         }
@@ -175,7 +175,8 @@ struct ListDetailView: View {
     }
 
     private func detail(_ entry: ListEntry, showsStore: Bool) -> String? {
-        let parts = [showsStore ? entry.store.map { "at \($0)" } : nil, entry.note].compactMap { $0 }
+        let parts = [showsStore ? entry.store.map { "at \($0)" } : nil, entry.place?.address, entry.note]
+            .compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -219,19 +220,25 @@ struct ListDetailView: View {
 private struct EntryEditor: View {
     let entry: ListEntry
     let showsStore: Bool
+    let showsPlace: Bool
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @State private var place: String
     @State private var note: String
+    @State private var whereText: String
+    @State private var spot: Place?
 
-    init(entry: ListEntry, showsStore: Bool) {
+    init(entry: ListEntry, showsStore: Bool, showsPlace: Bool) {
         self.entry = entry
         self.showsStore = showsStore
+        self.showsPlace = showsPlace
         _text = State(initialValue: entry.text)
         _place = State(initialValue: entry.store ?? "")
         _note = State(initialValue: entry.note ?? "")
+        _whereText = State(initialValue: entry.place?.label ?? "")
+        _spot = State(initialValue: entry.place)
     }
 
     var body: some View {
@@ -245,7 +252,16 @@ private struct EntryEditor: View {
                     }
                     TextField("Note (optional)", text: $note, axis: .vertical)
                 }
-                let links = DetailLinks.find(location: nil, note: note)
+                if showsPlace || spot != nil {
+                    Section {
+                        PlaceField(prompt: "Find it on the map", text: $whereText, place: $spot)
+                    } header: {
+                        Text("Where is it?")
+                    } footer: {
+                        Text("Pick it from the list, and plans there get the address and directions.")
+                    }
+                }
+                let links = DetailLinks.find(location: nil, note: note, place: spot)
                 if !links.isEmpty {
                     Section {
                         ForEach(links) { link in
@@ -276,6 +292,7 @@ private struct EntryEditor: View {
                         changed.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
                         changed.store = place
                         changed.note = note
+                        changed.place = whereText.trimmingCharacters(in: .whitespaces).isEmpty ? nil : spot
                         guard !changed.text.isEmpty else { return }
                         store.update(changed)
                         dismiss()

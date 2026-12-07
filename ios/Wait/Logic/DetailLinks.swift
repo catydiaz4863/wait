@@ -23,9 +23,12 @@ struct DetailLink: Identifiable, Equatable {
 
 /// Finds the tappable bits in an item's location and note. Pure, unit-tested.
 enum DetailLinks {
-    static func find(location: String?, note: String?) -> [DetailLink] {
+    /// With a `place` picked from search, Maps opens right on it.
+    static func find(location: String?, note: String?, place: Place? = nil) -> [DetailLink] {
         var links: [DetailLink] = []
-        if let place = location?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty,
+        if let spot = place, let url = spot.mapsURL {
+            links.append(DetailLink(kind: .place, text: spot.label, url: url))
+        } else if let place = location?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty,
            let url = mapsURL(for: place) {
             links.append(DetailLink(kind: .place, text: place, url: url))
         }
