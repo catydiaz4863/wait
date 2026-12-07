@@ -137,11 +137,12 @@ struct PlaceField: View {
             guard searches, focused, place == nil else { return search.clear() }
             search.search(text)
         }
-        .onChange(of: search.results.isEmpty) { _, isEmpty in
-            if !isEmpty, focused { scrollUp() }
-        }
         .onChange(of: focused) { _, focused in
-            guard !focused else { return scrollUp() }
+            if focused {
+                scrollTo?.show(anchor)
+                return
+            }
+            scrollTo?.done()
             // A moment's grace, so tapping a suggestion still lands.
             Task {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -170,15 +171,6 @@ struct PlaceField: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Use this place")
             }
-        }
-    }
-
-    /// Once the keyboard is up: this field at the top, its suggestions under it.
-    private func scrollUp() {
-        guard let scrollTo else { return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            scrollTo.action(anchor)
         }
     }
 
@@ -267,7 +259,8 @@ struct PlaceSuggestionRows: View {
 
 /// Lets a PlaceField scroll its form so it sits at the top, above the keyboard.
 struct PlaceFieldScroller {
-    let action: (String) -> Void
+    let show: (String) -> Void
+    let done: () -> Void
 }
 
 private struct ScrollToPlaceFieldKey: EnvironmentKey {
@@ -282,13 +275,31 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// On a Form with a PlaceField: typing in it moves it to the top of the screen, so
-    /// the keyboard doesn't cover it or its suggestions.
+    /// On a Form with a PlaceField: tapping it glides it to the top of the screen in one
+    /// move, together with the keyboard, so neither covers it or its suggestions.
     func placeFieldScrolling() -> some View {
+        modifier(PlaceFieldScrolling())
+    }
+}
+
+private struct PlaceFieldScrolling: ViewModifier {
+    /// Extra room at the bottom while a place field is in use, so even the last field
+    /// can reach the top right away instead of waiting for the keyboard's room.
+    @State private var room = false
+
+    func body(content: Content) -> some View {
         ScrollViewReader { proxy in
-            self.environment(\.scrollToPlaceField, PlaceFieldScroller { id in
-                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .top) }
-            })
+            content
+                .contentMargins(.bottom, room ? 420 : 0, for: .scrollContent)
+                .environment(\.scrollToPlaceField, PlaceFieldScroller(
+                    show: { id in
+                        room = true
+                        // One frame later, once the room is there; same curve as the keyboard.
+                        DispatchQueue.main.async {
+                            withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo(id, anchor: .top) }
+                        }
+                    },
+                    done: { room = false }))
         }
     }
 }
