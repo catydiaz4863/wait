@@ -21,11 +21,13 @@ struct HomeView: View {
     @State private var showsPickThree = false
     /// The evening I last talked through (or waved off): see Debrief.
     @AppStorage(Debrief.storageKey) private var debriefDay = ""
+    /// "" = everything; "school" / "work" / "personal" = just that. See AreaFilter.
+    @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
 
     private static let plansShown = 6
 
     var body: some View {
-        let agenda = Agenda.build(from: store.items, now: now)
+        let agenda = Agenda.build(from: AreaFilter.apply(store.items, areaFilter), now: now)
         let plans = agenda.upcomingAll
         let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
         let needingTimes = store.needingTimes.count
@@ -97,7 +99,20 @@ struct HomeView: View {
                     SectionTitle("Today")
                 }
 
-                if !store.habits.isEmpty {
+                if !agenda.due.isEmpty {
+                    Section {
+                        ForEach(agenda.due) { item in
+                            ItemRowView(item: item, now: now, showsDay: false) {
+                                ItemRowActions.toggleDone(item, store: store)
+                            }
+                            .itemRowActions(item, store: store) { editorTarget = .edit(item) }
+                        }
+                    } header: {
+                        SectionTitle("Due soon")
+                    }
+                }
+
+                if !store.habits.isEmpty && (areaFilter.isEmpty || areaFilter == Item.Area.personal.rawValue) {
                     HabitsSection(now: now)
                 }
 
@@ -477,6 +492,12 @@ struct HomeView: View {
                         ProgressRing(progress: progress)
                     }
                 }
+                if AreaFilter.offered(store.items) || !areaFilter.isEmpty {
+                    ChipPicker(
+                        options: [""] + Item.Area.allCases.map(\.rawValue),
+                        selection: $areaFilter,
+                        label: { Item.Area(rawValue: $0)?.title ?? "All" })
+                }
                 // Only when there's enough on my plate for choosing to be the hard part.
                 if PickThree.candidates(store.items, now: now, calendar: .current).count >= 3 {
                     Button {
@@ -628,6 +649,7 @@ struct ScheduleRowView: View {
                             .accessibilityLabel("Can't miss")
                     }
                     RepeatMark(item: item)
+                    AreaMark(item: item)
                 }
                 if let detail = detail {
                     Text(detail)
@@ -679,6 +701,7 @@ struct PlanRowView: View {
                             .accessibilityLabel("Can't miss")
                     }
                     RepeatMark(item: item)
+                    AreaMark(item: item)
                 }
                 Text(subtitle)
                     .font(.subheadline)

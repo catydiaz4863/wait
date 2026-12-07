@@ -212,6 +212,15 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v13-deadlines") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "dueAt", .datetime)
+                t.add(column: "area", .text)
+                t.add(column: "sessionFor", .text)
+            }
+            try db.create(index: "item_on_sessionFor", on: "item", columns: ["sessionFor"])
+        }
+
         return migrator
     }
 }

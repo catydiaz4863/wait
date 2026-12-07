@@ -22,6 +22,27 @@ struct Item: Identifiable, Equatable, Codable {
         case open, waiting, done, dropped
     }
 
+    /// What part of life it belongs to. Personal unless I say it's for school or work,
+    /// so those can be shown on their own (Home's filter) without a separate mode.
+    enum Area: String, Codable, CaseIterable, Identifiable {
+        case personal, school, work
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .personal: return "Personal"
+            case .school: return "School"
+            case .work: return "Work"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .personal: return "person"
+            case .school: return "graduationcap"
+            case .work: return "briefcase"
+            }
+        }
+    }
+
     var id: String = UUID().uuidString
     var title: String
     var kind: Kind = .task
@@ -58,6 +79,13 @@ struct Item: Identifiable, Equatable, Codable {
     var repeatRule: RepeatRule?
     /// The first item of a repeating series; every later one carries it.
     var seriesId: String?
+    /// A real deadline ("due Sunday 11:59 PM"), separate from when I'll do it. The gym
+    /// and the plants never have one; homework and work projects do. See Deadlines.
+    var dueAt: Date?
+    /// School or work; nil = personal.
+    var area: Area?
+    /// A work session booked for this deadline item's id ("Work on: Pharm homework").
+    var sessionFor: String?
 
     var createdAt: Date = Date()
     var updatedAt: Date = Date()

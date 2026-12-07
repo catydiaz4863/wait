@@ -113,6 +113,41 @@ struct RepeatMark: View {
     }
 }
 
+/// A small graduation cap or briefcase on school and work things. Nothing on personal ones.
+struct AreaMark: View {
+    let item: Item
+
+    var body: some View {
+        if let area = item.area, area != .personal {
+            Image(systemName: area.symbol)
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityLabel(area.title)
+        }
+    }
+}
+
+/// "Due Sun 11:59 PM · in 4 days · 1 of 3 sessions". Stronger color in the last day.
+struct DueTag: View {
+    let item: Item
+    let now: Date
+
+    @Environment(ItemStore.self) private var store
+
+    var body: some View {
+        if let due = item.dueAt, item.status == .open || item.status == .waiting {
+            let soon = due.timeIntervalSince(now) < 24 * 3600
+            let progress = Deadlines.progress(of: item, among: store.items)
+            let parts = [Deadlines.label(due, now: now, calendar: .current),
+                         Deadlines.countdown(to: due, now: now, calendar: .current)]
+                + (progress.total > 0 ? ["\(progress.done) of \(progress.total) sessions"] : [])
+            Label(parts.joined(separator: " · "), systemImage: "flag")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(soon ? Theme.urgent : Theme.secondaryText)
+        }
+    }
+}
+
 /// "DEC / 12" tile for plans.
 struct DateTile: View {
     let date: Date

@@ -21,6 +21,13 @@ struct CapturedItem: Codable, Equatable {
     var minutes: Int = 0
     /// How it repeats. Nil from a backend that doesn't know about repeats: leave mine alone.
     var repeats: CapturedRepeats?
+    /// When it has to be turned in by ("2026-12-13", "23:59"); "" = no deadline.
+    var dueDate: String = ""
+    var dueTime: String = ""
+    /// "personal", "school" or "work"; "" from a backend that doesn't know (leave mine alone).
+    var area: String = ""
+    /// Work sessions to book before the due date (0-4).
+    var sessions: Int = 0
 }
 
 /// "every Tue & Thu" as the backend says it. unit "" = doesn't repeat.
@@ -39,6 +46,7 @@ extension CapturedItem {
     private enum CodingKeys: String, CodingKey {
         case title, kind, importance, firmness, precision, date, time, endDate, endTime, partOfDay, waitingOn, note
         case location, people, minutes, repeats
+        case dueDate, dueTime, area, sessions
     }
 
     /// location and people are optional, so a backend from before they existed still works.
@@ -61,6 +69,10 @@ extension CapturedItem {
         people = try c.decodeIfPresent([String].self, forKey: .people) ?? []
         minutes = try c.decodeIfPresent(Int.self, forKey: .minutes) ?? 0
         repeats = try c.decodeIfPresent(CapturedRepeats.self, forKey: .repeats)
+        dueDate = try c.decodeIfPresent(String.self, forKey: .dueDate) ?? ""
+        dueTime = try c.decodeIfPresent(String.self, forKey: .dueTime) ?? ""
+        area = try c.decodeIfPresent(String.self, forKey: .area) ?? ""
+        sessions = try c.decodeIfPresent(Int.self, forKey: .sessions) ?? 0
     }
 }
 
@@ -332,6 +344,9 @@ struct ExistingItem: Encodable, Equatable {
     var location: String
     var people: [String]
     var repeats: CapturedRepeats
+    var dueDate: String
+    var dueTime: String
+    var area: String
 
     init(ref: String, item: Item, calendar: Calendar) {
         let captured = CaptureMapper.captured(from: item, calendar: calendar)
@@ -351,6 +366,9 @@ struct ExistingItem: Encodable, Equatable {
         location = captured.location
         people = captured.people
         repeats = captured.repeats ?? .never
+        dueDate = captured.dueDate
+        dueTime = captured.dueTime
+        area = captured.area.isEmpty ? Item.Area.personal.rawValue : captured.area
     }
 }
 
@@ -401,6 +419,8 @@ enum CaptureMapper {
         item.note = nonEmpty(captured.note)
         item.location = nonEmpty(captured.location)
         item.people = cleanPeople(captured.people)
+        item.area = area(captured.area)
+        if item.kind == .task { item.dueAt = due(captured.dueDate, captured.dueTime, calendar: calendar) }
 
         guard let day = day(captured.date, calendar: calendar) else {
             item.timePrecision = .none
@@ -469,6 +489,11 @@ enum CaptureMapper {
             waitingOn: item.waitingOn ?? "", note: "",
             location: item.location ?? "", people: item.people ?? [],
             repeats: captured(item.repeatRule, calendar: calendar))
+        out.area = (item.area ?? .personal).rawValue
+        if let due = item.dueAt {
+            out.dueDate = dayString(due, calendar: calendar)
+            out.dueTime = timeString(due, calendar: calendar)
+        }
         guard item.timePrecision != .none, let start = item.startAt else { return out }
         out.precision = item.timePrecision.rawValue
         out.date = dayString(start, calendar: calendar)
@@ -500,6 +525,8 @@ enum CaptureMapper {
         var changes: [CaptureChange] = []
         var touched = Set<String>()
         var minutes: [String: Int] = [:]
+        /// Work sessions wanted for each new deadline.
+        var sessionCounts: [String: Int] = [:]
         /// Which item each action is about, by the action's index (for suggestions).
         var itemForAction: [Int: String] = [:]
 
@@ -508,6 +535,7 @@ enum CaptureMapper {
                 if let made = item(from: action.item, calendar: calendar) {
                     created.append(made)
                     minutes[made.id] = action.item.minutes
+                    if made.dueAt != nil, action.item.sessions > 0 { sessionCounts[made.id] = action.item.sessions }
                     itemForAction[index] = made.id
                 }
                 continue
@@ -544,6 +572,15 @@ enum CaptureMapper {
                 around.removeAll { $0.id == picked.id }
                 around.append(picked)
                 pickedTimes.insert(picked.id)
+            }
+            // Deadlines get work sessions in the free time before they're due.
+            for deadline in created where sessionCounts[deadline.id] != nil {
+                let booked = Deadlines.sessions(
+                    for: deadline, count: sessionCounts[deadline.id] ?? 0,
+                    minutes: minutes[deadline.id].flatMap { $0 >= 15 ? $0 : nil } ?? Deadlines.defaultMinutes,
+                    among: around, hours: hours, now: now, calendar: calendar)
+                created += booked
+                around += booked
             }
         }
 
@@ -618,6 +655,8 @@ enum CaptureMapper {
             after.location = fresh.location ?? existing.location  // an empty answer never wipes my details
             if after.location != existing.location { after.place = nil }  // somewhere else now
             after.people = fresh.people ?? existing.people
+            if !action.item.area.isEmpty { after.area = fresh.area }
+            if fresh.dueAt != nil { after.dueAt = fresh.dueAt }  // an empty answer never drops my deadline
             after.timePrecision = fresh.timePrecision
             // Times come back to the minute; keep mine if it's the same minute (snoozes have seconds).
             after.startAt = sameMinute(fresh.startAt, existing.startAt) ? existing.startAt : fresh.startAt
@@ -648,6 +687,18 @@ enum CaptureMapper {
         let parts = text.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// "2026-12-13" + "23:59" → that moment. With no time, the end of that day.
+    static func due(_ date: String, _ time: String, calendar: Calendar) -> Date? {
+        guard let day = day(date, calendar: calendar) else { return nil }
+        return moment(day, time, calendar: calendar) ?? moment(day, "23:59", calendar: calendar)
+    }
+
+    /// "school" → .school; personal (the default) is stored as nil.
+    static func area(_ text: String) -> Item.Area? {
+        guard let area = Item.Area(rawValue: text), area != .personal else { return nil }
+        return area
     }
 
     /// The day plus "19:30".

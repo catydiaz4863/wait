@@ -72,6 +72,9 @@ const KINDS = ["task", "plan", "loop", "money", "recurring"] as const;
 const PARTS = ["", "morning", "afternoon", "evening", "night"] as const;
 const ACTION_TYPES = ["create", "update", "complete", "drop"] as const;
 const REPEAT_UNITS = ["", "day", "week", "month", "year"] as const;
+const AREAS = ["personal", "school", "work"] as const;
+/** Most work sessions wait. books before one deadline. */
+const MAX_SESSIONS = 4;
 const WEEKDAY_CODES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 const NO_REPEAT = { every: 1, unit: "" as const, weekdays: [] as (typeof WEEKDAY_CODES)[number][], monthDay: 0, until: "" };
 
@@ -90,7 +93,11 @@ const ITEM_FIELDS = {
   location: { type: "string", description: "Where it happens: place name and/or address, or empty" },
   people: { type: "array", items: { type: "string" }, description: "Names of the people involved, or []" },
   note: { type: "string" },
-  minutes: { type: "integer", description: "About how long a to-do takes, in minutes; 0 if not a to-do or no idea" },
+  minutes: { type: "integer", description: "About how long a to-do takes, in minutes; for something with sessions, how long each session is; 0 if not a to-do or no idea" },
+  dueDate: { type: "string", description: "YYYY-MM-DD it must be turned in or finished by, or empty" },
+  dueTime: { type: "string", description: "HH:MM 24-hour it's due, or empty" },
+  area: { type: "string", enum: AREAS, description: "What part of life it belongs to" },
+  sessions: { type: "integer", description: "Work sessions to book before the due date (0-4)" },
   repeats: {
     type: "object",
     additionalProperties: false,
@@ -227,6 +234,10 @@ const ItemFields = z.object({
   people: z.array(z.string().max(60)).max(10),
   note: z.string(),
   minutes: z.number().int().default(0),
+  dueDate: z.string().default(""),
+  dueTime: z.string().default(""),
+  area: z.enum(AREAS).default("personal"),
+  sessions: z.number().int().default(0),
   repeats: Repeats.default(NO_REPEAT),
 });
 export type ItemFields = z.infer<typeof ItemFields>;
@@ -280,6 +291,10 @@ const ExistingItem = z.object({
   location: z.string().max(200).default(""),
   people: z.array(z.string().max(60)).max(10).default([]),
   repeats: Repeats.default(NO_REPEAT),
+  // Optional so an app from before deadlines still works.
+  dueDate: z.string().default(""),
+  dueTime: z.string().default(""),
+  area: z.enum(AREAS).default("personal"),
 });
 export type ExistingItem = z.infer<typeof ExistingItem>;
 
@@ -380,8 +395,16 @@ location: where it happens, for plans and errands with a real place: a place nam
 people: the people involved besides them, by name (["Ana"], ["Hannah", "Mike"]). Use the spelling already on their schedule. Include who a loop waits on. [] when nobody is named. Not businesses or places.
 note: details worth keeping that don't fit elsewhere, one per line with a label: "Phone: (718) 555-0142", "Email: ana@example.com", "Link: https://…", "Price: $15", "Code: K7Q2PX", "Bring: ID". Copy numbers, emails and links exactly. Don't repeat the title, time, place or people. Otherwise empty. On updates, leave it empty unless they gave new details.
 minutes: for to-dos, about how long it takes them, a realistic guess: "call the landlord" 15, "dishes" 20, "groceries" 45, "laundry" 90, "clean the apartment" 120. 0 for anything that isn't a to-do.
+Deadlines (due dates)
+- Something that has to be turned in or finished by a time ("essay due sunday at midnight", "pharm quiz closes friday 11:59pm", "project for work due end of week", "submit the timesheet by thursday") is a task with dueDate (and dueTime if given; "midnight" on a day = 23:59 that day; "end of week" = Friday). The due date is NOT when they'll do it: leave date empty unless they said when they'll work on it.
+- Things with no deadline (gym, cooking, watering plants, laundry) never get a dueDate. Plans (class, clinicals, a shift) don't either: they're plans.
+- sessions: for real work before a deadline, how many work blocks to book: 0 for something quick (a 10-minute discussion post, a form), 1 for a small assignment, 2-3 for a paper, project or exam study, 4 for something big. minutes is then the length of each block (45-120). Harder or heavier than usual (they say it's hard, or it's a big exam) = more sessions, not longer ones. The app books them in their free time on the days before and tells them.
+- A screenshot of a homework portal, syllabus or assignment list: each assignment with a due date becomes its own deadline task. Use the course name in the title when it helps ("Pharm: Ch. 12 quiz").
+- On updates, keep dueDate unless they changed it. "Turned in the essay" completes it.
+area: what part of their life it belongs to. "school" for classes, clinicals, homework, studying, exams, anything for a course. "work" for their job: shifts, work projects, meetings, work deadlines. Otherwise "personal" (the default: gym, friends, errands, home). On updates, keep it.
+- Classes and clinicals are repeating locked plans with area "school" ("pharm every tue thu 9-10:15 until may 8": repeats with until the semester's end if they said it).
 Scheduling to-dos: the app gives every to-do a real slot so it doesn't get forgotten. When they say a day or part of day without a clock time ("laundry saturday", "dishes tonight"), keep that precision; don't invent a clock time. The app picks a free time in it and tells them. A to-do with no date stays with no date: if it matters (must), the app finds it a time in the next week; "someday" / "maybe" things stay unscheduled.
-summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Don't state a clock time for a to-do they gave none for ("Added laundry for Saturday."): the app adds the time it picks. Empty if there are no actions.
+summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Don't state a clock time for a to-do they gave none for ("Added laundry for Saturday."): the app adds the time it picks. Same for work sessions before a deadline: say what's due and when ("Added your pharm quiz, due Friday 11:59 PM."); the app adds the sessions it booked. Empty if there are no actions.
 Images
 - They may share images: screenshots of chats, flyers, posters, event posts, tickets, confirmation emails, photos of a whiteboard. Pull out what they'd want to remember: events (date, time, place), deadlines, things to pay, buy or do.
 - What they wrote with the image says what they want ("remind me to buy tickets for this", "this moved to friday"). Follow it. With no words, assume they want the event or task in the image on their schedule.
@@ -723,6 +746,8 @@ export function describe(item: ExistingItem): string {
   if (item.location) parts.push(`at ${item.location}`);
   if (item.people.length) parts.push(`with ${item.people.join(", ")}`);
   if (item.repeats.unit) parts.push(`repeats ${describeRepeats(item.repeats)}`);
+  if (DATE.test(item.dueDate)) parts.push(`due ${item.dueDate}${TIME.test(item.dueTime) ? ` ${item.dueTime}` : ""}`);
+  if (item.area !== "personal") parts.push(item.area);
   return parts.join(" | ");
 }
 
@@ -877,6 +902,10 @@ export function normalize<T extends ItemFields>(item: T): T {
   if (out.kind !== "plan") out.firmness = "flexible";
   if (out.kind !== "loop") out.waitingOn = "";
   out.repeats = cleanRepeats(out.repeats ?? NO_REPEAT, out.date);
+  out.area = AREAS.includes(out.area) ? out.area : "personal";
+  if (!DATE.test(out.dueDate ?? "") || out.kind !== "task") { out.dueDate = ""; out.dueTime = ""; }
+  if (!TIME.test(out.dueTime ?? "")) out.dueTime = "";
+  out.sessions = out.dueDate ? Math.min(Math.max(Math.round(out.sessions || 0), 0), MAX_SESSIONS) : 0;
   return out;
 }
 

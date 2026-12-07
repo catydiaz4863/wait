@@ -24,6 +24,7 @@ struct ItemDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     infoCard
+                    sessionsBlock
                     noteBlock
                 }
                 .padding(.horizontal, 20)
@@ -86,6 +87,7 @@ struct ItemDetailView: View {
             }
         }
         tags.append(item.importance == .must ? "Has to happen" : "Nice to have")
+        if let area = item.area, area != .personal { tags.append(area.title) }
         switch item.status {
         case .done: tags.append("Done ✓")
         case .dropped: tags.append("Dropped")
@@ -97,6 +99,16 @@ struct ItemDetailView: View {
     /// When, repeat, waiting on, where (with its map) and who, as one card of rows.
     private var infoCard: some View {
         VStack(spacing: 0) {
+            if let due = item.dueAt {
+                infoRow("flag", Deadlines.label(due, now: Date(), calendar: .current),
+                        detail: Deadlines.countdown(to: due, now: Date(), calendar: .current))
+                divider
+            }
+            if let deadline = deadlineItem {
+                infoRow("checklist", "For \(deadline.title)",
+                        detail: deadline.dueAt.map { Deadlines.label($0, now: Date(), calendar: .current) })
+                divider
+            }
             infoRow("calendar", whenText, detail: whenDetail)
             if let rule = item.repeatRule {
                 divider
@@ -144,6 +156,60 @@ struct ItemDetailView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+
+    /// The deadline this work session is for.
+    private var deadlineItem: Item? {
+        guard let id = item.sessionFor else { return nil }
+        return store.items.first { $0.id == id }
+    }
+
+    /// For a deadline: its work sessions, and a button to book (or rebook) them.
+    @ViewBuilder
+    private var sessionsBlock: some View {
+        if let due = item.dueAt {
+            let sessions = store.sessions(for: item)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Work sessions")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                if sessions.isEmpty {
+                    Text("None yet. wait. can find time for it in the days before it's due.")
+                        .foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(sessions) { session in
+                    HStack(spacing: 10) {
+                        Image(systemName: session.status == .done ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(session.status == .done ? Theme.primary : Theme.secondaryText)
+                        Text(session.startAt.map {
+                            $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+                        } ?? "No time")
+                            .foregroundStyle(session.status == .done ? Theme.secondaryText : Theme.text)
+                            .strikethrough(session.status == .done)
+                        Spacer(minLength: 0)
+                    }
+                }
+                if isOpen, due > Date() {
+                    Menu {
+                        ForEach(1...Deadlines.maxSessions, id: \.self) { count in
+                            Button(count == 1 ? "1 session" : "\(count) sessions") {
+                                let booked = store.planSessions(for: item, count: count)
+                                if booked.isEmpty { Haptics.light() } else { Haptics.success() }
+                            }
+                        }
+                    } label: {
+                        Label(sessions.contains { $0.status == .open } ? "Plan them again" : "Plan work sessions",
+                              systemImage: "calendar.badge.clock")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.primary)
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
 
     @ViewBuilder

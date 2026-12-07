@@ -175,6 +175,10 @@ enum Repeats {
         if let start = item.startAt, let end = item.endAt {
             copy.endAt = date.addingTimeInterval(end.timeIntervalSince(start))
         }
+        // "Discussion post every week, due Sunday": the due date moves with it.
+        if let start = item.startAt, let due = item.dueAt {
+            copy.dueAt = date.addingTimeInterval(due.timeIntervalSince(start))
+        }
         copy.startAt = date
         copy.nextCheckAt = nil
         copy.resurfaceCount = 0

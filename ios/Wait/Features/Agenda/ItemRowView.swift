@@ -32,7 +32,9 @@ struct ItemRowView: View {
                             .accessibilityLabel("Can't miss")
                     }
                     RepeatMark(item: item)
+                    AreaMark(item: item)
                 }
+                DueTag(item: item, now: now)
                 if let meta = ItemFormat.meta(for: item, now: now, showsDay: showsDay) {
                     Text(meta)
                         .font(.caption)

@@ -49,6 +49,8 @@ enum Resurfacing {
             guard span.last < calendar.startOfDay(for: now) else { return .none }
             return item.importance == .must ? .overdueMust : .nice
         }
+        // A deadline still ahead has its own nudges (the evening before, the morning of).
+        if let due = item.dueAt, due > now { return .none }
         if item.kind == .money { return .money }
         if item.kind == .loop || item.status == .waiting { return .waiting }
         return item.importance == .must ? .must : .nice

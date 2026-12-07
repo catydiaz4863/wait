@@ -18,6 +18,9 @@ struct Agenda {
     var waiting: [Item] = []
     /// Undated to-dos and plans.
     var anytime: [Item] = []
+    /// Undated things with a deadline after today, soonest due first ("Due soon").
+    /// Due today or already past, they're in Today instead.
+    var due: [Item] = []
     /// Dated beyond the next 7 days.
     var later: [Item] = []
     /// Completed in the last 7 days. A rolling count: it never drops to zero overnight.
@@ -45,7 +48,7 @@ struct Agenda {
 
     var isEmpty: Bool {
         today.isEmpty && doneToday.isEmpty && upcoming.isEmpty
-            && waiting.isEmpty && anytime.isEmpty && later.isEmpty
+            && waiting.isEmpty && anytime.isEmpty && later.isEmpty && due.isEmpty
     }
 
     static func build(from items: [Item], now: Date, calendar: Calendar = .current) -> Agenda {
@@ -75,6 +78,10 @@ struct Agenda {
             }
 
             guard let span = item.daySpan(in: calendar) else {
+                if let dueAt = item.dueAt {
+                    if dueAt < tomorrow { agenda.today.append(item) } else { agenda.due.append(item) }
+                    continue
+                }
                 if item.kind == .loop || item.kind == .money || item.status == .waiting {
                     agenda.waiting.append(item)
                 } else {
@@ -118,6 +125,7 @@ struct Agenda {
         agenda.upcoming = byDay.keys.sorted().map { DayGroup(day: $0, items: byDay[$0]!.sorted(by: byTime)) }
         agenda.waiting.sort(by: mustFirstThenNewest)
         agenda.anytime.sort(by: mustFirstThenNewest)
+        agenda.due.sort { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
         agenda.later.sort(by: byTime)
 
         for item in agenda.today {

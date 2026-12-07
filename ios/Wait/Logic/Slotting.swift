@@ -40,7 +40,8 @@ enum Slotting {
     /// Whether wait. should pick a time for this: an open to-do without a clock time
     /// that has a day, or is a must.
     static func needsTime(_ item: Item) -> Bool {
-        guard item.kind == .task, item.status == .open, item.deletedAt == nil else { return false }
+        // Something with a deadline gets work sessions instead (see Deadlines).
+        guard item.kind == .task, item.status == .open, item.deletedAt == nil, item.dueAt == nil else { return false }
         switch item.timePrecision {
         case .exact: return false
         case .day, .partOfDay, .range: return item.startAt != nil

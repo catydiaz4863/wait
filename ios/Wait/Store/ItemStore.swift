@@ -356,6 +356,7 @@ final class ItemStore {
         try item.update(db)
         try db.execute(sql: "UPDATE item SET needsSync = 1 WHERE id = ?", arguments: [item.id])
         try Self.followRepeats(before: before, after: item, db, now: clock(), calendar: calendar)
+        try Self.followDeadline(before: before, after: item, db, now: clock())
     }
 
     /// Runs changes in one transaction, then reloads and tells `onChange`.

@@ -167,6 +167,36 @@ enum NotificationPlanner {
                 itemID: item.id))
         }
 
+        // Deadlines: the evening before and the morning of. Two pings, not a countdown.
+        for item in items where item.status == .open || item.status == .waiting {
+            guard let due = item.dueAt else { continue }
+            let progress = Deadlines.progress(of: item, among: items)
+            let left = progress.total - progress.done
+            let sessions = left > 0 ? " · \(left == 1 ? "1 work session" : "\(left) work sessions") left" : ""
+            let dueTime = due.formatted(date: .omitted, time: .shortened)
+            let dueDay = calendar.startOfDay(for: due)
+            if let eve = calendar.date(byAdding: .day, value: -1, to: dueDay),
+               let at = calendar.date(bySettingHour: rules.sweepHour - 1, minute: 0, second: 0, of: eve) {
+                planned.append(PlannedNotification(
+                    id: "\(idPrefix)duesoon.\(item.id)",
+                    kind: .reminder,
+                    fireDate: at,
+                    title: item.title,
+                    body: "Due tomorrow · \(dueTime)" + sessions,
+                    itemID: item.id))
+            }
+            if let at = calendar.date(bySettingHour: rules.briefHour + 1, minute: 0, second: 0, of: dueDay),
+               at < due.addingTimeInterval(-3600) {
+                planned.append(PlannedNotification(
+                    id: "\(idPrefix)duetoday.\(item.id)",
+                    kind: .reminder,
+                    fireDate: at,
+                    title: item.title,
+                    body: "Due today · \(dueTime)",
+                    itemID: item.id))
+            }
+        }
+
         // Spaced check-ins for undated and leftover things (see Resurfacing).
         for item in items where item.status == .open || item.status == .waiting {
             guard let next = item.nextCheckAt,

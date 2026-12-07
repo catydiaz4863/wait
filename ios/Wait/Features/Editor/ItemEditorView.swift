@@ -25,7 +25,7 @@ struct ItemEditorView: View {
     }
 
     /// Chips I've tapped myself. Guesses never overwrite these.
-    private enum Field: Hashable { case when, kind, importance, firmness }
+    private enum Field: Hashable { case when, kind, importance, firmness, area }
 
     let target: Target
 
@@ -47,6 +47,11 @@ struct ItemEditorView: View {
     @State private var repeatOption: RepeatOption
     /// Weekly: which days (1 = Sunday … 7 = Saturday). Empty: the day it's on.
     @State private var repeatDays: Set<Int>
+    /// School, work or personal (the default).
+    @State private var area: Item.Area
+    /// A real deadline ("due Sunday 11:59 PM"), for to-dos.
+    @State private var hasDue: Bool
+    @State private var dueAt: Date
     @State private var touched: Set<Field> = []
     /// "You've moved it 3 times…" before saving a new day or time.
     @State private var moveAsk: MoveAgainAsk?
@@ -92,6 +97,11 @@ struct ItemEditorView: View {
         _peopleText = State(initialValue: (item?.people ?? []).joined(separator: ", "))
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
+        // New while Home shows only school (or work): it's probably for that.
+        let shownArea = Item.Area(rawValue: UserDefaults.standard.string(forKey: AreaFilter.storageKey) ?? "")
+        _area = State(initialValue: item.map { $0.area ?? .personal } ?? shownArea ?? .personal)
+        _hasDue = State(initialValue: item?.dueAt != nil)
+        _dueAt = State(initialValue: item?.dueAt ?? Self.defaultDue())
         _showsDetails = State(initialValue: item != nil)
         // A first guess until they're measured: taller with a map.
         let guess: CGFloat = item?.place != nil ? 720 : 520
@@ -113,6 +123,9 @@ struct ItemEditorView: View {
         peopleText = (item.people ?? []).joined(separator: ", ")
         repeatOption = RepeatOption.from(item.repeatRule, start: item.startAt)
         repeatDays = Set(item.repeatRule?.weekdays ?? [])
+        area = item.area ?? .personal
+        hasDue = item.dueAt != nil
+        dueAt = item.dueAt ?? Self.defaultDue()
         touched = []
     }
 
@@ -188,6 +201,7 @@ struct ItemEditorView: View {
                             if kind == .plan {
                                 menuChip(Item.Firmness.allCases, $firmness, Self.firmnessLabel, .firmness)
                             }
+                            menuChip(Item.Area.allCases, $area, \.title, .area)
                         }
                         .padding(.vertical, 2)
                     }
@@ -229,6 +243,19 @@ struct ItemEditorView: View {
                         }
                     }
                     .padding(.top, 4)
+                }
+
+                if kind == .task {
+                    Section {
+                        Toggle("Has a due date", isOn: $hasDue.animation())
+                        if hasDue {
+                            DatePicker("Due", selection: $dueAt, displayedComponents: [.date, .hourAndMinute])
+                        }
+                    } footer: {
+                        Text(hasDue
+                             ? "It shows in Due soon. Open it to book work sessions before it's due."
+                             : "For things you turn in: homework, a work project. Not for the gym or chores.")
+                    }
                 }
 
                 Section {
@@ -354,6 +381,8 @@ struct ItemEditorView: View {
         item.kind = kind
         item.importance = importance
         item.firmness = kind == .plan ? firmness : .flexible
+        item.area = area == .personal ? nil : area
+        item.dueAt = kind == .task && hasDue ? dueAt : nil
         when.apply(to: &item, now: Date(), calendar: .current)
 
         let trimmedWaiting = waitingOn.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -467,6 +496,13 @@ struct ItemEditorView: View {
             if case .edit(let existing) = target { return existing.repeatRule }
             return nil
         }
+    }
+
+    /// A new due date starts at 11:59 PM a week from today (most portals close at midnight).
+    private static func defaultDue() -> Date {
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: Date())) ?? Date()
+        return calendar.date(bySettingHour: 23, minute: 59, second: 0, of: day) ?? day
     }
 
     // MARK: - Labels

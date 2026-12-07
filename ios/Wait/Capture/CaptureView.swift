@@ -554,7 +554,7 @@ struct ReplyBubble: View {
                     Text("I didn't catch anything to add or change.")
                 }
 
-                cards(result.created.map { CardRow(item: $0, tag: "New", change: nil) })
+                cards(result.created.filter { $0.sessionFor == nil }.map { CardRow(item: $0, tag: "New", change: nil) })
                 cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
                 ForEach(ListCardRow.rows(for: result)) { row in
                     Button { openLink(.list(row.list.id)) } label: { ListCard(row: row) }
@@ -628,6 +628,17 @@ struct ReplyBubble: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !undone {
+                    ForEach(Array(Deadlines.booked(in: result.created).enumerated()), id: \.offset) { _, group in
+                        Label(
+                            Deadlines.bookedLine(group.sessions, deadline: group.deadline, now: Date(), calendar: .current),
+                            systemImage: "calendar.badge.clock")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 if !result.headsUp.isEmpty && !undone {

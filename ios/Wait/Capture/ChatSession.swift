@@ -86,7 +86,7 @@ final class ChatSession {
         if let summary = result.summary {
             parts.append(summary)
         } else if !result.isEmpty {
-            let titles = result.created.map(\.title) + result.changes.map(\.after.title)
+            let titles = result.created.filter { $0.sessionFor == nil }.map(\.title) + result.changes.map(\.after.title)
             if !titles.isEmpty { parts.append("Saved: " + titles.joined(separator: ", ")) }
         }
         if result.summary == nil {
@@ -107,6 +107,10 @@ final class ChatSession {
                 "\(item.title) at \(item.startAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "?")"
             }
             parts.append("(The app picked free times: " + times.joined(separator: ", ") + ".)")
+        }
+        for group in Deadlines.booked(in: result.created) {
+            parts.append("(The app " + Deadlines.bookedLine(group.sessions, deadline: group.deadline, now: Date(), calendar: .current)
+                .replacingOccurrences(of: "Booked", with: "booked").replacingOccurrences(of: " Tap one to move it.", with: "") + ")")
         }
         if !result.remembered.isEmpty {
             parts.append("(Remembered: " + result.remembered.map(\.text).joined(separator: "; ") + ".)")
