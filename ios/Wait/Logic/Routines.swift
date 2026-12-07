@@ -225,9 +225,9 @@ enum Routines {
 
     /// "Brunch with Ána!" → "brunch with ana"
     static func normalized(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-            .map { $0.isLetter || $0.isNumber ? $0 : " " }
-            .split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        let spaced = String(folded.map { $0.isLetter || $0.isNumber ? $0 : " " })
+        return spaced.split(separator: " ").joined(separator: " ")
     }
 
     /// Already a memory (same words, any order of case and accents).
