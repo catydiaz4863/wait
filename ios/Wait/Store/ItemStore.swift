@@ -28,6 +28,8 @@ final class ItemStore {
 
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
+    /// "Now", replaceable in tests.
+    @ObservationIgnored var clock: () -> Date = { Date() }
 
     @ObservationIgnored private(set) var database: AppDatabase
     private let calendar: Calendar
@@ -135,7 +137,7 @@ final class ItemStore {
                 dropped.status = .dropped
                 dropped.nextCheckAt = nil
                 dropped.updatedAt = stamp
-                try Self.save(dropped, db)
+                try saveItem(dropped, db)
                 try ItemEvent(itemId: dropped.id, kind: .dropped, detail: "let go").insert(db)
             }
         }
@@ -152,7 +154,7 @@ final class ItemStore {
             for change in changes {
                 var item = change.item
                 item.updatedAt = stamp
-                try Self.save(item, db)
+                try saveItem(item, db)
                 try ItemEvent(itemId: item.id, kind: change.event, detail: "auto").insert(db)
             }
         }
@@ -201,7 +203,7 @@ final class ItemStore {
                 deleted.deletedAt = stamp
                 deleted.nextCheckAt = nil
                 deleted.updatedAt = stamp
-                try Self.save(deleted, db)
+                try saveItem(deleted, db)
                 try ItemEvent(itemId: deleted.id, kind: .deleted).insert(db)
             }
         }
@@ -218,7 +220,7 @@ final class ItemStore {
                 try ItemEvent(itemId: item.id, kind: .created, detail: detail).insert(db)
             }
             for change in result.changes {
-                try Self.save(change.after, db)
+                try saveItem(change.after, db)
                 try ItemEvent(itemId: change.after.id, kind: change.event, detail: detail).insert(db)
             }
             for list in result.newLists {
@@ -253,13 +255,13 @@ final class ItemStore {
                 deleted.deletedAt = stamp
                 deleted.nextCheckAt = nil
                 deleted.updatedAt = stamp
-                try Self.save(deleted, db)
+                try saveItem(deleted, db)
                 try ItemEvent(itemId: item.id, kind: .deleted, detail: "undo").insert(db)
             }
             for change in result.changes {
                 var restored = change.before
                 restored.updatedAt = stamp  // newer than the change, so the backup takes it too
-                try Self.save(restored, db)
+                try saveItem(restored, db)
                 try ItemEvent(itemId: restored.id, kind: .edited, detail: "undo").insert(db)
             }
             for change in result.listChanges {
@@ -341,16 +343,19 @@ final class ItemStore {
         changed.updatedAt = Date()
         let saved = changed
         write { db in
-            try Self.save(saved, db)
+            try saveItem(saved, db)
             try ItemEvent(itemId: saved.id, kind: event).insert(db)
         }
     }
 
-    /// Saves a changed item and marks it for the next sync.
-    /// (New rows and new events are marked by the column default.)
-    private static func save(_ item: Item, _ db: Database) throws {
+    /// Saves a changed item and marks it for the next sync, then keeps a repeating
+    /// series going (see ItemStore+Repeats). (New rows and new events are marked by
+    /// the column default.)
+    private func saveItem(_ item: Item, _ db: Database) throws {
+        let before = try Item.fetchOne(db, key: item.id)
         try item.update(db)
         try db.execute(sql: "UPDATE item SET needsSync = 1 WHERE id = ?", arguments: [item.id])
+        try Self.followRepeats(before: before, after: item, db, now: clock(), calendar: calendar)
     }
 
     /// Runs changes in one transaction, then reloads and tells `onChange`.

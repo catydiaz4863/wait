@@ -10,7 +10,20 @@ struct ItemRowActions: ViewModifier {
     let onEdit: () -> Void
     @State private var moveAsk: MoveAgainAsk?
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if Repeats.isProjection(item) {
+            // A later one of something that repeats: open the series, nothing to swipe.
+            content
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onEdit)
+                .listRowBackground(Theme.surface)
+        } else {
+            actions(content)
+        }
+    }
+
+    private func actions(_ content: Content) -> some View {
         content
             .contentShape(Rectangle())
             .onTapGesture(perform: onEdit)
@@ -36,7 +49,12 @@ struct ItemRowActions: ViewModifier {
                     Button(role: .destructive) {
                         store.drop(item)
                     } label: {
-                        Label("Drop", systemImage: "xmark")
+                        // Dropping one that repeats skips it; the next one comes.
+                        if item.repeatRule != nil {
+                            Label("Skip", systemImage: "forward.end")
+                        } else {
+                            Label("Drop", systemImage: "xmark")
+                        }
                     }
                     .tint(Theme.dropAction)
                     Button {
@@ -80,6 +98,20 @@ extension View {
 }
 
 // MARK: - Pieces
+
+/// 🔁 next to the title of something that repeats.
+struct RepeatMark: View {
+    let item: Item
+
+    var body: some View {
+        if let rule = item.repeatRule {
+            Image(systemName: "repeat")
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityLabel(Repeats.describe(rule, start: item.startAt, calendar: .current))
+        }
+    }
+}
 
 /// "DEC / 12" tile for plans.
 struct DateTile: View {

@@ -43,6 +43,9 @@ struct ItemEditorView: View {
     @State private var location: String
     /// Names, comma-separated while editing: "Ana, Mike".
     @State private var peopleText: String
+    @State private var repeatOption: RepeatOption
+    /// Weekly: which days (1 = Sunday … 7 = Saturday). Empty: the day it's on.
+    @State private var repeatDays: Set<Int>
     @State private var touched: Set<Field> = []
     /// "You've moved it 3 times…" before saving a new day or time.
     @State private var moveAsk: MoveAgainAsk?
@@ -80,6 +83,8 @@ struct ItemEditorView: View {
         _note = State(initialValue: item?.note ?? "")
         _location = State(initialValue: item?.location ?? "")
         _peopleText = State(initialValue: (item?.people ?? []).joined(separator: ", "))
+        _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
+        _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
     }
 
     private var isNew: Bool {
@@ -129,6 +134,22 @@ struct ItemEditorView: View {
                     if !headsUp.isEmpty {
                         HeadsUp(notes: headsUp)
                             .padding(.top, 4)
+                    }
+                }
+
+                Section {
+                    Picker("Repeat", selection: $repeatOption) {
+                        ForEach(repeatOptions, id: \.self) { option in
+                            Text(repeatLabel(option)).tag(option)
+                        }
+                    }
+                    if repeatOption == .weekly || repeatOption == .everyTwoWeeks {
+                        WeekdayChips(selection: $repeatDays)
+                    }
+                } footer: {
+                    if let rule = repeatRule(start: draftStart) {
+                        Text("\(Repeats.describe(rule, start: draftStart, calendar: .current)). "
+                             + "Finishing or skipping one brings the next.")
                     }
                 }
 
@@ -290,6 +311,13 @@ struct ItemEditorView: View {
         item.location = trimmedLocation.isEmpty ? nil : trimmedLocation
         item.people = CaptureMapper.cleanPeople(peopleText.split(separator: ",").map(String.init))
 
+        item.repeatRule = repeatRule(start: item.startAt)
+        if item.repeatRule != nil && item.startAt == nil {
+            // Repeating needs a first day: today.
+            item.timePrecision = .day
+            item.startAt = Calendar.current.startOfDay(for: Date())
+        }
+
         if item.status == .open && kind == .loop { item.status = .waiting }
         if item.status == .waiting && kind != .loop { item.status = .open }
 
@@ -313,6 +341,42 @@ struct ItemEditorView: View {
         }
         Haptics.light()
         dismiss()
+    }
+
+    // MARK: - Repeat
+
+    /// The day it's on as the form stands, for "Every month on the 9th".
+    private var draftStart: Date? {
+        var draft = Item(title: "")
+        when.apply(to: &draft, now: Date(), calendar: .current)
+        return draft.startAt ?? Calendar.current.startOfDay(for: Date())
+    }
+
+    private var repeatOptions: [RepeatOption] {
+        RepeatOption.presets + (repeatOption == .kept ? [.kept] : [])
+    }
+
+    private func repeatLabel(_ option: RepeatOption) -> String {
+        if option == .kept, case .edit(let existing) = target, let rule = existing.repeatRule {
+            return Repeats.describe(rule, start: existing.startAt, calendar: .current)
+        }
+        return option.label
+    }
+
+    private func repeatRule(start: Date?) -> RepeatRule? {
+        let days = repeatDays.isEmpty ? nil : repeatDays.sorted()
+        switch repeatOption {
+        case .never: return nil
+        case .daily: return RepeatRule(unit: .day)
+        case .weekdays: return RepeatRule(unit: .week, weekdays: [2, 3, 4, 5, 6])
+        case .weekly: return RepeatRule(unit: .week, weekdays: days)
+        case .everyTwoWeeks: return RepeatRule(every: 2, unit: .week, weekdays: days)
+        case .monthly: return RepeatRule(unit: .month, monthDay: start.map { Calendar.current.component(.day, from: $0) })
+        case .yearly: return RepeatRule(unit: .year)
+        case .kept:
+            if case .edit(let existing) = target { return existing.repeatRule }
+            return nil
+        }
     }
 
     // MARK: - Labels

@@ -67,6 +67,9 @@ const PRECISIONS = ["none", "day", "partOfDay", "exact", "range"] as const;
 const KINDS = ["task", "plan", "loop", "money", "recurring"] as const;
 const PARTS = ["", "morning", "afternoon", "evening", "night"] as const;
 const ACTION_TYPES = ["create", "update", "complete", "drop"] as const;
+const REPEAT_UNITS = ["", "day", "week", "month", "year"] as const;
+const WEEKDAY_CODES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+const NO_REPEAT = { every: 1, unit: "" as const, weekdays: [] as (typeof WEEKDAY_CODES)[number][], monthDay: 0, until: "" };
 
 const ITEM_FIELDS = {
   title: { type: "string" },
@@ -84,6 +87,19 @@ const ITEM_FIELDS = {
   people: { type: "array", items: { type: "string" }, description: "Names of the people involved, or []" },
   note: { type: "string" },
   minutes: { type: "integer", description: "About how long a to-do takes, in minutes; 0 if not a to-do or no idea" },
+  repeats: {
+    type: "object",
+    additionalProperties: false,
+    required: ["every", "unit", "weekdays", "monthDay", "until"],
+    description: "How it repeats; unit \"\" when it doesn't",
+    properties: {
+      every: { type: "integer", description: "Every N units (1 = every, 2 = every other)" },
+      unit: { type: "string", enum: REPEAT_UNITS },
+      weekdays: { type: "array", items: { type: "string", enum: WEEKDAY_CODES }, description: "For weekly: which days; [] = the day of date" },
+      monthDay: { type: "integer", description: "For monthly: day of the month (1-31); 0 = the day of date" },
+      until: { type: "string", description: "YYYY-MM-DD of the last one, or empty" },
+    },
+  },
 } as const;
 
 /** JSON schema Claude must follow. "" means "not given". */
@@ -172,6 +188,15 @@ const OUTPUT_SCHEMA = {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const Repeats = z.object({
+  every: z.number().int().default(1),
+  unit: z.enum(REPEAT_UNITS).default(""),
+  weekdays: z.array(z.enum(WEEKDAY_CODES)).max(7).default([]),
+  monthDay: z.number().int().default(0),
+  until: z.string().default(""),
+});
+export type Repeats = z.infer<typeof Repeats>;
+
 const ItemFields = z.object({
   title: z.string().trim().min(1).max(120),
   kind: z.enum(KINDS),
@@ -188,6 +213,7 @@ const ItemFields = z.object({
   people: z.array(z.string().max(60)).max(10),
   note: z.string(),
   minutes: z.number().int().default(0),
+  repeats: Repeats.default(NO_REPEAT),
 });
 export type ItemFields = z.infer<typeof ItemFields>;
 
@@ -237,6 +263,7 @@ const ExistingItem = z.object({
   // Optional so an app from before locations and people still works.
   location: z.string().max(200).default(""),
   people: z.array(z.string().max(60)).max(10).default([]),
+  repeats: Repeats.default(NO_REPEAT),
 });
 export type ExistingItem = z.infer<typeof ExistingItem>;
 
@@ -390,6 +417,14 @@ Habits ("Their habits" in the message)
 - You can't make habits; if they ask to track something new, say in summary they can add it in the Habits tab.
 - Questions like "how many times did I go to the gym this week?" get answered from "Their habits".
 - Mention it warmly and briefly in summary ("Logged the gym 💪"). Never guilt them about days they missed.
+
+repeats (things that happen again and again)
+- "every tuesday", "rent on the 1st of every month", "therapy every other thursday at 5", "take meds every day at 9", "trash out every monday and thursday night", "gym mon wed fri", "every weekday", "pay spotify every month on the 15th", "her birthday every year": fill repeats. Otherwise unit is "" (every 1, weekdays [], monthDay 0, until "").
+- date is the first one from now on (the next Tuesday, the next 1st), with the time if they gave one, like any item.
+- Weekly: unit "week", weekdays the days they said ([] for the day of date). "every weekday" = mon-fri. "every other week" / "every 2 weeks" = every 2. Daily = unit "day". Monthly: unit "month", monthDay the day they said. until: the last day, only if they said ("until June", "for 6 weeks").
+- Bills and subscriptions that repeat are kind "recurring" with repeats filled in.
+- Updates, completes and drops copy the item's repeats like every other field. "skip therapy this week" / "no trash this week" = drop (the next one still comes). "I stopped going to therapy", "cancelled Spotify", "no more X" = drop with repeats.unit "" (that ends it). "move therapy to wednesdays" = update with the new day and weekdays.
+- Their schedule shows only the next one of each repeating thing ("repeats every Tue").
 
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
@@ -634,6 +669,7 @@ export function describe(item: ExistingItem): string {
   if (item.status === "waiting" || item.waitingOn) parts.push(`waiting on ${item.waitingOn || "someone"}`);
   if (item.location) parts.push(`at ${item.location}`);
   if (item.people.length) parts.push(`with ${item.people.join(", ")}`);
+  if (item.repeats.unit) parts.push(`repeats ${describeRepeats(item.repeats)}`);
   return parts.join(" | ");
 }
 
@@ -729,6 +765,28 @@ export function cleanSuggestions(
 }
 
 /** Makes sure the time fields agree with the precision, so the phone can trust them. */
+/** "every Tue, Thu", "every 2 weeks", "every month on day 1", "every day until 2027-06-01" */
+export function describeRepeats(repeats: Repeats): string {
+  const every = repeats.every > 1 ? `every ${repeats.every} ${repeats.unit}s` : `every ${repeats.unit}`;
+  let text = every;
+  if (repeats.unit === "week" && repeats.weekdays.length) text += ` on ${repeats.weekdays.join(", ")}`;
+  if (repeats.unit === "month" && repeats.monthDay) text += ` on day ${repeats.monthDay}`;
+  if (repeats.until) text += ` until ${repeats.until}`;
+  return text;
+}
+
+/** A clean repeat rule, or "none" when it can't repeat (no date, nonsense). */
+export function cleanRepeats(repeats: Repeats, date: string): Repeats {
+  if (!repeats.unit || !DATE.test(date)) return { ...NO_REPEAT };
+  const every = Math.min(Math.max(Math.round(repeats.every || 1), 1), 52);
+  const weekdays = repeats.unit === "week"
+    ? WEEKDAY_CODES.filter((day) => repeats.weekdays.includes(day))
+    : [];
+  const monthDay = repeats.unit === "month" && repeats.monthDay >= 1 && repeats.monthDay <= 31 ? Math.round(repeats.monthDay) : 0;
+  const until = DATE.test(repeats.until) && repeats.until >= date ? repeats.until : "";
+  return { every, unit: repeats.unit, weekdays, monthDay, until };
+}
+
 export function normalize<T extends ItemFields>(item: T): T {
   const people = [...new Set(item.people.map((name) => name.trim()).filter(Boolean))];
   const minutes = item.kind === "task" ? Math.min(Math.max(Math.round(item.minutes || 0), 0), 240) : 0;
@@ -750,6 +808,7 @@ export function normalize<T extends ItemFields>(item: T): T {
   if (out.precision === "none") out.date = "";
   if (out.kind !== "plan") out.firmness = "flexible";
   if (out.kind !== "loop") out.waitingOn = "";
+  out.repeats = cleanRepeats(out.repeats ?? NO_REPEAT, out.date);
   return out;
 }
 

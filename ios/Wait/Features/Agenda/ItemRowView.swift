@@ -31,6 +31,7 @@ struct ItemRowView: View {
                             .foregroundStyle(Theme.urgent)
                             .accessibilityLabel("Can't miss")
                     }
+                    RepeatMark(item: item)
                 }
                 if let meta = ItemFormat.meta(for: item, now: now, showsDay: showsDay) {
                     Text(meta)

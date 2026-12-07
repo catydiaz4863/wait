@@ -60,17 +60,17 @@ struct CalendarView: View {
                 case .month:
                     MonthModeView(
                         now: now, grid: $grid, selected: $selected,
-                        open: { editorTarget = .edit($0) }, new: { editorTarget = .newOn($0) })
+                        open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newOn($0) })
                 case .week:
                     DayColumnsView(
                         count: 7, firstDay: $selected, now: now,
-                        open: { editorTarget = .edit($0) }, new: { editorTarget = .newAt($0) })
+                        open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newAt($0) })
                 case .threeDay:
                     DayColumnsView(
                         count: 3, firstDay: $selected, now: now,
-                        open: { editorTarget = .edit($0) }, new: { editorTarget = .newAt($0) })
+                        open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newAt($0) })
                 case .agenda:
-                    AgendaModeView(now: now, open: { editorTarget = .edit($0) })
+                    AgendaModeView(now: now, open: { editorTarget = .edit(store.seriesItem(for: $0)) })
                 }
             }
             .background(Theme.background)
@@ -147,7 +147,7 @@ private struct MonthModeView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
     var body: some View {
-        let byDay = grid.itemsByDay(store.items, calendar: calendar)
+        let byDay = grid.itemsByDay(store.calendarItems(), calendar: calendar)
         let dayItems = byDay[selected] ?? []
 
         List {
@@ -450,7 +450,7 @@ private struct DayColumnsView: View {
     private var hasAllDay: Bool {
         let from = calendar.date(byAdding: .day, value: -14, to: firstDay) ?? firstDay
         let to = calendar.date(byAdding: .day, value: count + 14, to: firstDay) ?? firstDay
-        return store.items.contains { item in
+        return store.calendarItems().contains { item in
             guard item.status != .dropped, item.timePrecision == .range,
                   let span = item.daySpan(in: calendar) else { return false }
             return span.last >= from && span.first <= to
@@ -502,7 +502,7 @@ private struct DayColumnsView: View {
     private func column(
         _ day: Date, width: CGFloat, headerHeight: CGFloat, showsAllDay: Bool, dayStart: Int
     ) -> some View {
-        let laidOut = CalendarLayout.layout(store.items, on: day, calendar: calendar, untimedAt: dayStart)
+        let laidOut = CalendarLayout.layout(store.calendarItems(), on: day, calendar: calendar, untimedAt: dayStart)
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: headerHeight)
@@ -699,7 +699,7 @@ private struct AgendaModeView: View {
     private let calendar = Calendar.current
 
     var body: some View {
-        let days = CalendarLayout.agenda(store.items, from: now, days: 120, calendar: calendar)
+        let days = CalendarLayout.agenda(store.calendarItems(), from: now, days: 120, calendar: calendar)
 
         List {
             if days.isEmpty {

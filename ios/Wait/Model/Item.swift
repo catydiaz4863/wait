@@ -51,6 +51,11 @@ struct Item: Identifiable, Equatable, Codable {
     var nextCheckAt: Date?
     /// How many resurfacing asks have passed without it getting done (see Resurfacing).
     var resurfaceCount: Int = 0
+    /// Repeats ("every Tuesday", "the 1st of every month"). Only the next one is an
+    /// item; finishing or skipping it makes the one after. See Logic/Repeats.swift.
+    var repeatRule: RepeatRule?
+    /// The first item of a repeating series; every later one carries it.
+    var seriesId: String?
 
     var createdAt: Date = Date()
     var updatedAt: Date = Date()

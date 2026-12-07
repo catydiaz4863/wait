@@ -19,12 +19,26 @@ struct CapturedItem: Codable, Equatable {
     var people: [String] = []
     /// About how long a to-do takes, so wait. can find it a slot. 0 = no idea.
     var minutes: Int = 0
+    /// How it repeats. Nil from a backend that doesn't know about repeats: leave mine alone.
+    var repeats: CapturedRepeats?
+}
+
+/// "every Tue & Thu" as the backend says it. unit "" = doesn't repeat.
+struct CapturedRepeats: Codable, Equatable {
+    static let weekdayCodes = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+    static let never = CapturedRepeats(every: 1, unit: "", weekdays: [], monthDay: 0, until: "")
+
+    var every: Int
+    var unit: String
+    var weekdays: [String]
+    var monthDay: Int
+    var until: String
 }
 
 extension CapturedItem {
     private enum CodingKeys: String, CodingKey {
         case title, kind, importance, firmness, precision, date, time, endDate, endTime, partOfDay, waitingOn, note
-        case location, people, minutes
+        case location, people, minutes, repeats
     }
 
     /// location and people are optional, so a backend from before they existed still works.
@@ -46,6 +60,7 @@ extension CapturedItem {
         location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
         people = try c.decodeIfPresent([String].self, forKey: .people) ?? []
         minutes = try c.decodeIfPresent(Int.self, forKey: .minutes) ?? 0
+        repeats = try c.decodeIfPresent(CapturedRepeats.self, forKey: .repeats)
     }
 }
 
@@ -280,6 +295,7 @@ struct ExistingItem: Encodable, Equatable {
     var waitingOn: String
     var location: String
     var people: [String]
+    var repeats: CapturedRepeats
 
     init(ref: String, item: Item, calendar: Calendar) {
         let captured = CaptureMapper.captured(from: item, calendar: calendar)
@@ -298,12 +314,45 @@ struct ExistingItem: Encodable, Equatable {
         waitingOn = captured.waitingOn
         location = captured.location
         people = captured.people
+        repeats = captured.repeats ?? .never
     }
 }
 
 /// Turns what the backend says into real Items and changes. Pure, unit-tested.
 enum CaptureMapper {
     static func item(from captured: CapturedItem, calendar: Calendar) -> Item? {
+        guard var item = plainItem(from: captured, calendar: calendar) else { return nil }
+        if item.timePrecision != .none, item.startAt != nil {
+            item.repeatRule = captured.repeats.flatMap { rule(from: $0, calendar: calendar) }
+        }
+        return item
+    }
+
+    /// The backend's repeat → a rule. Nil when it doesn't repeat.
+    static func rule(from repeats: CapturedRepeats, calendar: Calendar) -> RepeatRule? {
+        guard let unit = RepeatRule.Unit(rawValue: repeats.unit) else { return nil }
+        let weekdays = repeats.weekdays.compactMap { code in
+            CapturedRepeats.weekdayCodes.firstIndex(of: code).map { $0 + 1 }
+        }
+        return RepeatRule(
+            every: min(max(repeats.every, 1), 52), unit: unit,
+            weekdays: unit == .week && !weekdays.isEmpty ? Array(Set(weekdays)).sorted() : nil,
+            monthDay: unit == .month && (1...31).contains(repeats.monthDay) ? repeats.monthDay : nil,
+            until: day(repeats.until, calendar: calendar))
+    }
+
+    /// A rule → how the backend says it.
+    static func captured(_ rule: RepeatRule?, calendar: Calendar) -> CapturedRepeats {
+        guard let rule else { return .never }
+        return CapturedRepeats(
+            every: max(rule.every, 1), unit: rule.unit.rawValue,
+            weekdays: (rule.weekdays ?? []).filter { (1...7).contains($0) }.sorted()
+                .map { CapturedRepeats.weekdayCodes[$0 - 1] },
+            monthDay: rule.monthDay ?? 0,
+            until: rule.until.map { dayString($0, calendar: calendar) } ?? "")
+    }
+
+    private static func plainItem(from captured: CapturedItem, calendar: Calendar) -> Item? {
         let title = captured.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
 
@@ -382,7 +431,8 @@ enum CaptureMapper {
             firmness: item.firmness.rawValue, precision: TimePrecision.none.rawValue,
             date: "", time: "", endDate: "", endTime: "", partOfDay: "",
             waitingOn: item.waitingOn ?? "", note: "",
-            location: item.location ?? "", people: item.people ?? [])
+            location: item.location ?? "", people: item.people ?? [],
+            repeats: captured(item.repeatRule, calendar: calendar))
         guard item.timePrecision != .none, let start = item.startAt else { return out }
         out.precision = item.timePrecision.rawValue
         out.date = dayString(start, calendar: calendar)
@@ -506,6 +556,8 @@ enum CaptureMapper {
             return CaptureChange(kind: .completed, before: existing, after: after)
         case .drop:
             after.status = .dropped
+            // "I stopped going to therapy": dropped without its repeat, so no next one comes.
+            if action.item.repeats?.unit == "" { after.repeatRule = nil }
             after.nextCheckAt = nil
             after.updatedAt = now
             return CaptureChange(kind: .dropped, before: existing, after: after)
@@ -523,6 +575,11 @@ enum CaptureMapper {
             after.startAt = sameMinute(fresh.startAt, existing.startAt) ? existing.startAt : fresh.startAt
             after.endAt = sameMinute(fresh.endAt, existing.endAt) ? existing.endAt : fresh.endAt
             after.partOfDay = fresh.partOfDay
+            if action.item.repeats != nil {
+                after.repeatRule = fresh.repeatRule
+            } else if after.timePrecision == .none {
+                after.repeatRule = nil  // nothing to repeat from
+            }
             if let note = fresh.note {  // new details are added; my old notes stay
                 after.note = [existing.note, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
             }

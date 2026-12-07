@@ -546,6 +546,7 @@ struct ScheduleRowView: View {
                             .foregroundStyle(Theme.urgent)
                             .accessibilityLabel("Can't miss")
                     }
+                    RepeatMark(item: item)
                 }
                 if let detail = detail {
                     Text(detail)
@@ -596,6 +597,7 @@ struct PlanRowView: View {
                             .foregroundStyle(Theme.urgent)
                             .accessibilityLabel("Can't miss")
                     }
+                    RepeatMark(item: item)
                 }
                 Text(subtitle)
                     .font(.subheadline)

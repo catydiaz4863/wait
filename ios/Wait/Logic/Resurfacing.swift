@@ -73,6 +73,14 @@ enum Resurfacing {
         rules: ResurfaceRules = .standard,
         calendar: Calendar = .current
     ) -> Change? {
+        // A repeating nice-to-have I didn't mark (trash night came and went): it just
+        // moves on to the next one. Repeating musts (rent) wait for me like any must.
+        if original.repeatRule != nil, original.importance == .nice, original.status == .open,
+           original.isOverdue(now: now, calendar: calendar),
+           let caughtUp = Repeats.caughtUp(original, now: now, calendar: calendar) {
+            return Change(item: caughtUp, event: .rescheduled)
+        }
+
         var item = original
         var event: ItemEvent.Kind = .rescheduled
         let created = calendar.startOfDay(for: item.createdAt)
