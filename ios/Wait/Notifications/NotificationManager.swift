@@ -14,6 +14,7 @@ enum CheckInAction: String {
     case snooze = "WAIT_SNOOZE"
     case logIt = "WAIT_LOG_IT"
     case undoLog = "WAIT_UNDO_LOG"
+    case talk = "WAIT_TALK"
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -81,17 +82,22 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let money = Self.category(.money, [
             Self.action(.done, "Settled ✓"), Self.action(.notNow, "Not yet"), drop,
         ])
+        // Opens the app on the evening debrief (the only button here that does).
+        let talk = UNNotificationAction(
+            identifier: CheckInAction.talk.rawValue, title: "🎙 Talk about it", options: [.foreground])
         let sweep = Self.category(.sweep, [
+            talk,
             Self.action(.carry, "Carry it all"),
             Self.action(.letGo, "Let the nice stuff go", destructive: true),
         ])
 
         // My places.
+        let sweepTalk = Self.category(.sweepTalk, [talk])
         let atHabit = Self.category(.atHabit, [Self.action(.logIt, "Log it ✓")])
         let habitLogged = Self.category(.habitLogged, [Self.action(.undoLog, "Undo")])
 
         center.setNotificationCategories([
-            checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, atHabit, habitLogged,
+            checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
         ])
     }
 
@@ -251,8 +257,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     private func handleSweepResponse(_ response: UNNotificationResponse, completion: @escaping () -> Void) {
         let store = ItemStore.shared
         store.runMaintenance()
-        if response.actionIdentifier == CheckInAction.letGo.rawValue {
+        switch response.actionIdentifier {
+        case CheckInAction.letGo.rawValue:
             store.letNiceGo()
+        case CheckInAction.talk.rawValue, UNNotificationDefaultActionIdentifier:
+            // "How'd today go?" → tell it. (Tapping the notification itself too.)
+            MainActor.assumeIsolated { AppRouter.shared.showsDebrief = true }
+        default:
+            break
         }
         NotificationScheduler.shared.reschedule(items: store.items) {
             completion()

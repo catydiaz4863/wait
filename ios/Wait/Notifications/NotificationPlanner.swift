@@ -53,8 +53,10 @@ enum NotificationCategory: String {
     case waiting = "WAIT_WAITING"
     /// Settled · Not yet · Drop it
     case money = "WAIT_MONEY"
-    /// Carry it all · Let the nice stuff go
+    /// Talk about it · Carry it all · Let the nice stuff go
     case sweep = "WAIT_SWEEP"
+    /// Talk about it (the evening sweep when nothing's left open)
+    case sweepTalk = "WAIT_SWEEP_TALK"
     /// Log it ✓ (at one of my places, a habit's place)
     case atHabit = "WAIT_AT_HABIT"
     /// Undo (a habit My places logged for me)
@@ -286,7 +288,7 @@ enum NotificationPlanner {
             title: done == 0 ? "How'd today go?" : (done == 1 ? "1 thing done today ✨" : "\(done) things done today ✨"),
             body: lines.joined(separator: "\n"),
             itemID: nil,
-            category: left.isEmpty ? nil : .sweep)
+            category: left.isEmpty ? .sweepTalk : .sweep)
     }
 
     /// One line per item: "11:00 AM · Brunch with Ana", "🔒 Concert", "Pay rent · since Tue".

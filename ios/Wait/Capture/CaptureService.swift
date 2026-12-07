@@ -166,6 +166,13 @@ enum CaptureService {
         let lists: [ExistingList]
         let memories: [KnownMemory]
         let habits: [KnownHabit]
+        let mode: Mode
+    }
+
+    /// chat: the usual. debrief: the evening "tell me about your day", where wait.
+    /// completes what I did, logs habits and learns what I like.
+    enum Mode: String, Encodable {
+        case chat, debrief
     }
 
     /// One earlier exchange in this chat, so replies like "the work one" make sense.
@@ -202,7 +209,7 @@ enum CaptureService {
     static func plan(
         _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
         lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
-        habits: HabitContext = HabitContext(), now: Date = Date()
+        habits: HabitContext = HabitContext(), mode: Mode = .chat, now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -223,7 +230,7 @@ enum CaptureService {
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
-                history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire))
+                history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire, mode: mode))
 
         let data: Data
         let response: URLResponse

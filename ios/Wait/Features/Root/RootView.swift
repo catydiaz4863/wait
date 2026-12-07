@@ -10,6 +10,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .home
     @State private var now = Date()
+    @State private var router = AppRouter.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -39,6 +40,12 @@ struct RootView: View {
                     .allowsHitTesting(false)
                     .accessibilityLabel("Test mode is on")
             }
+        }
+        .sheet(isPresented: $router.showsDebrief) {
+            DebriefView()
+                .environment(store)
+                .environment(SyncService.shared)
+                .presentationDragIndicator(.visible)
         }
         .task {
             if await NotificationManager.shared.authorizationStatus() == .notDetermined {

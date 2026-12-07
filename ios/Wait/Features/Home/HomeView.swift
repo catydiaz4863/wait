@@ -19,6 +19,8 @@ struct HomeView: View {
     @State private var insight: Patterns.Insight?
     /// "Too much? Pick 3 for me."
     @State private var showsPickThree = false
+    /// The evening I last talked through (or waved off): see Debrief.
+    @AppStorage(Debrief.storageKey) private var debriefDay = ""
 
     private static let plansShown = 6
 
@@ -49,6 +51,10 @@ struct HomeView: View {
 
                 if let insight {
                     insightSection(insight)
+                }
+
+                if Debrief.offers(now: now, handled: debriefDay) {
+                    debriefSection
                 }
 
                 Section {
@@ -170,6 +176,53 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+    }
+
+    // MARK: - Evening debrief
+
+    /// From 6 PM: "How'd today go?" with a button to talk it through.
+    private var debriefSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "moon.stars")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("How'd today go?")
+                            .font(.body.weight(.semibold))
+                        Text("Talk it through. wait. checks things off and learns what you like.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        AppRouter.shared.showsDebrief = true
+                    } label: {
+                        Label("Talk about it", systemImage: "mic.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    Button {
+                        withAnimation { Debrief.markHandled() }
+                    } label: {
+                        Text("Not tonight")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .foregroundStyle(Theme.primary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Theme.surface)
         }
     }
 

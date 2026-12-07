@@ -130,7 +130,7 @@ final class NotificationPlannerTests: XCTestCase {
         let allClear = plan([finished]).first { $0.kind == .sweep }
 
         XCTAssertEqual(withLeftovers?.category, .sweep)
-        XCTAssertNil(allClear?.category)
+        XCTAssertEqual(allClear?.category, .sweepTalk)  // just "Talk about it"
         XCTAssertEqual(allClear?.body, "All clear. Nice.")
     }
 

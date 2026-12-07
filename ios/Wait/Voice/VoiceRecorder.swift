@@ -9,6 +9,8 @@ final class VoiceRecorder {
     enum State: Equatable { case idle, recording, denied, failed }
 
     static let maxDuration: TimeInterval = 180
+    /// The evening debrief: room to ramble.
+    static let debriefDuration: TimeInterval = 300
 
     private(set) var state: State = .idle
     /// 0...1, for the little level meter.
@@ -28,7 +30,7 @@ final class VoiceRecorder {
 
     /// Asks for the mic the first time. Returns false if I said no or it can't record.
     @discardableResult
-    func start() async -> Bool {
+    func start(maxDuration: TimeInterval = VoiceRecorder.maxDuration) async -> Bool {
         guard state != .recording else { return true }
         guard await AVAudioApplication.requestRecordPermission() else {
             state = .denied
@@ -49,7 +51,7 @@ final class VoiceRecorder {
                 AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
             ])
             recorder.isMeteringEnabled = true
-            guard recorder.record(forDuration: Self.maxDuration) else { throw CocoaError(.fileWriteUnknown) }
+            guard recorder.record(forDuration: maxDuration) else { throw CocoaError(.fileWriteUnknown) }
 
             self.recorder = recorder
             file = url

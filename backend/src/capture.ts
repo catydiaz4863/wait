@@ -8,7 +8,8 @@
 //          history?: [{ said, replied }],    // the last few turns of this chat, oldest first
 //          lists?: [ExistingList],           // my lists (groceries, restaurants to try…) with refs
 //          memories?: [{ ref: "m3", text, category }],  // what wait. knows about me
-//          habits?: [{ ref: "h1", name, perWeek, days: ["2026-12-08"] }] }  // habits + days done lately
+//          habits?: [{ ref: "h1", name, perWeek, days: ["2026-12-08"] }],  // habits + days done lately
+//          mode?: "chat" | "debrief" }   // debrief: the evening "tell me about your day"
 //   (out also has listActions: [ListAction]: add to / check off / remove from a list)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
@@ -36,6 +37,8 @@ const DEFAULT_MODEL = "claude-opus-5-5";
 const DEFAULT_EFFORT = "low";
 const DEFAULT_DAILY_BUDGET_USD = 0.5; // ≈ $15/month at most
 const MAX_TEXT = 4000;
+/** An evening debrief is talked, not typed: a few minutes of rambling. */
+const MAX_DEBRIEF_TEXT = 12000;
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BASE64 = 5 * 1024 * 1024; // Claude's per-image limit is 5 MB; the app sends ~0.5 MB
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
@@ -418,6 +421,16 @@ Habits ("Their habits" in the message)
 - Questions like "how many times did I go to the gym this week?" get answered from "Their habits".
 - Mention it warmly and briefly in summary ("Logged the gym 💪"). Never guilt them about days they missed.
 
+Evening debrief (when the message says "This is their evening debrief")
+- They're talking through their day out loud, usually rambling, half in Spanish, jumping around. It is not a request list. Pull out only what matters for their schedule, habits and what you know about them.
+- Things on today's schedule (or overdue) they say they did: complete. Things they say they didn't get to: leave them alone, unless they say when they'll do it ("I'll call the dentist tomorrow"), then move it there. Never drop something unless they clearly say it's off ("forget the dentist", "ya no voy").
+- Habits they did today: log them (see Habits).
+- New plans or to-dos only when they mention something they still need to do ("I need to return the package", "Angel wants to go to the beach Saturday").
+- This is where you learn them best. Remember lasting likes, dislikes and routines that show up: places and food they loved or hated ("Loves the chilaquiles at Lucia's", "Doesn't like crowded brunch spots"), who people are, how long things take them, what times of day work for them. Category likes for tastes. Still never health, money, religion, politics, sexuality or immigration. Skip one-off feelings and moods ("was tired today") and anything about other people's private lives. Up to 5.
+- A place from their to-try list they went to: check it off, and add it to favorites if they loved it.
+- summary: 1-3 short warm sentences in their language about what you took from it ("Marked the gym and the groceries done, moved the dentist to tomorrow. Noted you love Lucia's chilaquiles."). Never judge or guilt them about what didn't happen. If nothing needed changing, just say something kind and short.
+- No question and no answer in a debrief: leave both "".
+
 repeats (things that happen again and again)
 - "every tuesday", "rent on the 1st of every month", "therapy every other thursday at 5", "take meds every day at 9", "trash out every monday and thursday night", "gym mon wed fri", "every weekday", "pay spotify every month on the 15th", "her birthday every year": fill repeats. Otherwise unit is "" (every 1, weekdays [], monthDay 0, until "").
 - date is the first one from now on (the next Tuesday, the next 1st), with the time if they gave one, like any item.
@@ -442,6 +455,8 @@ type CaptureRequest = {
   lists?: ExistingList[];
   memories?: KnownMemory[];
   habits?: KnownHabit[];
+  /** "debrief": the evening talk-through (see "Evening debrief" in the prompt). */
+  mode?: "chat" | "debrief";
 };
 
 export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
@@ -532,7 +547,8 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
 
 function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists, memories, habits } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists, memories, habits, mode = "chat" } = raw as Record<string, unknown>;
+  if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
   const myLists = z.array(ExistingList).max(MAX_LISTS).parse(lists ?? []);
@@ -547,11 +563,12 @@ function parseCaptureRequest(raw: unknown): CaptureRequest {
     .parse(images ?? []);
   if (typeof text !== "string") throw new Error("text must be a string");
   if (text.trim().length === 0 && shared.length === 0) throw new Error("text or images are required");
-  if (text.length > MAX_TEXT) throw new Error(`text is longer than ${MAX_TEXT} characters`);
+  const maxText = mode === "debrief" ? MAX_DEBRIEF_TEXT : MAX_TEXT;
+  if (text.length > maxText) throw new Error(`text is longer than ${maxText} characters`);
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits };
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, mode };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -566,7 +583,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], mode = "chat" }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -594,7 +611,7 @@ ${knowledge}
 Their habits:
 ${myHabits}
 
-${earlier}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}What they wrote:
+${earlier}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
 <text>
 ${text || "(nothing, just the image)"}
 </text>`;

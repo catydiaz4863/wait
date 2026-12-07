@@ -118,22 +118,8 @@ struct CaptureView: View {
                 .environment(store)
         }
         .sheet(item: $chatLink) { link in
-            switch link {
-            case .list(let id):
-                NavigationStack {
-                    ListDetailView(listId: id)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Done") { chatLink = nil }
-                            }
-                        }
-                }
+            ChatLinkSheet(link: link) { chatLink = nil }
                 .environment(store)
-                .tint(Theme.primary)
-            case .habit(let id):
-                HabitSheet(habitId: id)
-                    .environment(store)
-            }
         }
     }
 
@@ -492,7 +478,7 @@ private struct MyBubble: View {
 }
 
 /// wait.'s: on the left, on a card.
-private struct WaitBubble<Content: View>: View {
+struct WaitBubble<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -516,7 +502,7 @@ private struct CardRow: Identifiable {
 }
 
 /// What wait. did and said for one message.
-private struct ReplyBubble: View {
+struct ReplyBubble: View {
     let result: CaptureResult
     let undone: Bool
     /// The item as it is now (I may have edited it since).
@@ -1014,7 +1000,7 @@ private struct Banner: View {
 }
 
 /// While I'm talking: cancel, my level, the time, and send.
-private struct RecordingBar: View {
+struct RecordingBar: View {
     let level: Float
     let elapsed: TimeInterval
     let cancel: () -> Void
@@ -1142,6 +1128,29 @@ struct HeadsUp: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The list or habit a chat card opens.
+struct ChatLinkSheet: View {
+    let link: ChatLink
+    let close: () -> Void
+
+    var body: some View {
+        switch link {
+        case .list(let id):
+            NavigationStack {
+                ListDetailView(listId: id)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done", action: close)
+                        }
+                    }
+            }
+            .tint(Theme.primary)
+        case .habit(let id):
+            HabitSheet(habitId: id)
+        }
     }
 }
 
