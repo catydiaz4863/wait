@@ -1,0 +1,235 @@
+// The cleaners between Claude's answer and the phone: whatever the model sends,
+// the phone only ever gets consistent items, real refs and sane dates.
+import { describe as group, expect, it } from "vitest";
+import {
+  type Action,
+  type ExistingItem,
+  type ExistingList,
+  type KnownHabit,
+  cleanActions,
+  cleanActionsWithIndex,
+  cleanDiscover,
+  cleanHabitChecks,
+  cleanListActions,
+  cleanMemories,
+  cleanRepeats,
+  cleanSuggestions,
+  describe,
+  normalize,
+} from "../src/capture";
+
+const NEVER = { every: 1, unit: "" as const, weekdays: [], monthDay: 0, until: "" };
+
+function action(fields: Partial<Action> = {}): Action {
+  return {
+    type: "create", ref: "", title: "Thing", kind: "task", importance: "nice", firmness: "flexible",
+    precision: "none", date: "", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "",
+    location: "", people: [], note: "", minutes: 0, dueDate: "", dueTime: "", area: "personal", sessions: 0,
+    repeats: { ...NEVER },
+    ...fields,
+  };
+}
+
+function existing(fields: Partial<ExistingItem> = {}): ExistingItem {
+  return {
+    ref: "i1", title: "Brunch with Ana", kind: "plan", importance: "must", firmness: "locked", status: "open",
+    precision: "exact", date: "2026-12-12", time: "11:00", endDate: "", endTime: "", partOfDay: "",
+    waitingOn: "", location: "", people: [], repeats: { ...NEVER }, dueDate: "", dueTime: "", area: "personal",
+    ...fields,
+  };
+}
+
+group("normalize", () => {
+  it("drops times that don't fit the precision", () => {
+    const out = normalize(action({ precision: "exact", date: "2026-12-10", time: "", partOfDay: "evening" }));
+    expect(out.precision).toBe("day");
+    expect(out.partOfDay).toBe("");
+  });
+
+  it("makes anything without a real date undated", () => {
+    const out = normalize(action({ precision: "exact", date: "next friday", time: "19:00" }));
+    expect(out).toMatchObject({ precision: "none", date: "", time: "" });
+  });
+
+  it("turns a backwards range into a single day", () => {
+    expect(normalize(action({ precision: "range", date: "2026-12-20", endDate: "2026-12-19" })).precision).toBe("day");
+  });
+
+  it("only plans keep firmness and only loops keep who they wait on", () => {
+    const task = normalize(action({ firmness: "locked", waitingOn: "Hannah" }));
+    expect(task).toMatchObject({ firmness: "flexible", waitingOn: "" });
+    const loop = normalize(action({ kind: "loop", waitingOn: "Hannah" }));
+    expect(loop.waitingOn).toBe("Hannah");
+  });
+
+  it("keeps minutes for to-dos only, between 0 and 240", () => {
+    expect(normalize(action({ minutes: 999 })).minutes).toBe(240);
+    expect(normalize(action({ kind: "plan", minutes: 60 })).minutes).toBe(0);
+  });
+
+  it("trims and dedupes people", () => {
+    expect(normalize(action({ people: [" Ana ", "Ana", "", "Mike"] })).people).toEqual(["Ana", "Mike"]);
+  });
+
+  group("deadlines", () => {
+    it("keeps a due date and caps sessions at 4", () => {
+      const out = normalize(action({ dueDate: "2026-12-13", dueTime: "23:59", sessions: 9, area: "school" }));
+      expect(out).toMatchObject({ dueDate: "2026-12-13", dueTime: "23:59", sessions: 4, area: "school" });
+    });
+
+    it("has no sessions without a due date, and no due date on plans", () => {
+      expect(normalize(action({ sessions: 3 })).sessions).toBe(0);
+      const plan = normalize(action({ kind: "plan", dueDate: "2026-12-13", sessions: 2 }));
+      expect(plan).toMatchObject({ dueDate: "", dueTime: "", sessions: 0 });
+    });
+
+    it("drops a bad due time but keeps the day", () => {
+      expect(normalize(action({ dueDate: "2026-12-13", dueTime: "midnight" }))).toMatchObject({
+        dueDate: "2026-12-13", dueTime: "",
+      });
+    });
+  });
+});
+
+group("cleanRepeats", () => {
+  it("needs a real first day", () => {
+    expect(cleanRepeats({ every: 1, unit: "week", weekdays: [], monthDay: 0, until: "" }, "")).toEqual(NEVER);
+  });
+
+  it("keeps weekdays in order for weekly, and only for weekly", () => {
+    const weekly = cleanRepeats({ every: 1, unit: "week", weekdays: ["thu", "tue"], monthDay: 5, until: "" }, "2026-12-08");
+    expect(weekly).toMatchObject({ weekdays: ["tue", "thu"], monthDay: 0 });
+    const monthly = cleanRepeats({ every: 1, unit: "month", weekdays: ["mon"], monthDay: 15, until: "" }, "2026-12-15");
+    expect(monthly).toMatchObject({ weekdays: [], monthDay: 15 });
+  });
+
+  it("clamps every and ignores an end before the start", () => {
+    const out = cleanRepeats({ every: 0, unit: "day", weekdays: [], monthDay: 0, until: "2026-01-01" }, "2026-12-08");
+    expect(out).toMatchObject({ every: 1, until: "" });
+  });
+});
+
+group("cleanActions", () => {
+  it("drops changes to items I don't have, and a second change to the same one", () => {
+    const actions = [
+      action({ type: "update", ref: "i9" }),
+      action({ type: "update", ref: "i1", title: "Brunch" }),
+      action({ type: "drop", ref: "i1" }),
+      action({ title: "New one" }),
+    ];
+    const out = cleanActionsWithIndex(actions, [existing()]);
+    expect(out.actions.map((a) => a.title)).toEqual(["Brunch", "New one"]);
+    expect(out.from).toEqual([1, 3]);
+  });
+
+  it("clears the ref on creates", () => {
+    expect(cleanActions([action({ ref: "i1" })], [existing()])[0].ref).toBe("");
+  });
+});
+
+group("describe", () => {
+  it("is one line with what matters", () => {
+    const line = describe(existing({ location: "Lucia's", people: ["Ana"] }));
+    expect(line).toBe("i1 | plan | Brunch with Ana | Sat 2026-12-12 11:00 | must | locked | at Lucia's | with Ana");
+  });
+
+  it("shows due dates and non-personal areas", () => {
+    const line = describe(existing({
+      kind: "task", title: "Pharm: quiz", precision: "none", date: "", time: "",
+      dueDate: "2026-12-13", dueTime: "23:59", area: "school",
+    }));
+    expect(line).toContain("due 2026-12-13 23:59");
+    expect(line).toContain("school");
+  });
+});
+
+const lists: ExistingList[] = [
+  { ref: "l1", name: "Groceries", kind: "shopping", entries: [
+    { ref: "e1", text: "Eggs", store: "", note: "", type: "", been: false, loved: false },
+  ] },
+  { ref: "l2", name: "Restaurants to try", kind: "places", entries: [
+    { ref: "e2", text: "Lucia's", store: "", note: "", type: "café", been: false, loved: true },
+  ] },
+];
+
+group("cleanListActions", () => {
+  const list = (fields: object) => ({
+    type: "add" as const, listRef: "", newList: "", newListKind: "general" as const, entryRef: "", text: "",
+    store: "", note: "", ...fields,
+  });
+
+  it("adds to real lists, or makes a named new one", () => {
+    const out = cleanListActions([
+      list({ listRef: "l1", text: " Milk ", newList: "ignored" }),
+      list({ listRef: "l7", text: "Gift", newList: "Gift ideas" }),
+      list({ listRef: "l7", text: "Nowhere" }),
+      list({ listRef: "l1", text: "  " }),
+    ], lists);
+    expect(out.map((a) => [a.listRef, a.newList, a.text])).toEqual([["l1", "", "Milk"], ["", "Gift ideas", "Gift"]]);
+  });
+
+  it("checks real entries once", () => {
+    const out = cleanListActions([
+      list({ type: "check", entryRef: "e1" }),
+      list({ type: "remove", entryRef: "e1" }),
+      list({ type: "check", entryRef: "e9" }),
+    ], lists);
+    expect(out.map((a) => a.type)).toEqual(["check"]);
+  });
+
+  it("loving a place that isn't on a list adds it", () => {
+    const out = cleanListActions([list({ type: "love", listRef: "l2", entryRef: "e99", text: "Ramen Ishida" })], lists);
+    expect(out[0]).toMatchObject({ type: "love", entryRef: "", listRef: "l2", text: "Ramen Ishida" });
+  });
+});
+
+group("cleanHabitChecks", () => {
+  const habits: KnownHabit[] = [{ ref: "h1", name: "Gym", perWeek: 3, days: [] }];
+
+  it("keeps real habits on real, recent days, once each", () => {
+    const out = cleanHabitChecks([
+      { type: "check", habitRef: "h1", date: "2026-12-08" },
+      { type: "check", habitRef: "h1", date: "2026-12-08" },
+      { type: "check", habitRef: "h2", date: "2026-12-08" },
+      { type: "check", habitRef: "h1", date: "2026-12-09" },   // tomorrow
+      { type: "check", habitRef: "h1", date: "2026-02-30" },   // not a day
+      { type: "check", habitRef: "h1", date: "2026-08-01" },   // too long ago
+    ], habits, "2026-12-08");
+    expect(out).toEqual([{ type: "check", habitRef: "h1", date: "2026-12-08" }]);
+  });
+});
+
+group("cleanMemories", () => {
+  it("skips what's already known and empty ones, and forgets only real refs", () => {
+    const out = cleanMemories(
+      [{ text: "  Ana is  their sister ", category: "people" }, { text: "Loves tacos", category: "likes" }, { text: " ", category: "other" }],
+      ["m1", "m9"],
+      [{ ref: "m1", text: "Old fact", category: "other" }, { ref: "m2", text: "loves tacos", category: "likes" }],
+    );
+    expect(out.remember).toEqual([{ text: "Ana is their sister", category: "people" }]);
+    expect(out.forget).toEqual(["m1"]);
+  });
+});
+
+group("suggestions and discover", () => {
+  const cleaned = cleanActionsWithIndex([
+    action({ type: "update", ref: "i9" }),                // dropped
+    action({ kind: "plan", title: "Date night" }),        // kept as index 0
+  ], [existing()]);
+
+  it("re-points suggestions at the cleaned plan and needs a real place", () => {
+    const out = cleanSuggestions([
+      { action: 1, entryRef: "e2", reason: " cozy " },
+      { action: 1, entryRef: "e1", reason: "eggs aren't a place" },
+      { action: 0, entryRef: "e2", reason: "that action was dropped" },
+    ], cleaned, lists);
+    expect(out).toEqual([{ action: 0, entryRef: "e2", reason: "cozy" }]);
+  });
+
+  it("keeps a search, tied to its plan when there is one", () => {
+    expect(cleanDiscover({ query: "  seafood   spot ", action: 1, reason: "r" }, cleaned))
+      .toEqual({ query: "seafood spot", action: 0, reason: "r" });
+    expect(cleanDiscover({ query: "tacos", action: 0, reason: "" }, cleaned)?.action).toBe(-1);
+    expect(cleanDiscover({ query: " ", action: 1, reason: "" }, cleaned)).toBeNull();
+  });
+});
