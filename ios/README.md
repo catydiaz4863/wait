@@ -9,7 +9,7 @@ Native SwiftUI app, iOS 18+. The Xcode project is generated from `project.yml` w
    brew install xcodegen
    ```
 2. **Sign in to Xcode with your Apple ID.** Xcode → Settings → Accounts → **+** → Apple ID. A free "Personal Team" is created for you.
-3. **Set a unique bundle ID.** In `project.yml`, replace `com.CHANGEME.wait` with something unique to you, e.g. `com.yourhandle.wait`.
+3. **Set a unique bundle ID.** In `project.yml`, `PRODUCT_BUNDLE_IDENTIFIER` must be unique to you (e.g. `com.yourhandle.wait`, and `com.yourhandle.wait.tests` for the tests).
 4. **Generate and open the project:**
    ```bash
    cd ios
@@ -65,25 +65,33 @@ Then press ▶︎ in Xcode. Re-run `xcodegen generate` whenever files are added 
 
 ## Tests
 
-Pure logic (agenda sorting, fuzzy dates, quick guesses, the database) has unit tests. In Xcode, pick any **simulator** as the run destination and press **⌘U**.
+The logic (agenda, slotting, repeats, deadlines, patterns, visits, notifications, the chat's mapping, the database, sync) has about 300 unit tests in `WaitTests/`. In Xcode, pick any **simulator** as the run destination and press **⌘U**.
+
+They also run on GitHub on every push (see the CI badge in the main README), so a broken build shows up there first. To see why one failed: the repo's **Actions** tab → the run → **iOS build and tests**, or download `ios-build-log` from the run.
 
 ## Layout
 
 ```
 ios/
   project.yml              XcodeGen spec
+  Config/                  App.xcconfig; your Backend.xcconfig (not in git)
   Wait/
-    App/                   App entry point, AppDelegate
-    Model/                 Item, ItemEvent, fuzzy time
+    App/                   App entry point, AppDelegate, router
+    Model/                 Item, ItemEvent, lists, habits, memories, places
     Persistence/           SQLite database (GRDB) and migrations
-    Store/                 ItemStore: all reads and changes go through it
-    Logic/                 Agenda sections, "When" choices, quick guesses, labels (no UI)
-    Features/              Screens: Agenda, Editor, shared components
-    Notifications/         Notification categories, actions, delegate
-    Spike/                 M1 notification test (still reachable via the 🧪 button)
+    Store/                 ItemStore: all reads and changes go through it; sample data
+    Logic/                 Pure, tested rules: agenda, slotting, repeats, deadlines,
+                           patterns, routines, effort, visits, debrief… (no UI)
+    Capture/               The chat: talking to the backend, mapping its answer, the chat screen
+    Voice/                 Recording and transcription
+    Sync/                  Backup to the backend
+    Features/              Screens: Home, Calendar, Lists, Habits, Editor, Settings
+                           (incl. Profile), shared pieces
+    Notifications/         Planning and scheduling notifications, My places watching
+    Spike/                 M1 notification test (Settings → Developer → Notification lab)
     Design/                Theme tokens, haptics
-    Resources/             Asset catalog (placeholder icon, accent color)
-  WaitTests/               Unit tests (⌘U on a simulator)
+    Resources/             Asset catalog
+  WaitTests/               Unit tests (⌘U on a simulator; also run on GitHub)
 ```
 
 ## Backend (built in)
@@ -95,6 +103,10 @@ So there's nothing to type in Settings, put your backend in the app at build tim
 3. `xcodegen generate`, then build.
 
 `Backend.xcconfig` is in `.gitignore`, so the token stays on your Mac. Without the file the app still builds, and you connect in Settings → Backup & your data instead. The token ends up inside the app you install, which is fine for your own phone; don't ship a build like that to other people.
+
+## Profile and settings
+
+The person icon on Home opens **You**: what wait. knows (and your day's hours), My places & location, and **Separate school & work** (off by default; when on, things can be General, School or Work, with chips on Home). The gear opens **Settings**: theme, nudges, voice, backup, test mode, developer tools.
 
 ## Test mode
 
