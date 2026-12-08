@@ -40,7 +40,7 @@ struct ThemeSection: View {
 }
 
 /// One theme: its name, its three signature colors, and a check when it's on.
-private struct ThemeOption: View {
+struct ThemeOption: View {
     let name: Theme.Name
     let isSelected: Bool
     let pick: () -> Void

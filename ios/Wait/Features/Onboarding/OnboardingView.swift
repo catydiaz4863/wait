@@ -1,0 +1,335 @@
+import SwiftUI
+import UserNotifications
+
+/// The swipe-through on first launch: one card per feature, pictures made from the
+/// app's own pieces. Skip any time; replay from Profile → How wait. works.
+struct OnboardingView: View {
+    static let seenKey = "onboardingSeen"
+
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(OnboardingView.seenKey) private var seen = false
+    @State private var page = 0
+    @State private var notifications: UNAuthorizationStatus = .notDetermined
+    @Bindable private var theme = ThemeSettings.shared
+
+    private let count = 7
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                if page < count - 1 {
+                    Button("Skip") { finish() }
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .frame(height: 44)
+            .padding(.horizontal, 20)
+
+            TabView(selection: $page) {
+                card(0, "wait.", "For people who don't plan. Just tell it what's going on, and it sorts it out.") {
+                    WelcomePicture()
+                }
+                card(1, "Just say it", "Type it, say it 🎙 or snap a photo: a flyer, a screenshot, a syllabus. wait. turns it into plans, to-dos and lists.") {
+                    ChatPicture()
+                }
+                card(2, "Your day", "Home shows what's on today. Done, Tomorrow or Drop it in one tap, so nothing piles up forever. Habits keep count of the things you want to do more.") {
+                    DayPicture()
+                }
+                card(3, "It checks in", "Answer from your lock screen without opening the app. Must-dos keep coming back; nice-to-haves fade on their own.") {
+                    NotificationPicture()
+                }
+                card(4, "Lists & places", "Groceries pop up when you're at the store. Restaurants to try, gift ideas, packing lists: just mention them.") {
+                    ListsPicture()
+                }
+                card(5, "Wake-ups", "Big morning? An alarm that rings on silent, then a quick chat that makes sure you're really up.") {
+                    WakeUpPicture()
+                }
+                card(6, "Make it yours", "Pick your colors (the icon changes too). More in Profile: wake-ups, your places, and School & work if you want them.") {
+                    themePicker
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .animation(.easeInOut, value: page)
+
+            dots
+                .padding(.bottom, 16)
+
+            VStack(spacing: 10) {
+                if page == count - 1 && notifications == .notDetermined {
+                    Button {
+                        Task {
+                            _ = await NotificationManager.shared.requestPermission()
+                            notifications = await NotificationManager.shared.authorizationStatus()
+                        }
+                    } label: {
+                        Label("Turn on notifications", systemImage: "bell.badge")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .foregroundStyle(Theme.text)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    if page < count - 1 { page += 1 } else { finish() }
+                } label: {
+                    Text(page < count - 1 ? "Next" : "Let's go")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .foregroundStyle(Theme.onPrimary)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .task { notifications = await NotificationManager.shared.authorizationStatus() }
+    }
+
+    private func card<Picture: View>(_ index: Int, _ title: String, _ text: String,
+                                     @ViewBuilder picture: () -> Picture) -> some View {
+        VStack(spacing: 24) {
+            Spacer(minLength: 0)
+            picture()
+                .frame(maxWidth: .infinity)
+            VStack(spacing: 10) {
+                Text(title)
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(Theme.text)
+                Text(text)
+                    .font(.body)
+                    .foregroundStyle(Theme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 28)
+        .tag(index)
+    }
+
+    private var dots: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<count, id: \.self) { index in
+                Capsule()
+                    .fill(index == page ? Theme.primary : Theme.border)
+                    .frame(width: index == page ? 20 : 8, height: 8)
+            }
+        }
+        .animation(.easeInOut, value: page)
+        .accessibilityElement()
+        .accessibilityLabel("Page \(page + 1) of \(count)")
+    }
+
+    private var themePicker: some View {
+        VStack(spacing: 8) {
+            ForEach(Theme.Name.allCases) { name in
+                ThemeOption(name: name, isSelected: theme.choice == name) {
+                    theme.choice = name
+                    Haptics.light()
+                }
+            }
+        }
+    }
+
+    /// Done or skipped: don't show it again, and ask for notifications if it never did.
+    private func finish() {
+        seen = true
+        Haptics.success()
+        dismiss()
+        Task {
+            if await NotificationManager.shared.authorizationStatus() == .notDetermined {
+                _ = await NotificationManager.shared.requestPermission()
+            }
+        }
+    }
+}
+
+// MARK: - Pictures (made from the app's own look)
+
+private struct WelcomePicture: View {
+    var body: some View {
+        Text("wait.")
+            .font(.system(size: 76, weight: .bold))
+            .foregroundStyle(Theme.primary)
+            .padding(.vertical, 36)
+            .frame(maxWidth: .infinity)
+            .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+    }
+}
+
+private struct Bubble: View {
+    let text: String
+    var fromMe = false
+
+    var body: some View {
+        HStack {
+            if fromMe { Spacer(minLength: 40) }
+            Text(text)
+                .font(.subheadline)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(fromMe ? Theme.primary : Theme.surface,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .foregroundStyle(fromMe ? Theme.onPrimary : Theme.text)
+            if !fromMe { Spacer(minLength: 40) }
+        }
+    }
+}
+
+private struct ChatPicture: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Bubble(text: "dentist friday at 3 and need eggs", fromMe: true)
+            Bubble(text: "Added the dentist Friday at 3 PM 🦷 and eggs to Groceries 🥚")
+            HStack(spacing: 14) {
+                ForEach(["keyboard", "mic.fill", "camera.fill"], id: \.self) { icon in
+                    Image(systemName: icon)
+                        .font(.title3)
+                        .frame(width: 52, height: 52)
+                        .background(Theme.primarySoft, in: Circle())
+                        .foregroundStyle(Theme.onPrimarySoft)
+                }
+            }
+            .padding(.top, 6)
+        }
+    }
+}
+
+private struct Pill: View {
+    let text: String
+    let icon: String
+    var prominent = false
+
+    var body: some View {
+        Label(text, systemImage: icon)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(prominent ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+            .foregroundStyle(prominent ? Theme.onPrimary : Theme.text)
+    }
+}
+
+private struct DayPicture: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Today")
+                .font(.headline)
+                .foregroundStyle(Theme.text)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Call the landlord")
+                        .foregroundStyle(Theme.text)
+                    Spacer()
+                    Text("2:00 PM")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                HStack(spacing: 8) {
+                    Pill(text: "Done", icon: "checkmark", prominent: true)
+                    Pill(text: "Tomorrow", icon: "arrow.turn.up.right")
+                    Pill(text: "Drop it", icon: "xmark")
+                }
+            }
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 8) {
+                Text("🏋️ Gym 2/3 this week")
+                Text("📖 Read 4/5")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.secondaryText)
+        }
+    }
+}
+
+private struct NotificationPicture: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("wait.")
+                        .font(.caption2.weight(.bold))
+                        .padding(4)
+                        .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 5))
+                        .foregroundStyle(Theme.onPrimarySoft)
+                    Text("now")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Text("Pay Priya back $40")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                Text("Still open. Settled yet?")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            ForEach(["Settled ✓", "Not yet", "Drop it"], id: \.self) { action in
+                Text(action)
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .foregroundStyle(action == "Drop it" ? Theme.error : Theme.text)
+            }
+        }
+    }
+}
+
+private struct ListsPicture: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Text("🛒")
+                    .font(.title2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("At Costco")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                    Text("eggs, milk, paper towels")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 8) {
+                ForEach(["🍜 To try", "🎁 Gift ideas", "🧳 Packing"], id: \.self) { list in
+                    Text(list)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Theme.complementarySoft, in: Capsule())
+                        .foregroundStyle(Theme.onComplementary)
+                }
+            }
+        }
+    }
+}
+
+private struct WakeUpPicture: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Label("Doctor at 8:30 · not your usual alarm", systemImage: "alarm.fill")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Theme.primarySoft, in: Capsule())
+                .foregroundStyle(Theme.onPrimarySoft)
+            Bubble(text: "Good morning ☀️ Doctor at 8:30. You up?")
+            Bubble(text: "I'm up 👀", fromMe: true)
+            Bubble(text: "You're moving, nice 👟 What are you wearing today?")
+        }
+    }
+}

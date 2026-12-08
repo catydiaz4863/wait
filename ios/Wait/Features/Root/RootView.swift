@@ -11,6 +11,8 @@ struct RootView: View {
     @State private var tab: Tab = .home
     @State private var now = Date()
     @State private var router = AppRouter.shared
+    /// The swipe-through, the first time.
+    @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
 
     var body: some View {
         TabView(selection: $tab) {
@@ -47,6 +49,9 @@ struct RootView: View {
                 .environment(SyncService.shared)
                 .presentationDragIndicator(.visible)
         }
+        .fullScreenCover(isPresented: $showsOnboarding) {
+            OnboardingView()
+        }
         .fullScreenCover(isPresented: $router.showsWakeChat) {
             WakeUpChatView()
         }
@@ -61,7 +66,8 @@ struct RootView: View {
         .task {
             // Opened while a wake-up chat is on: go straight to it.
             if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
-            if await NotificationManager.shared.authorizationStatus() == .notDetermined {
+            // The swipe-through asks for notifications itself, when it makes sense.
+            if !showsOnboarding, await NotificationManager.shared.authorizationStatus() == .notDetermined {
                 _ = await NotificationManager.shared.requestPermission()
             }
         }

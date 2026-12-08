@@ -8,6 +8,7 @@ struct ProfileView: View {
     @AppStorage(Areas.enabledKey) private var areasOn = false
     @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
+    @State private var showsTutorial = false
 
     var body: some View {
         NavigationStack {
@@ -31,6 +32,14 @@ struct ProfileView: View {
                         } label: {
                             Label("My places & location", systemImage: "location")
                         }
+                    }
+                }
+
+                Section {
+                    Button {
+                        showsTutorial = true
+                    } label: {
+                        Label("How wait. works", systemImage: "sparkles")
                     }
                 }
 
@@ -60,6 +69,7 @@ struct ProfileView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("You")
+            .fullScreenCover(isPresented: $showsTutorial) { OnboardingView() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
