@@ -55,7 +55,7 @@ targets:
     settings:
       base:
         # 2) Must be unique to you.
-        PRODUCT_BUNDLE_IDENTIFIER: com.catalina.wait
+        PRODUCT_BUNDLE_IDENTIFIER: com.waitplanner.wait
         PRODUCT_NAME: Wait
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
@@ -81,5 +81,5 @@ targets:
       - target: Wait
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.catalina.wait.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.waitplanner.wait.tests
         GENERATE_INFOPLIST_FILE: YES
