@@ -17,7 +17,8 @@ struct ResurfaceRules {
     var hour = 12
     var minute = 30
 
-    static let standard = ResurfaceRules()
+    /// Yours, from the setup questions.
+    static var standard: ResurfaceRules { SetupAnswers.current().resurfaceRules }
 
     var lastNiceAsk: Int { niceIntervals.count - 1 }
 }

@@ -94,19 +94,23 @@ ios/
   WaitTests/               Unit tests (⌘U on a simulator; also run on GitHub)
 ```
 
-## Backend (built in)
+## Backend (built in) and accounts
 
-So there's nothing to type in Settings, put your backend in the app at build time:
+Put your backend in the app at build time:
 
 1. Copy `Config/Backend.example.xcconfig` to `Config/Backend.xcconfig` (same folder).
-2. Fill in `WAIT_BACKEND_HOST` (the host only, no `https://`) and `WAIT_BACKEND_TOKEN` (your API_TOKEN).
+2. Fill in `WAIT_BACKEND_HOST` (the host only, no `https://`) and `DEVELOPMENT_TEAM`.
 3. `xcodegen generate`, then build.
 
-`Backend.xcconfig` is in `.gitignore`, so the token stays on your Mac. Without the file the app still builds, and you connect in Settings → Backup & your data instead. The token ends up inside the app you install, which is fine for your own phone; don't ship a build like that to other people.
+With a built-in backend, everyone signs in with Apple after the swipe-through, then answers four one-tap questions (how you plan, what's on your plate, lists to start with, your day). Each person gets their own plans, lists and $2-a-day AI limit. No token goes in the app. Sign in with Apple needs the paid Apple Developer account.
+
+**Sign in yourself first:** whatever was backed up before accounts goes to the first account. That account is also the owner: on TestFlight and App Store builds only the owner sees Test mode and Developer (builds run from Xcode always show them).
+
+Without `Backend.xcconfig` the app still builds, with no accounts, and you connect a backend by hand in Settings → Backup & your data.
 
 ## Profile and settings
 
-The person icon on Home opens **You**: what wait. knows (and your day's hours), My places & location, and **Separate school & work** (off by default; when on, things can be General, School or Work, with chips on Home). The gear opens **Settings**: theme, nudges, voice, backup, test mode, developer tools.
+The person icon on Home opens **You**: what wait. knows (and your day's hours), My places & location, and **Separate school & work** (off by default; when on, things can be General, School or Work, with chips on Home). The gear opens **Settings**: theme, nudges, voice, backup, test mode, developer tools. **How you plan & your day** in You changes the four setup answers; **Account** has sign out and delete.
 
 ## Wake-ups
 

@@ -244,15 +244,19 @@ final class SyncTests: XCTestCase {
     }
 
     func testBackendBuiltIntoTheApp() {
-        let token = String(repeating: "a", count: 64)
-        let config = SyncConfig.builtIn(from: ["WaitBackendHost": " wait-backend.me.workers.dev ", "WaitBackendToken": token])
-        XCTAssertEqual(config?.baseURL.absoluteString, "https://wait-backend.me.workers.dev")
-        XCTAssertEqual(config?.token, token)
-        // No Backend.xcconfig: the build leaves them empty (or unexpanded).
-        XCTAssertNil(SyncConfig.builtIn(from: ["WaitBackendHost": "", "WaitBackendToken": ""]))
-        XCTAssertNil(SyncConfig.builtIn(from: ["WaitBackendHost": "$(WAIT_BACKEND_HOST)", "WaitBackendToken": token]))
-        XCTAssertNil(SyncConfig.builtIn(from: ["WaitBackendHost": "wait-backend.me.workers.dev",
-                                               "WaitBackendToken": "PASTE_YOUR_TOKEN_HERE"]))
-        XCTAssertNil(SyncConfig.builtIn(from: [:]))
+        let host = SyncConfig.builtInHost(from: ["WaitBackendHost": " wait-backend.me.workers.dev "])
+        XCTAssertEqual(host?.absoluteString, "https://wait-backend.me.workers.dev")
+        // No Backend.xcconfig: the build leaves it empty (or unexpanded).
+        XCTAssertNil(SyncConfig.builtInHost(from: ["WaitBackendHost": ""]))
+        XCTAssertNil(SyncConfig.builtInHost(from: ["WaitBackendHost": "$(WAIT_BACKEND_HOST)"]))
+        XCTAssertNil(SyncConfig.builtInHost(from: [:]))
+    }
+
+    func testSignInNonce() {
+        let nonce = Account.makeNonce()
+        XCTAssertEqual(nonce.count, 64)
+        XCTAssertNotEqual(nonce, Account.makeNonce())
+        // What Apple gets; the backend hashes the nonce the same way and compares.
+        XCTAssertEqual(Account.sha256("raw-nonce"), "2c5d107938053a2275f022c153c9a71f65ee07754b8bca543ee97a0c3cc66990")
     }
 }

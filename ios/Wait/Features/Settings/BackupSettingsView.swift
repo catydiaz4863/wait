@@ -35,7 +35,7 @@ struct BackupSettingsView: View {
                             .font(.footnote.monospaced())
                             .textSelection(.enabled)
                     }
-                } else {
+                } else if !sync.isBuiltIn {
                     connectionFields
                 }
             } header: {
@@ -120,7 +120,7 @@ struct BackupSettingsView: View {
 
     private var backupFooter: String {
         if sync.isBuiltIn {
-            return "Connected to your own Cloudflare backend, set when the app was built (ios/Config/Backend.xcconfig). Everything on this phone is copied there, so deleting the app doesn't lose anything."
+            return "Backed up to your account. Everything on this phone is copied there, so deleting the app or getting a new phone doesn't lose anything."
         }
         return "Your own Cloudflare backend. Everything on this phone is copied there, so deleting the app doesn't lose anything."
     }

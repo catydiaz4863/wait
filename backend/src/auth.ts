@@ -1,6 +1,6 @@
 // Accounts: Sign in with Apple.
 //
-//   POST   /v1/auth/apple  → { identityToken, nonce } → { token, accountId, isNew }   (no auth)
+//   POST   /v1/auth/apple  → { identityToken, nonce } → { token, accountId, isNew, isOwner }   (no auth)
 //   POST   /v1/auth/signout → forgets this phone's key                              (auth)
 //   DELETE /v1/account      → deletes the account and everything in it              (auth)
 //
@@ -135,7 +135,9 @@ export async function signInWithApple(request: Request, env: AuthEnv, keys: KeyS
   const token = randomToken();
   await env.DB.prepare("INSERT INTO account_session (token_hash, account_id, created_at) VALUES (?1, ?2, ?3)")
     .bind(await sha256Hex(token), accountId, now).run();
-  return Response.json({ token, accountId, isNew });
+  // The owner (the first account) sees test mode and the developer tools on TestFlight builds.
+  const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+  return Response.json({ token, accountId, isNew, isOwner: owner === accountId });
 }
 
 export async function signOut(request: Request, env: AuthEnv): Promise<Response> {
@@ -168,7 +170,7 @@ export async function identify(request: Request, env: AuthEnv): Promise<Caller |
   if (accountId !== null) return { accountId };
 
   if (await isLegacyToken(token, env)) {
-    const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at LIMIT 1").first<string>("id");
+    const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
     return { accountId: owner ?? UNCLAIMED };
   }
   return null;

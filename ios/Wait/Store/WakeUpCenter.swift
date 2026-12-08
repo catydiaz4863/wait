@@ -72,6 +72,12 @@ final class WakeUpCenter {
         return true
     }
 
+    /// Signing out: the next person's mornings aren't this person's.
+    func turnOffAll() async {
+        wakes.removeAll()
+        await apply()
+    }
+
     func turnOff(_ itemId: String) async {
         wakes.removeAll { $0.itemId == itemId }
         await apply()

@@ -1,0 +1,72 @@
+import XCTest
+@testable import Wait
+
+final class SetupTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private let suite = "SetupTests"
+
+    override func setUp() {
+        super.setUp()
+        defaults = UserDefaults(suiteName: suite)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    func testUnansweredBehavesLikeBefore() {
+        let answers = SetupAnswers.current(defaults)
+        XCTAssertEqual(answers, SetupAnswers())
+        let rules = answers.notificationRules
+        XCTAssertEqual(rules.briefHour, 8)
+        XCTAssertEqual(rules.quietStartHour, 22)
+        XCTAssertEqual(rules.reminderLead, 60 * 60)
+        XCTAssertEqual(answers.resurfaceRules.niceIntervals, [7, 14, 14])
+        XCTAssertEqual(answers.day.debriefHour, 18)
+        XCTAssertFalse(answers.areasOn)
+    }
+
+    func testNightOwlMovesTheDayLater() {
+        let rules = SetupAnswers(day: .nightOwl).notificationRules
+        XCTAssertEqual(rules.briefHour, 10)
+        XCTAssertEqual(rules.sweepHour, 22)
+        // Quiet from 12:30 AM to 9:30 AM: 1 AM is quiet, 11 PM isn't.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let day = Date(timeIntervalSince1970: 0)
+        XCTAssertTrue(rules.isQuiet(day.addingTimeInterval(3600), calendar: calendar))
+        XCTAssertFalse(rules.isQuiet(day.addingTimeInterval(23 * 3600), calendar: calendar))
+    }
+
+    func testMessyGetsFewerPings() {
+        let messy = SetupAnswers(planning: .messy)
+        let hourly = SetupAnswers(planning: .byTheHour)
+        XCTAssertGreaterThan(messy.resurfaceRules.niceIntervals[0], hourly.resurfaceRules.niceIntervals[0])
+        XCTAssertGreaterThan(messy.resurfaceRules.mustEvery, hourly.resurfaceRules.mustEvery)
+        XCTAssertLessThan(messy.notificationRules.reminderLead, hourly.notificationRules.reminderLead)
+    }
+
+    func testSchoolOrWorkTurnsOnAreasAndSaves() {
+        let answers = SetupAnswers(planning: .messy, plate: [.life, .school], starters: [.groceries], day: .early)
+        XCTAssertTrue(answers.areasOn)
+        SetupAnswers.save(answers, defaults)
+        XCTAssertEqual(SetupAnswers.current(defaults), answers)
+        XCTAssertTrue(defaults.bool(forKey: SetupAnswers.doneKey))
+        XCTAssertTrue(defaults.bool(forKey: Areas.enabledKey))
+        XCTAssertEqual(Rhythm.savedHours(defaults), Slotting.Window(start: 6 * 60, end: 21 * 60))
+
+        // Signing out: the next person starts over.
+        SetupAnswers.reset(defaults)
+        XCTAssertFalse(defaults.bool(forKey: SetupAnswers.doneKey))
+        XCTAssertFalse(defaults.bool(forKey: Areas.enabledKey))
+        XCTAssertNil(Rhythm.savedHours(defaults))
+        XCTAssertEqual(SetupAnswers.current(defaults), SetupAnswers())
+    }
+
+    func testRegularDayKeepsLearnedHours() {
+        SetupAnswers.save(SetupAnswers(day: .regular), defaults)
+        XCTAssertNil(Rhythm.savedHours(defaults))
+    }
+}

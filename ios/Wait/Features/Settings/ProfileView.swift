@@ -9,6 +9,13 @@ struct ProfileView: View {
     @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
     @State private var showsTutorial = false
+    @State private var showsSetup = false
+    @State private var account = Account.shared
+    @State private var confirmsSignOut = false
+    @State private var confirmsDelete = false
+    @State private var confirmsDeleteAgain = false
+    @State private var isLeaving = false
+    @State private var accountProblem: String?
 
     var body: some View {
         NavigationStack {
@@ -37,10 +44,17 @@ struct ProfileView: View {
 
                 Section {
                     Button {
+                        showsSetup = true
+                    } label: {
+                        Label("How you plan & your day", systemImage: "slider.horizontal.3")
+                    }
+                    Button {
                         showsTutorial = true
                     } label: {
                         Label("How wait. works", systemImage: "sparkles")
                     }
+                } footer: {
+                    Text("The four questions from the start: change them any time.")
                 }
 
                 Section {
@@ -65,11 +79,49 @@ struct ProfileView: View {
                          ? "Things can be General, School or Work. Home gets chips to see just one, and the editor gets a picker."
                          : "For when school or work should stay apart from everything else. Off, there's nothing extra to think about.")
                 }
+
+                if account.isRequired {
+                    Section {
+                        Button("Sign out") { confirmsSignOut = true }
+                        Button("Delete my account…", role: .destructive) { confirmsDelete = true }
+                        if let accountProblem {
+                            Text(accountProblem)
+                                .font(.footnote)
+                                .foregroundStyle(Theme.error)
+                        }
+                    } header: {
+                        Text("Account")
+                    } footer: {
+                        Text("Signed in with Apple. Signing out clears this phone; your stuff stays in your account for next time.")
+                    }
+                    .disabled(isLeaving)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("You")
             .fullScreenCover(isPresented: $showsTutorial) { OnboardingView() }
+            .fullScreenCover(isPresented: $showsSetup) { SetupView(changing: true).environment(store) }
+            .confirmationDialog("Sign out?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) {
+                    leave { await account.signOut() }
+                }
+            } message: {
+                Text("This phone gets cleared. Everything comes back when you sign in again.")
+            }
+            .confirmationDialog("Delete your account?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                Button("Delete account", role: .destructive) { confirmsDeleteAgain = true }
+            } message: {
+                Text("Every plan, list, habit and memory, in your account and on this phone.")
+            }
+            .alert("Really delete everything?", isPresented: $confirmsDeleteAgain) {
+                Button("Delete forever", role: .destructive) {
+                    leave { try await account.deleteAccount() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This can't be undone.")
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -78,5 +130,20 @@ struct ProfileView: View {
             }
         }
         .tint(Theme.primary)
+    }
+
+    /// Sign out or delete, then back to the sign-in screen.
+    private func leave(_ work: @escaping () async throws -> Void) {
+        isLeaving = true
+        accountProblem = nil
+        Task {
+            do {
+                try await work()
+                dismiss()
+            } catch {
+                accountProblem = "Couldn't reach the backend, so nothing was deleted. Try again when you're online."
+            }
+            isLeaving = false
+        }
     }
 }

@@ -22,18 +22,14 @@ struct SyncConfig: Equatable {
     }
 
     /// The backend set at build time in ios/Config/Backend.xcconfig (kept out of git),
-    /// so there's nothing to type in Settings. Nil when that file isn't there.
-    static var builtIn: SyncConfig? { builtIn(from: Bundle.main.infoDictionary ?? [:]) }
+    /// so there's nothing to type in Settings. Nil when that file isn't there. With it,
+    /// everyone signs in with Apple (see Account) and gets their own key.
+    static var builtInHost: URL? { builtInHost(from: Bundle.main.infoDictionary ?? [:]) }
 
-    static func builtIn(from info: [String: Any]) -> SyncConfig? {
-        func value(_ key: String) -> String? {
-            guard let text = (info[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !text.isEmpty, !text.contains("$(") else { return nil }
-            return text
-        }
-        guard let host = value("WaitBackendHost"), let url = parseURL(host),
-              let token = value("WaitBackendToken"), token.count >= 32 else { return nil }
-        return SyncConfig(baseURL: url, token: token)
+    static func builtInHost(from info: [String: Any]) -> URL? {
+        guard let host = (info["WaitBackendHost"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !host.isEmpty, !host.contains("$(") else { return nil }
+        return parseURL(host)
     }
 
     /// Accepts "wait-backend.x.workers.dev" or a full https URL; drops a trailing "/health".
@@ -64,8 +60,10 @@ final class SyncService {
 
     private(set) var status: Status
     private(set) var lastSyncedAt: Date?
-    /// The backend comes from the build (Config/Backend.xcconfig): Settings can't change it.
-    let isBuiltIn: Bool
+    /// The backend comes from the build (Config/Backend.xcconfig): Settings can't change it,
+    /// and the key comes from signing in.
+    var isBuiltIn: Bool { builtInHost != nil }
+    let builtInHost: URL?
     private(set) var config: SyncConfig?
 
     private let store: ItemStore
@@ -79,24 +77,20 @@ final class SyncService {
     private static let lastSyncedKey = "sync.lastSyncedAt"
 
     init(store: ItemStore, session: URLSession = .shared, defaults: UserDefaults = .standard,
-         builtIn: SyncConfig? = SyncConfig.builtIn) {
+         builtInHost: URL? = SyncConfig.builtInHost, signedIn: Bool = Account.hasAccount) {
         self.store = store
         self.session = session
         self.defaults = defaults
+        self.builtInHost = builtInHost
         var config = SyncConfig.load()
-        if let builtIn {
-            if config != builtIn {
-                // First launch with it, or it changed: keep it, and start over on a new server.
-                if config?.baseURL != builtIn.baseURL {
-                    defaults.set(0, forKey: Self.cursorKey)
-                    defaults.removeObject(forKey: Self.lastSyncedKey)
-                    store.markAllForSync()
-                }
-                SyncConfig.save(builtIn)
-            }
-            config = builtIn
+        if let builtInHost, let stored = config, stored.baseURL != builtInHost || !signedIn {
+            // A key from before accounts, or for another server: sign in, then start over.
+            config = nil
+            SyncConfig.save(nil)
+            defaults.set(0, forKey: Self.cursorKey)
+            defaults.removeObject(forKey: Self.lastSyncedKey)
+            store.markAllForSync()
         }
-        self.isBuiltIn = builtIn != nil
         self.config = config
         self.status = config == nil ? .notConfigured : .idle
         self.lastSyncedAt = defaults.object(forKey: Self.lastSyncedKey) as? Date
@@ -125,6 +119,23 @@ final class SyncService {
         if newConfig != nil {
             Task { await sync() }
         }
+    }
+
+    /// Signed in with Apple: this phone's own key for the built-in backend.
+    func signedIn(token: String) {
+        guard let builtInHost else { return }
+        configure(SyncConfig(baseURL: builtInHost, token: token))
+    }
+
+    /// Signed out (or the key stopped working): no syncing until the next sign-in.
+    func signedOut() {
+        debounce?.cancel()
+        SyncConfig.save(nil)
+        config = nil
+        cursor = 0
+        lastSyncedAt = nil
+        defaults.removeObject(forKey: Self.lastSyncedKey)
+        status = .notConfigured
     }
 
     // MARK: - Syncing
@@ -176,6 +187,11 @@ final class SyncService {
             lastSyncedAt = Date()
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedKey)
             status = .idle
+        } catch SyncError.unauthorized where isBuiltIn {
+            // Signed out somewhere else, or the account's gone: back to the sign-in screen.
+            // What's on this phone stays, and goes up again after signing back in.
+            store.markAllForSync()
+            signedOut()
         } catch {
             status = .failed(Self.describe(error))
         }
@@ -238,7 +254,7 @@ final class SyncService {
     private static func describe(_ error: Error) -> String {
         switch error {
         case SyncError.unauthorized:
-            return "The token doesn't match the backend's API_TOKEN."
+            return "The backend didn't accept the token."
         case SyncError.notFound:
             return "No sync endpoint at that address. Is the backend deployed?"
         case SyncError.server(let code):

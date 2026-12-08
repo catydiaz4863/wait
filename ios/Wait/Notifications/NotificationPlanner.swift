@@ -1,6 +1,6 @@
 import Foundation
 
-/// When notifications may fire. Fixed for now; editable in settings later (PRD §5.2).
+/// When notifications may fire. The defaults; the setup questions move them (SetupAnswers).
 struct NotificationRules {
     var briefHour = 8
     var briefMinute = 0
@@ -23,7 +23,8 @@ struct NotificationRules {
     /// iOS keeps at most 64 pending notifications per app; leave room for the lab.
     var maxPending = 60
 
-    static let standard = NotificationRules()
+    /// Yours, from the setup questions.
+    static var standard: NotificationRules { SetupAnswers.current().notificationRules }
 
     func isQuiet(_ date: Date, calendar: Calendar) -> Bool {
         let time = calendar.dateComponents([.hour, .minute], from: date)

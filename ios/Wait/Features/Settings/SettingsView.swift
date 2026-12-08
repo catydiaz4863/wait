@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
     @Environment(\.dismiss) private var dismiss
+    @State private var account = Account.shared
 
     @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
     @AppStorage(TranscribeService.Engine.storageKey) private var voiceEngine = TranscribeService.Engine.whisper.rawValue
@@ -42,20 +43,22 @@ struct SettingsView: View {
                             Label("Backup & your data", systemImage: "icloud")
                         }
                     }
-                    NavigationLink {
-                        TestModeSettingsView()
-                    } label: {
-                        LabeledContent {
-                            Text(store.isTesting ? "On" : "Off")
-                                .foregroundStyle(store.isTesting ? Theme.text : Theme.secondaryText)
+                    if account.showsTestTools {
+                        NavigationLink {
+                            TestModeSettingsView()
                         } label: {
-                            Label("Test mode", systemImage: "testtube.2")
+                            LabeledContent {
+                                Text(store.isTesting ? "On" : "Off")
+                                    .foregroundStyle(store.isTesting ? Theme.text : Theme.secondaryText)
+                            } label: {
+                                Label("Test mode", systemImage: "testtube.2")
+                            }
                         }
-                    }
-                    NavigationLink {
-                        DeveloperSettingsView()
-                    } label: {
-                        Label("Developer", systemImage: "hammer")
+                        NavigationLink {
+                            DeveloperSettingsView()
+                        } label: {
+                            Label("Developer", systemImage: "hammer")
+                        }
                     }
                 } header: {
                     Text("More")

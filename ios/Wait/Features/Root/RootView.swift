@@ -11,10 +11,28 @@ struct RootView: View {
     @State private var tab: Tab = .home
     @State private var now = Date()
     @State private var router = AppRouter.shared
+    @State private var account = Account.shared
+    @AppStorage(SetupAnswers.doneKey) private var setupDone = false
     /// The swipe-through, the first time.
     @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
 
+    /// First the swipe-through, then signing in, then the four questions, then the app.
     var body: some View {
+        Group {
+            if account.needsSignIn {
+                SignInView()
+            } else if !setupDone {
+                SetupView()
+            } else {
+                tabs
+            }
+        }
+        .fullScreenCover(isPresented: $showsOnboarding) {
+            OnboardingView()
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             HomeView(now: now)
                 .tabItem { Label("Home", systemImage: "house") }
@@ -48,9 +66,6 @@ struct RootView: View {
                 .environment(store)
                 .environment(SyncService.shared)
                 .presentationDragIndicator(.visible)
-        }
-        .fullScreenCover(isPresented: $showsOnboarding) {
-            OnboardingView()
         }
         .fullScreenCover(isPresented: $router.showsWakeChat) {
             WakeUpChatView()

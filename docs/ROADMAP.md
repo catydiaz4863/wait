@@ -106,6 +106,7 @@ Built in three slices, each installed on the phone before the next:
 27. 🟡 **A swipe-through on first launch.** Seven short cards, each a feature with a picture made from the app's own pieces: what wait. is, just say it (type, talk, photo), your day (Done / Tomorrow / Drop it, habits), check-ins from the lock screen, lists & places, wake-ups, and make it yours (pick a palette right there; the icon follows). Skip any time; the notifications ask comes on the last card instead of at launch. Replay from Profile → How wait. works. The app icon follows the theme (one per palette, light and dark).
 
 ## M6 · Daily driver
+- ✅ **Accounts:** Sign in with Apple after the swipe-through, then four one-tap questions (how you plan, what's on your plate, lists to start with, your day) that set reminders, quiet hours, Areas and starter lists. Each person has their own data and a $2/day AI limit; test tools only for the owner on TestFlight.
 - Join the Apple Developer Program ($99/yr)
 - Push notifications from the Worker (APNs), so check-ins can reflect fresh data even if the app hasn't run
 - Install via TestFlight / long-lived build (no more 7-day reinstalls)
@@ -119,4 +120,4 @@ Built in three slices, each installed on the phone before the next:
 - Optional "add to Google Calendar" export
 - Rewards beyond the done list
 - Profile import (e.g. a ChatGPT-written summary)
-- Settings for brief times, quiet hours, intervals
+- Finer settings for brief times, quiet hours, intervals (the setup questions cover the basics)

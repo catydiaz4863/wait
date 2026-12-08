@@ -5,8 +5,8 @@ import Foundation
 /// recording is deleted once it's written down, and the words are only sent to wait.
 /// to pull out what changed (see DebriefView).
 enum Debrief {
-    /// From 6 PM until 3 AM counts as "tonight".
-    static let startHour = 18
+    /// From 6 PM (5 for early birds, 8 for night owls) until 3 AM counts as "tonight".
+    static var startHour: Int { SetupAnswers.current().day.debriefHour }
     static let endHour = 3
 
     static let storageKey = "debriefDay"

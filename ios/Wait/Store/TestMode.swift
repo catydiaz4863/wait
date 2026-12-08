@@ -52,4 +52,19 @@ extension ItemStore {
         }
         ChatSession.shared.clear()
     }
+
+    /// Signing out: clears this phone's copy (and the test data) without touching the
+    /// backup. Nothing is marked to sync, and the sync starts over from the beginning.
+    @MainActor
+    func forgetLocalData() {
+        for database in [AppDatabase.shared, AppDatabase.testing] {
+            do { try database.eraseEverything() } catch { print("wait.: failed to clear this phone: \(error)") }
+        }
+        reload()
+        onChange?(items)
+        for key in ["dismissedInsights", Self.celebratedHabitsKey] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        ChatSession.shared.clear()
+    }
 }

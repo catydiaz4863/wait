@@ -1,0 +1,157 @@
+import AuthenticationServices
+import CryptoKit
+import Foundation
+import Observation
+
+/// Who's using the app. When the backend is built in (Config/Backend.xcconfig), everyone
+/// signs in with Apple and the backend gives this phone its own key; their plans, lists
+/// and AI limit are theirs alone. Without a built-in backend there are no accounts, and
+/// the backup is set up by hand in Settings like before.
+@MainActor
+@Observable
+final class Account {
+    static let shared = Account(sync: .shared, store: .shared)
+
+    private nonisolated static let accountKey = "accountId"
+    private nonisolated static let ownerKey = "accountOwner"
+
+    /// The account this phone last signed in to. Kept when the key stops working, so
+    /// signing back in to the same account keeps what's here.
+    private(set) var accountId: String?
+    /// The first account on the backend: sees test mode and the developer tools.
+    private(set) var isOwner: Bool
+
+    private let sync: SyncService
+    private let store: ItemStore
+    private let session: URLSession
+
+    init(sync: SyncService, store: ItemStore, session: URLSession = .shared) {
+        self.sync = sync
+        self.store = store
+        self.session = session
+        accountId = Keychain.string(for: Self.accountKey)
+        isOwner = Keychain.string(for: Self.ownerKey) == "1"
+    }
+
+    /// Signed in on this phone (read by SyncService before it trusts a stored key).
+    nonisolated static var hasAccount: Bool { Keychain.string(for: accountKey) != nil }
+
+    /// Accounts are on: the build has a backend.
+    var isRequired: Bool { sync.builtInHost != nil }
+
+    /// Show the sign-in screen: accounts are on and there's no working key.
+    var needsSignIn: Bool { isRequired && sync.config == nil }
+
+    /// Test mode and the developer tools: always in builds run from Xcode, and on
+    /// TestFlight or the App Store only for the owner.
+    var showsTestTools: Bool {
+        #if DEBUG
+        return true
+        #else
+        return !isRequired || isOwner
+        #endif
+    }
+
+    // MARK: - Signing in
+
+    /// A fresh secret for one sign-in. Apple gets its SHA-256; the backend gets the
+    /// secret itself and checks they match, so a token can't be reused.
+    nonisolated static func makeNonce() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    nonisolated static func sha256(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    enum SignInError: LocalizedError {
+        case noBackend, noToken, refused, server(Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .noBackend: "This build has no backend to sign in to."
+            case .noToken: "Apple didn't send what wait. needs. Try again?"
+            case .refused: "The backend didn't accept that sign-in. Try again?"
+            case .server(let code): "The backend had a problem (\(code)). Try again in a bit."
+            }
+        }
+    }
+
+    private struct SignInResponse: Decodable {
+        let token: String
+        let accountId: String
+        let isOwner: Bool?
+    }
+
+    /// After Apple says yes: trades Apple's token for this phone's own key.
+    func signIn(with credential: ASAuthorizationAppleIDCredential, nonce: String) async throws {
+        guard let host = sync.builtInHost else { throw SignInError.noBackend }
+        guard let data = credential.identityToken, let identityToken = String(data: data, encoding: .utf8) else {
+            throw SignInError.noToken
+        }
+        var request = URLRequest(url: host.appendingPathComponent("v1/auth/apple"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["identityToken": identityToken, "nonce": nonce])
+
+        let (body, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw code == 401 ? SignInError.refused : SignInError.server(code) }
+        let result = try JSONDecoder().decode(SignInResponse.self, from: body)
+
+        // Someone else's account was on this phone: their stuff doesn't come along.
+        if let accountId, accountId != result.accountId {
+            forgetThisPhone()
+        }
+        accountId = result.accountId
+        isOwner = result.isOwner ?? false
+        Keychain.set(result.accountId, for: Self.accountKey)
+        Keychain.set(isOwner ? "1" : nil, for: Self.ownerKey)
+        sync.signedIn(token: result.token)
+    }
+
+    // MARK: - Signing out
+
+    /// Signs out and clears this phone. Everything stays in the account.
+    func signOut() async {
+        _ = try? await send("v1/auth/signout", method: "POST")
+        endSession()
+    }
+
+    /// Deletes the account and everything in it, on the backend and here.
+    func deleteAccount() async throws {
+        let code = try await send("v1/account", method: "DELETE")
+        guard code == 200 else { throw SignInError.server(code) }
+        endSession()
+    }
+
+    private func endSession() {
+        forgetThisPhone()
+        accountId = nil
+        isOwner = false
+        Keychain.set(nil, for: Self.accountKey)
+        Keychain.set(nil, for: Self.ownerKey)
+        sync.signedOut()
+    }
+
+    /// Wipes this phone's copy (not the backup), so the next person starts clean.
+    private func forgetThisPhone() {
+        store.useTestMode(false)
+        store.forgetLocalData()
+        Task { await WakeUpCenter.shared.turnOffAll() }
+        SetupAnswers.reset()
+    }
+
+    private func send(_ path: String, method: String) async throws -> Int {
+        guard let config = sync.config else { return 0 }
+        var request = URLRequest(url: config.baseURL.appendingPathComponent(path))
+        request.httpMethod = method
+        request.timeoutInterval = 20
+        request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        let (_, response) = try await session.data(for: request)
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+}
