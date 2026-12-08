@@ -88,7 +88,7 @@ struct CaptureResult {
     var answer: String? = nil
     /// The items that answer is about, as they are now. Soonest first.
     var answerItems: [Item] = []
-    /// Lists this capture started ("Gift ideas for Ana").
+    /// Lists this capture started ("Gift ideas for Maya").
     var newLists: [ItemList] = []
     /// Things added to, checked off or taken off my lists.
     var listChanges: [ListChange] = []
@@ -96,7 +96,7 @@ struct CaptureResult {
     var pickedTimes: Set<String> = []
     /// Places from my lists for a vague plan ("Try Sunday in Brooklyn?").
     var suggestions: [PlaceSuggestion] = []
-    /// New things wait. learned about me ("Ana is your sister").
+    /// New things wait. learned about me ("Maya is your sister").
     var remembered: [Memory] = []
     /// Things it knew that aren't true anymore (as they were before).
     var forgotten: [Memory] = []
@@ -546,7 +546,7 @@ enum CaptureMapper {
             touched.insert(existing.id)
             changes.append(change)
             minutes[existing.id] = action.item.minutes
-            // Just got a due date ("the care plan is due friday"): it gets sessions like a new one.
+            // Just got a due date ("the problem set is due friday"): it gets sessions like a new one.
             if existing.dueAt == nil, change.after.dueAt != nil, action.item.sessions > 0 {
                 sessionCounts[existing.id] = action.item.sessions
             }

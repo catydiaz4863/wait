@@ -3,8 +3,8 @@ import XCTest
 
 /// Map links pasted into the chat land on what it makes.
 final class CaptureLinksTests: XCTestCase {
-    private let mariscos = Place(name: "Los Mariscos", address: "123 Main St, Austin", latitude: 30.26, longitude: -97.74)
-    private let gym = Place(name: "Gold's Gym", address: "1 Oak St, Austin", latitude: 30.3, longitude: -97.7)
+    private let harbor = Place(name: "Blue Harbor", address: "123 Main St, Riverton", latitude: 30.26, longitude: -87.74)
+    private let gym = Place(name: "Summit Gym", address: "1 Oak St, Riverton", latitude: 30.3, longitude: -87.7)
 
     private func result(created: [Item] = [], listChanges: [ListChange] = []) -> CaptureResult {
         CaptureResult(created: created, changes: [], summary: nil, question: nil, listChanges: listChanges)
@@ -17,35 +17,35 @@ final class CaptureLinksTests: XCTestCase {
     }
 
     func testThePlanGetsTheExactPlace() {
-        var dinner = Item(title: "Dinner at Los Mariscos")
-        dinner.location = "Los Mariscos"
+        var dinner = Item(title: "Dinner at Blue Harbor")
+        dinner.location = "Blue Harbor"
         var outcome = result(created: [dinner])
-        CaptureMapper.attach([mariscos], to: &outcome)
-        XCTAssertEqual(outcome.created.first?.place, mariscos)
-        XCTAssertEqual(outcome.created.first?.location, "Los Mariscos, 123 Main St, Austin")
+        CaptureMapper.attach([harbor], to: &outcome)
+        XCTAssertEqual(outcome.created.first?.place, harbor)
+        XCTAssertEqual(outcome.created.first?.location, "Blue Harbor, 123 Main St, Riverton")
     }
 
     func testOneLinkAndOneNewThingGoTogether() {
         var outcome = result(created: [Item(title: "Dinner friday")])  // "dinner here friday"
-        CaptureMapper.attach([mariscos], to: &outcome)
-        XCTAssertEqual(outcome.created.first?.place, mariscos)
+        CaptureMapper.attach([harbor], to: &outcome)
+        XCTAssertEqual(outcome.created.first?.place, harbor)
     }
 
     func testTwoLinksGoToTheRightThings() {
         var dinner = Item(title: "Dinner")
-        dinner.location = "Los Mariscos"
-        let workout = Item(title: "Workout at Gold's Gym")
+        dinner.location = "Blue Harbor"
+        let workout = Item(title: "Workout at Summit Gym")
         var outcome = result(created: [dinner, workout])
-        CaptureMapper.attach([mariscos, gym], to: &outcome)
-        XCTAssertEqual(outcome.created.map(\.place), [mariscos, gym])
+        CaptureMapper.attach([harbor, gym], to: &outcome)
+        XCTAssertEqual(outcome.created.map(\.place), [harbor, gym])
     }
 
     func testARestaurantForTheListGetsItsAddress() {
         let list = ItemList(name: "Restaurants to try", kind: .places)
-        let entry = ListEntry(listId: list.id, text: "Los Mariscos")
+        let entry = ListEntry(listId: list.id, text: "Blue Harbor")
         var outcome = result(listChanges: [ListChange(kind: .added, list: list, before: nil, after: entry)])
-        CaptureMapper.attach([mariscos], to: &outcome)
-        XCTAssertEqual(outcome.listChanges.first?.after.place, mariscos)
+        CaptureMapper.attach([harbor], to: &outcome)
+        XCTAssertEqual(outcome.listChanges.first?.after.place, harbor)
     }
 
     func testNoLinksChangesNothing() {

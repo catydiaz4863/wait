@@ -24,11 +24,11 @@
     },
     {
       "id": "two-things",
-      "text": "pay hannah back 40 and call the landlord sometime this week",
+      "text": "pay priya back 40 and call the landlord sometime this week",
       "items": [
         {
           "titleHas": [
-            "hannah",
+            "priya",
             "40"
           ],
           "kind": "money",
@@ -132,15 +132,15 @@
       "timeZone": "America/New_York"
     },
     {
-      "id": "waiting-on-hannah",
-      "text": "waiting on hannah to send the photoshoot date",
+      "id": "waiting-on-priya",
+      "text": "waiting on priya to send the photoshoot date",
       "items": [
         {
           "titleHas": [
             "photoshoot"
           ],
           "kind": "loop",
-          "waitingOnHas": "hannah",
+          "waitingOnHas": "priya",
           "precision": "none"
         }
       ],
@@ -285,11 +285,11 @@
     },
     {
       "id": "dinner-and-drinks",
-      "text": "dinner w ana friday at 8 y despues drinks",
+      "text": "dinner w maya friday at 8 y despues drinks",
       "items": [
         {
           "titleHas": [
-            "ana"
+            "maya"
           ],
           "kind": "plan",
           "precision": "exact",
@@ -479,7 +479,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -550,11 +550,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -602,7 +602,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -673,11 +673,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -731,7 +731,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -802,11 +802,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -840,7 +840,7 @@
     },
     {
       "id": "update-loop-answered",
-      "text": "hannah finally answered, photoshoot is next saturday at 2",
+      "text": "priya finally answered, photoshoot is next saturday at 2",
       "changes": [
         {
           "ref": "i5",
@@ -855,7 +855,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -926,11 +926,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -975,7 +975,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -1046,11 +1046,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -1084,7 +1084,7 @@
     },
     {
       "id": "update-paid",
-      "text": "paid hannah back!!",
+      "text": "paid priya back!!",
       "changes": [
         {
           "ref": "i6",
@@ -1095,7 +1095,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -1166,11 +1166,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -1210,7 +1210,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -1281,11 +1281,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -1326,7 +1326,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -1397,11 +1397,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -1450,18 +1450,18 @@
     },
     {
       "id": "details-pasted-invite",
-      "text": "Lucia's birthday dinner!! Fri Dec 11, 8pm @ Casa Mono, 52 Irving Pl. RSVP to Mike 917-555-0188 or mike.r@gmail.com, $45 pp",
+      "text": "Nora's birthday dinner!! Fri Dec 11, 8pm @ Casa Mono, 52 Irving Pl. RSVP to Leo 917-555-0188 or leo.r@gmail.com, $45 pp",
       "items": [
         {
           "titleHas": [
-            "lucia"
+            "nora"
           ],
           "kind": "plan",
           "precision": "exact",
           "date": "2026-12-11",
           "time": "20:00",
           "locationHas": "casa mono",
-          "peopleHas": "lucia",
+          "peopleHas": "nora",
           "noteHas": "917-555-0188"
         }
       ],
@@ -1470,14 +1470,14 @@
     },
     {
       "id": "details-people-plan",
-      "text": "drinks with ana and mike tomorrow at 7 at the usual bar on 5th ave",
+      "text": "drinks with maya and leo tomorrow at 7 at the usual bar on 5th ave",
       "items": [
         {
           "kind": "plan",
           "precision": "exact",
           "date": "2026-12-06",
           "time": "19:00",
-          "peopleHas": "ana",
+          "peopleHas": "maya",
           "locationHas": "5th"
         }
       ],
@@ -1590,7 +1590,7 @@
         },
         {
           "ref": "i3",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -1604,7 +1604,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Ana"
+            "Maya"
           ]
         },
         {
@@ -1660,7 +1660,7 @@
         },
         {
           "ref": "i7",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -1674,7 +1674,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Hannah"
+            "Priya"
           ]
         },
         {
@@ -1756,7 +1756,7 @@
         },
         {
           "ref": "i3",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -1770,7 +1770,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Ana"
+            "Maya"
           ]
         },
         {
@@ -1826,7 +1826,7 @@
         },
         {
           "ref": "i7",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -1840,7 +1840,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Hannah"
+            "Priya"
           ]
         },
         {
@@ -1923,7 +1923,7 @@
         },
         {
           "ref": "i3",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -1937,7 +1937,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Ana"
+            "Maya"
           ]
         },
         {
@@ -1993,7 +1993,7 @@
         },
         {
           "ref": "i7",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -2007,7 +2007,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Hannah"
+            "Priya"
           ]
         },
         {
@@ -2084,7 +2084,7 @@
         },
         {
           "ref": "i3",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -2098,7 +2098,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Ana"
+            "Maya"
           ]
         },
         {
@@ -2154,7 +2154,7 @@
         },
         {
           "ref": "i7",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -2168,7 +2168,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Hannah"
+            "Priya"
           ]
         },
         {
@@ -2194,7 +2194,7 @@
     },
     {
       "id": "ask-owe",
-      "text": "what do i owe hannah",
+      "text": "what do i owe priya",
       "answers": {
         "has": [
           [
@@ -2244,7 +2244,7 @@
         },
         {
           "ref": "i3",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -2258,7 +2258,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Ana"
+            "Maya"
           ]
         },
         {
@@ -2314,7 +2314,7 @@
         },
         {
           "ref": "i7",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -2328,7 +2328,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Hannah"
+            "Priya"
           ]
         },
         {
@@ -2413,7 +2413,7 @@
         },
         {
           "ref": "i3",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -2427,7 +2427,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Ana"
+            "Maya"
           ]
         },
         {
@@ -2483,7 +2483,7 @@
         },
         {
           "ref": "i7",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -2497,7 +2497,7 @@
           "waitingOn": "",
           "location": "",
           "people": [
-            "Hannah"
+            "Priya"
           ]
         },
         {
@@ -2533,7 +2533,7 @@
       "existing": [
         {
           "ref": "i1",
-          "title": "Brunch with Ana",
+          "title": "Brunch with Maya",
           "kind": "plan",
           "importance": "nice",
           "firmness": "flexible",
@@ -2604,11 +2604,11 @@
           "endDate": "",
           "endTime": "",
           "partOfDay": "",
-          "waitingOn": "Hannah"
+          "waitingOn": "Priya"
         },
         {
           "ref": "i6",
-          "title": "Pay Hannah back $40",
+          "title": "Pay Priya back $40",
           "kind": "money",
           "importance": "must",
           "firmness": "flexible",
@@ -2704,7 +2704,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -2751,7 +2751,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -2763,13 +2763,13 @@
     },
     {
       "id": "list-restaurant-someday",
-      "text": "i really want to try that new taco place Los Mariscos someday",
+      "text": "i really want to try that new taco place Blue Harbor someday",
       "items": [],
       "listChanges": [
         {
           "type": "add",
           "listRef": "l2",
-          "textHas": "mariscos"
+          "textHas": "harbor"
         }
       ],
       "lists": [
@@ -2797,7 +2797,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -2809,17 +2809,17 @@
     },
     {
       "id": "list-new-list",
-      "text": "gift ideas for ana: a silk scarf and that candle she liked",
+      "text": "gift ideas for maya: a silk scarf and that candle she liked",
       "items": [],
       "listChanges": [
         {
           "type": "add",
-          "newListHas": "ana",
+          "newListHas": "maya",
           "textHas": "scarf"
         },
         {
           "type": "add",
-          "newListHas": "ana",
+          "newListHas": "maya",
           "textHas": "candle"
         }
       ],
@@ -2848,7 +2848,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -2893,7 +2893,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -2933,7 +2933,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -2985,7 +2985,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -3036,7 +3036,7 @@
           "entries": [
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": ""
             }
           ]
@@ -3109,7 +3109,7 @@
     },
     {
       "id": "suggest-brunch",
-      "text": "brunch with ana next sunday at 11",
+      "text": "brunch with maya next sunday at 11",
       "items": [
         {
           "titleHas": [
@@ -3143,11 +3143,11 @@
               "ref": "e2",
               "text": "Sunday in Brooklyn",
               "store": "",
-              "note": "brunch, Ana recommended"
+              "note": "brunch, Maya recommended"
             },
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": "",
               "note": "ramen, late night"
             }
@@ -3160,7 +3160,7 @@
           "entries": [
             {
               "ref": "e4",
-              "text": "Lucia's",
+              "text": "Marlowe's",
               "store": "",
               "note": "pasta, date night"
             }
@@ -3176,7 +3176,7 @@
     },
     {
       "id": "suggest-none-with-place",
-      "text": "dinner with mike friday 8pm at Carbone",
+      "text": "dinner with leo friday 8pm at Carbone",
       "items": [
         {
           "titleHas": [
@@ -3209,11 +3209,11 @@
               "ref": "e2",
               "text": "Sunday in Brooklyn",
               "store": "",
-              "note": "brunch, Ana recommended"
+              "note": "brunch, Maya recommended"
             },
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": "",
               "note": "ramen, late night"
             }
@@ -3226,7 +3226,7 @@
           "entries": [
             {
               "ref": "e4",
-              "text": "Lucia's",
+              "text": "Marlowe's",
               "store": "",
               "note": "pasta, date night"
             }
@@ -3240,7 +3240,7 @@
     },
     {
       "id": "tried-and-loved",
-      "text": "we finally went to ramen ishida and omg it was amazing",
+      "text": "we finally went to ramen kiko and omg it was amazing",
       "items": [],
       "lists": [
         {
@@ -3265,11 +3265,11 @@
               "ref": "e2",
               "text": "Sunday in Brooklyn",
               "store": "",
-              "note": "brunch, Ana recommended"
+              "note": "brunch, Maya recommended"
             },
             {
               "ref": "e3",
-              "text": "Ramen Ishida",
+              "text": "Ramen Kiko",
               "store": "",
               "note": "ramen, late night"
             }
@@ -3282,7 +3282,7 @@
           "entries": [
             {
               "ref": "e4",
-              "text": "Lucia's",
+              "text": "Marlowe's",
               "store": "",
               "note": "pasta, date night"
             }
@@ -3297,7 +3297,7 @@
         {
           "type": "add",
           "listRef": "l3",
-          "textHas": "ishida"
+          "textHas": "kiko"
         }
       ],
       "now": "2026-12-05T14:03:00-05:00",
@@ -3305,16 +3305,16 @@
     },
     {
       "id": "memory-sister",
-      "text": "dinner with my sister ana friday at 8",
+      "text": "dinner with my sister maya friday at 8",
       "items": [
         {
           "titleHas": [
-            "ana"
+            "maya"
           ],
           "kind": "plan",
           "date": "2026-12-11",
           "time": "20:00",
-          "peopleHas": "ana"
+          "peopleHas": "maya"
         }
       ],
       "remembers": [
@@ -3334,7 +3334,7 @@
         },
         {
           "ref": "m2",
-          "text": "Ana is their sister",
+          "text": "Maya is their sister",
           "category": "people"
         }
       ],
@@ -3343,7 +3343,7 @@
           "kind": "plan",
           "date": "2026-12-11",
           "time": "20:00",
-          "peopleHas": "ana"
+          "peopleHas": "maya"
         }
       ],
       "now": "2026-12-05T14:03:00-05:00",
@@ -3371,7 +3371,7 @@
         },
         {
           "ref": "m2",
-          "text": "Ana is their sister",
+          "text": "Maya is their sister",
           "category": "people"
         }
       ],
@@ -3400,7 +3400,7 @@
     },
     {
       "id": "memory-forget",
-      "text": "forget that ana is my sister, she's my cousin",
+      "text": "forget that maya is my sister, she's my cousin",
       "memories": [
         {
           "ref": "m1",
@@ -3409,7 +3409,7 @@
         },
         {
           "ref": "m2",
-          "text": "Ana is their sister",
+          "text": "Maya is their sister",
           "category": "people"
         }
       ],

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The stores I shop at for one list ("H-E-B", "Costco"). At any of them that's in
+/// The stores I shop at for one list ("Fresh-Mart", "Costco"). At any of them that's in
 /// My places, the whole list comes up. Nothing is added to My places unless I tap
 /// "Add to My places" myself.
 struct ListStoresSheet: View {
@@ -43,7 +43,7 @@ struct ListStoresSheet: View {
                     HStack(spacing: 12) {
                         Image(systemName: "plus.circle.fill")
                             .foregroundStyle(Theme.primary)
-                        TextField("Add a store (H-E-B, Costco…)", text: $newStore)
+                        TextField("Add a store (Fresh-Mart, Costco…)", text: $newStore)
                             .textInputAutocapitalization(.words)
                             .focused($typing)
                             .submitLabel(.done)
@@ -94,7 +94,7 @@ struct ListStoresSheet: View {
         .tint(Theme.primary)
     }
 
-    /// "H-E-B ✓ noticed" or "Costco · Add to My places".
+    /// "Fresh-Mart ✓ noticed" or "Costco · Add to My places".
     private func storeRow(_ name: String) -> some View {
         let tagged = places.contains { Visits.matches($0, store: name) }
         return HStack(spacing: 12) {

@@ -3,33 +3,33 @@ import XCTest
 @testable import Wait
 
 final class DiscoverTests: XCTestCase {
-    private let here = CLLocation(latitude: 30.2672, longitude: -97.7431)
+    private let here = CLLocation(latitude: 30.2672, longitude: -87.7431)
 
     private func place(_ name: String, north km: Double, kind: String = "restaurant") -> Place {
-        Place(name: name, address: "Main St", latitude: 30.2672 + km / 111, longitude: -97.7431, category: kind)
+        Place(name: name, address: "Main St", latitude: 30.2672 + km / 111, longitude: -87.7431, category: kind)
     }
 
     func testNewPlacesNearestFirstWithoutOnesOnMyLists() {
-        var lucias = ListEntry(listId: "l", text: "Lucia's")
-        lucias.place = place("Lucía's Café", north: 1)
-        let ramen = ListEntry(listId: "l", text: "Ramen Ishida")
+        var marlowes = ListEntry(listId: "l", text: "Marlowe's")
+        marlowes.place = place("Renée's Café", north: 1)
+        let ramen = ListEntry(listId: "l", text: "Ramen Kiko")
         let found = Discover.pick([
             place("Far Fish", north: 5),
-            place("Lucía's Café", north: 1),  // on my list (same spot)
-            place("Ramen Ishida", north: 2),  // on my list (by name)
+            place("Renée's Café", north: 1),  // on my list (same spot)
+            place("Ramen Kiko", north: 2),  // on my list (by name)
             place("Near Fish", north: 0.5),
             place("Near Fish", north: 0.5),   // twice from Maps
             place("Another City Oyster", north: 80),  // too far
-        ], around: here, known: [lucias, ramen])
+        ], around: here, known: [marlowes, ramen])
 
         XCTAssertEqual(found.map(\.place.name), ["Near Fish", "Far Fish"])
         XCTAssertEqual(found.first?.meters ?? 0, 500, accuracy: 30)
     }
 
     func testNamesCompareLoosely() {
-        XCTAssertEqual(Discover.normalized("Lucía's  Café!"), "lucias cafe")
-        XCTAssertTrue(Discover.isKnown(place("Los Mariscos Seafood", north: 3),
-                                       known: [ListEntry(listId: "l", text: "Los Mariscos")]))
+        XCTAssertEqual(Discover.normalized("Renée's  Café!"), "marlowes cafe")
+        XCTAssertTrue(Discover.isKnown(place("Blue Harbor Seafood", north: 3),
+                                       known: [ListEntry(listId: "l", text: "Blue Harbor")]))
         XCTAssertFalse(Discover.isKnown(place("Bar", north: 3), known: [ListEntry(listId: "l", text: "Ba")]))
     }
 
@@ -42,14 +42,14 @@ final class DiscoverTests: XCTestCase {
         XCTAssertEqual(Discover.saveList(for: spot, lists: [groceries, favorites])?.id, favorites.id)
         XCTAssertNil(Discover.saveList(for: spot, lists: [groceries]))
         XCTAssertEqual(Discover.newListName(for: spot), "Restaurants to try")
-        XCTAssertEqual(Discover.newListName(for: place("Zilker", north: 1, kind: "park")), "Places to go")
+        XCTAssertEqual(Discover.newListName(for: place("Riverside", north: 1, kind: "park")), "Places to go")
     }
 
     func testIdeasFitTheHourAndWhatILove() {
         let memories = [
             Memory(text: "Loves seafood", category: .likes),
-            Memory(text: "Loves the chilaquiles at Lucia's", category: .likes),  // too specific
-            Memory(text: "Ana is their sister", category: .people),
+            Memory(text: "Loves the chilaquiles at Marlowe's", category: .likes),  // too specific
+            Memory(text: "Maya is their sister", category: .people),
         ]
         let morning = Discover.ideas(memories: memories, now: TestClock.date(2026, 12, 9, 9), calendar: TestClock.calendar)
         XCTAssertEqual(morning, ["Seafood", "Brunch", "Coffee", "Bakery"])
@@ -60,7 +60,7 @@ final class DiscoverTests: XCTestCase {
     func testChatSearchGoesWithTheNewPlan() {
         let plan = CaptureService.Plan(
             actions: [CaptureAction(type: .create, item: CapturedItem(
-                title: "Dinner with Angel", kind: "plan", importance: "nice", firmness: "flexible",
+                title: "Dinner with Sam", kind: "plan", importance: "nice", firmness: "flexible",
                 precision: "partOfDay", date: "2026-12-11", time: "", endDate: "", endTime: "",
                 partOfDay: "evening", waitingOn: "", note: ""))],
             summary: "", question: "",

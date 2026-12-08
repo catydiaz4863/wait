@@ -178,7 +178,7 @@ struct MyPlaceEditor: View {
                             .onChange(of: emoji) { _, typed in
                                 if typed.count > 1, let last = typed.last { emoji = String(last) }
                             }
-                        TextField("Gym, Target on Lamar…", text: $name)
+                        TextField("Gym, Target on Maple…", text: $name)
                     }
                 }
 

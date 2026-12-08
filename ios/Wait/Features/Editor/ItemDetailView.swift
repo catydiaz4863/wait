@@ -334,8 +334,8 @@ private struct PlaceRow: View {
     let place: Place?
     let location: String?
 
-    /// "Gold's Gym" over "1001 N Jackson Rd, McAllen"; just the address when the
-    /// place is a street address itself (no "1001 N Jackson Rd" twice).
+    /// "Summit Gym" over "200 Oak Ave, Riverton"; just the address when the
+    /// place is a street address itself (no "200 Oak Ave" twice).
     private var name: String {
         guard let place else { return location ?? "" }
         return place.address.localizedCaseInsensitiveContains(place.name) ? place.label : place.name

@@ -228,7 +228,7 @@ struct PlaceField: View {
     let prompt: String
     @Binding var text: String
     @Binding var place: Place?
-    /// What the row says once a place is picked: "Los Mariscos, 123 Main St" (standard)
+    /// What the row says once a place is picked: "Blue Harbor, 123 Main St" (standard)
     /// or just the name ("Target", for where to buy things).
     var fill: (Place) -> String = { $0.label }
 

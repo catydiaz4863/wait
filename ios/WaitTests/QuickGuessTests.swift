@@ -5,7 +5,7 @@ import XCTest
 /// Apple's detector ("next Friday", "Dec 12") is checked by hand in the app.
 final class QuickGuessTests: XCTestCase {
     func testMoney() {
-        let guess = QuickGuess.guess("Pay Hannah back $40")
+        let guess = QuickGuess.guess("Pay Priya back $40")
         XCTAssertEqual(guess.kind, .money)
         XCTAssertEqual(guess.importance, .must)
     }
@@ -16,7 +16,7 @@ final class QuickGuessTests: XCTestCase {
     }
 
     func testPlans() {
-        XCTAssertEqual(QuickGuess.guessKind("brunch with ana"), .plan)
+        XCTAssertEqual(QuickGuess.guessKind("brunch with maya"), .plan)
         XCTAssertEqual(QuickGuess.guessKind("photoshoot in january"), .plan)
         XCTAssertNil(QuickGuess.guessKind("buy clothes"))
     }
@@ -24,7 +24,7 @@ final class QuickGuessTests: XCTestCase {
     func testFirmness() {
         XCTAssertEqual(QuickGuess.guessFirmness("concert tickets saturday"), .locked)
         XCTAssertEqual(QuickGuess.guessFirmness("we might do dinner"), .tentative)
-        XCTAssertNil(QuickGuess.guessFirmness("dinner with ana"))
+        XCTAssertNil(QuickGuess.guessFirmness("dinner with maya"))
     }
 
     func testImportance() {
@@ -106,7 +106,7 @@ final class QuickGuessTests: XCTestCase {
     }
 
     func testNoTimeMeansNoGuess() {
-        XCTAssertNil(when("pay hannah back"))
+        XCTAssertNil(when("pay priya back"))
         XCTAssertNil(when("wash the dishes"))
     }
 }

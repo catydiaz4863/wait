@@ -2,7 +2,7 @@ import Foundation
 
 /// Human-readable labels for items: content first, short enough for one line.
 enum ItemFormat {
-    /// e.g. "Since Tue · Must", "11:00 AM · Maybe", "Sat – Sun", "Waiting on Hannah".
+    /// e.g. "Since Tue · Must", "11:00 AM · Maybe", "Sat – Sun", "Waiting on Priya".
     static func meta(for item: Item, now: Date, showsDay: Bool, calendar: Calendar = .current) -> String? {
         var parts: [String] = []
 

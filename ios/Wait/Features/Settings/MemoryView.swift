@@ -89,7 +89,7 @@ struct MemoryView: View {
 
             if store.memories.isEmpty {
                 Section {
-                    Text("Nothing yet. Tell the chat things like \"Ana is my sister\" or \"I work 9 to 5\", or add them here.")
+                    Text("Nothing yet. Tell the chat things like \"Maya is my sister\" or \"I work 9 to 5\", or add them here.")
                         .foregroundStyle(Theme.secondaryText)
                 }
             }
@@ -167,7 +167,7 @@ private struct MemoryEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("e.g. Ana is my sister", text: $memory.text, axis: .vertical)
+                TextField("e.g. Maya is my sister", text: $memory.text, axis: .vertical)
                 Picker("Kind", selection: $memory.category) {
                     ForEach(Memory.Category.allCases, id: \.self) { category in
                         Label(category.title, systemImage: category.symbol).tag(category)

@@ -32,7 +32,7 @@ function action(fields: Partial<Action> = {}): Action {
 
 function existing(fields: Partial<ExistingItem> = {}): ExistingItem {
   return {
-    ref: "i1", title: "Brunch with Ana", kind: "plan", importance: "must", firmness: "locked", status: "open",
+    ref: "i1", title: "Brunch with Maya", kind: "plan", importance: "must", firmness: "locked", status: "open",
     precision: "exact", date: "2026-12-12", time: "11:00", endDate: "", endTime: "", partOfDay: "",
     waitingOn: "", location: "", people: [], repeats: { ...NEVER }, dueDate: "", dueTime: "", area: "personal",
     ...fields,
@@ -56,10 +56,10 @@ group("normalize", () => {
   });
 
   it("only plans keep firmness and only loops keep who they wait on", () => {
-    const task = normalize(action({ firmness: "locked", waitingOn: "Hannah" }));
+    const task = normalize(action({ firmness: "locked", waitingOn: "Priya" }));
     expect(task).toMatchObject({ firmness: "flexible", waitingOn: "" });
-    const loop = normalize(action({ kind: "loop", waitingOn: "Hannah" }));
-    expect(loop.waitingOn).toBe("Hannah");
+    const loop = normalize(action({ kind: "loop", waitingOn: "Priya" }));
+    expect(loop.waitingOn).toBe("Priya");
   });
 
   it("keeps minutes for to-dos only, between 0 and 240", () => {
@@ -68,7 +68,7 @@ group("normalize", () => {
   });
 
   it("trims and dedupes people", () => {
-    expect(normalize(action({ people: [" Ana ", "Ana", "", "Mike"] })).people).toEqual(["Ana", "Mike"]);
+    expect(normalize(action({ people: [" Maya ", "Maya", "", "Leo"] })).people).toEqual(["Maya", "Leo"]);
   });
 
   group("deadlines", () => {
@@ -129,13 +129,13 @@ group("cleanActions", () => {
 
 group("describe", () => {
   it("is one line with what matters", () => {
-    const line = describe(existing({ location: "Lucia's", people: ["Ana"] }));
-    expect(line).toBe("i1 | plan | Brunch with Ana | Sat 2026-12-12 11:00 | must | locked | at Lucia's | with Ana");
+    const line = describe(existing({ location: "Marlowe's", people: ["Maya"] }));
+    expect(line).toBe("i1 | plan | Brunch with Maya | Sat 2026-12-12 11:00 | must | locked | at Marlowe's | with Maya");
   });
 
   it("shows due dates and non-personal areas", () => {
     const line = describe(existing({
-      kind: "task", title: "Pharm: quiz", precision: "none", date: "", time: "",
+      kind: "task", title: "Bio: quiz", precision: "none", date: "", time: "",
       dueDate: "2026-12-13", dueTime: "23:59", area: "school",
     }));
     expect(line).toContain("due 2026-12-13 23:59");
@@ -148,7 +148,7 @@ const lists: ExistingList[] = [
     { ref: "e1", text: "Eggs", store: "", note: "", type: "", been: false, loved: false },
   ] },
   { ref: "l2", name: "Restaurants to try", kind: "places", entries: [
-    { ref: "e2", text: "Lucia's", store: "", note: "", type: "café", been: false, loved: true },
+    { ref: "e2", text: "Marlowe's", store: "", note: "", type: "café", been: false, loved: true },
   ] },
 ];
 
@@ -178,8 +178,8 @@ group("cleanListActions", () => {
   });
 
   it("loving a place that isn't on a list adds it", () => {
-    const out = cleanListActions([list({ type: "love", listRef: "l2", entryRef: "e99", text: "Ramen Ishida" })], lists);
-    expect(out[0]).toMatchObject({ type: "love", entryRef: "", listRef: "l2", text: "Ramen Ishida" });
+    const out = cleanListActions([list({ type: "love", listRef: "l2", entryRef: "e99", text: "Ramen Kiko" })], lists);
+    expect(out[0]).toMatchObject({ type: "love", entryRef: "", listRef: "l2", text: "Ramen Kiko" });
   });
 });
 
@@ -202,11 +202,11 @@ group("cleanHabitChecks", () => {
 group("cleanMemories", () => {
   it("skips what's already known and empty ones, and forgets only real refs", () => {
     const out = cleanMemories(
-      [{ text: "  Ana is  their sister ", category: "people" }, { text: "Loves tacos", category: "likes" }, { text: " ", category: "other" }],
+      [{ text: "  Maya is  their sister ", category: "people" }, { text: "Loves tacos", category: "likes" }, { text: " ", category: "other" }],
       ["m1", "m9"],
       [{ ref: "m1", text: "Old fact", category: "other" }, { ref: "m2", text: "loves tacos", category: "likes" }],
     );
-    expect(out.remember).toEqual([{ text: "Ana is their sister", category: "people" }]);
+    expect(out.remember).toEqual([{ text: "Maya is their sister", category: "people" }]);
     expect(out.forget).toEqual(["m1"]);
   });
 });

@@ -8,7 +8,7 @@ enum MapLinks {
         var name: String?
         var latitude: Double?
         var longitude: Double?
-        /// An address or name to look up when there's no spot ("123 Main St, Austin").
+        /// An address or name to look up when there's no spot ("123 Main St, Riverton").
         var query: String?
 
         var hasSpot: Bool { latitude != nil && longitude != nil }
@@ -64,7 +64,7 @@ enum MapLinks {
         return host == "maps.apple.com" || host == "maps.apple"
     }
 
-    /// ?ll=30.26,-97.74&q=Los+Mariscos · ?coordinate=…&name=… · ?address=… · ?daddr=…
+    /// ?ll=30.26,-87.74&q=Blue+Harbor · ?coordinate=…&name=… · ?address=… · ?daddr=…
     private static func apple(_ url: URL) -> Found {
         let items = queryItems(url)
         var found = Found()
@@ -90,7 +90,7 @@ enum MapLinks {
         return isGoogleHost && (host.hasPrefix("maps.") || url.path().hasPrefix("/maps"))
     }
 
-    /// /maps/place/Los+Mariscos/@30.26,-97.74,17z/data=…!3d30.2672!4d-97.7431 · ?q=… · ?query=…
+    /// /maps/place/Blue+Harbor/@30.26,-87.74,17z/data=…!3d30.2672!4d-87.7431 · ?q=… · ?query=…
     private static func google(_ url: URL) -> Found {
         var found = Found()
         let text = url.absoluteString.removingPercentEncoding ?? url.absoluteString
@@ -132,7 +132,7 @@ enum MapLinks {
         return items
     }
 
-    /// "30.2672,-97.7431" (spaces and a zoom like ",17z" allowed after it).
+    /// "30.2672,-87.7431" (spaces and a zoom like ",17z" allowed after it).
     static func coordinates(_ text: String) -> (Double, Double)? {
         let parts = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         guard parts.count >= 2, let lat = Double(parts[0]), let lon = Double(parts[1]),

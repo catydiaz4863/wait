@@ -4,7 +4,7 @@ import Foundation
 /// get them done before it, so nothing starts two hours before midnight.
 ///
 /// - The deadline item keeps its due date and stays undated (it's in "Due soon").
-/// - Sessions are ordinary to-dos with a time ("Work on: Pharm homework"), booked in
+/// - Sessions are ordinary to-dos with a time ("Work on: Bio homework"), booked in
 ///   free time on the days before the due day, spread out when there's room, never
 ///   the due night itself unless there's no other day. I can move or skip any of them.
 /// - Finishing (or dropping) the deadline drops the sessions still open.
@@ -16,7 +16,7 @@ enum Deadlines {
     /// How far before the due date the first session may go.
     static let maxDaysBefore = 14
 
-    /// "Work on: Pharm homework"
+    /// "Work on: Bio homework"
     static func sessionTitle(for deadline: Item) -> String {
         "Work on: \(deadline.title)"
     }
@@ -117,7 +117,7 @@ enum Deadlines {
         return "in \(days) days"
     }
 
-    /// "Booked 2 work sessions for Pharm quiz: Wed 7 PM, Fri 6 PM. Tap one to move it."
+    /// "Booked 2 work sessions for Bio quiz: Wed 7 PM, Fri 6 PM. Tap one to move it."
     static func bookedLine(_ sessions: [Item], deadline: Item?, now: Date, calendar: Calendar) -> String {
         let times = sessions.compactMap(\.startAt).sorted().map { start in
             day(start, now: now, calendar: calendar) + " " + start.formatted(date: .omitted, time: .shortened)

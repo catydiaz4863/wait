@@ -16,7 +16,7 @@ struct SpikeItem: Identifiable, Codable, Equatable {
     static let sampleTitles = [
         "Call landlord about the house",
         "Buy clothes",
-        "Pay Hannah back $40",
+        "Pay Priya back $40",
         "Gym today?",
     ]
 }

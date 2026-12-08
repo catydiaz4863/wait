@@ -15,7 +15,7 @@ final class LayoutLogicTests: XCTestCase {
             ("gym a las 7 de la mañana", "Gym"),
             ("dinner tomorrow at 8", "Dinner"),
             ("ugh, i have to finish the essay in 2 hours", "Finish the essay"),
-            ("Pay Hannah back $40 this weekend", "Pay Hannah back $40"),
+            ("Pay Priya back $40 this weekend", "Pay Priya back $40"),
             ("lavar los platos en media hora", "Lavar los platos"),
         ]
         for (typed, expected) in cases {

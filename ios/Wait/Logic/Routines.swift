@@ -3,8 +3,8 @@ import Foundation
 /// Habits of mine wait. picks up from what I've done (done plans and to-dos, which
 /// the evening debrief marks too). No location history: only my own schedule.
 ///
-/// - "After dinner with Angel, you usually go for drinks" (one thing, then another, same day)
-/// - "Brunch with Ana happens about every 2 weeks" (a plan that comes back on its own)
+/// - "After dinner with Sam, you usually go for drinks" (one thing, then another, same day)
+/// - "Brunch with Maya happens about every 2 weeks" (a plan that comes back on its own)
 /// - "You usually do groceries on Sundays" (the same day each time)
 ///
 /// Each becomes an Insight with "Remember it" (a memory the chat can use) and, for
@@ -132,7 +132,7 @@ enum Routines {
         }
     }
 
-    /// Someone who was there most of those times ("Angel").
+    /// Someone who was there most of those times ("Sam").
     static func sharedPerson(_ items: [Item]) -> String? {
         var counts: [String: Int] = [:]
         for item in items { for person in Set(item.people ?? []) { counts[person, default: 0] += 1 } }
@@ -141,7 +141,7 @@ enum Routines {
         return top.key
     }
 
-    // MARK: - "Brunch with Ana every 2 weeks"
+    // MARK: - "Brunch with Maya every 2 weeks"
 
     static func regulars(_ items: [Item], memories: [Memory], now: Date, calendar: Calendar) -> [Patterns.Insight] {
         let plans = happened(items, now: now, calendar: calendar).filter { $0.kind == .plan }
@@ -223,7 +223,7 @@ enum Routines {
 
     // MARK: - Helpers
 
-    /// "Brunch with Ána!" → "brunch with ana"
+    /// "Brunch with Ána!" → "brunch with maya"
     static func normalized(_ text: String) -> String {
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         let spaced = String(folded.map { $0.isLetter || $0.isNumber ? $0 : " " })

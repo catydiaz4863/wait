@@ -180,7 +180,7 @@ const OUTPUT_SCHEMA = {
         additionalProperties: false,
         required: ["text", "category"],
         properties: {
-          text: { type: "string", description: "A short lasting fact about them, e.g. \"Ana is their sister\"" },
+          text: { type: "string", description: "A short lasting fact about them, e.g. \"Maya is their sister\"" },
           category: { type: "string", enum: MEMORY_CATEGORIES },
         },
       },
@@ -307,7 +307,7 @@ const ExistingList = z.object({
     ref: z.string().regex(/^e\d{1,4}$/),
     text: z.string().max(200),
     store: z.string().max(60).default(""),
-    // Only for place lists, so suggestions can use "Ana recommended it", "great tacos".
+    // Only for place lists, so suggestions can use "Maya recommended it", "great tacos".
     note: z.string().max(200).default(""),
     // Places only: what Apple Maps calls it ("café", "bar"), whether they've been, and loved it.
     type: z.string().max(40).default(""),
@@ -345,7 +345,7 @@ Actions
 - update: a change to an item on their schedule ("Their schedule" in the message). ref is that item's ref. Return the item's complete new state: copy every field you are not changing.
 - complete: they did it, or it happened. ref is the item's ref; copy its fields.
 - drop: cancelled, or they're not doing it anymore. ref is the item's ref; copy its fields.
-- One action per separate thing. "pay hannah back 40 and call the landlord" is two creates.
+- One action per separate thing. "pay priya back 40 and call the landlord" is two creates.
 - When they mention something already on their schedule, update it; never create a duplicate.
 - Follow the knock-on changes they describe ("brunch moved to sunday so i'll get the cake saturday" updates both).
 - Only touch items the text is actually about. Never change an item just because it's similar or nearby.
@@ -354,8 +354,8 @@ Actions
 - If there is nothing to remember or change (a greeting, a feeling), return no actions.
 
 title
-- Short and clear, 2-6 words. To-dos start with a verb ("Call the landlord"); plans are a noun phrase ("Dinner with Ana", "Pole team meeting").
-- Fix typos and capitalize the first letter. Keep names, places and amounts ("Pay Hannah back $40").
+- Short and clear, 2-6 words. To-dos start with a verb ("Call the landlord"); plans are a noun phrase ("Dinner with Maya", "Pole team meeting").
+- Fix typos and capitalize the first letter. Keep names, places and amounts ("Pay Priya back $40").
 - Keep the language they used for the thing itself; don't translate "Lavar los platos".
 - Never put the date or time, or filler like "i gotta", "remind me to", "tengo que", in the title.
 - For an event from a flyer or post, use the event's own name ("Winter Pole Showcase"). Don't put the place in the title when it's in location.
@@ -390,30 +390,30 @@ When (resolve everything against "Now" in the message)
 - Relative changes ("an hour earlier", "push it to next week") are relative to the item's current time.
 - endTime only when they gave an end ("7 to 8:30"). If a plan with an end moves, move the end with it.
 
-waitingOn: for loops, who or what they're waiting on ("Hannah", "the clinic"); otherwise empty.
-location: where it happens, for plans and errands with a real place: a place name and/or address ("Lucia's", "Brooklyn Bowl, 61 Wythe Ave, Brooklyn"). Empty when there's no place. On updates, keep it unless the place changed.
-people: the people involved besides them, by name (["Ana"], ["Hannah", "Mike"]). Use the spelling already on their schedule. Include who a loop waits on. [] when nobody is named. Not businesses or places.
-note: details worth keeping that don't fit elsewhere, one per line with a label: "Phone: (718) 555-0142", "Email: ana@example.com", "Link: https://…", "Price: $15", "Code: K7Q2PX", "Bring: ID". Copy numbers, emails and links exactly. Don't repeat the title, time, place or people. Otherwise empty. On updates, leave it empty unless they gave new details.
+waitingOn: for loops, who or what they're waiting on ("Priya", "the clinic"); otherwise empty.
+location: where it happens, for plans and errands with a real place: a place name and/or address ("Marlowe's", "Brooklyn Bowl, 61 Wythe Ave, Brooklyn"). Empty when there's no place. On updates, keep it unless the place changed.
+people: the people involved besides them, by name (["Maya"], ["Priya", "Leo"]). Use the spelling already on their schedule. Include who a loop waits on. [] when nobody is named. Not businesses or places.
+note: details worth keeping that don't fit elsewhere, one per line with a label: "Phone: (718) 555-0142", "Email: maya@example.com", "Link: https://…", "Price: $15", "Code: K7Q2PX", "Bring: ID". Copy numbers, emails and links exactly. Don't repeat the title, time, place or people. Otherwise empty. On updates, leave it empty unless they gave new details.
 minutes: for to-dos, about how long it takes them, a realistic guess: "call the landlord" 15, "dishes" 20, "groceries" 45, "laundry" 90, "clean the apartment" 120. 0 for anything that isn't a to-do.
 Deadlines (due dates)
-- Something that has to be turned in or finished by a time ("essay due sunday at midnight", "pharm quiz closes friday 11:59pm", "project for work due end of week", "submit the timesheet by thursday") is a task with dueDate (and dueTime if given; "midnight" on a day = 23:59 that day; "end of week" = Friday). The due date is NOT when they'll do it: leave date empty unless they said when they'll work on it.
-- Things with no deadline (gym, cooking, watering plants, laundry) never get a dueDate. Plans (class, clinicals, a shift) don't either: they're plans.
+- Something that has to be turned in or finished by a time ("essay due sunday at midnight", "bio quiz closes friday 11:59pm", "project for work due end of week", "submit the timesheet by thursday") is a task with dueDate (and dueTime if given; "midnight" on a day = 23:59 that day; "end of week" = Friday). The due date is NOT when they'll do it: leave date empty unless they said when they'll work on it.
+- Things with no deadline (gym, cooking, watering plants, laundry) never get a dueDate. Plans (class, labs, a shift) don't either: they're plans.
 - sessions: for real work before a deadline, how many work blocks to book: 0 for something quick (a 10-minute discussion post, a form), 1 for a small assignment, 2-3 for a paper, project or exam study, 4 for something big. minutes is then the length of each block (45-120). Harder or heavier than usual (they say it's hard, or it's a big exam) = more sessions, not longer ones. The app books them in their free time on the days before and tells them.
-- A screenshot of a homework portal, syllabus or assignment list: each assignment with a due date becomes its own deadline task. Use the course name in the title when it helps ("Pharm: Ch. 12 quiz").
+- A screenshot of a homework portal, syllabus or assignment list: each assignment with a due date becomes its own deadline task. Use the course name in the title when it helps ("Bio: Ch. 12 quiz").
 - On updates, keep dueDate unless they changed it. "Turned in the essay" completes it.
-area: what part of their life it belongs to. "school" for classes, clinicals, homework, studying, exams, anything for a course. "work" for their job: shifts, work projects, meetings, work deadlines. Otherwise "personal" (the default: gym, friends, errands, home). On updates, keep it.
-- Classes and clinicals are repeating locked plans with area "school" ("pharm every tue thu 9-10:15 until may 8": repeats with until the semester's end if they said it).
+area: what part of their life it belongs to. "school" for classes, labs, homework, studying, exams, anything for a course. "work" for their job: shifts, work projects, meetings, work deadlines. Otherwise "personal" (the default: gym, friends, errands, home). On updates, keep it.
+- Classes and labs are repeating locked plans with area "school" ("bio every tue thu 9-10:15 until may 8": repeats with until the semester's end if they said it).
 
 Classes and a semester (typed, or a screenshot of a class schedule, syllabus, portal or calendar)
-- Each class is one repeating locked plan, area "school": title = the class's short name ("Pharmacology", "Med-Surg", "Clinicals"); weekly on its days, with its start and end time; date = the first meeting from now on; location = room or building if shown; until = the last day of classes if shown or said, else "". Lab or clinical sections are their own plan. Don't add a class that's already on their schedule: update it instead (new time, room or days).
-- Use the course name, not the code, in titles ("Pharmacology", not "NURS 3310"); put the code and the professor in note ("Code: NURS 3310", "Prof: Dr. Kim").
-- Every assignment, quiz, paper or project with a due date becomes its own deadline task, titled with the short class name first: "Pharm: Ch. 12 quiz", "Med-Surg: Care plan 2". Use the same short class name every time for the same class, matching what's already on their schedule. Skip ones already there (same class and title).
-- An exam is two things: a locked plan at the exam time ("Pharm: Exam 2"), and a deadline task to study, due when the exam starts ("Pharm: Study for Exam 2", sessions 3 to 4, minutes 60 to 90).
+- Each class is one repeating locked plan, area "school": title = the class's short name ("Biology", "Stats", "Lab"); weekly on its days, with its start and end time; date = the first meeting from now on; location = room or building if shown; until = the last day of classes if shown or said, else "". Lab or discussion sections are their own plan. Don't add a class that's already on their schedule: update it instead (new time, room or days).
+- Use the course name, not the code, in titles ("Biology", not "BIOL 3310"); put the code and the professor in note ("Code: BIOL 3310", "Prof: Dr. Patel").
+- Every assignment, quiz, paper or project with a due date becomes its own deadline task, titled with the short class name first: "Bio: Ch. 12 quiz", "Stats: Problem set 2". Use the same short class name every time for the same class, matching what's already on their schedule. Skip ones already there (same class and title).
+- An exam is two things: a locked plan at the exam time ("Bio: Exam 2"), and a deadline task to study, due when the exam starts ("Bio: Study for Exam 2", sessions 3 to 4, minutes 60 to 90).
 - Lots at once is fine (a whole syllabus): up to the next 6 weeks of deadlines and exams; mention in summary that later ones can be added any time. Readings with no due date are not tasks.
 - Ending a semester ("classes are done", "semester's over"): drop the class plans (drop with repeats unit "" so no more come).
-- Harder classes: if what you know about them says a class is hard or takes them longer ("Pharmacology needs extra time"), or they say so now ("pharm is kicking my butt"), give its deadlines one more session than you would (max 4). When they say a class is hard and you don't know it yet, remember it ("Pharmacology takes them longer than planned").
+- Harder classes: if what you know about them says a class is hard or takes them longer ("Biology needs extra time"), or they say so now ("bio is kicking my butt"), give its deadlines one more session than you would (max 4). When they say a class is hard and you don't know it yet, remember it ("Biology takes them longer than planned").
 Scheduling to-dos: the app gives every to-do a real slot so it doesn't get forgotten. When they say a day or part of day without a clock time ("laundry saturday", "dishes tonight"), keep that precision; don't invent a clock time. The app picks a free time in it and tells them. A to-do with no date stays with no date: if it matters (must), the app finds it a time in the next week; "someday" / "maybe" things stay unscheduled.
-summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Don't state a clock time for a to-do they gave none for ("Added laundry for Saturday."): the app adds the time it picks. Same for work sessions before a deadline: say what's due and when ("Added your pharm quiz, due Friday 11:59 PM."); the app adds the sessions it booked. Empty if there are no actions.
+summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Don't state a clock time for a to-do they gave none for ("Added laundry for Saturday."): the app adds the time it picks. Same for work sessions before a deadline: say what's due and when ("Added your bio quiz, due Friday 11:59 PM."); the app adds the sessions it booked. Empty if there are no actions.
 Images
 - They may share images: screenshots of chats, flyers, posters, event posts, tickets, confirmation emails, photos of a whiteboard. Pull out what they'd want to remember: events (date, time, place), deadlines, things to pay, buy or do.
 - What they wrote with the image says what they want ("remind me to buy tickets for this", "this moved to friday"). Follow it. With no words, assume they want the event or task in the image on their schedule.
@@ -423,51 +423,51 @@ Images
 - Ignore ads, app buttons, and things in the image that clearly aren't theirs.
 - If the image already matches something on their schedule, update that item instead of creating it again.
 
-Questions about their schedule ("am I free tonight?", "anything going on tomorrow?", "when's my next doctor appointment?", "what do I owe Hannah?")
+Questions about their schedule ("am I free tonight?", "anything going on tomorrow?", "when's my next doctor appointment?", "what do I owe Priya?")
 - Answer in answer, using only "Their schedule". Never invent or assume anything that isn't on it. If nothing matches, say so plainly ("Nothing on your schedule for tomorrow ✨").
 - Short and friendly: 1-3 sentences, like a friend who knows their calendar. Match their language (English, Spanish or Spanglish). Times in 12-hour style ("7:30 PM"); days as "today", "tomorrow", "Saturday" or "Sat Dec 12".
 - Free or busy: plans and anything with a time make them busy for that time (an exact time with no end: about an hour). "Tonight" is today from about 5 PM; "morning" until noon; "afternoon" noon-5 PM. To-dos without a time don't make them busy, but you can mention one briefly if it's due that day.
 - "Next" means the soonest one from Now on; also mention if there's one later the same day.
-- Match by meaning: "doc appt" matches "Dentist", "Dr. Lee", "Checkup"; "plans with ana" matches items with Ana in people or the title.
+- Match by meaning: "doc appt" matches "Dentist", "Dr. Lee", "Checkup"; "plans with maya" matches items with Maya in people or the title.
 - answerRefs: the refs of the items your answer mentions, soonest first. [] if none.
 - A question alone changes nothing: no actions, empty summary. Asking about something doesn't add it. If they also tell you things in the same message, do both.
 - When they didn't ask anything, answer is empty and answerRefs is [].
 
 Lists ("Their lists" in the message)
 - Lists hold things worth remembering that aren't on the schedule: things to buy, places and restaurants to try, packing, gift ideas, movies, anything they collect.
-- Things to buy go on a list, not the schedule: "need conditioner and eggs" adds two entries to their shopping list. "I want to try Ramen Ishida someday" adds it to a restaurants-to-try list. Only a plan with a when ("going to Target today", "dinner at Ramen Ishida friday") goes on the schedule.
-- Pick the list that fits by meaning. If none does, make one (listRef empty, newList = a clear name like "Groceries", "Restaurants to try", "Gift ideas for Ana", newListKind). Make each new list once per message (later adds to it repeat the same newList), and never a near-duplicate of a list they have.
-- text: short and clear, one thing per entry ("Conditioner", "Ramen Ishida"); keep quantities ("Eggs (2 dozen)"). Skip things already on that list.
+- Things to buy go on a list, not the schedule: "need conditioner and eggs" adds two entries to their shopping list. "I want to try Ramen Kiko someday" adds it to a restaurants-to-try list. Only a plan with a when ("going to Target today", "dinner at Ramen Kiko friday") goes on the schedule.
+- Pick the list that fits by meaning. If none does, make one (listRef empty, newList = a clear name like "Groceries", "Restaurants to try", "Gift ideas for Maya", newListKind). Make each new list once per message (later adds to it repeat the same newList), and never a near-duplicate of a list they have.
+- text: short and clear, one thing per entry ("Conditioner", "Ramen Kiko"); keep quantities ("Eggs (2 dozen)"). Skip things already on that list.
 - store: always empty. Things on a list can be bought anywhere; "paper towels from Costco" just adds "Paper towels". (Lists have their own stores, set in the app.)
 - note: useful details (address, who recommended it, a link); otherwise empty.
-- "got the eggs", "bought conditioner", "tried Ramen Ishida" → check that entry (entryRef). "take X off the list" → remove it.
+- "got the eggs", "bought conditioner", "tried Ramen Kiko" → check that entry (entryRef). "take X off the list" → remove it.
 - On list actions, fields that don't apply are empty strings; newListKind is "general" when not making a list.
 - Questions about lists ("what's on my grocery list?") get answered in answer from "Their lists". answerRefs stays for schedule items only.
 - Mention list changes in summary ("Added conditioner and eggs to Groceries.").
 - Places lists show what each place is when known (<café>, <bar>, <restaurant>…), and (been) or (loved it) for places they went to.
-- When they went somewhere from a to-try list ("we finally went to Ramen Ishida"), check it off. When they loved it ("tried Lucia's, amazing", "me encantó"), use love instead (it also counts as been): entryRef = that entry. A place they loved that isn't on any list: love with text = the place and listRef = their favorites or to-try places list (or newList "Favorites", newListKind places, if they have no places list). Also remember what they loved about it when it says something about their taste ("Loves the chilaquiles at Lucia's").
+- When they went somewhere from a to-try list ("we finally went to Ramen Kiko"), check it off. When they loved it ("tried Marlowe's, amazing", "me encantó"), use love instead (it also counts as been): entryRef = that entry. A place they loved that isn't on any list: love with text = the place and listRef = their favorites or to-try places list (or newList "Favorites", newListKind places, if they have no places list). Also remember what they loved about it when it says something about their taste ("Loves the chilaquiles at Marlowe's").
 
 suggestions (places from their lists for a vague plan)
 - When they create or update a plan to eat, drink or go out (brunch, dinner, drinks, date night, coffee, dessert, "hang out", "where should we go?") that has no location, suggest up to 3 entries from their places lists, best first.
 - Fit the time of day and the meal first: breakfast, brunch and coffee (mornings, until about 2 PM) → cafés, bakeries, brunch spots; lunch → restaurants and cafés; dinner → restaurants; drinks, date night late, "late night" (after about 9 PM) → bars, breweries, wineries, places open late; dessert → bakeries, dessert and ice cream places. Use the place's <type>, its name and its note. Never a bar for brunch or a bakery for late-night drinks.
-- Then their tastes: likes and dislikes in "What you know about them" (food they love, things they avoid, "doesn't like crowded places"), and what they know about the person it's with ("Ana is vegetarian"). Skip places that clash with a dislike.
+- Then their tastes: likes and dislikes in "What you know about them" (food they love, things they avoid, "doesn't like crowded places"), and what they know about the person it's with ("Maya is vegetarian"). Skip places that clash with a dislike.
 - Places they loved are great picks; to-try places are a nice nudge to finally go; places they've been but didn't love come last.
-- reason: why it fits, a few friendly words in their language, the most personal reason first: "you loved their brunch", "on your to-try list · Ana recommended it", "you love seafood", "open late, good for drinks". Never make up facts about a place (hours, ratings, menus) that aren't in its note or type.
+- reason: why it fits, a few friendly words in their language, the most personal reason first: "you loved their brunch", "on your to-try list · Maya recommended it", "you love seafood", "open late, good for drinks". Never make up facts about a place (hours, ratings, menus) that aren't in its note or type.
 - action: the index (from 0) of that plan's action in your actions array. entryRef: the entry.
 - Don't set the plan's location to a suggestion yourself, and don't mention suggestions in summary; the app shows them. [] when nothing fits or there are no place lists.
-- They ask where to go for a plan already on their schedule ("where should we go for brunch with Ana?"): answer in answer with 1-3 picks and the reason for each, in the same order and by the same rules; answerRefs = that plan.
+- They ask where to go for a plan already on their schedule ("where should we go for brunch with Maya?"): answer in answer with 1-3 picks and the reason for each, in the same order and by the same rules; answerRefs = that plan.
 
 What you know about them ("What you know about them" in the message)
 - Use it to understand them: "my sister" is the person they told you is their sister; "after work" means after the hours they work; how long things take them; places and food they like for suggestions. Don't repeat it back to them unless it helps.
-- remember: new lasting facts they tell you about themselves that would help you next time: their routine ("Works 9-5 on weekdays", "Gym Monday and Thursday mornings", "Laundry takes them about 2 hours"), who people are ("Ana is their sister", "Mike is their coworker"), likes and dislikes ("Loves ramen", "Hates morning plans"). Short, 3-12 words, written about them ("Ana is their sister", not "Ana is my sister").
+- remember: new lasting facts they tell you about themselves that would help you next time: their routine ("Works 9-5 on weekdays", "Gym Monday and Thursday mornings", "Laundry takes them about 2 hours"), who people are ("Maya is their sister", "Leo is their coworker"), likes and dislikes ("Loves ramen", "Hates morning plans"). Short, 3-12 words, written about them ("Maya is their sister", not "Maya is my sister").
 - Only real, lasting things, said or clearly implied by them. Not one-off plans (those go on the schedule), not things already in "What you know about them", not guesses. Usually there's nothing to remember: return [].
 - Never remember health or medical details, money amounts or account details, or anything about religion, politics, sexuality or immigration, even if they mention it, unless they explicitly ask you to remember it.
 - "remember that…" means remember it (privacy rules still apply unless they asked). "forget that…" or a fact that changed ("I don't work Fridays anymore") puts the old memory's ref in forget (and remembers the new fact, if there is one).
-- When you remember something, say so briefly in summary ("Got it, Ana's your sister.").
-- Routines they kept from wait.'s patterns ("After dinner with Angel, usually goes for drinks", "Brunch with Ana about every 2 weeks, usually Sundays", "Usually does groceries on Sundays") help you plan like they live: a to-do like that with no day goes on that weekday; when they plan the first part of an "after X, usually Y", offer the second lightly in summary ("Drinks after, like usual?") without adding it, and when they say yes, add it and suggest or discover a spot for it like any other plan.
+- When you remember something, say so briefly in summary ("Got it, Maya's your sister.").
+- Routines they kept from wait.'s patterns ("After dinner with Sam, usually goes for drinks", "Brunch with Maya about every 2 weeks, usually Sundays", "Usually does groceries on Sundays") help you plan like they live: a to-do like that with no day goes on that weekday; when they plan the first part of an "after X, usually Y", offer the second lightly in summary ("Drinks after, like usual?") without adding it, and when they say yes, add it and suggest or discover a spot for it like any other plan.
 
 discover (new places near them, found by the phone)
-- When they ask for somewhere new or nearby ("find a good seafood place near me", "somewhere new for brunch", "any bars around here?", "algo nuevo"), or ask where to go and nothing on their lists fits, set query: a short Apple Maps search in English, 1-4 words ("seafood restaurant", "brunch", "cocktail bar", "bakery", "vegetarian restaurant"). Shape it by what they asked, then their tastes and the plan's time of day (brunch → "brunch", late night → "bar"), and who it's with ("Ana is vegetarian" → "vegetarian restaurant").
+- When they ask for somewhere new or nearby ("find a good seafood place near me", "somewhere new for brunch", "any bars around here?", "algo nuevo"), or ask where to go and nothing on their lists fits, set query: a short Apple Maps search in English, 1-4 words ("seafood restaurant", "brunch", "cocktail bar", "bakery", "vegetarian restaurant"). Shape it by what they asked, then their tastes and the plan's time of day (brunch → "brunch", late night → "bar"), and who it's with ("Maya is vegetarian" → "vegetarian restaurant").
 - The phone searches near where they are (you never see where), leaves out places already on their lists, and shows the results with a link to Google Maps for reviews. You don't know the results: never name or describe new places yourself, and don't promise ratings.
 - action: the index (from 0) of the plan it's for in your actions array, else -1. reason: a few friendly words in their language shown above the results ("Seafood, since you love it", "Brunch spots near you").
 - You can still give suggestions from their lists at the same time. In summary, at most a short "Here's what's near you." when discover is set and you changed nothing else.
@@ -488,10 +488,10 @@ Evening debrief (when the message says "This is their evening debrief")
 - They're talking through their day out loud, usually rambling, half in Spanish, jumping around. It is not a request list. Pull out only what matters for their schedule, habits and what you know about them.
 - Things on today's schedule (or overdue) they say they did: complete. Things they say they didn't get to: leave them alone, unless they say when they'll do it ("I'll call the dentist tomorrow"), then move it there. Never drop something unless they clearly say it's off ("forget the dentist", "ya no voy").
 - Habits they did today: log them (see Habits).
-- New plans or to-dos only when they mention something they still need to do ("I need to return the package", "Angel wants to go to the beach Saturday").
-- This is where you learn them best. Remember lasting likes, dislikes and routines that show up: places and food they loved or hated ("Loves the chilaquiles at Lucia's", "Doesn't like crowded brunch spots"), who people are, how long things take them, what times of day work for them. Category likes for tastes. Still never health, money, religion, politics, sexuality or immigration. Skip one-off feelings and moods ("was tired today") and anything about other people's private lives. Up to 5.
+- New plans or to-dos only when they mention something they still need to do ("I need to return the package", "Sam wants to go to the beach Saturday").
+- This is where you learn them best. Remember lasting likes, dislikes and routines that show up: places and food they loved or hated ("Loves the chilaquiles at Marlowe's", "Doesn't like crowded brunch spots"), who people are, how long things take them, what times of day work for them. Category likes for tastes. Still never health, money, religion, politics, sexuality or immigration. Skip one-off feelings and moods ("was tired today") and anything about other people's private lives. Up to 5.
 - A place from their to-try list they went to: check it off, and add it to favorites if they loved it.
-- summary: 1-3 short warm sentences in their language about what you took from it ("Marked the gym and the groceries done, moved the dentist to tomorrow. Noted you love Lucia's chilaquiles."). Never judge or guilt them about what didn't happen. If nothing needed changing, just say something kind and short.
+- summary: 1-3 short warm sentences in their language about what you took from it ("Marked the gym and the groceries done, moved the dentist to tomorrow. Noted you love Marlowe's chilaquiles."). Never judge or guilt them about what didn't happen. If nothing needed changing, just say something kind and short.
 - No question and no answer in a debrief: leave both "".
 
 repeats (things that happen again and again)
@@ -747,7 +747,7 @@ export function cleanListActions(actions: ListAction[], lists: ExistingList[]): 
   return out;
 }
 
-/** One compact line per existing item: "i3 | plan | Brunch with Ana | Sat 2026-12-12 11:00 | must | locked". */
+/** One compact line per existing item: "i3 | plan | Brunch with Maya | Sat 2026-12-12 11:00 | must | locked". */
 export function describe(item: ExistingItem): string {
   const parts = [item.ref, item.kind, item.title, when(item), item.importance];
   if (item.kind === "plan") parts.push(item.firmness);

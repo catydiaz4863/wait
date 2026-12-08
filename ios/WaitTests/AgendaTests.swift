@@ -10,14 +10,14 @@ final class AgendaTests: XCTestCase {
         var loop = Item(title: "Hear back from landlord")
         loop.kind = .loop
         loop.status = .waiting
-        var money = Item(title: "Hannah owes me $25")
+        var money = Item(title: "Priya owes me $25")
         money.kind = .money
         let task = Item(title: "Buy clothes")
 
         let agenda = build([loop, money, task])
 
         XCTAssertEqual(agenda.anytime.map(\.title), ["Buy clothes"])
-        XCTAssertEqual(Set(agenda.waiting.map(\.title)), ["Hear back from landlord", "Hannah owes me $25"])
+        XCTAssertEqual(Set(agenda.waiting.map(\.title)), ["Hear back from landlord", "Priya owes me $25"])
         XCTAssertTrue(agenda.today.isEmpty)
     }
 

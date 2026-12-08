@@ -114,7 +114,7 @@ final class SlottingTests: XCTestCase {
             date: "2026-12-12", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "", note: "",
             minutes: 90)
         var brunch = laundry
-        brunch.title = "Brunch with Ana"
+        brunch.title = "Brunch with Maya"
         brunch.kind = "plan"
         brunch.minutes = 0
         let plan = CaptureService.Plan(

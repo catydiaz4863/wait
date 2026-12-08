@@ -23,7 +23,7 @@ final class PlanLinksTests: XCTestCase {
         XCTAssertTrue(PlanLinks.mentions("Target", in: "Target run"))
         XCTAssertTrue(PlanLinks.mentions("target", in: "go to TARGET after work"))
         XCTAssertFalse(PlanLinks.mentions("Target", in: "targeted ads"))
-        XCTAssertTrue(PlanLinks.mentions("Lucía", in: "dinner at Lucia"))
+        XCTAssertTrue(PlanLinks.mentions("Renée", in: "dinner at Renee"))
     }
 
     func testErrandsAtAStore() {
@@ -44,7 +44,7 @@ final class PlanLinksTests: XCTestCase {
         let shopping = PlanLinks.errands(for: plan("Grocery shopping"), lists: store.lists, entries: store.entries)
         XCTAssertEqual(shopping.first?.entries.map(\.text), ["Eggs"])  // not the Trader Joe's or Target things
 
-        let dinner = PlanLinks.errands(for: plan("Dinner with Ana"), lists: store.lists, entries: store.entries)
+        let dinner = PlanLinks.errands(for: plan("Dinner with Maya"), lists: store.lists, entries: store.entries)
         XCTAssertTrue(dinner.isEmpty)
     }
 
@@ -80,19 +80,19 @@ final class PlanLinksTests: XCTestCase {
 
     func testHowWasItThenFavorites() {
         let toTry = store.createList(name: "Restaurants to try", kind: .places)
-        store.addEntry("Ramen Ishida", to: toTry, note: "late night")
-        var dinner = plan("Dinner", at: "Ramen Ishida")
+        store.addEntry("Ramen Kiko", to: toTry, note: "late night")
+        var dinner = plan("Dinner", at: "Ramen Kiko")
         dinner.status = .done
         dinner.completedAt = TestClock.date(2026, 12, 8, 21)
         store.add(dinner)
 
         let visits = PlanLinks.visits(items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: TestClock.calendar)
-        XCTAssertEqual(visits.map(\.entry.text), ["Ramen Ishida"])
+        XCTAssertEqual(visits.map(\.entry.text), ["Ramen Kiko"])
 
         store.finishVisit(visits[0], loved: true)
         let favorites = store.lists.first { $0.name == "Favorites" }
         XCTAssertEqual(favorites?.kind, .places)
-        XCTAssertEqual(store.entries.filter { $0.listId == favorites?.id }.map(\.text), ["Ramen Ishida"])
+        XCTAssertEqual(store.entries.filter { $0.listId == favorites?.id }.map(\.text), ["Ramen Kiko"])
         XCTAssertEqual(store.entries.first { $0.listId == toTry.id }?.isDone, true)
         XCTAssertTrue(PlanLinks.visits(items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: TestClock.calendar).isEmpty)
     }
@@ -104,7 +104,7 @@ final class PlanLinksTests: XCTestCase {
         XCTAssertEqual(lists.wire.first?.entries.first?.note, "brunch")
 
         let brunch = CapturedItem(
-            title: "Brunch with Ana", kind: "plan", importance: "nice", firmness: "flexible", precision: "exact",
+            title: "Brunch with Maya", kind: "plan", importance: "nice", firmness: "flexible", precision: "exact",
             date: "2026-12-13", time: "11:00", endDate: "", endTime: "", partOfDay: "", waitingOn: "", note: "")
         let capture = CaptureService.Plan(
             actions: [CaptureAction(type: .create, item: brunch)], summary: "", question: "",
@@ -125,26 +125,26 @@ final class PlanLinksTests: XCTestCase {
 
     func testHowWasItWithoutMarkingItDone() {
         let toTry = store.createList(name: "Restaurants to try", kind: .places)
-        store.addEntry("Lucia's", to: toTry)  // typed with a straight apostrophe
-        store.addEntry("Los Mariscos", to: toTry)
-        var dinner = plan("Dinner with Ana", at: "Lucia’s, 12 Bond St")  // curly, from the keyboard
+        store.addEntry("Marlowe's", to: toTry)  // typed with a straight apostrophe
+        store.addEntry("Blue Harbor", to: toTry)
+        var dinner = plan("Dinner with Maya", at: "Marlowe’s, 12 Bond St")  // curly, from the keyboard
         dinner.startAt = TestClock.date(2026, 12, 8, 19)
-        var tacos = plan("Tacos", at: "Los Mariscos")
+        var tacos = plan("Tacos", at: "Blue Harbor")
         tacos.startAt = TestClock.date(2026, 12, 10, 19)  // tomorrow: not yet
         store.add([dinner, tacos])
 
         let visits = PlanLinks.visits(
             items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: TestClock.calendar)
-        XCTAssertEqual(visits.map(\.entry.text), ["Lucia's"])
+        XCTAssertEqual(visits.map(\.entry.text), ["Marlowe's"])
 
         store.finishVisit(visits[0], loved: false)
         XCTAssertEqual(store.items.first { $0.id == dinner.id }?.status, .done)
-        XCTAssertEqual(store.entries.first { $0.text == "Lucia's" }?.isDone, true)
+        XCTAssertEqual(store.entries.first { $0.text == "Marlowe's" }?.isDone, true)
     }
 
     func testPlaceInsideTheEntry() {
-        let dinner = plan("Dinner", at: "Los Mariscos")
-        XCTAssertTrue(PlanLinks.isAt("Los Mariscos (Chelsea Market)", dinner))
-        XCTAssertFalse(PlanLinks.isAt("Ramen Ishida", dinner))
+        let dinner = plan("Dinner", at: "Blue Harbor")
+        XCTAssertTrue(PlanLinks.isAt("Blue Harbor (Chelsea Market)", dinner))
+        XCTAssertFalse(PlanLinks.isAt("Ramen Kiko", dinner))
     }
 }

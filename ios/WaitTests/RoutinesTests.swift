@@ -28,12 +28,12 @@ final class RoutinesTests: XCTestCase {
     // MARK: What a plan is
 
     func testActivitiesFromTitlesAndPlaces() {
-        XCTAssertEqual(Routines.activity(plan("Cena con Angel", 12, 1, 20), calendar: calendar), "dinner")
+        XCTAssertEqual(Routines.activity(plan("Cena con Sam", 12, 1, 20), calendar: calendar), "dinner")
         XCTAssertEqual(Routines.activity(plan("Cocktails", 12, 1, 22), calendar: calendar), "drinks")
-        XCTAssertEqual(Routines.activity(plan("Café with Mike", 12, 1, 9), calendar: calendar), "coffee")
-        var lucias = plan("Lucia's", 12, 1, 10)
-        lucias.place = Place(name: "Lucia's", address: "", latitude: 0, longitude: 0, category: "restaurant")
-        XCTAssertEqual(Routines.activity(lucias, calendar: calendar), "brunch")
+        XCTAssertEqual(Routines.activity(plan("Café with Leo", 12, 1, 9), calendar: calendar), "coffee")
+        var marlowes = plan("Marlowe's", 12, 1, 10)
+        marlowes.place = Place(name: "Marlowe's", address: "", latitude: 0, longitude: 0, category: "restaurant")
+        XCTAssertEqual(Routines.activity(marlowes, calendar: calendar), "brunch")
         XCTAssertNil(Routines.activity(plan("Haircut", 12, 1, 16), calendar: calendar))
     }
 
@@ -41,20 +41,20 @@ final class RoutinesTests: XCTestCase {
 
     func testNoticesDinnerThenDrinks() {
         let items = [
-            plan("Dinner at Los Mariscos", 11, 13, 19, with: ["Angel"]), plan("Drinks", 11, 13, 21, 30, with: ["Angel"]),
-            plan("Dinner with Angel", 11, 20, 19, 30, with: ["Angel"]), plan("Cocktails", 11, 20, 22, with: ["Angel"]),
-            plan("Cena", 12, 4, 20, with: ["Angel"]), plan("Bar", 12, 4, 22, with: ["Angel"]),
-            plan("Dinner with Ana", 12, 6, 19, with: ["Ana"]),  // went home after: 3 of 4 is still most
+            plan("Dinner at Blue Harbor", 11, 13, 19, with: ["Sam"]), plan("Drinks", 11, 13, 21, 30, with: ["Sam"]),
+            plan("Dinner with Sam", 11, 20, 19, 30, with: ["Sam"]), plan("Cocktails", 11, 20, 22, with: ["Sam"]),
+            plan("Cena", 12, 4, 20, with: ["Sam"]), plan("Bar", 12, 4, 22, with: ["Sam"]),
+            plan("Dinner with Maya", 12, 6, 19, with: ["Maya"]),  // went home after: 3 of 4 is still most
         ]
         let insights = Routines.thenUsually(items, memories: [], now: now, calendar: calendar)
-        XCTAssertEqual(insights.map(\.title), ["After dinner with Angel, you usually go for drinks"])
+        XCTAssertEqual(insights.map(\.title), ["After dinner with Sam, you usually go for drinks"])
         XCTAssertEqual(insights.first?.kind,
-                       .learned(memory: "After dinner with Angel, usually goes for drinks", repeatItem: nil, every: nil))
+                       .learned(memory: "After dinner with Sam, usually goes for drinks", repeatItem: nil, every: nil))
         XCTAssertTrue(insights.first?.message.hasPrefix("3 of the last 4") ?? false)
 
         // Twice isn't a pattern yet; and once it's remembered it isn't news.
         XCTAssertTrue(Routines.thenUsually(Array(items.prefix(4)), memories: [], now: now, calendar: calendar).isEmpty)
-        let known = Memory(text: "After dinner with Angel, usually goes for drinks", category: .routine)
+        let known = Memory(text: "After dinner with Sam, usually goes for drinks", category: .routine)
         XCTAssertTrue(Routines.thenUsually(items, memories: [known], now: now, calendar: calendar).isEmpty)
     }
 
@@ -71,16 +71,16 @@ final class RoutinesTests: XCTestCase {
     // MARK: Regulars
 
     func testNoticesABiweeklyPlanAndOffersToRepeatTheNextOne() {
-        let next = plan("Brunch with Ana", 12, 20, 11, status: .open)
+        let next = plan("Brunch with Maya", 12, 20, 11, status: .open)
         let items = [
-            plan("Brunch with Ana", 10, 25, 11), plan("Brunch with Ana", 11, 8, 11, 30),
-            plan("brunch with ana", 11, 22, 11), plan("Brunch with Ana", 12, 6, 10, 30),
+            plan("Brunch with Maya", 10, 25, 11), plan("Brunch with Maya", 11, 8, 11, 30),
+            plan("brunch with maya", 11, 22, 11), plan("Brunch with Maya", 12, 6, 10, 30),
             next,
         ]
         let insights = Routines.regulars(items, memories: [], now: now, calendar: calendar)
-        XCTAssertEqual(insights.map(\.title), ["Brunch with Ana happens about every 2 weeks"])
+        XCTAssertEqual(insights.map(\.title), ["Brunch with Maya happens about every 2 weeks"])
         XCTAssertEqual(insights.first?.kind, .learned(
-            memory: "Brunch with Ana about every 2 weeks, usually Sundays", repeatItem: next, every: 2))
+            memory: "Brunch with Maya about every 2 weeks, usually Sundays", repeatItem: next, every: 2))
     }
 
     func testIrregularPlansAreNotRegulars() {
@@ -129,16 +129,16 @@ final class RoutinesTests: XCTestCase {
         let store = ItemStore(database: try AppDatabase.empty())
         let defaults = UserDefaults(suiteName: "RoutinesTests")!
         defaults.removePersistentDomain(forName: "RoutinesTests")
-        let next = plan("Brunch with Ana", 12, 20, 11, status: .open)
-        store.add([plan("Brunch with Ana", 10, 25, 11), plan("Brunch with Ana", 11, 8, 11),
-                   plan("Brunch with Ana", 11, 22, 11), next])
+        let next = plan("Brunch with Maya", 12, 20, 11, status: .open)
+        store.add([plan("Brunch with Maya", 10, 25, 11), plan("Brunch with Maya", 11, 8, 11),
+                   plan("Brunch with Maya", 11, 22, 11), next])
         let insight = try XCTUnwrap(store.insights(now: now, calendar: calendar, defaults: defaults).first)
 
         store.makeRepeat(insight)
         XCTAssertEqual(store.items.first { $0.id == next.id }?.repeatRule, RepeatRule(every: 2, unit: .week))
 
         store.remember(insight)
-        XCTAssertEqual(store.memories.map(\.text), ["Brunch with Ana about every 2 weeks, usually Sundays"])
+        XCTAssertEqual(store.memories.map(\.text), ["Brunch with Maya about every 2 weeks, usually Sundays"])
         XCTAssertEqual(store.memories.first?.category, .routine)
     }
 }

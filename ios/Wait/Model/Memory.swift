@@ -1,14 +1,14 @@
 import Foundation
 import GRDB
 
-/// Something wait. knows about me: "Ana is my sister", "Works 9-5 on weekdays",
+/// Something wait. knows about me: "Maya is my sister", "Works 9-5 on weekdays",
 /// "Hates mornings". Learned from the chat or added by me; I can read, fix and
 /// delete all of it in Settings. Sent to Claude as context. See docs/PRD.md.
 struct Memory: Identifiable, Equatable, Codable {
     enum Category: String, Codable, CaseIterable {
         /// Work hours, sleep, gym days, how long things take me.
         case routine
-        /// Who's who: "Ana is my sister".
+        /// Who's who: "Maya is my sister".
         case people
         /// Food, places, likes and dislikes.
         case likes

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// "How'd today go?": I talk through my day and wait. takes what matters from it.
 /// It marks done what I did, moves what I said I'd do later, logs habits, and learns
-/// what I like ("Loves Lucia's chilaquiles"). Nothing else is kept: the recording is
+/// what I like ("Loves Marlowe's chilaquiles"). Nothing else is kept: the recording is
 /// deleted once it's written down, and the words themselves aren't saved anywhere.
 struct DebriefView: View {
     @Environment(ItemStore.self) private var store

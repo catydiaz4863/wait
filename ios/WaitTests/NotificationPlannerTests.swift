@@ -42,7 +42,7 @@ final class NotificationPlannerTests: XCTestCase {
     }
 
     func testReminderAndCheckInForExactTimes() {
-        let brunch = exact("Brunch with Ana", day: 10, hour: 11)
+        let brunch = exact("Brunch with Maya", day: 10, hour: 11)
         let notes = plan([brunch]).filter { $0.itemID == brunch.id }
 
         XCTAssertEqual(notes.map(\.kind), [.reminder, .checkIn])
@@ -143,9 +143,9 @@ final class NotificationPlannerTests: XCTestCase {
         var waiting = Item(title: "Photoshoot date")
         waiting.kind = .loop
         waiting.status = .waiting
-        waiting.waitingOn = "Hannah"
+        waiting.waitingOn = "Priya"
         waiting.nextCheckAt = TestClock.date(2026, 12, 12, 12, 30)
-        var money = Item(title: "Pay Hannah back $40")
+        var money = Item(title: "Pay Priya back $40")
         money.kind = .money
         money.nextCheckAt = TestClock.date(2026, 12, 13, 12, 30)
 
@@ -155,7 +155,7 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(notes.map(\.body), [
             "Still on your list.",
             "Still want to do this?",
-            "Still waiting on Hannah?",
+            "Still waiting on Priya?",
             "Still open. Settled yet?",
         ])
     }

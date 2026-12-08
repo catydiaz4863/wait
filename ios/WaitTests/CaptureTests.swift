@@ -56,9 +56,9 @@ final class CaptureTests: XCTestCase {
     }
 
     func testLoopsWaitAndOnlyPlansKeepFirmness() {
-        let loop = map(captured("Photoshoot date", kind: "loop", waitingOn: "Hannah"))
+        let loop = map(captured("Photoshoot date", kind: "loop", waitingOn: "Priya"))
         XCTAssertEqual(loop?.status, .waiting)
-        XCTAssertEqual(loop?.waitingOn, "Hannah")
+        XCTAssertEqual(loop?.waitingOn, "Priya")
 
         XCTAssertEqual(map(captured("Rent", kind: "recurring", firmness: "locked"))?.firmness, .flexible)
         XCTAssertEqual(map(captured("Thing", kind: "weird"))?.kind, .task)
@@ -74,7 +74,7 @@ final class CaptureTests: XCTestCase {
 
     /// Stored, so every use in a test is the same item (same id).
     private let brunch: Item = {
-        var item = Item(title: "Brunch with Ana")
+        var item = Item(title: "Brunch with Maya")
         item.kind = .plan
         item.timePrecision = .exact
         item.startAt = TestClock.date(2026, 12, 12, 11)
@@ -127,7 +127,7 @@ final class CaptureTests: XCTestCase {
 
         let result = CaptureMapper.result(of: plan([
             CaptureAction(type: .update, ref: "i1", item: captured(
-                "Brunch with Ana", kind: "plan", precision: "exact", date: "2026-12-13", time: "11:00", endTime: "13:00")),
+                "Brunch with Maya", kind: "plan", precision: "exact", date: "2026-12-13", time: "11:00", endTime: "13:00")),
             CaptureAction(type: .update, ref: "i2", item: CapturedItem(
                 title: "Pick up the cake", kind: "task", importance: "must", firmness: "flexible", precision: "day",
                 date: "2026-12-11", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "", note: "")),
@@ -166,8 +166,8 @@ final class CaptureTests: XCTestCase {
             CaptureAction(type: .update, ref: "i1", item: captured(
                 "Wash the dishes", precision: "exact", date: "2026-12-05", time: "15:03")),
             CaptureAction(type: .complete, ref: "i2", item: captured("Call the landlord")),
-            CaptureAction(type: .drop, ref: "i3", item: captured("Brunch with Ana", kind: "plan")),
-            CaptureAction(type: .complete, ref: "i3", item: captured("Brunch with Ana", kind: "plan")),
+            CaptureAction(type: .drop, ref: "i3", item: captured("Brunch with Maya", kind: "plan")),
+            CaptureAction(type: .complete, ref: "i3", item: captured("Brunch with Maya", kind: "plan")),
         ]), context: context, now: now, calendar: calendar)
 
         XCTAssertEqual(result.changes.map(\.kind), [.completed, .dropped])  // no-op skipped; one change per item
@@ -179,11 +179,11 @@ final class CaptureTests: XCTestCase {
 
     func testUpdatingIntoALoopWaits() {
         let change = CaptureMapper.change(
-            CaptureAction(type: .update, ref: "i1", item: captured("Hear back from Ana", kind: "loop", waitingOn: "Ana")),
-            to: Item(title: "Ask Ana"), now: Date(), calendar: calendar)
+            CaptureAction(type: .update, ref: "i1", item: captured("Hear back from Maya", kind: "loop", waitingOn: "Maya")),
+            to: Item(title: "Ask Maya"), now: Date(), calendar: calendar)
         XCTAssertEqual(change?.kind, .edited)
         XCTAssertEqual(change?.after.status, .waiting)
-        XCTAssertEqual(change?.after.waitingOn, "Ana")
+        XCTAssertEqual(change?.after.waitingOn, "Maya")
     }
 
     func testDecodesActions() throws {
@@ -228,40 +228,40 @@ final class CaptureTests: XCTestCase {
     // MARK: - Places, people, details
 
     func testPlacesAndPeopleComeThrough() {
-        var event = captured("Lucia's birthday dinner", kind: "plan", precision: "exact", date: "2026-12-11", time: "20:00")
+        var event = captured("Nora's birthday dinner", kind: "plan", precision: "exact", date: "2026-12-11", time: "20:00")
         event.location = " Casa Mono, 52 Irving Pl "
-        event.people = ["Lucia", " Mike", "lucia", ""]
+        event.people = ["Nora", " Leo", "nora", ""]
         let item = map(event)
         XCTAssertEqual(item?.location, "Casa Mono, 52 Irving Pl")
-        XCTAssertEqual(item?.people, ["Lucia", "Mike"])
+        XCTAssertEqual(item?.people, ["Nora", "Leo"])
 
         let back = CaptureMapper.captured(from: item!, calendar: calendar)
         XCTAssertEqual(back.location, "Casa Mono, 52 Irving Pl")
-        XCTAssertEqual(back.people, ["Lucia", "Mike"])
+        XCTAssertEqual(back.people, ["Nora", "Leo"])
         XCTAssertNil(map(captured("Call mom"))?.people)
     }
 
     func testAnUpdateNeverWipesMyPlaceOrPeople() {
         var dinner = brunch
-        dinner.location = "Lucia's"
-        dinner.people = ["Ana"]
+        dinner.location = "Marlowe's"
+        dinner.people = ["Maya"]
         let change = CaptureMapper.change(
             CaptureAction(type: .update, ref: "i1", item: captured(
-                "Brunch with Ana", kind: "plan", precision: "exact", date: "2026-12-13", time: "11:00", endTime: "13:00")),
+                "Brunch with Maya", kind: "plan", precision: "exact", date: "2026-12-13", time: "11:00", endTime: "13:00")),
             to: dinner, now: Date(), calendar: calendar)
-        XCTAssertEqual(change?.after.location, "Lucia's")
-        XCTAssertEqual(change?.after.people, ["Ana"])
+        XCTAssertEqual(change?.after.location, "Marlowe's")
+        XCTAssertEqual(change?.after.people, ["Maya"])
         XCTAssertEqual(change?.kind, .rescheduled)
     }
 
     func testFindsTappableDetails() {
         let links = DetailLinks.find(
             location: "Casa Mono, 52 Irving Pl",
-            note: "Phone: (917) 555-0188\nEmail: mike.r@gmail.com\nLink: https://casamononyc.com\nPrice: $45")
+            note: "Phone: (917) 555-0188\nEmail: leo.r@gmail.com\nLink: https://casamononyc.com\nPrice: $45")
         XCTAssertEqual(links.map(\.kind), [.place, .phone, .email, .link])
         XCTAssertEqual(links[0].url.host, "maps.apple.com")
         XCTAssertEqual(links[1].url.absoluteString, "tel:9175550188")
-        XCTAssertEqual(links[2].text, "mike.r@gmail.com")
+        XCTAssertEqual(links[2].text, "leo.r@gmail.com")
         XCTAssertTrue(DetailLinks.find(location: "  ", note: "Bring: ID").isEmpty)
     }
 
@@ -272,14 +272,14 @@ final class CaptureTests: XCTestCase {
         let context = ["i1": brunch, "i2": cake]
         var asked = plan([
             CaptureAction(type: .update, ref: "i1", item: captured(
-                "Brunch with Ana", kind: "plan", precision: "exact", date: "2026-12-12", time: "12:00", endTime: "14:00")),
+                "Brunch with Maya", kind: "plan", precision: "exact", date: "2026-12-12", time: "12:00", endTime: "14:00")),
         ])
-        asked.answer = "Brunch with Ana at 12 PM, then the cake."
+        asked.answer = "Brunch with Maya at 12 PM, then the cake."
         asked.answerRefs = ["i1", "i9", "i2", "i1"]
 
         let result = CaptureMapper.result(of: asked, context: context, now: TestClock.date(2026, 12, 5, 14), calendar: calendar)
-        XCTAssertEqual(result.answer, "Brunch with Ana at 12 PM, then the cake.")
-        XCTAssertEqual(result.answerItems.map(\.title), ["Brunch with Ana", "Pick up the cake"])  // unknown and repeated refs skipped
+        XCTAssertEqual(result.answer, "Brunch with Maya at 12 PM, then the cake.")
+        XCTAssertEqual(result.answerItems.map(\.title), ["Brunch with Maya", "Pick up the cake"])  // unknown and repeated refs skipped
         XCTAssertEqual(result.answerItems.first?.startAt, TestClock.date(2026, 12, 12, 12))  // shows the change just made
     }
 

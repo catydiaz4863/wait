@@ -4,9 +4,9 @@ import Foundation
 /// late, or their work sessions kept getting pushed. Kind, never a grade: it only
 /// ever offers to give a class more time, and I decide. Pure logic, unit-tested.
 ///
-/// - Deadline titles start with the class ("Pharm: Ch. 12 quiz"), so that's the class.
+/// - Deadline titles start with the class ("Bio: Ch. 12 quiz"), so that's the class.
 /// - 2+ rough ones, and at least half of that class's recent deadlines: a Home card,
-///   "Pharm tends to run long. Give it more time?". Remember it saves a memory the chat
+///   "Bio tends to run long. Give it more time?". Remember it saves a memory the chat
 ///   uses to book one more session for that class.
 /// - A class I (or the chat) remembered as hard gets one more nudge, 2 days before.
 enum Effort {
@@ -18,7 +18,7 @@ enum Effort {
         "extra time", "longer", "hard", "difficult", "struggl", "tough", "difícil", "dificil", "más tiempo",
     ]
 
-    /// "Pharm: Ch. 12 quiz" → "Pharm"; "Work on: Pharm: Ch. 12 quiz" → "Pharm". Nil without one.
+    /// "Bio: Ch. 12 quiz" → "Bio"; "Work on: Bio: Ch. 12 quiz" → "Bio". Nil without one.
     static func course(of item: Item) -> String? {
         var title = item.title.trimmingCharacters(in: .whitespaces)
         let prefix = "Work on: "
@@ -57,7 +57,7 @@ enum Effort {
         return out
     }
 
-    /// Whether I already know this class takes longer ("Pharmacology needs extra time").
+    /// Whether I already know this class takes longer ("Biology needs extra time").
     static func isHard(_ course: String, memories: [Memory]) -> Bool {
         memories.contains { memory in
             guard memory.deletedAt == nil else { return false }
@@ -66,7 +66,7 @@ enum Effort {
         }
     }
 
-    /// "Pharm" is mentioned by "Pharmacology" and the other way around.
+    /// "Bio" is mentioned by "Biology" and the other way around.
     static func mentions(_ course: String, in text: String) -> Bool {
         let key = Visits.simplified(course)
         guard key.count >= 3 else { return false }

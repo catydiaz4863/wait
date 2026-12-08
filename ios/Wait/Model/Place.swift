@@ -1,10 +1,10 @@
 import Foundation
 
-/// A real place picked from search: "Los Mariscos" at "123 Main St, Austin".
+/// A real place picked from search: "Blue Harbor" at "123 Main St, Riverton".
 /// Items and list entries keep one next to their plain-text location.
 struct Place: Codable, Equatable {
     var name: String
-    /// "123 Main St, Austin"; empty when search didn't give one.
+    /// "123 Main St, Riverton"; empty when search didn't give one.
     var address: String
     var latitude: Double
     var longitude: Double
@@ -12,7 +12,7 @@ struct Place: Codable, Equatable {
     /// the time of day. Nil: never looked up; "": looked, Maps doesn't say.
     var category: String? = nil
 
-    /// How it reads in an item's "Where": "Los Mariscos, 123 Main St, Austin".
+    /// How it reads in an item's "Where": "Blue Harbor, 123 Main St, Riverton".
     var label: String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -37,7 +37,7 @@ struct Place: Codable, Equatable {
         DetailLinks.googleMapsURL(for: address.isEmpty ? String(format: "%.6f,%.6f", latitude, longitude) : label)
     }
 
-    /// "123 Main St, Austin" from the bits search returns (any can be missing).
+    /// "123 Main St, Riverton" from the bits search returns (any can be missing).
     static func address(number: String?, street: String?, city: String?) -> String {
         let line = [number, street].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")

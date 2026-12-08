@@ -92,8 +92,8 @@ export function withoutPromptEcho(text: string): string {
 
 const SPANGLISH_PROMPT =
   "Okay so mañana tengo dentist a las tres, y después I need to call the landlord. " +
-  "El brunch con Ana se movió para el domingo, so I'll pick up the cake el sábado. " +
-  "Ah, y tengo que pagarle a Hannah los cuarenta dólares.";
+  "El brunch con Maya se movió para el domingo, so I'll pick up the cake el sábado. " +
+  "Ah, y tengo que pagarle a Priya los cuarenta dólares.";
 
 function base64(bytes: Uint8Array): string {
   let binary = "";

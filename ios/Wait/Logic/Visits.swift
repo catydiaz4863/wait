@@ -73,8 +73,8 @@ enum Visits {
         }
     }
 
-    /// Whether one of my places is this store: "H-E-B" matches my "HEB on Lamar" and a
-    /// Maps place called "H-E-B".
+    /// Whether one of my places is this store: "Fresh-Mart" matches my "FreshMart on Maple" and a
+    /// Maps place called "Fresh-Mart".
     static func matches(_ place: MyPlace, store: String) -> Bool {
         let wanted = simplified(store)
         guard !wanted.isEmpty else { return false }
@@ -82,12 +82,12 @@ enum Visits {
             let have = simplified(name)
             guard !have.isEmpty else { return false }
             if have == wanted { return true }
-            // "HEB on Lamar" is H-E-B; but a 1-2 letter name is too short to guess from.
+            // "FreshMart on Maple" is Fresh-Mart; but a 1-2 letter name is too short to guess from.
             return min(have.count, wanted.count) >= 3 && (have.hasPrefix(wanted) || wanted.hasPrefix(have))
         }
     }
 
-    /// "H-E-B": the list's name for this store if one has it, else what I called the place.
+    /// "Fresh-Mart": the list's name for this store if one has it, else what I called the place.
     static func storeName(for place: MyPlace, lists: [ItemList]) -> String {
         lists.lazy.filter { $0.deletedAt == nil }.flatMap { $0.stores ?? [] }
             .first { matches(place, store: $0) } ?? place.store ?? place.name
@@ -103,7 +103,7 @@ enum Visits {
         return habits.first { $0.id == id && $0.deletedAt == nil }
     }
 
-    /// "H-E-B" → "heb", " Target " → "target".
+    /// "Fresh-Mart" → "freshmart", " Target " → "target".
     static func simplified(_ store: String) -> String {
         store.lowercased().filter { $0.isLetter || $0.isNumber }
     }

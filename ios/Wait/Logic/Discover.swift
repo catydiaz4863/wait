@@ -52,7 +52,7 @@ enum Discover {
         }
     }
 
-    /// "Lucía's Café" → "lucias cafe": for comparing names.
+    /// "Renée's Café" → "marlowes cafe": for comparing names.
     static func normalized(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .filter { $0.isLetter || $0.isNumber || $0 == " " }

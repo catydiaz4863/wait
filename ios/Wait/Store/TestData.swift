@@ -48,19 +48,19 @@ enum TestData {
             item("Return library books", setup: onDay(-2)),
             item("Do taxes", must: true),
             item("Fix bike"),
-            item("Pay Hannah back $40", .money, must: true, setup: onDay(2)),
+            item("Pay Priya back $40", .money, must: true, setup: onDay(2)),
             item("Email the school", setup: onDay(3)),
             item("Gym", .plan) { $0.timePrecision = .exact; $0.startAt = at(1, 7); $0.endAt = at(1, 8) },
-            item("Brunch with Ana", .plan) {
+            item("Brunch with Maya", .plan) {
                 $0.timePrecision = .partOfDay
                 $0.startAt = day(4)
                 $0.partOfDay = .morning
-                $0.people = ["Ana"]
+                $0.people = ["Maya"]
             },
             item("Miami trip", .plan) { $0.timePrecision = .range; $0.startAt = day(10); $0.endAt = day(13) },
-            item("Hear back from Mike about the job", .loop) {
+            item("Hear back from Leo about the job", .loop) {
                 $0.status = .waiting
-                $0.waitingOn = "Mike"
+                $0.waitingOn = "Leo"
                 $0.nextCheckAt = day(2)
             },
             item("Buy coffee") {
@@ -74,7 +74,7 @@ enum TestData {
                 $0.status = .done
                 $0.completedAt = calendar.date(byAdding: .hour, value: -3, to: now)
             },
-            item("Reply to Ana's texts") {
+            item("Reply to Maya's texts") {
                 $0.status = .done
                 $0.completedAt = calendar.date(byAdding: .minute, value: -30, to: now)
             },
@@ -94,28 +94,28 @@ enum TestData {
                 $0.repeatRule = RepeatRule(unit: .month)
             },
             // Vague plans with no place: the chat (and these) suggest from my lists.
-            item("Date night with Angel", .plan) {
+            item("Date night with Sam", .plan) {
                 $0.timePrecision = .partOfDay
                 $0.startAt = day(2)
                 $0.partOfDay = .evening
-                $0.people = ["Angel"]
+                $0.people = ["Sam"]
             },
-            item("Coffee with Mike", .plan) {
+            item("Coffee with Leo", .plan) {
                 $0.timePrecision = .partOfDay
                 $0.startAt = day(5)
                 $0.partOfDay = .morning
-                $0.people = ["Mike"]
+                $0.people = ["Leo"]
             },
             item("Haircut", .plan) {
                 $0.timePrecision = .exact
                 $0.startAt = at(3, 16)
                 $0.endAt = at(3, 17)
-                $0.location = "Salon on Congress"
+                $0.location = "Salon on Elm"
             },
-            item("Get a gift for Ana's birthday", setup: onDay(8)),
+            item("Get a gift for Maya's birthday", setup: onDay(8)),
         ]
         // Weeks of history, so Patterns has routines to find: dinner then drinks with
-        // Angel, brunch with Ana every 2 weeks (the next one is above), cleaning on
+        // Sam, brunch with Maya every 2 weeks (the next one is above), cleaning on
         // the same weekday.
         func happened(_ title: String, _ offset: Int, _ hour: Int, _ minute: Int = 0,
                       kind: Item.Kind = .plan, people: [String]? = nil) -> Item {
@@ -132,80 +132,80 @@ enum TestData {
             }
         }
         let history = [
-            happened("Dinner at Los Mariscos", -26, 19, people: ["Angel"]),
-            happened("Drinks at The Night Owl", -26, 21, 30, people: ["Angel"]),
-            happened("Dinner at Pizzeria Nonna", -19, 19, 30, people: ["Angel"]),
-            happened("Cocktails", -19, 22, people: ["Angel"]),
-            happened("Dinner with Angel", -5, 20, people: ["Angel"]),
-            happened("Drinks", -5, 22, people: ["Angel"]),
-            happened("Brunch with Ana", -38, 11, people: ["Ana"]),
-            happened("Brunch with Ana", -24, 11, people: ["Ana"]),
-            happened("Brunch with Ana", -10, 11, 30, people: ["Ana"]),
+            happened("Dinner at Blue Harbor", -26, 19, people: ["Sam"]),
+            happened("Drinks at The Copper Fox", -26, 21, 30, people: ["Sam"]),
+            happened("Dinner at Pizzeria Fiore", -19, 19, 30, people: ["Sam"]),
+            happened("Cocktails", -19, 22, people: ["Sam"]),
+            happened("Dinner with Sam", -5, 20, people: ["Sam"]),
+            happened("Drinks", -5, 22, people: ["Sam"]),
+            happened("Brunch with Maya", -38, 11, people: ["Maya"]),
+            happened("Brunch with Maya", -24, 11, people: ["Maya"]),
+            happened("Brunch with Maya", -10, 11, 30, people: ["Maya"]),
             happened("Clean the apartment", -16, 10, kind: .task),
             happened("Clean the apartment", -9, 11, kind: .task),
             happened("Clean the apartment", -2, 10, kind: .task),
         ]
-        // School and work: classes and clinicals on the calendar, deadlines with work
+        // School and work: classes and labs on the calendar, deadlines with work
         // sessions (one already done), one due tonight and one late. See Deadlines.
         func weekday(_ offset: Int) -> Int { calendar.component(.weekday, from: day(offset)) }
         func due(_ offset: Int, _ hour: Int = 23, _ minute: Int = 59) -> (inout Item) -> Void {
             { $0.dueAt = at(offset, hour, minute) }
         }
-        let quiz = item("Pharm: Ch. 12 quiz", must: true) { due(4)(&$0); $0.area = .school }
+        let quiz = item("Bio: Ch. 12 quiz", must: true) { due(4)(&$0); $0.area = .school }
         let report = item("Quarterly report", must: true) { due(5, 17)(&$0); $0.area = .work }
-        let studyForExam = item("Pharm: Study for Exam 2", must: true) { due(9, 9)(&$0); $0.area = .school }
+        let studyForExam = item("Bio: Study for Exam 2", must: true) { due(9, 9)(&$0); $0.area = .school }
         let school = [
-            item("Pharmacology", .plan) {
+            item("Biology", .plan) {
                 $0.timePrecision = .exact
                 $0.startAt = at(1, 9)
                 $0.endAt = at(1, 10, 15)
                 $0.firmness = .locked
                 $0.area = .school
-                $0.location = "Health Sciences 204"
+                $0.location = "Science Hall 204"
                 $0.repeatRule = RepeatRule(unit: .week, weekdays: [weekday(1), weekday(3)].sorted())
             },
-            item("Clinicals", .plan) {
+            item("Lab", .plan) {
                 $0.timePrecision = .exact
                 $0.startAt = at(2, 7)
                 $0.endAt = at(2, 15)
                 $0.firmness = .locked
                 $0.area = .school
-                $0.location = "St. David's Medical Center"
+                $0.location = "Science Hall 012"
                 $0.repeatRule = RepeatRule(unit: .week)
             },
             quiz,
-            item("Med-Surg: Care plan", must: true) { due(6)(&$0); $0.area = .school },
-            item("Med-Surg: Discussion post", must: true) { due(0)(&$0); $0.area = .school },
-            item("Med-Surg: Lab write-up", must: true) { due(-1)(&$0); $0.area = .school },
-            item("Med-Surg", .plan) {
+            item("Stats: Problem set", must: true) { due(6)(&$0); $0.area = .school },
+            item("Stats: Discussion post", must: true) { due(0)(&$0); $0.area = .school },
+            item("Stats: Lab write-up", must: true) { due(-1)(&$0); $0.area = .school },
+            item("Stats", .plan) {
                 $0.timePrecision = .exact
                 $0.startAt = at(2, 16)
                 $0.endAt = at(2, 18)
                 $0.firmness = .locked
                 $0.area = .school
-                $0.location = "Nursing Building 110"
-                $0.note = "Code: NURS 3320\nProf: Dr. Kim"
+                $0.location = "Math Building 110"
+                $0.note = "Code: STAT 3320\nProf: Dr. Patel"
                 $0.repeatRule = RepeatRule(unit: .week)
             },
             // An exam from the syllabus: the exam itself, and studying for it with sessions.
-            item("Pharm: Exam 2", .plan, must: true) {
+            item("Bio: Exam 2", .plan, must: true) {
                 $0.timePrecision = .exact
                 $0.startAt = at(9, 9)
                 $0.endAt = at(9, 10, 30)
                 $0.firmness = .locked
                 $0.area = .school
-                $0.location = "Health Sciences 204"
+                $0.location = "Science Hall 204"
             },
             studyForExam,
             report,
-            // Two Pharm quizzes turned in late: Home offers to give Pharm more time.
-            item("Pharm: Ch. 10 quiz", must: true) {
+            // Two Bio quizzes turned in late: Home offers to give Bio more time.
+            item("Bio: Ch. 10 quiz", must: true) {
                 due(-12)(&$0)
                 $0.area = .school
                 $0.status = .done
                 $0.completedAt = at(-11, 10)
             },
-            item("Pharm: Ch. 11 quiz", must: true) {
+            item("Bio: Ch. 11 quiz", must: true) {
                 due(-5)(&$0)
                 $0.area = .school
                 $0.status = .done
@@ -256,14 +256,14 @@ enum TestData {
         // At any of these stores the whole list comes up, once the store is in My places
         // (sample data doesn't tag places, so each shows "Add to My places").
         var groceries = store.createList(name: "Groceries", kind: .shopping)
-        groceries.stores = ["H-E-B", "Costco", "Target"]
+        groceries.stores = ["Fresh-Mart", "Costco", "Target"]
         store.update(groceries)
         for text in ["Eggs", "Conditioner", "Oat milk", "Tortillas", "Electrolyte drink", "Dish soap"] {
             _ = store.addEntry(text, to: groceries)
         }
 
         // Places with kinds (from Apple Maps), some been to, some loved: what
-        // suggestions work from. Made-up places around downtown Austin.
+        // suggestions work from. Made-up places around downtown Riverton.
         let restaurants = store.createList(name: "Restaurants to try", kind: .places)
         struct Spot {
             let name, address, kind: String
@@ -273,22 +273,22 @@ enum TestData {
             var loved = false
         }
         let spots = [
-            Spot(name: "Ramen Ishida", address: "401 E 6th St, Austin", kind: "restaurant",
-                 lat: 30.2672, lon: -97.7390, note: "Ana recommended it"),
-            Spot(name: "Lucia's", address: "1200 S Lamar Blvd, Austin", kind: "café",
-                 lat: 30.2545, lon: -97.7638, note: "great brunch, the chilaquiles", been: true, loved: true),
-            Spot(name: "Los Mariscos", address: "2300 E Cesar Chavez St, Austin", kind: "restaurant",
-                 lat: 30.2560, lon: -97.7189, note: "ceviche and aguachile", been: true, loved: true),
-            Spot(name: "The Night Owl", address: "710 Red River St, Austin", kind: "bar",
-                 lat: 30.2690, lon: -97.7360, note: "cocktails, open till 2"),
-            Spot(name: "Sugar Moon Bakery", address: "1806 E 12th St, Austin", kind: "bakery",
-                 lat: 30.2730, lon: -97.7210, note: "conchas"),
-            Spot(name: "Blue Door Coffee", address: "905 W 29th St, Austin", kind: "café",
-                 lat: 30.2950, lon: -97.7470, note: "quiet, good for working"),
-            Spot(name: "Taquería El Güero", address: "3100 S Congress Ave, Austin", kind: "restaurant",
-                 lat: 30.2400, lon: -97.7520, been: true),
-            Spot(name: "Pizzeria Nonna", address: "1500 W Anderson Ln, Austin", kind: "restaurant",
-                 lat: 30.3530, lon: -97.7340, note: "Angel's pick"),
+            Spot(name: "Ramen Kiko", address: "401 E 6th St, Riverton", kind: "restaurant",
+                 lat: 30.2672, lon: -87.7390, note: "Maya recommended it"),
+            Spot(name: "Marlowe's", address: "1200 S Maple Blvd, Riverton", kind: "café",
+                 lat: 30.2545, lon: -87.7638, note: "great brunch, the chilaquiles", been: true, loved: true),
+            Spot(name: "Blue Harbor", address: "2300 E Harbor St, Riverton", kind: "restaurant",
+                 lat: 30.2560, lon: -87.7189, note: "ceviche and aguachile", been: true, loved: true),
+            Spot(name: "The Copper Fox", address: "710 Union St, Riverton", kind: "bar",
+                 lat: 30.2690, lon: -87.7360, note: "cocktails, open till 2"),
+            Spot(name: "Sugar Moon Bakery", address: "1806 E 12th St, Riverton", kind: "bakery",
+                 lat: 30.2730, lon: -87.7210, note: "conchas"),
+            Spot(name: "Blue Door Coffee", address: "905 W 29th St, Riverton", kind: "café",
+                 lat: 30.2950, lon: -87.7470, note: "quiet, good for working"),
+            Spot(name: "Taquería La Palma", address: "3100 S Elm Ave, Riverton", kind: "restaurant",
+                 lat: 30.2400, lon: -87.7520, been: true),
+            Spot(name: "Pizzeria Fiore", address: "1500 W Park Ln, Riverton", kind: "restaurant",
+                 lat: 30.3530, lon: -87.7340, note: "Sam's pick"),
         ]
         for spot in spots {
             guard var entry = store.addEntry(spot.name, to: restaurants, note: spot.note) else { continue }
@@ -307,21 +307,21 @@ enum TestData {
             _ = store.addEntry(text, to: packing)
         }
         let gifts = store.createList(name: "Gift ideas", kind: .ideas, icon: "gift")
-        _ = store.addEntry("Candle from the market", to: gifts, note: "for Ana")
-        _ = store.addEntry("Vinyl record", to: gifts, note: "for Angel, he likes old soul")
+        _ = store.addEntry("Candle from the market", to: gifts, note: "for Maya")
+        _ = store.addEntry("Vinyl record", to: gifts, note: "for Sam, he likes old soul")
         let movies = store.createList(name: "Movies to watch", kind: .ideas, icon: "film")
-        for text in ["Past Lives", "The one Mike mentioned"] {
+        for text in ["Past Lives", "The one Leo mentioned"] {
             _ = store.addEntry(text, to: movies)
         }
 
-        _ = store.remember("Ana is their sister", category: .people)
-        _ = store.remember("Angel is their boyfriend", category: .people)
-        _ = store.remember("Mike is their coworker", category: .people)
+        _ = store.remember("Maya is their sister", category: .people)
+        _ = store.remember("Sam is their boyfriend", category: .people)
+        _ = store.remember("Leo is their coworker", category: .people)
         _ = store.remember("Works 9-5 on weekdays", category: .routine)
         _ = store.remember("Gym Monday, Wednesday and Friday mornings", category: .routine)
         _ = store.remember("Loves seafood", category: .likes)
-        _ = store.remember("Loves the chilaquiles at Lucia's", category: .likes)
+        _ = store.remember("Loves the chilaquiles at Marlowe's", category: .likes)
         _ = store.remember("Doesn't like crowded brunch spots", category: .likes)
-        _ = store.remember("Ana is vegetarian", category: .people)
+        _ = store.remember("Maya is vegetarian", category: .people)
     }
 }

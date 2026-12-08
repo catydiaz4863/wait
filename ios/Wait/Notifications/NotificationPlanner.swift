@@ -250,7 +250,7 @@ enum NotificationPlanner {
             itemID: nil)
     }
 
-    /// "Still on your list?", "Still waiting on Hannah?", "Still want to do this?"…
+    /// "Still on your list?", "Still waiting on Priya?", "Still want to do this?"…
     static func resurfacing(
         _ item: Item, at date: Date, rules: ResurfaceRules = .standard, calendar: Calendar
     ) -> PlannedNotification? {
@@ -335,7 +335,7 @@ enum NotificationPlanner {
             category: left.isEmpty ? .sweepTalk : .sweep)
     }
 
-    /// One line per item: "11:00 AM · Brunch with Ana", "🔒 Concert", "Pay rent · since Tue".
+    /// One line per item: "11:00 AM · Brunch with Maya", "🔒 Concert", "Pay rent · since Tue".
     static func line(for item: Item, at date: Date, calendar: Calendar) -> String {
         let lock = item.firmness == .locked ? "🔒 " : ""
         if item.isOverdue(now: date, calendar: calendar), let start = item.startAt {

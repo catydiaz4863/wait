@@ -45,7 +45,7 @@ final class ItemStoreTests: XCTestCase {
         item.nextCheckAt = TestClock.date(2026, 12, 10, 12, 30)
         item.resurfaceCount = 2
         item.location = "Cancún"
-        item.people = ["Ana", "Mike"]
+        item.people = ["Maya", "Leo"]
         store.add(item)
 
         let saved = store.items.first
@@ -56,7 +56,7 @@ final class ItemStoreTests: XCTestCase {
         XCTAssertEqual(saved?.nextCheckAt, TestClock.date(2026, 12, 10, 12, 30))
         XCTAssertEqual(saved?.resurfaceCount, 2)
         XCTAssertEqual(saved?.location, "Cancún")
-        XCTAssertEqual(saved?.people, ["Ana", "Mike"])
+        XCTAssertEqual(saved?.people, ["Maya", "Leo"])
     }
 
     func testLetNiceGoDropsOnlyTodaysNiceLeftovers() {

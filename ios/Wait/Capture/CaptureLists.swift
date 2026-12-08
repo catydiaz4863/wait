@@ -11,7 +11,7 @@ struct ExistingList: Encodable, Equatable {
         var ref: String
         var text: String
         var store: String
-        /// Only for place lists ("brunch, Ana recommended"), so suggestions can use it.
+        /// Only for place lists ("brunch, Maya recommended"), so suggestions can use it.
         var note: String = ""
         /// Places: "café", "bar"… (from Apple Maps), whether I've been, and loved it.
         var type: String = ""
@@ -211,7 +211,7 @@ struct PlaceSuggestion: Identifiable, Equatable {
     var itemId: String
     var entry: ListEntry
     var list: ItemList
-    /// "on your to-try list", "Ana's favorite".
+    /// "on your to-try list", "Maya's favorite".
     var reason: String
 
     var id: String { itemId + entry.id }

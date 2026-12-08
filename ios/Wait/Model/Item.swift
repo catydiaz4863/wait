@@ -63,7 +63,7 @@ struct Item: Identifiable, Equatable, Codable {
     var location: String?
     /// The real place behind `location`, when I picked it from search.
     var place: Place?
-    /// Who's involved besides me, by name: ["Ana", "Mike"]. Optional so older
+    /// Who's involved besides me, by name: ["Maya", "Leo"]. Optional so older
     /// backups (without the key) still decode.
     var people: [String]?
     var note: String?
@@ -84,7 +84,7 @@ struct Item: Identifiable, Equatable, Codable {
     var dueAt: Date?
     /// School or work; nil = personal.
     var area: Area?
-    /// A work session booked for this deadline item's id ("Work on: Pharm homework").
+    /// A work session booked for this deadline item's id ("Work on: Bio homework").
     var sessionFor: String?
 
     var createdAt: Date = Date()

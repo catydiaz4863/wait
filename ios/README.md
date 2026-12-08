@@ -42,7 +42,7 @@ The **"What happened"** list in the app records every action: which button, the 
 | C | Phone locked | Lock the phone | Done works from the lock screen **without unlocking** |
 | D | App fully closed | Swipe the app away in the app switcher | Done works; log shows **"app was closed ✓"** |
 | E | Tomorrow | Tap Tomorrow (any scenario) | Item shows "back at …"; a new notification arrives ~1 minute later |
-| F | Text note | Locked phone → **Add a note** → type "blocked on Hannah" | Note shows under the item |
+| F | Text note | Locked phone → **Add a note** → type "blocked on Priya" | Note shows under the item |
 | G | Old notification | Let it sit in Notification Center for a few minutes, then act | Works like the others |
 | H | Reliability | Repeat C and D five times each | 10 / 10 handled correctly |
 

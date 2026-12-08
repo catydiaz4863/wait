@@ -186,7 +186,7 @@ struct ListDetailView: View {
         }
     }
 
-    /// "🛒 H-E-B · Costco" or "Add the stores you shop at".
+    /// "🛒 Fresh-Mart · Costco" or "Add the stores you shop at".
     private func storesRow(_ list: ItemList) -> some View {
         let stores = list.stores ?? []
         return HStack(spacing: 12) {
@@ -364,7 +364,7 @@ private struct EntryEditor: View {
                 Section {
                     TextField("What", text: $text)
                     if showsStore {
-                        PlaceField(prompt: "Where from? (Target, H-E-B…)", text: $place, place: $spot, fill: { $0.name })
+                        PlaceField(prompt: "Where from? (Target, Fresh-Mart…)", text: $place, place: $spot, fill: { $0.name })
                             .textInputAutocapitalization(.words)
                     }
                     TextField("Note (optional)", text: $note, axis: .vertical)

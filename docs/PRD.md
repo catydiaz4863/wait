@@ -55,7 +55,7 @@ Plans, tasks, open loops, IOUs, bills, and workouts are all the same underlying 
 | `importance` | **`must`** (carries forward, escalates gently) vs **`nice`** (gets a couple of chances, then expires quietly). Inferred by wait.; I correct when needed. |
 | `when` | See the time model (4.2). Optional. |
 | `state` | `open` · `waiting` · `done` · `dropped`. "Waiting" includes blocked and waiting on someone. |
-| `waiting_on` | Free text and/or a person ("Hannah to confirm date"). |
+| `waiting_on` | Free text and/or a person ("Priya to confirm date"). |
 | `next_check_at` | **The engine.** When wait. should bring this back to me. Every open item has one. |
 | `recurrence` | For bills, subscriptions, workouts, and routines. |
 | `people` | Links to people (friend, boyfriend, landlord…). |
@@ -83,7 +83,7 @@ Plans are often vague. Time has a **precision level**, and conflicts and availab
 
 ### 4.3 People
 
-A lightweight record per person: name, nicknames, relationship, and freeform notes. Used to resolve "my bf", "Hannah", or "the landlord" in captures, and later for pattern insights.
+A lightweight record per person: name, nicknames, relationship, and freeform notes. Used to resolve "my bf", "Priya", or "the landlord" in captures, and later for pattern insights.
 
 ## 5. Key experiences
 
@@ -98,7 +98,7 @@ A lightweight record per person: name, nicknames, relationship, and freeform not
 - One capture can produce several items (the landlord + photoshoot example).
 - Clear, complete items are **saved automatically with undo**.
 - Ambiguous items are saved as fuzzy, plus *one* lightweight follow-up when it matters ("Brunch Wed: what time?"), never an interrogation.
-- References to existing items or people are linked ("Hannah confirmed the photoshoot" updates the existing item, no duplicate).
+- References to existing items or people are linked ("Priya confirmed the photoshoot" updates the existing item, no duplicate).
 
 ### 5.2 Notifications: the main interface
 
@@ -107,12 +107,12 @@ Answered **directly from the notification** via long-press / expand action butto
 | Notification | Example | Actions |
 |---|---|---|
 | Check-in | "Call landlord about the house: did it happen?" | Done · Not today · Tomorrow · Drop it |
-| Plan reminder | "Brunch w/ Ana, 11am · ⚠️ overlaps doctor" | Going · Cancelled · Snooze |
+| Plan reminder | "Brunch w/ Maya, 11am · ⚠️ overlaps doctor" | Going · Cancelled · Snooze |
 | Locked heads-up | "🔒 Concert Sat 8pm. Tickets? Ride?" (earlier lead time, e.g. day before + day of) | Ready · Remind me later |
-| Money | "You still owe Hannah $40" | Paid · Later |
+| Money | "You still owe Priya $40" | Paid · Later |
 | Recurring | "Gym today?" / "Rent due Fri. Paid?" | Yes · No · Skip |
 | Subscription audit (every few months) | "Still paying for [service], or nah?" | Keep · Cancelled |
-| Loop follow-up | "Still waiting on Hannah for the photoshoot date?" | Got it · Still waiting · Drop |
+| Loop follow-up | "Still waiting on Priya for the photoshoot date?" | Got it · Still waiting · Drop |
 
 Plus:
 - **Morning brief** at **8:00 am** (one notification): today's plans, fuzzy plans, musts due.
@@ -201,7 +201,7 @@ One agenda screen, no navigation maze:
 - Home screen and lock screen widgets (incl. interactive)
 - Native share extension, Siri / App Intents
 - Optional "add to Google Calendar" per plan (export only, never import)
-- **Pattern insights** ("you've rescheduled the dentist 3 times", "Hannah usually confirms last minute"). Computed deterministically from item history; the LLM only phrases them. History is logged from day one so this is possible later.
+- **Pattern insights** ("you've rescheduled the dentist 3 times", "Priya usually confirms last minute"). Computed deterministically from item history; the LLM only phrases them. History is logged from day one so this is possible later.
 - Rewards beyond the done list
 - Optional personal-profile import (e.g. a ChatGPT-written summary)
 - Embeddings / semantic memory (only if structured records stop being enough)
@@ -290,7 +290,7 @@ One agenda screen, no navigation maze:
 | 2026-12-05 | Capture becomes a chat: bubbles instead of a form, item cards with date tiles and tags (New / Moved / Done), Undo per reply, a message bar (🔒 private, 📷, 🎤 that becomes ➤ when there's text). The chat lives in memory while the app runs (fresh after 2 quiet hours) and the last 4 turns go to the backend as `history`, so follow-ups and answers to wait.'s questions work. Home's bar moved out of the list to a pinned bottom bar, and the sheet gets its start mode via `sheet(item:)`, fixing mic/photo taps that opened the typing view. |
 | 2026-12-05 | Lists replace the To-dos tab (tabs: Home · Calendar · Lists; the Brain tab idea is dropped, learning happens in the backend). Lists and entries are their own tables (migration v6), synced through a generic `record` table on the Worker (kind + id + JSON, newest edit wins). The capture call also gets my lists with open entries (refs l1/e1, names, stores; never notes or checked-off things) and returns `listActions` (add / check / remove, or add to a new list); unknown refs are dropped and a "new" list with a name I already have is reused. Plans with a time stay plans, not list entries. Lists are just mine (no sharing) for now. |
 | 2026-12-05 | Everything with a time goes on the schedule. The phone, not Claude, picks free times (code is reliable at free/busy): Slotting looks at plans and timed to-dos, plans for a part of the day, and locked trips; to-dos land on the first free quarter hour in their day or part of day (9:00-21:30 when unsaid), sized by Claude's `minutes` estimate (default 30). It runs on new to-dos and ones a message moved, plus a "Find times" button on Home for the old ones; both undoable. Plans keep their vagueness. Undated maybes are the Someday pile. Waking hours are fixed for now; memory (step 4) can learn them. |
-| 2026-12-05 | Lists meet plans. Place suggestions come from Claude (matching "brunch with Ana" to "Sunday in Brooklyn: brunch, Ana recommended" needs meaning), so place-list entry notes are now sent too (other lists still send no notes); the reply returns `suggestions` (plan action index + entry ref + reason) and the app shows them with "Go here", never setting the place itself. Errands, packing and "How was it?" are matched on the phone by whole words (store names, list names, trip words, place names), so they cost nothing and work offline. Packing nudge: 7 PM the evening before. "Loved it" makes a Favorites places list the first time. |
+| 2026-12-05 | Lists meet plans. Place suggestions come from Claude (matching "brunch with Maya" to "Sunday in Brooklyn: brunch, Maya recommended" needs meaning), so place-list entry notes are now sent too (other lists still send no notes); the reply returns `suggestions` (plan action index + entry ref + reason) and the app shows them with "Go here", never setting the place itself. Errands, packing and "How was it?" are matched on the phone by whole words (store names, list names, trip words, place names), so they cost nothing and work offline. Packing nudge: 7 PM the evening before. "Loved it" makes a Favorites places list the first time. |
 | 2026-12-05 | Memory v1: short facts about me (routine, people, likes, other) in a `memory` table (migration v7), synced as `record` kind "memory". Up to 80, newest first, go to Claude with each message ("What you know about them"); Claude returns `remember` (new lasting facts, written about me) and `forget` (refs), applied with the rest of the capture and undoable. Health, money, religion, politics, sexuality and immigration are never remembered unless I ask. Learning can be turned off (forgetting still works). My day's hours: set in Settings, else learned from when I checked things off in the last 45 days (10th-90th percentile, ±30 min, needs 10+), else 9 AM-9:30 PM; Slotting uses them for to-dos without a part of day. |
 | 2026-12-05 | Calendar views: Month, Week, 3 Day and Agenda in a segmented picker, the last one used remembered. Layout is pure logic (CalendarLayout: timed blocks in minutes, overlap columns per cluster, all-day strip for day / part-of-day / range things; plans default to 1 h, to-dos 30 min, blocks at least 20 min tall). Tapping an empty spot opens the editor as a plan at that half hour (`.newAt`). The Calendar stays a side tab; Home is still the main screen. |
 | 2026-12-05 | Minimum iOS raised from 17 to 18: the calendar timeline needs to read and set the exact scroll position (`ScrollPosition`, `onScrollGeometryChange`) so pinching zooms around the fingers. During a pinch both scrolls are frozen and the days stay put. |

@@ -99,7 +99,7 @@ final class ResurfacingTests: XCTestCase {
     }
 
     func testMoneyWeekly() {
-        var money = undated("Pay Hannah back $40", createdDay: 8)
+        var money = undated("Pay Priya back $40", createdDay: 8)
         money.kind = .money
         XCTAssertEqual(maintain(money).nextCheckAt, slot(15))
     }

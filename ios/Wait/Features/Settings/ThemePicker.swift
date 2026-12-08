@@ -97,7 +97,7 @@ private struct ThemePreview: View {
                     .padding(.vertical, 6)
                     .background(Theme.complementary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Coffee with Ana")
+                    Text("Coffee with Maya")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.text)
                     Text("🛒 While you're there: oat milk")

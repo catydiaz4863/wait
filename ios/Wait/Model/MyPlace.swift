@@ -1,6 +1,6 @@
 import Foundation
 
-/// A place I tagged so wait. notices when I'm there: "🏋️ Gym", "🛒 Target on Lamar".
+/// A place I tagged so wait. notices when I'm there: "🏋️ Gym", "🛒 Target on Maple".
 /// Only these are ever watched (Settings → Location → My places). Kept on this
 /// phone only: never backed up, never sent anywhere.
 struct MyPlace: Identifiable, Equatable, Codable {

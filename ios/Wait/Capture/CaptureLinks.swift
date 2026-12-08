@@ -4,7 +4,7 @@ import Foundation
 /// Before sending, each link becomes the place's name and address, so the AI files it
 /// like any place I typed; after, the exact place goes onto what it made.
 extension CaptureMapper {
-    /// The message with each maps link swapped for "(at Los Mariscos, 123 Main St)",
+    /// The message with each maps link swapped for "(at Blue Harbor, 123 Main St)",
     /// and the places found. Links that can't be read stay as they are.
     @MainActor
     static func resolvingMapLinks(in text: String) async -> (text: String, places: [Place]) {
@@ -49,7 +49,7 @@ extension CaptureMapper {
         }
     }
 
-    /// "Dinner at Los Mariscos" mentions Los Mariscos; "Los Mariscos, 123 Main St" too.
+    /// "Dinner at Blue Harbor" mentions Blue Harbor; "Blue Harbor, 123 Main St" too.
     static func mentions(_ text: String?, _ place: Place, nameOnly: Bool = false) -> Bool {
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), text.count >= 3 else { return false }
         let name = place.name.trimmingCharacters(in: .whitespaces)

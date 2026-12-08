@@ -15,36 +15,36 @@ final class MemoryTests: XCTestCase {
         // Built from fixed times: two saves in a row can land in the same millisecond.
         let work = Memory(text: "Works 9-5 on weekdays", category: .routine,
                           createdAt: TestClock.day(1), updatedAt: TestClock.day(1))
-        let sister = Memory(text: "Ana is their sister", category: .people,
+        let sister = Memory(text: "Maya is their sister", category: .people,
                             createdAt: TestClock.day(2), updatedAt: TestClock.day(3))
 
         let context = MemoryContext.build([work, sister])
-        XCTAssertEqual(context.wire.map(\.text), ["Ana is their sister", "Works 9-5 on weekdays"])
+        XCTAssertEqual(context.wire.map(\.text), ["Maya is their sister", "Works 9-5 on weekdays"])
         XCTAssertEqual(context.wire.first?.ref, "m1")
         XCTAssertEqual(context.memories["m2"]?.category, .routine)
     }
 
     func testRememberForgetApplyAndUndo() {
-        let old = store.remember("Ana is their sister", category: .people)!
+        let old = store.remember("Maya is their sister", category: .people)!
         let context = MemoryContext.build(store.memories)
         let plan = CaptureService.Plan(
             actions: [], summary: "", question: "",
-            remember: [RememberWire(text: "Ana is their cousin", category: "people"),
+            remember: [RememberWire(text: "Maya is their cousin", category: "people"),
                        RememberWire(text: "  "),
-                       RememberWire(text: "ana is their cousin")],  // same thing twice
+                       RememberWire(text: "maya is their cousin")],  // same thing twice
             forget: ["m1", "m9"])
 
         let result = CaptureMapper.result(of: plan, context: [:], memories: context, now: now, calendar: calendar)
-        XCTAssertEqual(result.remembered.map(\.text), ["Ana is their cousin"])
+        XCTAssertEqual(result.remembered.map(\.text), ["Maya is their cousin"])
         XCTAssertEqual(result.remembered.first?.source, .chat)
         XCTAssertEqual(result.forgotten.map(\.id), [old.id])
         XCTAssertFalse(result.isEmpty)
 
         store.applyCapture(result)
-        XCTAssertEqual(store.memories.map(\.text), ["Ana is their cousin"])
+        XCTAssertEqual(store.memories.map(\.text), ["Maya is their cousin"])
 
         store.undoCapture(result)
-        XCTAssertEqual(store.memories.map(\.text), ["Ana is their sister"])
+        XCTAssertEqual(store.memories.map(\.text), ["Maya is their sister"])
     }
 
     func testLearningOffStillForgets() {

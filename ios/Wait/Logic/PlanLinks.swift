@@ -193,8 +193,8 @@ enum PlanLinks {
         }
     }
 
-    /// The plan is at this place: its name is in the title or location ("Dinner at Lucia's"),
-    /// or the location's name is in the entry ("Los Mariscos" for "Los Mariscos, Chelsea Market").
+    /// The plan is at this place: its name is in the title or location ("Dinner at Marlowe's"),
+    /// or the location's name is in the entry ("Blue Harbor" for "Blue Harbor, Chelsea Market").
     static func isAt(_ place: String, _ plan: Item) -> Bool {
         if mentions(place, in: [plan.title, plan.location ?? ""].joined(separator: " ")) { return true }
         guard let name = plan.location?.split(separator: ",").first?

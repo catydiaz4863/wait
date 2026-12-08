@@ -19,13 +19,13 @@ final class TestModeTests: XCTestCase {
         TestData.fill(test)
         XCTAssertEqual(test.items.filter { $0.sessionFor == nil }.count, 50)
         // An exam: on the calendar, with study sessions booked before it.
-        let study = try XCTUnwrap(test.items.first { $0.title == "Pharm: Study for Exam 2" })
+        let study = try XCTUnwrap(test.items.first { $0.title == "Bio: Study for Exam 2" })
         XCTAssertGreaterThan(Deadlines.progress(of: study, among: test.items).total, 0)
-        XCTAssertNotNil(test.items.first { $0.title == "Pharm: Exam 2" && $0.firmness == .locked })
-        // Pharm's two late quizzes: Home offers to give it more time.
-        XCTAssertTrue(test.insights().contains { $0.title == "Pharm tends to run long" })
+        XCTAssertNotNil(test.items.first { $0.title == "Bio: Exam 2" && $0.firmness == .locked })
+        // Bio's two late quizzes: Home offers to give it more time.
+        XCTAssertTrue(test.insights().contains { $0.title == "Bio tends to run long" })
         // School and work: a deadline with one session done and more booked ahead.
-        let quiz = try XCTUnwrap(test.items.first { $0.title == "Pharm: Ch. 12 quiz" })
+        let quiz = try XCTUnwrap(test.items.first { $0.title == "Bio: Ch. 12 quiz" })
         XCTAssertEqual(quiz.area, .school)
         XCTAssertEqual(Deadlines.progress(of: quiz, among: test.items).done, 1)
         XCTAssertGreaterThan(Deadlines.progress(of: quiz, among: test.items).total, 1)
@@ -38,8 +38,8 @@ final class TestModeTests: XCTestCase {
         let places = test.entries.filter { $0.place != nil }
         XCTAssertEqual(places.count, 8)
         XCTAssertTrue(places.allSatisfy { !($0.place?.category ?? "").isEmpty })
-        XCTAssertEqual(Set(places.filter { $0.lovedAt != nil }.map(\.text)), ["Lucia's", "Los Mariscos"])
-        XCTAssertEqual(places.filter { $0.isDone && $0.lovedAt == nil }.map(\.text), ["Taquería El Güero"])
+        XCTAssertEqual(Set(places.filter { $0.lovedAt != nil }.map(\.text)), ["Marlowe's", "Blue Harbor"])
+        XCTAssertEqual(places.filter { $0.isDone && $0.lovedAt == nil }.map(\.text), ["Taquería La Palma"])
         let landlord = try XCTUnwrap(test.items.first { $0.title == "Call landlord" })
         XCTAssertEqual(test.moveCounts()[landlord.id], 2)  // the next move asks
         let gym = try XCTUnwrap(test.habits.first { $0.name == "Gym" })
@@ -61,7 +61,7 @@ final class TestModeTests: XCTestCase {
         let gym = try XCTUnwrap(real.addHabit(name: "Gym", emoji: "🏋️", perWeek: 3))
         real.toggleCheck(gym, on: Date())
         _ = real.createList(name: "Groceries")
-        _ = real.remember("Ana is their sister")
+        _ = real.remember("Maya is their sister")
         real.markSynced(real.pendingChanges())
 
         real.eraseEverything()

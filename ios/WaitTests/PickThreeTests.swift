@@ -39,10 +39,10 @@ final class PickThreeTests: XCTestCase {
     // MARK: Time I have
 
     func testTimeUntilMyNextPlan() {
-        let lunch = at("Lunch with Ana", 12)
+        let lunch = at("Lunch with Maya", 12)
         let window = PickThree.window(items: [lunch, at("Tomorrow", 9, day: 10)], now: now, hours: hours, calendar: calendar)
         XCTAssertEqual(window, PickThree.Window(minutes: 105, before: lunch))  // 2 h, minus 15 to get ready
-        XCTAssertEqual(PickThree.describe(window), "About 1 h 45 min before Lunch with Ana.")
+        XCTAssertEqual(PickThree.describe(window), "About 1 h 45 min before Lunch with Maya.")
     }
 
     func testNoPlansMeansUpToThreeHours() {
@@ -56,14 +56,14 @@ final class PickThreeTests: XCTestCase {
     func testOnlyThingsICanDoNow() {
         var done = todo("Done already")
         done.status = .done
-        var waiting = todo("Hear back from Mike", kind: .loop)
+        var waiting = todo("Hear back from Leo", kind: .loop)
         waiting.status = .waiting
         let candidates = PickThree.candidates(
             [landlord, bike, library, done, waiting, todo("Friday thing", day: 11), at("Dinner", 19),
-             at("Text Ana later", 16, kind: .task), at("Missed call", 8, kind: .task), todo("Far off", day: 20)],
+             at("Text Maya later", 16, kind: .task), at("Missed call", 8, kind: .task), todo("Far off", day: 20)],
             now: now, calendar: calendar)
         XCTAssertEqual(Set(candidates.map(\.title)),
-                       ["Call landlord", "Fix bike", "Return library books", "Missed call", "Text Ana later",
+                       ["Call landlord", "Fix bike", "Return library books", "Missed call", "Text Maya later",
                         "Friday thing"])  // not plans, not waiting, not past next week
     }
 
@@ -71,7 +71,7 @@ final class PickThreeTests: XCTestCase {
         XCTAssertEqual(PickThree.estimate(todo("Call landlord")), 10)
         XCTAssertEqual(PickThree.estimate(todo("Do laundry")), 60)
         XCTAssertEqual(PickThree.estimate(todo("Fix bike")), 30)
-        XCTAssertEqual(PickThree.estimate(todo("Ana $20", kind: .money)), 10)
+        XCTAssertEqual(PickThree.estimate(todo("Maya $20", kind: .money)), 10)
         XCTAssertEqual(PickThree.estimate(todo("Recall the order")), 10)  // whole words: "order"
         XCTAssertEqual(PickThree.estimate(todo("Recall stuff")), 30)  // not "call"
         XCTAssertEqual(PickThree.label(minutes: 60), "~1 h")

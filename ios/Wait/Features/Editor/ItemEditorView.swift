@@ -42,7 +42,7 @@ struct ItemEditorView: View {
     @State private var note: String
     @State private var location: String
     @State private var place: Place?
-    /// Names, comma-separated while editing: "Ana, Mike".
+    /// Names, comma-separated while editing: "Maya, Leo".
     @State private var peopleText: String
     @State private var repeatOption: RepeatOption
     /// Weekly: which days (1 = Sunday … 7 = Saturday). Empty: the day it's on.
