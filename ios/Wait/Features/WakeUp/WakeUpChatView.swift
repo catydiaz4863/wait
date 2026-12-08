@@ -7,6 +7,8 @@ struct WakeUpChatView: View {
     @State private var center = WakeUpCenter.shared
     @State private var text = ""
     @State private var sending = false
+    /// Steps since the alarm, live (nil without step counting).
+    @State private var steps: Int?
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -17,6 +19,17 @@ struct WakeUpChatView: View {
             NavigationStack {
                 VStack(spacing: 0) {
                     if let wake {
+                        if let steps {
+                            Label("\(steps) \(steps == 1 ? "step" : "steps") since the alarm", systemImage: "figure.walk")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(steps >= 100 ? Theme.primarySoft : Theme.surface, in: Capsule())
+                                .foregroundStyle(steps >= 100 ? Theme.onPrimarySoft : Theme.text)
+                                .padding(.top, 8)
+                                .contentTransition(.numericText())
+                                .animation(.default, value: steps)
+                        }
                         messages(wake, now: context.date)
                         input(wake, now: context.date)
                     } else {
@@ -34,6 +47,15 @@ struct WakeUpChatView: View {
                 }
             }
             .tint(Theme.primary)
+        }
+        .task {
+            // Keeps the step count fresh while the chat is open.
+            while !Task.isCancelled {
+                if let wake = WakeUps.active(center.wakes, now: Date()) ?? center.wakes.first(where: { $0.finishedAt != nil }) {
+                    steps = await WakeSteps.since(wake.wakeAt)
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
         }
     }
 

@@ -185,4 +185,25 @@ final class WakeUpTests: XCTestCase {
         let planned = NotificationPlanner.plan(items: [lunch], now: TestClock.now, calendar: calendar)
         XCTAssertFalse(planned.contains { $0.category == .wakeOffer })
     }
+
+    // MARK: - Steps
+
+    func testStepsGetAWordInTheNextQuestion() {
+        XCTAssertNil(WakeUps.stepNote(total: nil, before: nil, step: 3), "no step counting")
+        XCTAssertNil(WakeUps.stepNote(total: 0, before: nil, step: 1), "too early to nag")
+        XCTAssertEqual(WakeUps.stepNote(total: 0, before: 0, step: 2), "You haven't taken a single step. Get up! 😤")
+        XCTAssertEqual(WakeUps.stepNote(total: 12, before: 0, step: 3), "Only 12 steps so far. Get up! 😤")
+        XCTAssertEqual(WakeUps.stepNote(total: 240, before: 90, step: 3), "You're moving, nice 👟 240 steps so far.")
+        XCTAssertEqual(WakeUps.stepNote(total: 250, before: 240, step: 4), "You stopped moving 👀 Up you get.")
+    }
+
+    func testNextQuestionCarriesTheStepNote() {
+        var wake = wake()
+        wake.step = 1
+        wake.startedAt = at(10, 7, 31)
+        wake.stepsAt = 0
+        _ = WakeUps.reply(WakeUps.imUp, to: &wake, steps: 0, now: at(10, 7, 34), calendar: calendar)
+        XCTAssertTrue(wake.messages.last?.text.hasPrefix("You haven't taken a single step") ?? false)
+        XCTAssertEqual(wake.stepsAt, 0)
+    }
 }

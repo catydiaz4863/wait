@@ -25,6 +25,8 @@ struct WakeUp: Codable, Equatable, Identifiable {
     var nextPromptAt: Date?
     var messages: [Message] = []
     var finishedAt: Date?
+    /// Steps since the alarm at my last answer, to see if I've moved since.
+    var stepsAt: Int?
 
     struct Message: Codable, Equatable, Identifiable {
         var id = UUID().uuidString
@@ -211,7 +213,9 @@ enum WakeUps {
         let next = now.addingTimeInterval(snoozed ? 3 * 60 : interval(afterStep: wake.step, steps: steps))
         wake.nextPromptAt = next
         let ask = snoozed ? "Okay, 3 minutes 😌 Still with me?" : question(step: wake.step, wake: wake, calendar: calendar)
-        wake.messages.append(.init(fromMe: false, text: ask, at: next))
+        let note = stepNote(total: steps, before: wake.stepsAt, step: wake.step)
+        if let steps { wake.stepsAt = steps }
+        wake.messages.append(.init(fromMe: false, text: [note, ask].compactMap { $0 }.joined(separator: " "), at: next))
         return .next(next)
     }
 
@@ -220,6 +224,19 @@ enum WakeUps {
         guard wake.messages.isEmpty else { return }
         wake.messages.append(.init(fromMe: false, text: question(step: 0, wake: wake, calendar: calendar),
                                    at: wake.wakeAt))
+    }
+
+    /// A word about my steps, in front of the next question: cheering when I'm moving,
+    /// a push when I'm clearly still in bed. Nil without step counting, or too early to say.
+    static func stepNote(total: Int?, before: Int?, step: Int) -> String? {
+        guard let total else { return nil }
+        let moved = total - (before ?? 0)
+        if moved >= 100 { return "You're moving, nice 👟 \(total) steps so far." }
+        if step >= 2 && total < 20 {
+            return total == 0 ? "You haven't taken a single step. Get up! 😤" : "Only \(total) steps so far. Get up! 😤"
+        }
+        if step >= 3 && moved < 20 { return "You stopped moving 👀 Up you get." }
+        return nil
     }
 
     // MARK: - When the alarm rings
