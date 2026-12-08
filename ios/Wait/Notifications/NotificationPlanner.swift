@@ -89,7 +89,8 @@ enum NotificationPlanner {
         rules: NotificationRules = .standard,
         calendar: Calendar = .current,
         lists: [ItemList] = [],
-        entries: [ListEntry] = []
+        entries: [ListEntry] = [],
+        memories: [Memory] = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -183,6 +184,19 @@ enum NotificationPlanner {
                     fireDate: at,
                     title: item.title,
                     body: "Due tomorrow · \(dueTime)" + sessions,
+                    itemID: item.id))
+            }
+            // A class I know runs long: one more, kind nudge two days out.
+            if let course = Effort.course(of: item), Effort.isHard(course, memories: memories),
+               let early = calendar.date(byAdding: .day, value: -2, to: dueDay),
+               let at = calendar.date(bySettingHour: rules.sweepHour - 1, minute: 0, second: 0, of: early) {
+                planned.append(PlannedNotification(
+                    id: "\(idPrefix)duehead.\(item.id)",
+                    kind: .reminder,
+                    fireDate: at,
+                    title: item.title,
+                    body: "Due \(due.formatted(.dateTime.weekday(.abbreviated))) · \(dueTime)" + sessions
+                        + "\n\(course) tends to take longer, so a head start helps.",
                     itemID: item.id))
             }
             if let at = calendar.date(bySettingHour: rules.briefHour + 1, minute: 0, second: 0, of: dueDay),

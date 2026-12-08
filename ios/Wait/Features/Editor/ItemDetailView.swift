@@ -87,7 +87,7 @@ struct ItemDetailView: View {
             }
         }
         tags.append(item.importance == .must ? "Has to happen" : "Nice to have")
-        if let area = item.area, area != .personal { tags.append(area.title) }
+        if Areas.enabled, let area = item.area, area != .personal { tags.append(area.title) }
         switch item.status {
         case .done: tags.append("Done ✓")
         case .dropped: tags.append("Dropped")

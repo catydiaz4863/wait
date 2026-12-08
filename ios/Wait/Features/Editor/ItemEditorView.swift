@@ -98,7 +98,8 @@ struct ItemEditorView: View {
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
         // New while Home shows only school (or work): it's probably for that.
-        let shownArea = Item.Area(rawValue: UserDefaults.standard.string(forKey: AreaFilter.storageKey) ?? "")
+        let shownArea = Areas.enabled
+            ? Item.Area(rawValue: UserDefaults.standard.string(forKey: AreaFilter.storageKey) ?? "") : nil
         _area = State(initialValue: item.map { $0.area ?? .personal } ?? shownArea ?? .personal)
         _hasDue = State(initialValue: item?.dueAt != nil)
         _dueAt = State(initialValue: item?.dueAt ?? Self.defaultDue())
@@ -201,7 +202,9 @@ struct ItemEditorView: View {
                             if kind == .plan {
                                 menuChip(Item.Firmness.allCases, $firmness, Self.firmnessLabel, .firmness)
                             }
-                            menuChip(Item.Area.allCases, $area, \.title, .area)
+                            if Areas.enabled {
+                                menuChip(Item.Area.allCases, $area, \.title, .area)
+                            }
                         }
                         .padding(.vertical, 2)
                     }

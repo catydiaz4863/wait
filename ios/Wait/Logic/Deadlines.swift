@@ -147,7 +147,16 @@ enum Deadlines {
     }
 }
 
-/// "All · Personal · School · Work" on Home: one tap to see only school things, without
+/// School & work tags, only for people who want them (Profile). Off by default: then no
+/// chips, no tags and no area picker anywhere, and nothing about areas to think about.
+/// Things are still tagged quietly, so turning it on later sorts what's already there.
+enum Areas {
+    static let enabledKey = "areasOn"
+
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+}
+
+/// "All · General · School · Work" on Home: one tap to see only school things, without
 /// a separate mode. Personal is everything not tagged school or work.
 enum AreaFilter {
     static let storageKey = "areaFilter"

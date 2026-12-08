@@ -17,7 +17,7 @@ final class TestModeTests: XCTestCase {
 
         let test = try store(testing: true)
         TestData.fill(test)
-        XCTAssertEqual(test.items.filter { $0.sessionFor == nil }.count, 45)
+        XCTAssertEqual(test.items.filter { $0.sessionFor == nil }.count, 47)
         // School and work: a deadline with one session done and more booked ahead.
         let quiz = try XCTUnwrap(test.items.first { $0.title == "Pharm: Ch. 12 quiz" })
         XCTAssertEqual(quiz.area, .school)

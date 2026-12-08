@@ -42,6 +42,8 @@ enum Patterns {
     static func insights(items: [Item], events: [ItemEvent], memories: [Memory] = [],
                          now: Date, calendar: Calendar) -> [Insight] {
         keepsMoving(items: items, events: events, now: now, calendar: calendar)
+            + Effort.insights(items: items, moves: moveCounts(events: events, now: now, calendar: calendar),
+                              memories: memories, now: now, calendar: calendar)
             + Routines.regulars(items, memories: memories, now: now, calendar: calendar)
             + Routines.thenUsually(items, memories: memories, now: now, calendar: calendar)
             + Routines.usualDays(items, memories: memories, now: now, calendar: calendar)

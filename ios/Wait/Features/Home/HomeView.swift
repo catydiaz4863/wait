@@ -23,11 +23,17 @@ struct HomeView: View {
     @AppStorage(Debrief.storageKey) private var debriefDay = ""
     /// "" = everything; "school" / "work" / "personal" = just that. See AreaFilter.
     @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
+    /// School & work tags on (Profile). Off: no chips, nothing filtered.
+    @AppStorage(Areas.enabledKey) private var areasOn = false
+    @State private var showsProfile = false
+
+    /// The area Home shows ("" = all). Always all while areas are off.
+    private var shownArea: String { areasOn ? areaFilter : "" }
 
     private static let plansShown = 6
 
     var body: some View {
-        let agenda = Agenda.build(from: AreaFilter.apply(store.items, areaFilter), now: now)
+        let agenda = Agenda.build(from: AreaFilter.apply(store.items, shownArea), now: now)
         let plans = agenda.upcomingAll
         let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
         let needingTimes = store.needingTimes.count
@@ -112,7 +118,7 @@ struct HomeView: View {
                     }
                 }
 
-                if !store.habits.isEmpty && (areaFilter.isEmpty || areaFilter == Item.Area.personal.rawValue) {
+                if !store.habits.isEmpty && (shownArea.isEmpty || shownArea == Item.Area.personal.rawValue) {
                     HabitsSection(now: now)
                 }
 
@@ -186,6 +192,10 @@ struct HomeView: View {
             TodosView(now: now)
                 .environment(store)
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showsProfile) {
+            ProfileView()
+                .environment(store)
         }
         .sheet(isPresented: $showsSettings) {
             SettingsView()
@@ -310,7 +320,7 @@ struct HomeView: View {
                             Haptics.success()
                             refreshInsight()
                         } label: {
-                            Text("Remember it")
+                            Text(insight.id.hasPrefix("hardclass-") ? "Give it more time" : "Remember it")
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
@@ -464,6 +474,16 @@ struct HomeView: View {
                         .foregroundStyle(Theme.primary)
                     Spacer()
                     Button {
+                        showsProfile = true
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .font(.title3)
+                            .foregroundStyle(Theme.text)
+                            .padding(6)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Profile")
+                    Button {
                         showsSettings = true
                     } label: {
                         Image(systemName: "gearshape")
@@ -492,7 +512,7 @@ struct HomeView: View {
                         ProgressRing(progress: progress)
                     }
                 }
-                if AreaFilter.offered(store.items) || !areaFilter.isEmpty {
+                if areasOn && (AreaFilter.offered(store.items) || !areaFilter.isEmpty) {
                     ChipPicker(
                         options: [""] + Item.Area.allCases.map(\.rawValue),
                         selection: $areaFilter,

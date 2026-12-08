@@ -117,8 +117,10 @@ struct RepeatMark: View {
 struct AreaMark: View {
     let item: Item
 
+    @AppStorage(Areas.enabledKey) private var areasOn = false
+
     var body: some View {
-        if let area = item.area, area != .personal {
+        if areasOn, let area = item.area, area != .personal {
             Image(systemName: area.symbol)
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)

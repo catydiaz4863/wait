@@ -177,6 +177,19 @@ enum TestData {
             item("Discussion post", must: true) { due(0)(&$0); $0.area = .school },
             item("Lab write-up", must: true) { due(-1)(&$0); $0.area = .school },
             report,
+            // Two Pharm quizzes turned in late: Home offers to give Pharm more time.
+            item("Pharm: Ch. 10 quiz", must: true) {
+                due(-12)(&$0)
+                $0.area = .school
+                $0.status = .done
+                $0.completedAt = at(-11, 10)
+            },
+            item("Pharm: Ch. 11 quiz", must: true) {
+                due(-5)(&$0)
+                $0.area = .school
+                $0.status = .done
+                $0.completedAt = at(-4, 9)
+            },
             item("Team meeting", .plan) {
                 $0.timePrecision = .exact
                 $0.startAt = at(1, 14)

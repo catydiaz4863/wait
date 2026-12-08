@@ -8,31 +8,12 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
-    @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
     @AppStorage(TranscribeService.Engine.storageKey) private var voiceEngine = TranscribeService.Engine.whisper.rawValue
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    NavigationLink {
-                        MemoryView()
-                    } label: {
-                        Label("What wait. knows about you", systemImage: "brain")
-                    }
-                }
                 ThemeSection()
-                Section {
-                    NavigationLink {
-                        LocationSettingsView()
-                    } label: {
-                        LabeledContent {
-                            Text(LocationLevel(rawValue: locationLevel)?.title ?? "")
-                        } label: {
-                            Label("Location", systemImage: "location")
-                        }
-                    }
-                }
                 Section {
                     Toggle("Ask before I move something again", isOn: $asksBeforeMovingAgain)
                 } header: {

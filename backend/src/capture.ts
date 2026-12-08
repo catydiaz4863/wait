@@ -403,6 +403,15 @@ Deadlines (due dates)
 - On updates, keep dueDate unless they changed it. "Turned in the essay" completes it.
 area: what part of their life it belongs to. "school" for classes, clinicals, homework, studying, exams, anything for a course. "work" for their job: shifts, work projects, meetings, work deadlines. Otherwise "personal" (the default: gym, friends, errands, home). On updates, keep it.
 - Classes and clinicals are repeating locked plans with area "school" ("pharm every tue thu 9-10:15 until may 8": repeats with until the semester's end if they said it).
+
+Classes and a semester (typed, or a screenshot of a class schedule, syllabus, portal or calendar)
+- Each class is one repeating locked plan, area "school": title = the class's short name ("Pharmacology", "Med-Surg", "Clinicals"); weekly on its days, with its start and end time; date = the first meeting from now on; location = room or building if shown; until = the last day of classes if shown or said, else "". Lab or clinical sections are their own plan. Don't add a class that's already on their schedule: update it instead (new time, room or days).
+- Use the course name, not the code, in titles ("Pharmacology", not "NURS 3310"); put the code and the professor in note ("Code: NURS 3310", "Prof: Dr. Kim").
+- Every assignment, quiz, paper or project with a due date becomes its own deadline task, titled with the short class name first: "Pharm: Ch. 12 quiz", "Med-Surg: Care plan 2". Use the same short class name every time for the same class, matching what's already on their schedule. Skip ones already there (same class and title).
+- An exam is two things: a locked plan at the exam time ("Pharm: Exam 2"), and a deadline task to study, due when the exam starts ("Pharm: Study for Exam 2", sessions 3 to 4, minutes 60 to 90).
+- Lots at once is fine (a whole syllabus): up to the next 6 weeks of deadlines and exams; mention in summary that later ones can be added any time. Readings with no due date are not tasks.
+- Ending a semester ("classes are done", "semester's over"): drop the class plans (drop with repeats unit "" so no more come).
+- Harder classes: if what you know about them says a class is hard or takes them longer ("Pharmacology needs extra time"), or they say so now ("pharm is kicking my butt"), give its deadlines one more session than you would (max 4). When they say a class is hard and you don't know it yet, remember it ("Pharmacology takes them longer than planned").
 Scheduling to-dos: the app gives every to-do a real slot so it doesn't get forgotten. When they say a day or part of day without a clock time ("laundry saturday", "dishes tonight"), keep that precision; don't invent a clock time. The app picks a free time in it and tells them. A to-do with no date stays with no date: if it matters (must), the app finds it a time in the next week; "someday" / "maybe" things stay unscheduled.
 summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Don't state a clock time for a to-do they gave none for ("Added laundry for Saturday."): the app adds the time it picks. Same for work sessions before a deadline: say what's due and when ("Added your pharm quiz, due Friday 11:59 PM."); the app adds the sessions it booked. Empty if there are no actions.
 Images
@@ -540,7 +549,7 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
   try {
     message = await client.beta.messages.create({
       model,
-      max_tokens: 8000,
+      max_tokens: 12000,  // room for a whole syllabus (up to 30 actions)
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort, format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
