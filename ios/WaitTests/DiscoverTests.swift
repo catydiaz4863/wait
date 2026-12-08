@@ -27,7 +27,7 @@ final class DiscoverTests: XCTestCase {
     }
 
     func testNamesCompareLoosely() {
-        XCTAssertEqual(Discover.normalized("Renée's  Café!"), "marlowes cafe")
+        XCTAssertEqual(Discover.normalized("Renée's  Café!"), "renees cafe")
         XCTAssertTrue(Discover.isKnown(place("Blue Harbor Seafood", north: 3),
                                        known: [ListEntry(listId: "l", text: "Blue Harbor")]))
         XCTAssertFalse(Discover.isKnown(place("Bar", north: 3), known: [ListEntry(listId: "l", text: "Ba")]))
