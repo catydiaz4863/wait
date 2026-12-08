@@ -34,7 +34,7 @@ struct ThemeSection: View {
         } header: {
             Text("Appearance")
         } footer: {
-            Text("Auto follows your phone's light or dark setting. High contrast keeps your theme's colors, with stronger text, edges and selected states.")
+            Text("The app icon changes to match your theme (iPhone will say so). Auto follows your phone's light or dark setting. High contrast keeps your theme's colors, with stronger text, edges and selected states.")
         }
     }
 }

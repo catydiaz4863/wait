@@ -123,6 +123,16 @@ enum Theme {
         var id: String { rawValue }
         var label: String { spec.label }
 
+        /// The home screen icon in this theme's colors (nil = the main one, Rose & Matcha).
+        var iconName: String? {
+            switch self {
+            case .roseMatcha: return nil
+            case .oliveHoney: return "AppIcon-Olive"
+            case .blueberryMilk: return "AppIcon-Blueberry"
+            case .paperClay: return "AppIcon-Paper"
+            }
+        }
+
         var spec: Spec {
             switch self {
             case .roseMatcha:
@@ -315,6 +325,7 @@ final class ThemeSettings {
         didSet {
             defaults.set(choice.rawValue, forKey: Self.nameKey)
             rebuild()
+            AppIcon.match(choice)
         }
     }
     var contrast: Theme.Contrast {
@@ -376,5 +387,21 @@ extension UIColor {
             green: CGFloat((hex >> 8) & 0xFF) / 255,
             blue: CGFloat(hex & 0xFF) / 255,
             alpha: 1)
+    }
+}
+
+/// The home screen icon follows the theme. iOS always says "You have changed the
+/// icon for wait." when it changes; nothing can skip that.
+enum AppIcon {
+    static func match(_ theme: Theme.Name) {
+        Task { @MainActor in
+            let app = UIApplication.shared
+            guard app.supportsAlternateIcons, app.alternateIconName != theme.iconName else { return }
+            do {
+                try await app.setAlternateIconName(theme.iconName)
+            } catch {
+                print("wait.: couldn't change the app icon: \(error)")
+            }
+        }
     }
 }
