@@ -101,7 +101,7 @@ struct HabitEditorView: View {
                 } footer: {
                     Text(place == nil
                          ? "Pick a place from the list to get directions in one tap."
-                         : "Soon, wait. can notice when you're here and log it for you (only if you turn on My places).")
+                         : "To have wait. notice when you're here: Settings → Location → My places, then add it there.")
                 }
 
                 let links = DetailLinks.find(location: nil, note: nil, place: place)

@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// My places, inside Settings → Location: the only places wait. ever notices.
+/// The editor sheet lives on the Form around this (see `myPlacesEditor`): a sheet on a
+/// Section is copied onto every row, so they'd all try to open at once.
 struct MyPlacesSection: View {
     @Environment(ItemStore.self) private var store
-    @State private var places = MyPlaces.load()
-    @State private var editing: MyPlaceEditor.Target?
+    @Binding var places: [MyPlace]
+    @Binding var editing: MyPlaceEditor.Target?
 
     var body: some View {
         Section {
@@ -46,24 +48,6 @@ struct MyPlacesSection: View {
             Text("wait. only notices these. Driving past doesn't count: you have to stay a bit. "
                  + "Kept on this phone only.")
         }
-        .sheet(item: $editing) { target in
-            MyPlaceEditor(target: target) { saved in
-                if let index = places.firstIndex(where: { $0.id == saved.id }) {
-                    places[index] = saved
-                } else {
-                    places.append(saved)
-                }
-                commit()
-            } onDelete: { gone in
-                places.removeAll { $0.id == gone.id }
-                commit()
-            }
-        }
-    }
-
-    private func commit() {
-        MyPlaces.save(places)
-        PlaceWatcher.shared.refresh()
     }
 
     private func summary(_ place: MyPlace) -> String {
@@ -93,6 +77,27 @@ struct MyPlacesSection: View {
             out.append(MyPlace(name: shop, emoji: "🛒", place: spot, store: shop))
         }
         return Array(out.prefix(3))
+    }
+}
+
+extension View {
+    /// Opens the My places editor for `editing` and saves what comes back into `places`.
+    func myPlacesEditor(_ editing: Binding<MyPlaceEditor.Target?>, places: Binding<[MyPlace]>) -> some View {
+        sheet(item: editing) { target in
+            MyPlaceEditor(target: target) { saved in
+                if let index = places.wrappedValue.firstIndex(where: { $0.id == saved.id }) {
+                    places.wrappedValue[index] = saved
+                } else {
+                    places.wrappedValue.append(saved)
+                }
+                MyPlaces.save(places.wrappedValue)
+                PlaceWatcher.shared.refresh()
+            } onDelete: { gone in
+                places.wrappedValue.removeAll { $0.id == gone.id }
+                MyPlaces.save(places.wrappedValue)
+                PlaceWatcher.shared.refresh()
+            }
+        }
     }
 }
 

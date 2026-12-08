@@ -8,6 +8,8 @@ struct LocationSettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var status = CLLocationManager().authorizationStatus
     @State private var askedForAlways = false
+    @State private var places = MyPlaces.load()
+    @State private var editingPlace: MyPlaceEditor.Target?
 
     var body: some View {
         Form {
@@ -68,7 +70,7 @@ struct LocationSettingsView: View {
                              + "Only your tagged places are watched, by the iPhone itself.")
                     }
                 }
-                MyPlacesSection()
+                MyPlacesSection(places: $places, editing: $editingPlace)
             }
 
             if level == LocationLevel.search.rawValue {
@@ -86,6 +88,7 @@ struct LocationSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .myPlacesEditor($editingPlace, places: $places)
         .navigationTitle("Location")
         .navigationBarTitleDisplayMode(.inline)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
