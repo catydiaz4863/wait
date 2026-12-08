@@ -21,11 +21,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // and goes up to the cloud backup.
         let store = ItemStore.shared
         store.onChange = { items in
+            // Wake-ups follow their plans (moved, done, dropped).
+            Task { @MainActor in WakeUpCenter.shared.follow(items) }
             NotificationScheduler.shared.reschedule(items: items)
             Task { @MainActor in SyncService.shared.syncSoon() }
         }
         store.runMaintenance()
         NotificationScheduler.shared.reschedule(items: store.items)
+        Task { @MainActor in await WakeUpCenter.shared.apply() }
         Task { await SyncService.shared.sync() }
         return true
     }

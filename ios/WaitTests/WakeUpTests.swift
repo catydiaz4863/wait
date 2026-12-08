@@ -1,0 +1,188 @@
+import XCTest
+@testable import Wait
+
+final class WakeUpTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        TestClock.date(2026, 12, day, hour, minute)
+    }
+
+    private func plan(_ title: String = "Doctor", day: Int = 10, hour: Int = 8, minute: Int = 30,
+                      must: Bool = true) -> Item {
+        var item = Item(title: title)
+        item.kind = .plan
+        item.importance = must ? .must : .nice
+        item.timePrecision = .exact
+        item.startAt = at(day, hour, minute)
+        return item
+    }
+
+    private func wake(wakeAt: Date? = nil, eventAt: Date? = nil, minutes: Int = 20) -> WakeUp {
+        var wake = WakeUp(itemId: "doc", title: "Doctor", eventAt: eventAt ?? at(10, 8, 30),
+                          wakeAt: wakeAt ?? at(10, 7, 30), minutes: minutes)
+        WakeUps.opening(&wake, calendar: calendar)
+        return wake
+    }
+
+    // MARK: - Which plans
+
+    func testOnlyImportantMorningPlansAreOffered() {
+        XCTAssertTrue(WakeUps.isCandidate(plan(), calendar: calendar))
+        XCTAssertFalse(WakeUps.isCandidate(plan(must: false), calendar: calendar), "a nice-to-have")
+        XCTAssertFalse(WakeUps.isCandidate(plan(hour: 14), calendar: calendar), "the afternoon")
+        var locked = plan(must: false)
+        locked.firmness = .locked
+        XCTAssertTrue(WakeUps.isCandidate(locked, calendar: calendar), "can't-miss counts too")
+        var todo = plan()
+        todo.kind = .task
+        XCTAssertFalse(WakeUps.isCandidate(todo, calendar: calendar))
+    }
+
+    func testWakesAnHourBeforeOnAFiveMinuteMark() {
+        XCTAssertEqual(WakeUps.defaultWakeAt(for: at(10, 8, 30), calendar: calendar), at(10, 7, 30))
+        XCTAssertEqual(WakeUps.defaultWakeAt(for: at(10, 8, 12), calendar: calendar), at(10, 7, 10))
+    }
+
+    func testAsksAtNineTheNightBefore() {
+        XCTAssertEqual(WakeUps.offerAt(for: plan(), now: at(9, 10), calendar: calendar), at(9, 21))
+        XCTAssertNil(WakeUps.offerAt(for: plan(), now: at(9, 22), calendar: calendar), "too late to ask")
+    }
+
+    // MARK: - The chat
+
+    func testFirstAnswerStartsTheChatAndPushesTheAlarmBack() {
+        var wake = wake()
+        XCTAssertEqual(WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar),
+                       .next(at(10, 7, 34)))
+        XCTAssertEqual(wake.startedAt, at(10, 7, 31))
+        XCTAssertEqual(wake.step, 1)
+        // Miss the 7:34 check-in and it rings at 7:36, then every 3 minutes.
+        XCTAssertEqual(WakeUps.alarmTimes(for: wake, now: at(10, 7, 31)).prefix(3),
+                       [at(10, 7, 36), at(10, 7, 39), at(10, 7, 42)])
+    }
+
+    func testFiveMoreMinutesDoesNotCountAsBeingUp() {
+        var wake = wake()
+        _ = WakeUps.reply(WakeUps.fiveMore, to: &wake, now: at(10, 7, 31), calendar: calendar)
+        XCTAssertEqual(wake.step, 0, "snoozing doesn't move me along")
+        XCTAssertEqual(wake.nextPromptAt, at(10, 7, 34))
+        XCTAssertEqual(WakeUps.level(of: wake), .tap)
+    }
+
+    func testGetsHarderAsIWakeUp() {
+        XCTAssertEqual(WakeUps.level(step: 0), .tap)
+        XCTAssertEqual(WakeUps.level(step: 2), .word)
+        XCTAssertEqual(WakeUps.level(step: 4), .sentence)
+
+        XCTAssertNotEqual(WakeUps.check("k", level: .word, earlier: []), .ok)
+        XCTAssertEqual(WakeUps.check("good", level: .word, earlier: []), .ok)
+        XCTAssertNotEqual(WakeUps.check("ok", level: .sentence, earlier: []), .ok)
+        XCTAssertEqual(WakeUps.check("jeans and a hoodie", level: .sentence, earlier: []), .ok)
+        XCTAssertNotEqual(WakeUps.check("Jeans and a hoodie!", level: .sentence, earlier: ["jeans and a hoodie"]), .ok,
+                          "the same answer again doesn't count")
+    }
+
+    func testAnAnswerThatDoesNotCountKeepsTheSameQuestion() {
+        var wake = wake()
+        wake.step = 4
+        wake.startedAt = at(10, 7, 31)
+        wake.nextPromptAt = at(10, 7, 45)
+        if case .tryAgain = WakeUps.reply("ok", to: &wake, now: at(10, 7, 45), calendar: calendar) {} else {
+            XCTFail("a one-word answer at the sentence level shouldn't count")
+        }
+        XCTAssertEqual(wake.step, 4)
+        XCTAssertEqual(wake.nextPromptAt, at(10, 7, 45), "the alarm stays where it was")
+    }
+
+    func testSaysByeOnlyAfterTheTimeIPickedAndRealAnswers() {
+        var wake = wake(minutes: 20)
+        let answers = [WakeUps.imUp, WakeUps.imUp, "good", "water", "jeans and a hoodie", "eggs and toast",
+                       "grabbing coffee with Maya", "the waiting room first", "laundry and errands"]
+        var now = at(10, 7, 30)
+        var finishedAt: Date?
+        for answer in answers {
+            let outcome = WakeUps.reply(answer, to: &wake, now: now, calendar: calendar)
+            if outcome == .finished { finishedAt = now; break }
+            guard case .next(let next) = outcome else { return XCTFail("\(answer) should count") }
+            now = next
+        }
+        let done = try? XCTUnwrap(finishedAt)
+        XCTAssertNotNil(done)
+        XCTAssertGreaterThanOrEqual(done ?? .distantPast, at(10, 7, 50), "stays the whole 20 minutes")
+        XCTAssertTrue(WakeUps.alarmTimes(for: wake, now: now).isEmpty, "no more alarms once I'm up")
+    }
+
+    func testChecksLessOftenLaterAndWhileWalking() {
+        XCTAssertEqual(WakeUps.interval(afterStep: 1, steps: nil), 3 * 60)
+        XCTAssertEqual(WakeUps.interval(afterStep: 4, steps: nil), 5 * 60)
+        XCTAssertEqual(WakeUps.interval(afterStep: 4, steps: 350), 7 * 60)
+    }
+
+    // MARK: - The alarm
+
+    func testUnansweredAlarmKeepsRingingUntilThePlanStarts() {
+        let early = wake(wakeAt: at(10, 7, 30), eventAt: at(10, 8, 30))
+        let times = WakeUps.alarmTimes(for: early, now: at(9, 22))
+        XCTAssertEqual(times.first, at(10, 7, 30))
+        XCTAssertEqual(times.count, WakeUps.ringCount)
+        XCTAssertEqual(times[1], at(10, 7, 33))
+
+        let close = wake(wakeAt: at(10, 7, 30), eventAt: at(10, 7, 45))
+        XCTAssertEqual(WakeUps.alarmTimes(for: close, now: at(9, 22)).last, at(10, 7, 42))
+    }
+
+    func testTheChatIsOnOnlyAfterTheAlarm() {
+        let set = wake()
+        XCTAssertNil(WakeUps.active([set], now: at(10, 7)))
+        XCTAssertEqual(WakeUps.active([set], now: at(10, 7, 31))?.itemId, "doc")
+        XCTAssertNil(WakeUps.active([set], now: at(10, 10)), "long after the plan")
+    }
+
+    // MARK: - Following the plan
+
+    func testMovingThePlanMovesTheAlarm() {
+        var moved = plan()
+        moved.id = "doc"
+        moved.startAt = at(10, 9, 30)
+        let followed = WakeUps.follow([wake()], items: [moved], now: at(9, 22))
+        XCTAssertEqual(followed.first?.wakeAt, at(10, 8, 30))
+        XCTAssertEqual(followed.first?.eventAt, at(10, 9, 30))
+    }
+
+    func testDroppingThePlanTurnsItOffUnlessTheChatIsGoing() {
+        var dropped = plan()
+        dropped.id = "doc"
+        dropped.status = .dropped
+        XCTAssertTrue(WakeUps.follow([wake()], items: [dropped], now: at(9, 22)).isEmpty)
+
+        var going = wake()
+        going.startedAt = at(10, 7, 31)
+        XCTAssertEqual(WakeUps.follow([going], items: [dropped], now: at(10, 7, 32)).count, 1)
+    }
+
+    // MARK: - Notifications
+
+    func testNightBeforeAskAndDidYouMakeIt() {
+        var doctor = plan()
+        doctor.id = "doc"
+        let offered = NotificationPlanner.plan(items: [doctor], now: TestClock.now, calendar: calendar)
+        let offer = offered.first { $0.id == "wait.wakeoffer.doc" }
+        XCTAssertEqual(offer?.fireDate, at(9, 21))
+        XCTAssertEqual(offer?.category, .wakeOffer)
+        XCTAssertEqual(offered.first { $0.kind == .checkIn }?.body, "Did it happen?")
+
+        let set = NotificationPlanner.plan(items: [doctor], now: TestClock.now, calendar: calendar, wakeUps: ["doc"])
+        XCTAssertNil(set.first { $0.id == "wait.wakeoffer.doc" }, "already set: don't ask")
+        let after = set.first { $0.kind == .checkIn }
+        XCTAssertEqual(after?.body, "Did you make it?")
+        XCTAssertEqual(after?.category, .madeIt)
+    }
+
+    func testNoAskForAnAfternoonPlan() {
+        var lunch = plan("Lunch", hour: 13)
+        lunch.id = "lunch"
+        let planned = NotificationPlanner.plan(items: [lunch], now: TestClock.now, calendar: calendar)
+        XCTAssertFalse(planned.contains { $0.category == .wakeOffer })
+    }
+}

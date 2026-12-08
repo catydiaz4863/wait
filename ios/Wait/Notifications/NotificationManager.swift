@@ -15,6 +15,12 @@ enum CheckInAction: String {
     case logIt = "WAIT_LOG_IT"
     case undoLog = "WAIT_UNDO_LOG"
     case talk = "WAIT_TALK"
+    case wakeMe = "WAIT_WAKE_ME"
+    case noThanks = "WAIT_NO_THANKS"
+    case imUp = "WAIT_IM_UP"
+    case fiveMore = "WAIT_FIVE_MORE"
+    case wakeReply = "WAIT_WAKE_REPLY"
+    case missed = "WAIT_MISSED"
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -96,8 +102,26 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let atHabit = Self.category(.atHabit, [Self.action(.logIt, "Log it ✓")])
         let habitLogged = Self.category(.habitLogged, [Self.action(.undoLog, "Undo")])
 
+        // Wake-ups. "Wake me up" opens the app, so it can ask to set alarms the first time.
+        let wakeOffer = Self.category(.wakeOffer, [
+            UNNotificationAction(identifier: CheckInAction.wakeMe.rawValue, title: "Wake me up ⏰", options: [.foreground]),
+            Self.action(.noThanks, "No thanks"),
+        ])
+        let wakeTap = Self.category(.wakeTap, [
+            Self.action(.imUp, WakeUps.imUp), Self.action(.fiveMore, WakeUps.fiveMore),
+        ])
+        let wakeType = Self.category(.wakeType, [
+            UNTextInputNotificationAction(
+                identifier: CheckInAction.wakeReply.rawValue, title: "Reply", options: [],
+                textInputButtonTitle: "Send", textInputPlaceholder: "Type your answer…"),
+        ])
+        let madeIt = Self.category(.madeIt, [
+            Self.action(.done, "Made it ✓"), Self.action(.missed, "Missed it"),
+        ])
+
         center.setNotificationCategories([
             checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
+            wakeOffer, wakeTap, wakeType, madeIt,
         ])
     }
 
@@ -176,6 +200,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 self.handleVisitResponse(response, completion: completionHandler)
                 return
             }
+            if userInfo["source"] as? String == "wakeup" {
+                self.handleWakeResponse(response, completion: completionHandler)
+                return
+            }
             if userInfo["source"] as? String == "sweep" {
                 self.handleSweepResponse(response, completion: completionHandler)
                 return
@@ -243,11 +271,38 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             store.keep(item)
         case CheckInAction.snooze.rawValue:
             store.snooze(item)
+        case CheckInAction.missed.rawValue:
+            store.missed(item)
+        case CheckInAction.wakeMe.rawValue:
+            // Opens the app: set it with the usual time, and show it so I can change it.
+            MainActor.assumeIsolated { AppRouter.shared.wakeSetupItemId = item.id }
+            Task { @MainActor in
+                await WakeUpCenter.shared.set(for: item)
+                NotificationScheduler.shared.reschedule(items: store.items)
+            }
         default:
             break  // Tapped the notification itself: the app opens.
         }
 
         NotificationScheduler.shared.reschedule(items: store.items) {
+            completion()
+        }
+    }
+
+    /// A check-in answered from the lock screen, or tapped to open the chat.
+    private func handleWakeResponse(_ response: UNNotificationResponse, completion: @escaping () -> Void) {
+        let answer: String?
+        switch response.actionIdentifier {
+        case CheckInAction.imUp.rawValue: answer = WakeUps.imUp
+        case CheckInAction.fiveMore.rawValue: answer = WakeUps.fiveMore
+        case CheckInAction.wakeReply.rawValue: answer = (response as? UNTextInputNotificationResponse)?.userText
+        default:
+            answer = nil
+            MainActor.assumeIsolated { AppRouter.shared.showsWakeChat = true }
+        }
+        guard let answer else { return completion() }
+        Task { @MainActor in
+            await WakeUpCenter.shared.reply(answer)
             completion()
         }
     }

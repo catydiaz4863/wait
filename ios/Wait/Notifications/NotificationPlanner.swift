@@ -61,6 +61,14 @@ enum NotificationCategory: String {
     case atHabit = "WAIT_AT_HABIT"
     /// Undo (a habit My places logged for me)
     case habitLogged = "WAIT_HABIT_LOGGED"
+    /// Wake me up ⏰ · No thanks (the night before an important morning plan)
+    case wakeOffer = "WAIT_WAKE_OFFER"
+    /// I'm up 👀 · 5 more min 😩 (the first, sleepy check-ins)
+    case wakeTap = "WAIT_WAKE_TAP"
+    /// Reply (later check-ins: a typed answer)
+    case wakeType = "WAIT_WAKE_TYPE"
+    /// Made it ✓ · Missed it (after a plan I had a wake-up for)
+    case madeIt = "WAIT_MADE_IT"
 }
 
 struct PlannedNotification: Equatable {
@@ -90,7 +98,8 @@ enum NotificationPlanner {
         calendar: Calendar = .current,
         lists: [ItemList] = [],
         entries: [ListEntry] = [],
-        memories: [Memory] = []
+        memories: [Memory] = [],
+        wakeUps: Set<String> = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -143,14 +152,30 @@ enum NotificationPlanner {
 
             let checkInAt = item.endAt.map { $0.addingTimeInterval(rules.checkInAfterEnd) }
                 ?? start.addingTimeInterval(rules.checkInAfterStart)
+            let hadWakeUp = wakeUps.contains(item.id)
             planned.append(PlannedNotification(
                 id: "\(idPrefix)checkin.\(item.id)",
                 kind: .checkIn,
                 fireDate: checkInAt,
                 title: item.title,
-                body: "Did it happen?",
+                body: hadWakeUp ? "Did you make it?" : "Did it happen?",
                 itemID: item.id,
-                category: .checkIn))
+                category: hadWakeUp ? .madeIt : .checkIn))
+
+            // The night before an important morning plan: "Want me to wake you?"
+            if !hadWakeUp, WakeUps.isCandidate(item, calendar: calendar),
+               let offerAt = WakeUps.offerAt(for: item, now: now, calendar: calendar) {
+                let wakeAt = WakeUps.defaultWakeAt(for: start, calendar: calendar)
+                    .formatted(date: .omitted, time: .shortened)
+                planned.append(PlannedNotification(
+                    id: "\(idPrefix)wakeoffer.\(item.id)",
+                    kind: .reminder,
+                    fireDate: offerAt,
+                    title: "\(item.title) tomorrow at \(time)",
+                    body: "Want me to wake you at \(wakeAt)? I'll stay with you till you're up.",
+                    itemID: item.id,
+                    category: .wakeOffer))
+            }
         }
 
         // "Pack for Miami?" the evening before a trip, with my packing list.

@@ -108,6 +108,10 @@ So there's nothing to type in Settings, put your backend in the app at build tim
 
 The person icon on Home opens **You**: what wait. knows (and your day's hours), My places & location, and **Separate school & work** (off by default; when on, things can be General, School or Work, with chips on Home). The gear opens **Settings**: theme, nudges, voice, backup, test mode, developer tools.
 
+## Wake-ups
+
+Logic/WakeUp.swift (the rules, unit-tested), Store/WakeUpCenter.swift (kept on this phone in UserDefaults, never synced), Notifications/WakeAlarms.swift (AlarmKit, iOS 26+; the sound is Resources/wake.wav). The first wake-up asks permission to set alarms. To try it: Settings → Test mode → "Practice a wake-up" (rings in a minute). The alarm, its sound and lock-screen replies only work on a real iPhone.
+
 ## Test mode
 
 Settings → More → Test mode: a separate database (`wait-test.sqlite`, next to `wait.sqlite`) for trying things out. Never synced, never schedules notifications. "Add sample stuff" fills it with a realistic week (Store/TestData.swift); "Erase test data" empties it. Out of test mode, "Erase all my data…" starts fresh, backup included.

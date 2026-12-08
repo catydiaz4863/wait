@@ -1,0 +1,155 @@
+import SwiftUI
+
+/// The morning check-in: wait. keeps asking little things until I've been up long
+/// enough. Easy taps first, then words, then real answers.
+struct WakeUpChatView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var center = WakeUpCenter.shared
+    @State private var text = ""
+    @State private var sending = false
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        // Refreshes so the next question appears on time.
+        TimelineView(.periodic(from: .now, by: 5)) { context in
+            let wake = WakeUps.active(center.wakes, now: context.date)
+                ?? center.wakes.filter { $0.finishedAt != nil }.max { ($0.finishedAt ?? .distantPast) < ($1.finishedAt ?? .distantPast) }
+            NavigationStack {
+                VStack(spacing: 0) {
+                    if let wake {
+                        messages(wake, now: context.date)
+                        input(wake, now: context.date)
+                    } else {
+                        ContentUnavailableView("No wake-up right now", systemImage: "sun.max",
+                                               description: Text("Set one from a morning plan."))
+                    }
+                }
+                .background(Theme.background)
+                .navigationTitle(wake?.title ?? "Wake-up")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
+                }
+            }
+            .tint(Theme.primary)
+        }
+    }
+
+    private func messages(_ wake: WakeUp, now: Date) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(wake.messages.filter { $0.at <= now }) { message in
+                        bubble(message)
+                            .id(message.id)
+                    }
+                    if let next = wake.nextPromptAt, next > now, wake.finishedAt == nil {
+                        Text("Next check-in at \(next.formatted(date: .omitted, time: .shortened)). Miss it and the alarm comes back.")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 6)
+                            .id("next")
+                    }
+                }
+                .padding(16)
+            }
+            .onChange(of: wake.messages.filter { $0.at <= now }.count, initial: true) {
+                withAnimation { proxy.scrollTo(wake.messages.filter { $0.at <= now }.last?.id, anchor: .bottom) }
+            }
+        }
+    }
+
+    private func bubble(_ message: WakeUp.Message) -> some View {
+        HStack {
+            if message.fromMe { Spacer(minLength: 50) }
+            Text(message.text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(message.fromMe ? Theme.primary : Theme.surface,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .foregroundStyle(message.fromMe ? Theme.onPrimary : Theme.text)
+            if !message.fromMe { Spacer(minLength: 50) }
+        }
+    }
+
+    /// Buttons while I'm still sleepy, a text box after. Only when a question is up.
+    @ViewBuilder
+    private func input(_ wake: WakeUp, now: Date) -> some View {
+        let questionUp = wake.finishedAt == nil && (wake.nextPromptAt.map { $0 <= now } ?? (wake.wakeAt <= now))
+        Group {
+            if wake.finishedAt != nil {
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Bye ☀️")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .foregroundStyle(Theme.onPrimary)
+                }
+                .buttonStyle(.plain)
+            } else if !questionUp {
+                EmptyView()
+            } else if WakeUps.level(of: wake) == .tap {
+                HStack(spacing: 10) {
+                    chip(WakeUps.imUp)
+                    chip(WakeUps.fiveMore)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    TextField(WakeUps.level(of: wake) == .word ? "A word or two…" : "A real answer…", text: $text)
+                        .focused($typing)
+                        .submitLabel(.send)
+                        .onSubmit(send)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Theme.surface, in: Capsule())
+                    Button(action: send) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.title)
+                    }
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || sending)
+                    .accessibilityLabel("Send")
+                }
+                .onAppear { typing = true }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private func chip(_ answer: String) -> some View {
+        Button {
+            reply(answer)
+        } label: {
+            Text(answer)
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .foregroundStyle(Theme.text)
+        }
+        .buttonStyle(.plain)
+        .disabled(sending)
+    }
+
+    private func send() {
+        let answer = text
+        guard !answer.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        text = ""
+        reply(answer)
+    }
+
+    private func reply(_ answer: String) {
+        sending = true
+        Task {
+            let outcome = await center.reply(answer)
+            if case .finished = outcome { Haptics.success() } else { Haptics.tap() }
+            sending = false
+        }
+    }
+}

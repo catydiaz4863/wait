@@ -8,6 +8,10 @@ final class AppRouter {
 
     /// "🎙 Talk about it" on the evening notification, or the Home card.
     var showsDebrief = false
+    /// "I'm up" on a wake-up alarm, or a check-in notification tapped.
+    var showsWakeChat = false
+    /// "Wake me up ⏰" on the night-before ask: the wake-up it just set, to adjust.
+    var wakeSetupItemId: String?
 
     nonisolated init() {}
 }

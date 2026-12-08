@@ -30,6 +30,8 @@ final class TestModeTests: XCTestCase {
         XCTAssertEqual(Deadlines.progress(of: quiz, among: test.items).done, 1)
         XCTAssertGreaterThan(Deadlines.progress(of: quiz, among: test.items).total, 1)
         XCTAssertTrue(AreaFilter.offered(test.items))
+        // Morning plans that offer a wake-up (tomorrow's 9 AM Biology, the 7 AM lab).
+        XCTAssertTrue(test.items.contains { WakeUps.isCandidate($0, calendar: .current) })
         XCTAssertEqual(test.habits.map(\.name), ["Gym", "Water the plants", "Read"])
         XCTAssertEqual(Set(test.lists.map(\.name)),
                        ["Groceries", "Restaurants to try", "Packing for Miami", "Gift ideas", "Movies to watch"])

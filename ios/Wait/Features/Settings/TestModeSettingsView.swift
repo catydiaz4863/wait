@@ -7,6 +7,7 @@ struct TestModeSettingsView: View {
 
     @State private var filledSample = false
     @State private var confirmsErase = false
+    @State private var practiceSet: Bool?
 
     var body: some View {
         Form {
@@ -23,6 +24,21 @@ struct TestModeSettingsView: View {
                 Text(store.isTesting
                      ? "You're in test mode: a separate copy of wait. Nothing here is backed up or sends reminders. Your real plans are safe and come back when you turn this off."
                      : "A separate copy of wait. for trying things out. Your real plans stay as they are and keep their reminders and backup.")
+            }
+
+            Section {
+                Button {
+                    Task {
+                        practiceSet = await WakeUpCenter.shared.practice()
+                        if practiceSet == true { Haptics.success() } else { Haptics.light() }
+                    }
+                } label: {
+                    Label(practiceSet == true ? "Set for 1 minute from now" : "Practice a wake-up", systemImage: "alarm")
+                }
+            } footer: {
+                Text(practiceSet == false
+                     ? "wait. isn't allowed to set alarms (needs iOS 26). Check Settings → wait. → Alarms."
+                     : "A real wake-up alarm in a minute, then a short check-in chat, so you can hear the sound and try it. Lock your phone to see it like in the morning.")
             }
 
             if store.isTesting {

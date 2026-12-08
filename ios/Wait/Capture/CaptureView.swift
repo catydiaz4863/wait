@@ -387,6 +387,13 @@ struct CaptureView: View {
                 learns: ItemStore.learnsFromChats, habits: habits, now: Date(), calendar: .current)
             CaptureMapper.attach(linked.places, to: &result)
             store.applyCapture(result)
+            // "Wake me up for this": set with the usual time (an hour before); details show it.
+            for id in result.wakeUps {
+                if let item = store.items.first(where: { $0.id == id }), item.timePrecision == .exact {
+                    await WakeUpCenter.shared.set(for: item)
+                }
+            }
+            if !result.wakeUps.isEmpty { NotificationScheduler.shared.reschedule(items: store.items) }
             var checked = result
             checked.headsUp = store.realityCheck(result)
             if let discover = result.discover {

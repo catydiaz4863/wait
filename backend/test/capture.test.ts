@@ -24,7 +24,7 @@ function action(fields: Partial<Action> = {}): Action {
   return {
     type: "create", ref: "", title: "Thing", kind: "task", importance: "nice", firmness: "flexible",
     precision: "none", date: "", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "",
-    location: "", people: [], note: "", minutes: 0, dueDate: "", dueTime: "", area: "personal", sessions: 0,
+    location: "", people: [], note: "", minutes: 0, dueDate: "", dueTime: "", area: "personal", sessions: 0, wakeUp: false,
     repeats: { ...NEVER },
     ...fields,
   };
@@ -75,6 +75,12 @@ group("normalize", () => {
     it("keeps a due date and caps sessions at 4", () => {
       const out = normalize(action({ dueDate: "2026-12-13", dueTime: "23:59", sessions: 9, area: "school" }));
       expect(out).toMatchObject({ dueDate: "2026-12-13", dueTime: "23:59", sessions: 4, area: "school" });
+    });
+
+    it("keeps a wake-up only on a plan with an exact time", () => {
+      expect(normalize(action({ kind: "plan", precision: "exact", date: "2026-12-12", time: "08:30", wakeUp: true })).wakeUp).toBe(true);
+      expect(normalize(action({ kind: "task", precision: "exact", date: "2026-12-12", time: "08:30", wakeUp: true })).wakeUp).toBe(false);
+      expect(normalize(action({ kind: "plan", precision: "day", date: "2026-12-12", wakeUp: true })).wakeUp).toBe(false);
     });
 
     it("has no sessions without a due date, and no due date on plans", () => {

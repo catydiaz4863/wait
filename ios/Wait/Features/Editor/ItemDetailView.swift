@@ -24,6 +24,7 @@ struct ItemDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     infoCard
+                    WakeUpRow(item: item)
                     sessionsBlock
                     noteBlock
                 }

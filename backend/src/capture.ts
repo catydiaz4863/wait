@@ -98,6 +98,7 @@ const ITEM_FIELDS = {
   dueTime: { type: "string", description: "HH:MM 24-hour it's due, or empty" },
   area: { type: "string", enum: AREAS, description: "What part of life it belongs to" },
   sessions: { type: "integer", description: "Work sessions to book before the due date (0-4)" },
+  wakeUp: { type: "boolean", description: "They asked to be woken up for this morning plan" },
   repeats: {
     type: "object",
     additionalProperties: false,
@@ -238,6 +239,7 @@ const ItemFields = z.object({
   dueTime: z.string().default(""),
   area: z.enum(AREAS).default("personal"),
   sessions: z.number().int().default(0),
+  wakeUp: z.boolean().default(false),
   repeats: Repeats.default(NO_REPEAT),
 });
 export type ItemFields = z.infer<typeof ItemFields>;
@@ -401,6 +403,7 @@ Deadlines (due dates)
 - sessions: for real work before a deadline, how many work blocks to book: 0 for something quick (a 10-minute discussion post, a form), 1 for a small assignment, 2-3 for a paper, project or exam study, 4 for something big. minutes is then the length of each block (45-120). Harder or heavier than usual (they say it's hard, or it's a big exam) = more sessions, not longer ones. The app books them in their free time on the days before and tells them.
 - A screenshot of a homework portal, syllabus or assignment list: each assignment with a due date becomes its own deadline task. Use the course name in the title when it helps ("Bio: Ch. 12 quiz").
 - On updates, keep dueDate unless they changed it. "Turned in the essay" completes it.
+wakeUp: true only when they ask to be woken up or made sure they're up for a plan ("wake me up for the dentist", "make sure I'm up for my 8am", "despiértame para el doctor"). Only for a plan with an exact time. For a plan they already have, an update with wakeUp true is enough: change nothing else. The app sets the alarm (about an hour before) and shows it, so don't name an alarm time in summary ("I'll wake you up for the dentist."). Otherwise false.
 area: what part of their life it belongs to. "school" for classes, labs, homework, studying, exams, anything for a course. "work" for their job: shifts, work projects, meetings, work deadlines. Otherwise "personal" (the default: gym, friends, errands, home). On updates, keep it.
 - Classes and labs are repeating locked plans with area "school" ("bio every tue thu 9-10:15 until may 8": repeats with until the semester's end if they said it).
 
@@ -915,6 +918,7 @@ export function normalize<T extends ItemFields>(item: T): T {
   if (!DATE.test(out.dueDate ?? "") || out.kind !== "task") { out.dueDate = ""; out.dueTime = ""; }
   if (!TIME.test(out.dueTime ?? "")) out.dueTime = "";
   out.sessions = out.dueDate ? Math.min(Math.max(Math.round(out.sessions || 0), 0), MAX_SESSIONS) : 0;
+  out.wakeUp = out.wakeUp === true && out.kind === "plan" && out.precision === "exact";
   return out;
 }
 

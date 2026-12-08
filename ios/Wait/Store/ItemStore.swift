@@ -106,6 +106,12 @@ final class ItemStore {
         }
     }
 
+    /// "Missed it" after a plan: it's dropped, and "Reschedule …" goes on my to-dos.
+    func missed(_ item: Item) {
+        drop(item)
+        add(Item(title: "Reschedule \(item.title)", importance: .must))
+    }
+
     func reopen(_ item: Item) {
         mutate(item, event: .reopened) { item in
             item.status = item.kind == .loop ? .waiting : .open

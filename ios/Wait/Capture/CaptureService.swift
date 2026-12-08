@@ -28,6 +28,8 @@ struct CapturedItem: Codable, Equatable {
     var area: String = ""
     /// Work sessions to book before the due date (0-4).
     var sessions: Int = 0
+    /// "Wake me up for this": a wake-up alarm before this morning plan.
+    var wakeUp: Bool = false
 }
 
 /// "every Tue & Thu" as the backend says it. unit "" = doesn't repeat.
@@ -46,7 +48,7 @@ extension CapturedItem {
     private enum CodingKeys: String, CodingKey {
         case title, kind, importance, firmness, precision, date, time, endDate, endTime, partOfDay, waitingOn, note
         case location, people, minutes, repeats
-        case dueDate, dueTime, area, sessions
+        case dueDate, dueTime, area, sessions, wakeUp
     }
 
     /// location and people are optional, so a backend from before they existed still works.
@@ -73,6 +75,7 @@ extension CapturedItem {
         dueTime = try c.decodeIfPresent(String.self, forKey: .dueTime) ?? ""
         area = try c.decodeIfPresent(String.self, forKey: .area) ?? ""
         sessions = try c.decodeIfPresent(Int.self, forKey: .sessions) ?? 0
+        wakeUp = try c.decodeIfPresent(Bool.self, forKey: .wakeUp) ?? false
     }
 }
 
@@ -94,6 +97,8 @@ struct CaptureResult {
     var listChanges: [ListChange] = []
     /// Ids of to-dos wait. picked a time for (I didn't say one). See Slotting.
     var pickedTimes: Set<String> = []
+    /// Morning plans I asked to be woken up for ("wake me up for the dentist").
+    var wakeUps: Set<String> = []
     /// Places from my lists for a vague plan ("Try Sunday in Brooklyn?").
     var suggestions: [PlaceSuggestion] = []
     /// New things wait. learned about me ("Maya is your sister").
@@ -529,6 +534,7 @@ enum CaptureMapper {
         var sessionCounts: [String: Int] = [:]
         /// Which item each action is about, by the action's index (for suggestions).
         var itemForAction: [Int: String] = [:]
+        var wakeUps = Set<String>()
 
         for (index, action) in plan.actions.enumerated() {
             if action.type == .create {
@@ -537,10 +543,15 @@ enum CaptureMapper {
                     minutes[made.id] = action.item.minutes
                     if made.dueAt != nil, action.item.sessions > 0 { sessionCounts[made.id] = action.item.sessions }
                     itemForAction[index] = made.id
+                    if action.item.wakeUp, made.kind == .plan, made.timePrecision == .exact { wakeUps.insert(made.id) }
                 }
                 continue
             }
-            if let existing = context[action.ref] { itemForAction[index] = existing.id }
+            if let existing = context[action.ref] {
+                itemForAction[index] = existing.id
+                // "Wake me up for the dentist" changes nothing else about it.
+                if action.item.wakeUp, action.type == .update { wakeUps.insert(existing.id) }
+            }
             guard let existing = context[action.ref], !touched.contains(existing.id),
                   let change = change(action, to: existing, now: now, calendar: calendar) else { continue }
             touched.insert(existing.id)
@@ -625,7 +636,7 @@ enum CaptureMapper {
             created: created, changes: changes,
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
-            newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes,
+            newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes, wakeUps: wakeUps,
             suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten,
             habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar),
             discover: discover)

@@ -16,7 +16,8 @@ final class NotificationScheduler {
             return
         }
         let plan = NotificationPlanner.plan(
-            items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories)
+            items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories,
+            wakeUps: WakeUpCenter.itemIds())
         let plannedIDs = Set(plan.map(\.id))
         let openItemIDs = Set(items.filter { $0.status == .open || $0.status == .waiting }.map(\.id))
         let prefix = NotificationPlanner.idPrefix

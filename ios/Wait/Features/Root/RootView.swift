@@ -47,7 +47,20 @@ struct RootView: View {
                 .environment(SyncService.shared)
                 .presentationDragIndicator(.visible)
         }
+        .fullScreenCover(isPresented: $router.showsWakeChat) {
+            WakeUpChatView()
+        }
+        .sheet(item: Binding(
+            get: { router.wakeSetupItemId.map(WakeSetupTarget.init) },
+            set: { router.wakeSetupItemId = $0?.id })
+        ) { target in
+            WakeUpSheet(itemId: target.id)
+                .environment(store)
+                .presentationDetents([.medium, .large])
+        }
         .task {
+            // Opened while a wake-up chat is on: go straight to it.
+            if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
             if await NotificationManager.shared.authorizationStatus() == .notDetermined {
                 _ = await NotificationManager.shared.requestPermission()
             }
@@ -57,6 +70,7 @@ struct RootView: View {
             case .active:
                 now = Date()
                 store.runMaintenance()
+                if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
                 // Keeps the 7-day window of briefs and sweeps rolling forward.
                 NotificationScheduler.shared.reschedule(items: store.items)
                 Task { await SyncService.shared.sync() }
@@ -67,4 +81,9 @@ struct RootView: View {
             }
         }
     }
+}
+
+/// The plan a wake-up sheet is about.
+private struct WakeSetupTarget: Identifiable {
+    let id: String
 }
