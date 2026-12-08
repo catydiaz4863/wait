@@ -546,6 +546,10 @@ enum CaptureMapper {
             touched.insert(existing.id)
             changes.append(change)
             minutes[existing.id] = action.item.minutes
+            // Just got a due date ("the care plan is due friday"): it gets sessions like a new one.
+            if existing.dueAt == nil, change.after.dueAt != nil, action.item.sessions > 0 {
+                sessionCounts[existing.id] = action.item.sessions
+            }
         }
 
         // To-dos without a clock time get one, from my free time. Only new ones and
@@ -574,7 +578,8 @@ enum CaptureMapper {
                 pickedTimes.insert(picked.id)
             }
             // Deadlines get work sessions in the free time before they're due.
-            for deadline in created where sessionCounts[deadline.id] != nil {
+            let deadlines = created + changes.map(\.after)
+            for deadline in deadlines where sessionCounts[deadline.id] != nil {
                 let booked = Deadlines.sessions(
                     for: deadline, count: sessionCounts[deadline.id] ?? 0,
                     minutes: minutes[deadline.id].flatMap { $0 >= 15 ? $0 : nil } ?? Deadlines.defaultMinutes,

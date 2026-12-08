@@ -80,7 +80,10 @@ enum Visits {
         guard !wanted.isEmpty else { return false }
         return [place.store, place.name, place.place.name].compactMap { $0 }.contains { name in
             let have = simplified(name)
-            return !have.isEmpty && (have == wanted || have.hasPrefix(wanted) || wanted.hasPrefix(have))
+            guard !have.isEmpty else { return false }
+            if have == wanted { return true }
+            // "HEB on Lamar" is H-E-B; but a 1-2 letter name is too short to guess from.
+            return min(have.count, wanted.count) >= 3 && (have.hasPrefix(wanted) || wanted.hasPrefix(have))
         }
     }
 

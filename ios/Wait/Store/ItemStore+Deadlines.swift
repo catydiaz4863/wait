@@ -28,21 +28,31 @@ extension ItemStore {
 
     /// When a deadline is finished, dropped or deleted, the sessions still open for it go
     /// too (no more "Work on: …" for something that's done). Runs inside the save.
+    /// When the due date moves earlier (or goes away), sessions now after it go too.
     static func followDeadline(before: Item?, after: Item, _ db: Database, now: Date) throws {
+        guard after.sessionFor == nil else { return }
         let closed = after.status == .done || after.status == .dropped || after.deletedAt != nil
         let wasOpen = before.map { $0.status == .open || $0.status == .waiting } ?? true
-        guard closed, wasOpen || after.deletedAt != nil, after.sessionFor == nil else { return }
+        let dueMoved = before != nil && before?.dueAt != nil && before?.dueAt != after.dueAt
+        guard (closed && (wasOpen || after.deletedAt != nil)) || dueMoved else { return }
         let open = try Item
             .filter(Column("sessionFor") == after.id && Column("status") == Item.Status.open.rawValue
                 && Column("deletedAt") == nil)
             .fetchAll(db)
+            .filter { session in
+                if closed { return true }
+                // Still open, due date changed: only what no longer fits before it.
+                guard let due = after.dueAt else { return (session.startAt ?? now) >= now }
+                return (session.endAt ?? session.startAt ?? now) > due
+            }
         for var session in open {
             session.status = .dropped
             session.nextCheckAt = nil
             session.updatedAt = now
             try session.update(db)
             try db.execute(sql: "UPDATE item SET needsSync = 1 WHERE id = ?", arguments: [session.id])
-            try ItemEvent(itemId: session.id, kind: .dropped, detail: "deadline closed").insert(db)
+            try ItemEvent(itemId: session.id, kind: .dropped,
+                          detail: closed ? "deadline closed" : "deadline moved").insert(db)
         }
     }
 }

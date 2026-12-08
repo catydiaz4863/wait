@@ -115,6 +115,22 @@ final class DeadlinesTests: XCTestCase {
         XCTAssertEqual(Deadlines.booked(in: result.created).first?.sessions.count, 2)
     }
 
+    func testGivingSomethingIHaveADueDateBooksSessionsToo() {
+        let carePlan = Item(title: "Med-Surg: Care plan")
+        var captured = CaptureMapper.captured(from: carePlan, calendar: calendar)
+        captured.dueDate = "2026-12-13"
+        captured.dueTime = "17:00"
+        captured.sessions = 2
+        let plan = CaptureService.Plan(
+            actions: [CaptureAction(type: .update, ref: "i1", item: captured)], summary: "", question: "")
+
+        let result = CaptureMapper.result(of: plan, context: ["i1": carePlan], schedule: [carePlan],
+                                          now: now, calendar: calendar)
+
+        XCTAssertEqual(result.changes.first?.after.dueAt, TestClock.date(2026, 12, 13, 17))
+        XCTAssertEqual(result.created.filter { $0.sessionFor == carePlan.id }.count, 2)
+    }
+
     func testPersonalIsTheDefaultAndRoundTrips() {
         XCTAssertNil(CaptureMapper.area("personal"))
         XCTAssertNil(CaptureMapper.area(""))
@@ -147,6 +163,68 @@ final class DeadlinesTests: XCTestCase {
         XCTAssertEqual(sessions.filter { $0.status == .done }.count, 1)
         XCTAssertEqual(sessions.filter { $0.status == .dropped }.count, 2)
         XCTAssertEqual(Deadlines.progress(of: homework, among: store.items).done, 1)
+    }
+
+    func testMovingTheDueDateEarlierDropsSessionsThatNoLongerFit() throws {
+        let database = try AppDatabase.empty()
+        let store = ItemStore(database: database, calendar: calendar)
+        store.clock = { TestClock.now }
+        let homework = deadline(due: TestClock.date(2026, 12, 20, 23, 59))
+        store.add(homework)
+        let booked = store.planSessions(for: homework, count: 4, now: now, calendar: calendar)
+        XCTAssertEqual(booked.count, 4)
+
+        // It's due sooner now: sessions after the new time go, earlier ones stay.
+        var sooner = try XCTUnwrap(store.items.first { $0.id == homework.id })
+        let newDue = try XCTUnwrap(booked[1].endAt)
+        sooner.dueAt = newDue
+        store.update(sooner)
+        let open = store.items.filter { $0.sessionFor == homework.id && $0.status == .open }
+        XCTAssertEqual(open.map(\.id), [booked[0].id, booked[1].id])
+
+        // No due date at all: the rest go too.
+        var undated = try XCTUnwrap(store.items.first { $0.id == homework.id })
+        undated.dueAt = nil
+        store.update(undated)
+        XCTAssertTrue(store.items.filter { $0.sessionFor == homework.id && $0.status == .open }.isEmpty)
+    }
+
+    func testUndoingAChatThatBookedSessionsTakesThemAllAway() throws {
+        let database = try AppDatabase.empty()
+        let store = ItemStore(database: database, calendar: calendar)
+        var captured = CapturedItem(
+            title: "Pharm: Ch. 12 quiz", kind: "task", importance: "must", firmness: "flexible", precision: "none",
+            date: "", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "", note: "")
+        captured.dueDate = "2026-12-13"
+        captured.sessions = 2
+        let plan = CaptureService.Plan(actions: [CaptureAction(type: .create, item: captured)], summary: "", question: "")
+        let result = CaptureMapper.result(of: plan, context: [:], schedule: [], now: now, calendar: calendar)
+        store.applyCapture(result)
+        XCTAssertEqual(store.items.count, 3)
+
+        store.undoCapture(result)
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    func testDeletingADeadlineDropsItsSessions() throws {
+        let database = try AppDatabase.empty()
+        let store = ItemStore(database: database, calendar: calendar)
+        let homework = deadline(due: TestClock.date(2026, 12, 20, 23, 59))
+        store.add(homework)
+        store.planSessions(for: homework, count: 2, now: now, calendar: calendar)
+        store.delete(store.items.first { $0.id == homework.id }!)
+        XCTAssertTrue(store.items.filter { $0.status == .open }.isEmpty)
+    }
+
+    func testARepeatingDeadlineMovesItsDueDateWithIt() {
+        var post = Item(title: "Med-Surg: Discussion post")
+        post.timePrecision = .day
+        post.startAt = TestClock.day(9)
+        post.dueAt = TestClock.date(2026, 12, 13, 23, 59)
+        post.repeatRule = RepeatRule(unit: .week)
+        let next = Repeats.next(after: post, now: now, calendar: calendar)
+        XCTAssertEqual(next?.startAt, TestClock.day(16))
+        XCTAssertEqual(next?.dueAt, TestClock.date(2026, 12, 20, 23, 59))
     }
 
     func testPlanningAgainReplacesSessionsStillAhead() throws {
