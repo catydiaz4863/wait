@@ -50,6 +50,27 @@ Wrangler prints a URL like `https://wait-backend.<your-subdomain>.workers.dev`. 
 
 Without the token, every `/v1/` route answers 401, and it does the same if the token is shorter than 32 characters.
 
+## Accounts (Sign in with Apple)
+
+Each person signs in with Apple on their phone and gets their own plans, lists and $2-a-day AI limit (`src/auth.ts`).
+
+1. Add the account tables:
+   ```bash
+   npx wrangler d1 migrations apply wait-db --remote
+   ```
+2. Deploy:
+   ```bash
+   npm run deploy
+   ```
+3. **Sign in yourself first.** Everything backed up before accounts goes to the first account that signs in.
+
+The backend checks Apple's token is for `com.waitplanner.wait`. If the app's bundle ID changes, set `APPLE_BUNDLE_ID` as a Worker variable.
+
+The old shared `API_TOKEN` still works (as the first account) so an older build keeps syncing. Once every phone is signed in, remove it:
+```bash
+npx wrangler secret delete API_TOKEN
+```
+
 ## AI capture (M4)
 
 `POST /v1/capture` turns what I type into new items, or changes to items I already have ("brunch moved to sunday"), using Claude (`src/capture.ts`).
@@ -68,7 +89,7 @@ Without the token, every `/v1/` route answers 401, and it does the same if the t
    npm run deploy
    ```
 
-**Spend guard:** at most **$0.50 a day** by default (about $15 a month). Past that, the app falls back to typing it in yourself until tomorrow (UTC). To change the cap, set `DAILY_BUDGET_USD` as a Worker variable in the Cloudflare dashboard. `CAPTURE_MODEL` (default `claude-opus-5-5`) and `CAPTURE_EFFORT` (default `low`) can be overridden the same way.
+**Spend guard:** each account gets at most **$2 a day** of AI (`ACCOUNT_DAILY_BUDGET_USD`), and everyone together at most **$4 a day** (`DAILY_BUDGET_USD`). Past that, the app falls back to typing it in yourself until tomorrow (UTC). Change either as a Worker variable in the Cloudflare dashboard. `CAPTURE_MODEL` (default `claude-opus-5-5`) and `CAPTURE_EFFORT` (default `low`) can be overridden the same way.
 
 **Privacy:** the text is sent to Claude only to understand it. So that it can change existing things, the phone also sends my open items (titles and times, never notes). The Worker doesn't log any of it, and anything captured with "Don't send to AI" never leaves the phone, not even as context later.
 

@@ -1,20 +1,24 @@
-// wait. backend: a private sync server for one person's data.
+// wait. backend: a private sync server. Each account sees only its own data.
 //
 //   GET  /            → hello
 //   GET  /health      → {"app":"wait.","ok":true}             (no auth)
+//   POST /v1/auth/apple → Sign in with Apple → this phone's key (no auth; see auth.ts)
+//   POST /v1/auth/signout → forget this phone's key            (auth)
+//   DELETE /v1/account → delete my account and all my data     (auth)
 //   POST /v1/sync     → push changes, pull everything newer     (auth)
 //   GET  /v1/export   → every item and event as JSON            (auth)
 //   POST /v1/capture  → what I typed → clean items, via Claude  (auth; see capture.ts)
 //   POST /v1/transcribe → a voice note → text, via Workers AI   (auth; see transcribe.ts)
 //
-// Auth: `Authorization: Bearer <API_TOKEN>`, where API_TOKEN is a Worker secret.
+// Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
+// (or, until it's removed, the old shared API_TOKEN, as the owner).
 
+import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
 import { transcribe, type TranscribeEnv } from "./transcribe";
 
-export interface Env extends CaptureEnv, TranscribeEnv {
+export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv {
   DB: D1Database;
-  API_TOKEN: string;
 }
 
 type ItemPush = {
@@ -61,19 +65,35 @@ export default {
       return Response.json({ app: "wait.", ok: true });
     }
 
+    if (url.pathname === "/v1/auth/apple" && request.method === "POST") {
+      try {
+        return await signInWithApple(request, env);
+      } catch (error) {
+        console.error("wait. sign-in error", error);
+        return Response.json({ error: "server_error" }, { status: 500 });
+      }
+    }
+
     if (url.pathname.startsWith("/v1/")) {
-      if (!(await isAuthorized(request, env))) {
+      const caller = await identify(request, env);
+      if (!caller) {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
       try {
+        if (url.pathname === "/v1/auth/signout" && request.method === "POST") {
+          return await signOut(request, env);
+        }
+        if (url.pathname === "/v1/account" && request.method === "DELETE") {
+          return await deleteAccount(caller, env);
+        }
         if (url.pathname === "/v1/sync" && request.method === "POST") {
-          return await sync(request, env);
+          return await sync(request, env, caller);
         }
         if (url.pathname === "/v1/export" && request.method === "GET") {
-          return await exportAll(env);
+          return await exportAll(env, caller);
         }
         if (url.pathname === "/v1/capture" && request.method === "POST") {
-          return await capture(request, env);
+          return await capture(request, env, caller.accountId);
         }
         if (url.pathname === "/v1/transcribe" && request.method === "POST") {
           return await transcribe(request, env);
@@ -90,7 +110,8 @@ export default {
 
 // MARK: - Sync
 
-async function sync(request: Request, env: Env): Promise<Response> {
+async function sync(request: Request, env: Env, caller: Caller): Promise<Response> {
+  const owner = caller.accountId;
   let body: SyncRequest;
   try {
     body = parseSyncRequest(await request.json());
@@ -109,31 +130,32 @@ async function sync(request: Request, env: Env): Promise<Response> {
       // Last write wins: only replace the stored copy if this one is newer.
       statements.push(
         env.DB.prepare(
-          `INSERT INTO item (id, data, updated_at, deleted_at, rev) VALUES (?1, ?2, ?3, ?4, ?5)
+          // Someone else's row with the same id is never touched.
+          `INSERT INTO item (id, data, updated_at, deleted_at, rev, account_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
            ON CONFLICT (id) DO UPDATE SET
              data = excluded.data, updated_at = excluded.updated_at,
              deleted_at = excluded.deleted_at, rev = excluded.rev
-           WHERE excluded.updated_at > item.updated_at`,
-        ).bind(push.id, JSON.stringify(push.item), push.updatedAt, push.deletedAt, rev),
+           WHERE excluded.updated_at > item.updated_at AND item.account_id = excluded.account_id`,
+        ).bind(push.id, JSON.stringify(push.item), push.updatedAt, push.deletedAt, rev, owner),
       );
     }
     for (const push of body.events) {
       // Events are append-only history.
       statements.push(
         env.DB.prepare(
-          "INSERT INTO item_event (id, item_id, data, rev) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING",
-        ).bind(push.id, push.itemId, JSON.stringify(push.event), rev),
+          "INSERT INTO item_event (id, item_id, data, rev, account_id) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING",
+        ).bind(push.id, push.itemId, JSON.stringify(push.event), rev, owner),
       );
     }
     for (const push of body.records) {
       statements.push(
         env.DB.prepare(
-          `INSERT INTO record (kind, id, data, updated_at, deleted_at, rev) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+          `INSERT INTO record (kind, id, data, updated_at, deleted_at, rev, account_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
            ON CONFLICT (kind, id) DO UPDATE SET
              data = excluded.data, updated_at = excluded.updated_at,
              deleted_at = excluded.deleted_at, rev = excluded.rev
-           WHERE excluded.updated_at > record.updated_at`,
-        ).bind(push.kind, push.id, JSON.stringify(push.data), push.updatedAt, push.deletedAt, rev),
+           WHERE excluded.updated_at > record.updated_at AND record.account_id = excluded.account_id`,
+        ).bind(push.kind, push.id, JSON.stringify(push.data), push.updatedAt, push.deletedAt, rev, owner),
       );
     }
     statements.push(
@@ -146,10 +168,12 @@ async function sync(request: Request, env: Env): Promise<Response> {
     cursor = rev;
   }
 
-  const items = await env.DB.prepare("SELECT data FROM item WHERE rev > ?1 ORDER BY rev").bind(body.since).all<{ data: string }>();
-  const events = await env.DB.prepare("SELECT data FROM item_event WHERE rev > ?1 ORDER BY rev").bind(body.since).all<{ data: string }>();
-  const records = await env.DB.prepare("SELECT kind, data FROM record WHERE rev > ?1 ORDER BY rev")
-    .bind(body.since)
+  const items = await env.DB.prepare("SELECT data FROM item WHERE account_id = ?1 AND rev > ?2 ORDER BY rev")
+    .bind(owner, body.since).all<{ data: string }>();
+  const events = await env.DB.prepare("SELECT data FROM item_event WHERE account_id = ?1 AND rev > ?2 ORDER BY rev")
+    .bind(owner, body.since).all<{ data: string }>();
+  const records = await env.DB.prepare("SELECT kind, data FROM record WHERE account_id = ?1 AND rev > ?2 ORDER BY rev")
+    .bind(owner, body.since)
     .all<{ kind: string; data: string }>();
 
   return Response.json({
@@ -203,10 +227,14 @@ function parseSyncRequest(raw: unknown): SyncRequest {
 
 // MARK: - Export
 
-async function exportAll(env: Env): Promise<Response> {
-  const items = await env.DB.prepare("SELECT data FROM item ORDER BY updated_at").all<{ data: string }>();
-  const events = await env.DB.prepare("SELECT data FROM item_event ORDER BY rev").all<{ data: string }>();
-  const records = await env.DB.prepare("SELECT kind, data FROM record ORDER BY updated_at").all<{ kind: string; data: string }>();
+async function exportAll(env: Env, caller: Caller): Promise<Response> {
+  const owner = caller.accountId;
+  const items = await env.DB.prepare("SELECT data FROM item WHERE account_id = ?1 ORDER BY updated_at")
+    .bind(owner).all<{ data: string }>();
+  const events = await env.DB.prepare("SELECT data FROM item_event WHERE account_id = ?1 ORDER BY rev")
+    .bind(owner).all<{ data: string }>();
+  const records = await env.DB.prepare("SELECT kind, data FROM record WHERE account_id = ?1 ORDER BY updated_at")
+    .bind(owner).all<{ kind: string; data: string }>();
   return Response.json({
     exportedAt: new Date().toISOString(),
     items: items.results.map((row) => JSON.parse(row.data)),
@@ -216,21 +244,6 @@ async function exportAll(env: Env): Promise<Response> {
 }
 
 // MARK: - Helpers
-
-async function isAuthorized(request: Request, env: Env): Promise<boolean> {
-  const expected = env.API_TOKEN;
-  if (!expected || expected.length < 32) return false; // not configured: refuse everything
-  const header = request.headers.get("Authorization") ?? "";
-  const given = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
-
-  // Compare digests so the timing doesn't reveal the token, whatever its length.
-  const encoder = new TextEncoder();
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(given)),
-    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
-  ]);
-  return crypto.subtle.timingSafeEqual(a, b);
-}
 
 function text(body: string): Response {
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });

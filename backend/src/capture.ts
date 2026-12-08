@@ -32,11 +32,16 @@ export interface CaptureEnv {
   CAPTURE_MODEL?: string;
   CAPTURE_EFFORT?: string;
   DAILY_BUDGET_USD?: string;
+  /** What one account may spend a day. */
+  ACCOUNT_DAILY_BUDGET_USD?: string;
 }
 
 const DEFAULT_MODEL = "claude-opus-5-5";
 const DEFAULT_EFFORT = "low";
-const DEFAULT_DAILY_BUDGET_USD = 0.5; // ≈ $15/month at most
+/** Everyone together, a day. */
+const DEFAULT_DAILY_BUDGET_USD = 4;
+/** One person, a day. */
+const DEFAULT_ACCOUNT_DAILY_BUDGET_USD = 2;
 const MAX_TEXT = 4000;
 /** An evening debrief is talked, not typed: a few minutes of rambling. */
 const MAX_DEBRIEF_TEXT = 12000;
@@ -525,7 +530,7 @@ type CaptureRequest = {
   mode?: "chat" | "debrief";
 };
 
-export async function capture(request: Request, env: CaptureEnv): Promise<Response> {
+export async function capture(request: Request, env: CaptureEnv, accountId = ""): Promise<Response> {
   let body: CaptureRequest;
   try {
     body = parseCaptureRequest(await request.json());
@@ -541,6 +546,13 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
   const spentMicro =
     (await env.DB.prepare("SELECT micro_usd FROM spend WHERE day = ?1").bind(today).first<number>("micro_usd")) ?? 0;
   if (spentMicro >= budget * 1_000_000) {
+    return Response.json({ error: "daily_budget_reached" }, { status: 429 });
+  }
+  const accountBudget = Number(env.ACCOUNT_DAILY_BUDGET_USD ?? DEFAULT_ACCOUNT_DAILY_BUDGET_USD);
+  const accountSpentMicro =
+    (await env.DB.prepare("SELECT micro_usd FROM account_spend WHERE account_id = ?1 AND day = ?2")
+      .bind(accountId, today).first<number>("micro_usd")) ?? 0;
+  if (accountSpentMicro >= accountBudget * 1_000_000) {
     return Response.json({ error: "daily_budget_reached" }, { status: 429 });
   }
 
@@ -573,11 +585,17 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
     throw error;
   }
 
-  const costUsd = cost(message);
-  await env.DB.prepare(
-    `INSERT INTO spend (day, micro_usd, calls) VALUES (?1, ?2, 1)
-     ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1`,
-  ).bind(today, Math.ceil(costUsd * 1_000_000)).run();
+  const costMicro = Math.ceil(cost(message) * 1_000_000);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO spend (day, micro_usd, calls) VALUES (?1, ?2, 1)
+       ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1`,
+    ).bind(today, costMicro),
+    env.DB.prepare(
+      `INSERT INTO account_spend (account_id, day, micro_usd, calls) VALUES (?1, ?2, ?3, 1)
+       ON CONFLICT (account_id, day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1`,
+    ).bind(accountId, today, costMicro),
+  ]);
 
   if (message.stop_reason === "refusal") {
     return Response.json({ error: "ai_declined" }, { status: 502 });
@@ -606,7 +624,7 @@ export async function capture(request: Request, env: CaptureEnv): Promise<Respon
     question: output.question.trim(),
     answer: output.answer.trim(),
     answerRefs: [...new Set(output.answerRefs)].filter((ref) => body.items.some((item) => item.ref === ref)),
-    usage: { model: message.model, costUsd: Math.round(costUsd * 10_000) / 10_000 },
+    usage: { model: message.model, costUsd: Math.round(costMicro / 100) / 10_000 },
   });
 }
 
