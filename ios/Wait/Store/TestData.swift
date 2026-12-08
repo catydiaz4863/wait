@@ -153,6 +153,7 @@ enum TestData {
         }
         let quiz = item("Pharm: Ch. 12 quiz", must: true) { due(4)(&$0); $0.area = .school }
         let report = item("Quarterly report", must: true) { due(5, 17)(&$0); $0.area = .work }
+        let studyForExam = item("Pharm: Study for Exam 2", must: true) { due(9, 9)(&$0); $0.area = .school }
         let school = [
             item("Pharmacology", .plan) {
                 $0.timePrecision = .exact
@@ -173,9 +174,29 @@ enum TestData {
                 $0.repeatRule = RepeatRule(unit: .week)
             },
             quiz,
-            item("Care plan", must: true) { due(6)(&$0); $0.area = .school },
-            item("Discussion post", must: true) { due(0)(&$0); $0.area = .school },
-            item("Lab write-up", must: true) { due(-1)(&$0); $0.area = .school },
+            item("Med-Surg: Care plan", must: true) { due(6)(&$0); $0.area = .school },
+            item("Med-Surg: Discussion post", must: true) { due(0)(&$0); $0.area = .school },
+            item("Med-Surg: Lab write-up", must: true) { due(-1)(&$0); $0.area = .school },
+            item("Med-Surg", .plan) {
+                $0.timePrecision = .exact
+                $0.startAt = at(2, 16)
+                $0.endAt = at(2, 18)
+                $0.firmness = .locked
+                $0.area = .school
+                $0.location = "Nursing Building 110"
+                $0.note = "Code: NURS 3320\nProf: Dr. Kim"
+                $0.repeatRule = RepeatRule(unit: .week)
+            },
+            // An exam from the syllabus: the exam itself, and studying for it with sessions.
+            item("Pharm: Exam 2", .plan, must: true) {
+                $0.timePrecision = .exact
+                $0.startAt = at(9, 9)
+                $0.endAt = at(9, 10, 30)
+                $0.firmness = .locked
+                $0.area = .school
+                $0.location = "Health Sciences 204"
+            },
+            studyForExam,
             report,
             // Two Pharm quizzes turned in late: Home offers to give Pharm more time.
             item("Pharm: Ch. 10 quiz", must: true) {
@@ -209,6 +230,7 @@ enum TestData {
         store.add(items + history + school, detail: "sample")
         store.planSessions(for: quiz, count: 2, now: now, calendar: calendar)
         store.planSessions(for: report, count: 2, now: now, calendar: calendar)
+        store.planSessions(for: studyForExam, count: 3, minutes: 90, now: now, calendar: calendar)
 
         // Habits, created weeks ago, with history: one going well, one getting better, one new.
         let gym = Habit(name: "Gym", emoji: "🏋️", perWeek: 3, createdAt: day(-35), updatedAt: day(-35))

@@ -17,7 +17,13 @@ final class TestModeTests: XCTestCase {
 
         let test = try store(testing: true)
         TestData.fill(test)
-        XCTAssertEqual(test.items.filter { $0.sessionFor == nil }.count, 47)
+        XCTAssertEqual(test.items.filter { $0.sessionFor == nil }.count, 50)
+        // An exam: on the calendar, with study sessions booked before it.
+        let study = try XCTUnwrap(test.items.first { $0.title == "Pharm: Study for Exam 2" })
+        XCTAssertGreaterThan(Deadlines.progress(of: study, among: test.items).total, 0)
+        XCTAssertNotNil(test.items.first { $0.title == "Pharm: Exam 2" && $0.firmness == .locked })
+        // Pharm's two late quizzes: Home offers to give it more time.
+        XCTAssertTrue(test.insights().contains { $0.title == "Pharm tends to run long" })
         // School and work: a deadline with one session done and more booked ahead.
         let quiz = try XCTUnwrap(test.items.first { $0.title == "Pharm: Ch. 12 quiz" })
         XCTAssertEqual(quiz.area, .school)
