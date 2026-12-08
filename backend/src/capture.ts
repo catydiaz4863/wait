@@ -145,7 +145,7 @@ const OUTPUT_SCHEMA = {
           newListKind: { type: "string", enum: LIST_KINDS },
           entryRef: { type: "string", description: "The entry's ref (e7) for check/remove/love; else empty" },
           text: { type: "string" },
-          store: { type: "string", description: "Where to get it, if they said (Target); else empty" },
+          store: { type: "string", description: "Always empty (lists have their own stores)" },
           note: { type: "string" },
         },
       },
@@ -429,7 +429,7 @@ Lists ("Their lists" in the message)
 - Things to buy go on a list, not the schedule: "need conditioner and eggs" adds two entries to their shopping list. "I want to try Ramen Ishida someday" adds it to a restaurants-to-try list. Only a plan with a when ("going to Target today", "dinner at Ramen Ishida friday") goes on the schedule.
 - Pick the list that fits by meaning. If none does, make one (listRef empty, newList = a clear name like "Groceries", "Restaurants to try", "Gift ideas for Ana", newListKind). Make each new list once per message (later adds to it repeat the same newList), and never a near-duplicate of a list they have.
 - text: short and clear, one thing per entry ("Conditioner", "Ramen Ishida"); keep quantities ("Eggs (2 dozen)"). Skip things already on that list.
-- store: where to get it, only if they said ("from target" → "Target") or the list is for one store. Otherwise empty.
+- store: always empty. Things on a list can be bought anywhere; "paper towels from Costco" just adds "Paper towels". (Lists have their own stores, set in the app.)
 - note: useful details (address, who recommended it, a link); otherwise empty.
 - "got the eggs", "bought conditioner", "tried Ramen Ishida" → check that entry (entryRef). "take X off the list" → remove it.
 - On list actions, fields that don't apply are empty strings; newListKind is "general" when not making a list.

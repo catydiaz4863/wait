@@ -41,6 +41,11 @@ enum PlanLinks {
         for list in lists where list.deletedAt == nil {
             let onList = open.filter { $0.listId == list.id }
             guard !onList.isEmpty else { continue }
+            // A plan at one of the list's stores ("Costco run"): the whole list, anything goes.
+            if (list.stores ?? []).contains(where: { mentions($0.lowercased(), in: text) }) {
+                out.append(Errands(list: list, entries: onList))
+                continue
+            }
             let wholeList = list.kind == .shopping && (shoppingTrip || mentionsList(list, in: text))
             let matching = onList.filter { entry in
                 if let store = entry.store, !store.isEmpty {

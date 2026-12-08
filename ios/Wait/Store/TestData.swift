@@ -218,10 +218,13 @@ enum TestData {
             }
         }
 
-        let groceries = store.createList(name: "Groceries", kind: .shopping)
-        for (text, shop) in [("Eggs", nil), ("Conditioner", "Target"), ("Oat milk", nil), ("Tortillas", "H-E-B"),
-                             ("Electrolyte drink", "Shell"), ("Dish soap", "Target")] as [(String, String?)] {
-            _ = store.addEntry(text, to: groceries, store: shop)
+        // At any of these stores the whole list comes up, once the store is in My places
+        // (sample data doesn't tag places, so each shows "Add to My places").
+        var groceries = store.createList(name: "Groceries", kind: .shopping)
+        groceries.stores = ["H-E-B", "Costco", "Target"]
+        store.update(groceries)
+        for text in ["Eggs", "Conditioner", "Oat milk", "Tortillas", "Electrolyte drink", "Dish soap"] {
+            _ = store.addEntry(text, to: groceries)
         }
 
         // Places with kinds (from Apple Maps), some been to, some loved: what

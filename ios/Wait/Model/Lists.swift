@@ -21,6 +21,9 @@ struct ItemList: Identifiable, Equatable, Codable {
     var kind: Kind = .general
     /// SF Symbol; nil = the kind's default.
     var icon: String?
+    /// Shopping lists: the stores I get these things at ("H-E-B", "Costco"). At any of
+    /// them that's also in My places, the whole list comes up. Nil = none picked.
+    var stores: [String]?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

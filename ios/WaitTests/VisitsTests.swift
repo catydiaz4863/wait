@@ -87,4 +87,40 @@ final class VisitsTests: XCTestCase {
         XCTAssertTrue(store.setCheck(habit, on: Date(), checked: false))  // Undo
         XCTAssertEqual(store.progress(habit).thisWeek, 0)
     }
+
+    // MARK: - Stores on a list
+
+    private func heb() -> MyPlace {
+        MyPlace(name: "HEB on Lamar", emoji: "🛒",
+                place: Place(name: "H-E-B", address: "2400 S Congress", latitude: 30.24, longitude: -97.75))
+    }
+
+    func testAnyStoreOnTheListBringsUpTheWholeList() {
+        var list = groceries
+        list.stores = ["H-E-B", "Costco"]
+        let entries = [
+            entry("Eggs", at: nil, on: list),
+            entry("Paper towels", at: "Costco", on: list),  // fine to grab here too
+            entry("Milk", at: nil, done: true, on: list),
+        ]
+        let toBuy = Visits.shopping(at: heb(), lists: [list], entries: entries)
+        XCTAssertEqual(toBuy.map(\.text), ["Eggs", "Paper towels"])
+
+        let nudge = Visits.arrival(at: heb(), habits: [], loggedToday: [], lists: [list], entries: entries).first
+        XCTAssertEqual(nudge?.kind, .store)
+        XCTAssertEqual(nudge?.title, "🛒 At H-E-B")
+    }
+
+    func testAListWithoutThisStoreStaysQuiet() {
+        var list = groceries
+        list.stores = ["Costco"]
+        XCTAssertTrue(Visits.shopping(at: heb(), lists: [list], entries: [entry("Eggs", at: nil, on: list)]).isEmpty)
+        XCTAssertTrue(Visits.shopping(at: gym(), lists: [list], entries: [entry("Eggs", at: nil, on: list)]).isEmpty)
+    }
+
+    func testStoresNotInMyPlacesAreFlagged() {
+        var list = groceries
+        list.stores = ["HEB", "Costco"]
+        XCTAssertEqual(Visits.untagged(list, places: [heb(), gym()]), ["Costco"])
+    }
 }

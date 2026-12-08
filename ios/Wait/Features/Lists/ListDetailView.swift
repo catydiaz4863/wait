@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// One list: add at the top, tap the circle to check off, tap a thing to edit it.
-/// Shopping lists are grouped by where to get things (Target, H-E-B…).
+/// Shopping lists can have stores: at any of them (if it's in My places) the whole
+/// list comes up. Items themselves don't belong to a store.
 struct ListDetailView: View {
     let listId: String
 
@@ -16,6 +17,7 @@ struct ListDetailView: View {
     @State private var showsDone = false
     @State private var discovering = false
     @State private var search = PlaceSearch.shared
+    @State private var editingStores = false
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
 
     var body: some View {
@@ -33,7 +35,7 @@ struct ListDetailView: View {
         let all = store.entries(in: list)
         let open = all.filter { !$0.isDone }
         let done = all.filter(\.isDone)
-        let groups = Self.groups(open, byStore: list.kind == .shopping)
+        let groups = Self.groups(open, byStore: false)
 
         return List {
             Section {
@@ -62,6 +64,14 @@ struct ListDetailView: View {
                 }
             }
 
+            if list.kind == .shopping {
+                Section {
+                    Button { editingStores = true } label: { storesRow(list) }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Theme.surface)
+                }
+            }
+
             if open.isEmpty && done.isEmpty {
                 Section {
                     Text("Nothing here yet. Add above, or tell wait. in the chat.")
@@ -87,7 +97,7 @@ struct ListDetailView: View {
                 Section {
                     DisclosureGroup(isExpanded: $showsDone) {
                         ForEach(done) { entry in
-                            row(entry, showsStore: true)
+                            row(entry, showsStore: list.kind != .shopping)
                         }
                         Button(list.kind == .places ? "Clear (keeps the ones you loved)" : "Clear checked-off",
                                role: .destructive) {
@@ -158,17 +168,45 @@ struct ListDetailView: View {
             // Places picked before wait. knew kinds (café, bar…) get theirs.
             if list.kind == .places { await search.fillKinds(in: store) }
         }
+        .sheet(isPresented: $editingStores) {
+            ListStoresSheet(listId: list.id)
+                .environment(store)
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $discovering) {
             DiscoverSheet()
                 .environment(store)
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry, showsStore: list.kind == .shopping, showsPlace: list.kind != .shopping,
+            EntryEditor(entry: entry, showsStore: false, showsPlace: list.kind != .shopping,
                         isPlaces: list.kind == .places)
                 .environment(store)
                 .presentationDetents([.medium])
         }
+    }
+
+    /// "🛒 H-E-B · Costco" or "Add the stores you shop at".
+    private func storesRow(_ list: ItemList) -> some View {
+        let stores = list.stores ?? []
+        return HStack(spacing: 12) {
+            Image(systemName: "storefront")
+                .foregroundStyle(Theme.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(stores.isEmpty ? "Where do you shop for this?" : stores.joined(separator: " · "))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+                Text(stores.isEmpty ? "Add stores, and wait. shows this list when you're at one."
+                                    : "At any of these, wait. shows you this list.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .contentShape(Rectangle())
     }
 
     private func row(_ entry: ListEntry, showsStore: Bool) -> some View {
@@ -325,7 +363,7 @@ private struct EntryEditor: View {
             Form {
                 Section {
                     TextField("What", text: $text)
-                    if showsStore || !place.isEmpty {
+                    if showsStore {
                         PlaceField(prompt: "Where from? (Target, H-E-B…)", text: $place, place: $spot, fill: { $0.name })
                             .textInputAutocapitalization(.words)
                     }

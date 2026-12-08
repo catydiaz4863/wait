@@ -221,6 +221,12 @@ final class AppDatabase {
             try db.create(index: "item_on_sessionFor", on: "item", columns: ["sessionFor"])
         }
 
+        migrator.registerMigration("v14-list-stores") { db in
+            try db.alter(table: "itemList") { t in
+                t.add(column: "stores", .text)  // JSON array of store names
+            }
+        }
+
         return migrator
     }
 }

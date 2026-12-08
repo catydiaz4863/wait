@@ -40,7 +40,7 @@ enum Visits {
         if !toBuy.isEmpty {
             nudges.append(Nudge(
                 kind: .store, after: storeStay,
-                title: "🛒 At \(place.store ?? place.name)",
+                title: "🛒 At \(storeName(for: place, lists: lists))",
                 body: "Don't forget: " + PlanLinks.summary(toBuy, shown: 4),
                 habitId: nil))
         }
@@ -57,14 +57,42 @@ enum Visits {
         return habit
     }
 
-    /// Open things on my shopping lists for this store ("Target", "H-E-B" = "HEB").
+    /// What to buy here: everything still open on the lists that have this store
+    /// (any item, wherever I meant to get it), plus older entries that named this store.
     static func shopping(at place: MyPlace, lists: [ItemList], entries: [ListEntry]) -> [ListEntry] {
-        guard let store = place.store.map(simplified), !store.isEmpty else { return [] }
-        let shoppingLists = Set(lists.filter { $0.kind == .shopping && $0.deletedAt == nil }.map(\.id))
+        let live = lists.filter { $0.deletedAt == nil }
+        let whole = Set(live.filter { list in
+            (list.stores ?? []).contains { matches(place, store: $0) }
+        }.map(\.id))
+        let shoppingLists = Set(live.filter { $0.kind == .shopping }.map(\.id))
+        let named = place.store.map(simplified) ?? ""
         return entries.filter { entry in
-            shoppingLists.contains(entry.listId) && !entry.isDone && entry.deletedAt == nil
-                && entry.store.map(simplified) == store
+            guard !entry.isDone, entry.deletedAt == nil else { return false }
+            if whole.contains(entry.listId) { return true }
+            return !named.isEmpty && shoppingLists.contains(entry.listId) && entry.store.map(simplified) == named
         }
+    }
+
+    /// Whether one of my places is this store: "H-E-B" matches my "HEB on Lamar" and a
+    /// Maps place called "H-E-B".
+    static func matches(_ place: MyPlace, store: String) -> Bool {
+        let wanted = simplified(store)
+        guard !wanted.isEmpty else { return false }
+        return [place.store, place.name, place.place.name].compactMap { $0 }.contains { name in
+            let have = simplified(name)
+            return !have.isEmpty && (have == wanted || have.hasPrefix(wanted) || wanted.hasPrefix(have))
+        }
+    }
+
+    /// "H-E-B": the list's name for this store if one has it, else what I called the place.
+    static func storeName(for place: MyPlace, lists: [ItemList]) -> String {
+        lists.lazy.filter { $0.deletedAt == nil }.flatMap { $0.stores ?? [] }
+            .first { matches(place, store: $0) } ?? place.store ?? place.name
+    }
+
+    /// The list's stores I haven't tagged in My places yet (so they can't be noticed).
+    static func untagged(_ list: ItemList, places: [MyPlace]) -> [String] {
+        (list.stores ?? []).filter { store in !places.contains { matches($0, store: store) } }
     }
 
     private static func habit(for place: MyPlace, in habits: [Habit]) -> Habit? {

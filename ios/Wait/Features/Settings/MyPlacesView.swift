@@ -106,11 +106,14 @@ struct MyPlaceEditor: View {
     enum Target: Identifiable {
         /// A new place, maybe started from a suggestion.
         case new(MyPlace?)
+        /// A new place, starting from a name ("Costco", from a list's stores).
+        case named(String)
         case edit(MyPlace)
 
         var id: String {
             switch self {
             case .new(let start): return "new-\(start?.name ?? "")"
+            case .named(let name): return "named-\(name)"
             case .edit(let place): return place.id
             }
         }
@@ -202,13 +205,9 @@ struct MyPlaceEditor: View {
                 }
 
                 Section {
-                    Toggle("Remind me what to buy here", isOn: $remindsShopping)
-                    if remindsShopping {
-                        TextField("Store name on my lists (Target, H-E-B…)", text: $shop)
-                            .textInputAutocapitalization(.words)
-                    }
                 } footer: {
-                    Text("A few minutes in: \"🛒 At Target · Don't forget: conditioner, eggs\". Nothing when the list is empty.")
+                    Text("Shopping here? Add this store to a list (Lists → the list → Stores), and a few minutes in you'll get "
+                         + "\"🛒 At Target · eggs, milk…\". Nothing when the list is empty.")
                 }
 
                 if let existing {
@@ -253,6 +252,10 @@ struct MyPlaceEditor: View {
         switch target {
         case .new(let suggestion): start = suggestion
         case .edit(let place): start = place
+        case .named(let typed):
+            name = typed
+            whereText = typed  // the search starts from it
+            return
         }
         guard let start else { return }
         name = start.name
