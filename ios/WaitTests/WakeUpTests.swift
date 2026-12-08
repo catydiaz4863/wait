@@ -232,7 +232,7 @@ final class WakeUpTests: XCTestCase {
         XCTAssertEqual(WakeUps.reply("in the shower", to: &wake, now: at(10, 7, 34), calendar: calendar),
                        .next(at(10, 7, 44)))
         XCTAssertEqual(WakeUps.reply("shower again lol", to: &wake, now: at(10, 7, 44), calendar: calendar),
-                       .next(at(10, 7, 47)), "only once")
+                       .next(at(10, 7, 49)), "only once: back to the usual 5 minutes")
     }
 
     func testAtMyDeskOrLeavingEndsIt() {
