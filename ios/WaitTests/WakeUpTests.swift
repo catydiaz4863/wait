@@ -206,4 +206,99 @@ final class WakeUpTests: XCTestCase {
         XCTAssertTrue(wake.messages.last?.text.hasPrefix("You haven't taken a single step") ?? false)
         XCTAssertEqual(wake.stepsAt, 0)
     }
+
+    // MARK: - What I'm doing
+
+    func testUnderstandsWhatImDoingInEnglishAndSpanish() {
+        XCTAssertEqual(WakeStatus.find(in: "doing my makeup rn"), .gettingReady)
+        XCTAssertEqual(WakeStatus.find(in: "me estoy maquillando"), .gettingReady)
+        XCTAssertEqual(WakeStatus.find(in: "en la ducha"), .shower)
+        XCTAssertEqual(WakeStatus.find(in: "At my desk now"), .atDesk)
+        XCTAssertEqual(WakeStatus.find(in: "logged on, first call at 9"), .atDesk)
+        XCTAssertEqual(WakeStatus.find(in: "on my way!"), .leaving)
+        XCTAssertEqual(WakeStatus.find(in: "Ya salí"), .leaving)
+        XCTAssertEqual(WakeStatus.find(in: "brushing my teeth"), .teeth)
+        XCTAssertEqual(WakeStatus.find(in: "running late omg"), .rushing)
+        XCTAssertNil(WakeStatus.find(in: "repeating myself"), "whole words only")
+        XCTAssertNil(WakeStatus.find(in: "jeans and a hoodie"))
+        for status in WakeStatus.allCases {
+            XCTAssertEqual(WakeStatus.find(in: status.chip), status, "the chip for \(status) reads as itself")
+        }
+    }
+
+    func testShowerGetsOneTenMinutePass() {
+        var wake = wake()
+        _ = WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar)
+        XCTAssertEqual(WakeUps.reply("in the shower", to: &wake, now: at(10, 7, 34), calendar: calendar),
+                       .next(at(10, 7, 44)))
+        XCTAssertEqual(WakeUps.reply("shower again lol", to: &wake, now: at(10, 7, 44), calendar: calendar),
+                       .next(at(10, 7, 47)), "only once")
+    }
+
+    func testAtMyDeskOrLeavingEndsIt() {
+        var wake = wake()
+        _ = WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar)
+        XCTAssertEqual(WakeUps.reply("at my desk now", to: &wake, now: at(10, 7, 34), calendar: calendar), .finished)
+        XCTAssertTrue(WakeUps.alarmTimes(for: wake, now: at(10, 7, 34)).isEmpty)
+    }
+
+    func testSittingAtTheVanityIsNotNaggedAboutSteps() {
+        var wake = wake()
+        wake.step = 2
+        wake.startedAt = at(10, 7, 31)
+        wake.stepsAt = 0
+        _ = WakeUps.reply("doing my makeup", to: &wake, steps: 0, now: at(10, 7, 40), calendar: calendar)
+        let next = wake.messages.last { !$0.fromMe && $0.at > at(10, 7, 40) }
+        XCTAssertFalse(next?.text.contains("Get up") ?? true)
+        XCTAssertFalse(next?.text.contains("stopped moving") ?? true)
+    }
+
+    func testRushingMeansJustTaps() {
+        var wake = wake()
+        wake.step = 4
+        wake.startedAt = at(10, 7, 31)
+        _ = WakeUps.reply("running late!!", to: &wake, now: at(10, 7, 40), calendar: calendar)
+        XCTAssertEqual(WakeUps.level(of: wake), .tap)
+        XCTAssertEqual(wake.messages.last?.text, "Still going? 👍")
+    }
+
+    // MARK: - My choices
+
+    func testJustWakeMeEndsAfterOneAnswer() {
+        var wake = wake(minutes: 0)
+        XCTAssertEqual(WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar), .finished)
+    }
+
+    func testFiveMoreMinutesDoesNotEndJustWakeMe() {
+        var wake = wake(minutes: 0)
+        XCTAssertEqual(WakeUps.reply(WakeUps.fiveMore, to: &wake, now: at(10, 7, 31), calendar: calendar),
+                       .next(at(10, 7, 34)))
+    }
+
+    func testInMyEarChecksEveryTwoMinutesAndRingsSooner() {
+        var wake = wake()
+        wake.strictness = .strict
+        XCTAssertEqual(WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar),
+                       .next(at(10, 7, 33)))
+        XCTAssertEqual(WakeUps.alarmTimes(for: wake, now: at(10, 7, 31)).prefix(2), [at(10, 7, 34), at(10, 7, 36)])
+    }
+
+    func testLightPushIsEasyGoing() {
+        var wake = wake()
+        wake.strictness = .light
+        XCTAssertEqual(WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar),
+                       .next(at(10, 7, 38)))
+        XCTAssertEqual(WakeUps.alarmTimes(for: wake, now: at(10, 7, 31)).first, at(10, 7, 42))
+        XCTAssertEqual(wake.requiredSteps, 3)
+    }
+
+    func testTypingOnlyStartsWithWords() {
+        XCTAssertEqual(WakeUps.level(step: 0, answers: .typingOnly), .word)
+        XCTAssertEqual(WakeUps.level(step: 2, answers: .typingOnly), .sentence)
+        var wake = wake()
+        wake.answers = .typingOnly
+        if case .tryAgain = WakeUps.reply("k", to: &wake, now: at(10, 7, 31), calendar: calendar) {} else {
+            XCTFail("one letter isn't a word")
+        }
+    }
 }

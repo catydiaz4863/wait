@@ -35,6 +35,16 @@ struct ProfileView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        WakeUpDefaultsView()
+                    } label: {
+                        Label("Wake-ups", systemImage: "alarm")
+                    }
+                } footer: {
+                    Text("How long and how pushy the morning check-ins are, and a practice run.")
+                }
+
+                Section {
                     Toggle(isOn: $areasOn) {
                         Label("Separate school & work", systemImage: "square.split.2x1")
                     }

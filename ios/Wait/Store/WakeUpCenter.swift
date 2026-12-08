@@ -12,6 +12,8 @@ final class WakeUpCenter {
 
     private static let savedKey = "wakeUps"
     private static let minutesKey = "wakeUpMinutes"
+    private static let strictnessKey = "wakeUpStrictness"
+    private static let answersKey = "wakeUpAnswers"
     /// Check-in notifications ("Eyes open?"). Not "wait." so the planner leaves them be.
     static let promptPrefix = "wakeup."
 
@@ -27,8 +29,23 @@ final class WakeUpCenter {
 
     /// How long the chat stays: the last one I picked.
     var lastMinutes: Int {
+        guard UserDefaults.standard.object(forKey: Self.minutesKey) != nil else { return WakeUp.defaultMinutes }
         let saved = UserDefaults.standard.integer(forKey: Self.minutesKey)
-        return saved > 0 ? saved : WakeUp.defaultMinutes
+        return WakeUp.minuteChoices.contains(saved) ? saved : WakeUp.defaultMinutes
+    }
+
+    /// How pushy and how I answer: the last ones I picked.
+    var lastStrictness: WakeStrictness {
+        UserDefaults.standard.string(forKey: Self.strictnessKey).flatMap(WakeStrictness.init(rawValue:)) ?? .regular
+    }
+    var lastAnswers: WakeAnswerStyle {
+        UserDefaults.standard.string(forKey: Self.answersKey).flatMap(WakeAnswerStyle.init(rawValue:)) ?? .buttonsFirst
+    }
+
+    func saveDefaults(minutes: Int, strictness: WakeStrictness, answers: WakeAnswerStyle) {
+        UserDefaults.standard.set(minutes, forKey: Self.minutesKey)
+        UserDefaults.standard.set(strictness.rawValue, forKey: Self.strictnessKey)
+        UserDefaults.standard.set(answers.rawValue, forKey: Self.answersKey)
     }
 
     func wake(for itemId: String) -> WakeUp? { wakes.first { $0.itemId == itemId } }
@@ -39,13 +56,16 @@ final class WakeUpCenter {
 
     /// Sets (or changes) the wake-up for a plan. False when alarms aren't allowed.
     @discardableResult
-    func set(for item: Item, wakeAt: Date? = nil, minutes: Int? = nil) async -> Bool {
+    func set(for item: Item, wakeAt: Date? = nil, minutes: Int? = nil,
+             strictness: WakeStrictness? = nil, answers: WakeAnswerStyle? = nil) async -> Bool {
         guard await WakeAlarms.requestPermission(),
-              var wake = WakeUps.make(for: item, wakeAt: wakeAt, minutes: minutes ?? lastMinutes, calendar: calendar)
+              var wake = WakeUps.make(
+                for: item, wakeAt: wakeAt, minutes: minutes ?? lastMinutes,
+                strictness: strictness ?? lastStrictness, answers: answers ?? lastAnswers, calendar: calendar)
         else { return false }
         if let old = self.wake(for: item.id), old.startedAt != nil { return true }  // already going
         WakeUps.opening(&wake, calendar: calendar)
-        UserDefaults.standard.set(wake.minutes, forKey: Self.minutesKey)
+        saveDefaults(minutes: wake.minutes, strictness: wake.pushiness, answers: wake.answerStyle)
         wakes.removeAll { $0.itemId == item.id }
         wakes.append(wake)
         await apply()
@@ -64,7 +84,8 @@ final class WakeUpCenter {
         let now = Date()
         var wake = WakeUp(
             itemId: WakeUp.practiceId, title: "Practice wake-up",
-            eventAt: now.addingTimeInterval(45 * 60), wakeAt: now.addingTimeInterval(60), minutes: 5)
+            eventAt: now.addingTimeInterval(45 * 60), wakeAt: now.addingTimeInterval(60),
+            minutes: lastMinutes == 0 ? 0 : 5, strictness: lastStrictness, answers: lastAnswers)
         WakeUps.opening(&wake, calendar: calendar)
         wakes.removeAll { $0.itemId == WakeUp.practiceId }
         wakes.append(wake)

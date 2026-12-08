@@ -10,10 +10,10 @@ struct WakeUpSheet: View {
     @State private var center = WakeUpCenter.shared
     @State private var wakeAt = Date()
     @State private var minutes = WakeUp.defaultMinutes
+    @State private var strictness = WakeStrictness.regular
+    @State private var answers = WakeAnswerStyle.buttonsFirst
     @State private var denied = false
     @State private var loaded = false
-
-    static let minuteChoices = [10, 15, 20, 30, 45]
 
     private var item: Item? { store.items.first { $0.id == itemId } }
     private var wake: WakeUp? { center.wake(for: itemId) }
@@ -25,14 +25,13 @@ struct WakeUpSheet: View {
                     Section {
                         DatePicker("Wake me at", selection: $wakeAt,
                                    in: ...start, displayedComponents: [.hourAndMinute])
-                        Picker("Stay with me for", selection: $minutes) {
-                            ForEach(Self.minuteChoices, id: \.self) { Text("\($0) min").tag($0) }
-                        }
                     } header: {
                         Text("\(item.title) · \(start.formatted(.dateTime.weekday(.wide).hour().minute()))")
                     } footer: {
-                        Text("A real alarm with its own sound, even on silent. Then wait. checks in every few minutes until you've been up long enough. Stopping the alarm doesn't count, only answering does. Miss a check-in and it rings again.")
+                        Text("A real alarm with its own sound, even on silent. Stopping it doesn't count, only answering does.")
                     }
+
+                    WakeUpStyleSections(minutes: $minutes, strictness: $strictness, answers: $answers)
 
                     if denied {
                         Section {
@@ -90,7 +89,9 @@ struct WakeUpSheet: View {
         loaded = true
         wakeAt = wake?.wakeAt ?? WakeUps.defaultWakeAt(for: start, calendar: .current)
         minutes = wake?.minutes ?? center.lastMinutes
-        if !Self.minuteChoices.contains(minutes) { minutes = WakeUp.defaultMinutes }
+        if !WakeUp.minuteChoices.contains(minutes) { minutes = WakeUp.defaultMinutes }
+        strictness = wake?.pushiness ?? center.lastStrictness
+        answers = wake?.answerStyle ?? center.lastAnswers
         denied = WakeAlarms.permission() == .denied
     }
 
@@ -102,7 +103,7 @@ struct WakeUpSheet: View {
         var at = calendar.date(bySettingHour: time.hour ?? 7, minute: time.minute ?? 0, second: 0, of: start) ?? wakeAt
         if at > start { at = calendar.date(byAdding: .day, value: -1, to: at) ?? at }
         Task {
-            if await center.set(for: item, wakeAt: at, minutes: minutes) {
+            if await center.set(for: item, wakeAt: at, minutes: minutes, strictness: strictness, answers: answers) {
                 NotificationScheduler.shared.reschedule(items: store.items)
                 Haptics.success()
                 dismiss()
@@ -137,7 +138,7 @@ struct WakeUpRow: View {
                             .foregroundStyle(Theme.text)
                         Text(wake == nil
                              ? "An alarm that checks you're really up"
-                             : "Then a \(wake!.minutes)-minute check-in chat")
+                             : wake!.minutes == 0 ? "Then one answer and done" : "Then a \(wake!.minutes)-minute check-in chat")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -155,5 +156,107 @@ struct WakeUpRow: View {
                     .presentationDetents([.medium, .large])
             }
         }
+    }
+}
+
+/// How long, how pushy and how I answer: on one wake-up, and as my defaults in Profile.
+struct WakeUpStyleSections: View {
+    @Binding var minutes: Int
+    @Binding var strictness: WakeStrictness
+    @Binding var answers: WakeAnswerStyle
+
+    var body: some View {
+        Section {
+            Picker("Stay with me", selection: $minutes) {
+                ForEach(WakeUp.minuteChoices, id: \.self) { choice in
+                    Text(choice == 0 ? "Just wake me" : "\(choice) min").tag(choice)
+                }
+            }
+            Picker("Answers", selection: $answers) {
+                ForEach(WakeAnswerStyle.allCases) { Text($0.title).tag($0) }
+            }
+        } footer: {
+            Text(minutes == 0
+                 ? "One real answer and it's done."
+                 : "Check-ins until you've been up this long and answered for real. Tell it what you're doing (\"doing my makeup\", \"in the shower\", \"at my desk\") and it goes with it.")
+        }
+        if minutes > 0 {
+            Section("How pushy") {
+                ForEach(WakeStrictness.allCases) { level in
+                    Button {
+                        strictness = level
+                        Haptics.tap()
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(level.title)
+                                    .foregroundStyle(Theme.text)
+                                Text(level.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                            Spacer(minLength: 0)
+                            if strictness == level {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Theme.primary)
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+/// Profile → Wake-ups: my usual choices, and a practice run.
+struct WakeUpDefaultsView: View {
+    @State private var center = WakeUpCenter.shared
+    @State private var minutes = WakeUp.defaultMinutes
+    @State private var strictness = WakeStrictness.regular
+    @State private var answers = WakeAnswerStyle.buttonsFirst
+    @State private var loaded = false
+    @State private var practiceSet: Bool?
+
+    var body: some View {
+        Form {
+            Section {
+                Text("For important morning plans, wait. asks the night before if you want a wake-up. These are your usual choices; you can change them for any one wake-up.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            WakeUpStyleSections(minutes: $minutes, strictness: $strictness, answers: $answers)
+            Section {
+                Button {
+                    Task {
+                        center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers)
+                        practiceSet = await center.practice()
+                        if practiceSet == true { Haptics.success() } else { Haptics.light() }
+                    }
+                } label: {
+                    Label(practiceSet == true ? "Set for 1 minute from now" : "Practice a wake-up", systemImage: "alarm")
+                }
+            } footer: {
+                Text(practiceSet == false
+                     ? "wait. isn't allowed to set alarms (needs iOS 26). Check Settings → wait. → Alarms."
+                     : "A real alarm in a minute with these choices (a short 5-minute chat). Lock your phone to see it like in the morning.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle("Wake-ups")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            minutes = center.lastMinutes
+            strictness = center.lastStrictness
+            answers = center.lastAnswers
+        }
+        .onChange(of: minutes) { center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers) }
+        .onChange(of: strictness) { center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers) }
+        .onChange(of: answers) { center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers) }
     }
 }

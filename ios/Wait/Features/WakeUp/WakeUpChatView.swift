@@ -117,31 +117,64 @@ struct WakeUpChatView: View {
             } else if !questionUp {
                 EmptyView()
             } else if WakeUps.level(of: wake) == .tap {
-                HStack(spacing: 10) {
-                    chip(WakeUps.imUp)
-                    chip(WakeUps.fiveMore)
+                VStack(spacing: 10) {
+                    statusChips
+                    HStack(spacing: 10) {
+                        if wake.status == .rushing {
+                            chip(WakeUps.stillGoing)
+                        } else {
+                            chip(WakeUps.imUp)
+                            chip(WakeUps.fiveMore)
+                        }
+                    }
                 }
             } else {
-                HStack(spacing: 10) {
-                    TextField(WakeUps.level(of: wake) == .word ? "A word or two…" : "A real answer…", text: $text)
-                        .focused($typing)
-                        .submitLabel(.send)
-                        .onSubmit(send)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Theme.surface, in: Capsule())
-                    Button(action: send) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.title)
+                VStack(spacing: 10) {
+                    statusChips
+                    HStack(spacing: 10) {
+                        TextField(WakeUps.level(of: wake) == .word ? "A word or two…" : "A real answer…", text: $text)
+                            .focused($typing)
+                            .submitLabel(.send)
+                            .onSubmit(send)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Theme.surface, in: Capsule())
+                        Button(action: send) {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.title)
+                        }
+                        .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || sending)
+                        .accessibilityLabel("Send")
                     }
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || sending)
-                    .accessibilityLabel("Send")
+                    .onAppear { typing = true }
                 }
-                .onAppear { typing = true }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+
+    /// "What are you doing?" in one tap: the chat goes with it.
+    private var statusChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(WakeStatus.allCases, id: \.self) { status in
+                    Button {
+                        reply(status.chip)
+                    } label: {
+                        Text(status.chip)
+                            .font(.subheadline)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Theme.surfaceSecondary, in: Capsule())
+                            .foregroundStyle(Theme.text)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sending)
+                }
+            }
+        }
+        .scrollClipDisabled()
     }
 
     private func chip(_ answer: String) -> some View {

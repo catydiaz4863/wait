@@ -14,8 +14,13 @@ struct WakeUp: Codable, Equatable, Identifiable {
     var eventAt: Date
     /// When the alarm goes off.
     var wakeAt: Date
-    /// How long the chat keeps me company once I first answer.
+    /// How long the chat keeps me company once I first answer. 0 = "Just wake me":
+    /// one real answer and it's done.
     var minutes: Int = WakeUp.defaultMinutes
+    /// How pushy. Optional so wake-ups saved before this was a choice still load.
+    var strictness: WakeStrictness?
+    /// Buttons first, or typing from the start.
+    var answers: WakeAnswerStyle?
 
     /// When I first answered (the chat's clock starts here).
     var startedAt: Date?
@@ -27,6 +32,15 @@ struct WakeUp: Codable, Equatable, Identifiable {
     var finishedAt: Date?
     /// Steps since the alarm at my last answer, to see if I've moved since.
     var stepsAt: Int?
+    /// What I last said I'm doing ("doing my makeup"), so it reacts to it.
+    var status: WakeStatus?
+    /// The one 10-minute shower pass is used.
+    var usedShowerPass: Bool?
+
+    var pushiness: WakeStrictness { strictness ?? .regular }
+    var answerStyle: WakeAnswerStyle { answers ?? .buttonsFirst }
+    /// Answers needed before it says bye.
+    var requiredSteps: Int { minutes == 0 ? 1 : pushiness.requiredSteps }
 
     struct Message: Codable, Equatable, Identifiable {
         var id = UUID().uuidString
@@ -37,6 +51,8 @@ struct WakeUp: Codable, Equatable, Identifiable {
     }
 
     static let defaultMinutes = 20
+    /// "Just wake me", 15, 20 or 30 minutes.
+    static let minuteChoices = [0, 15, 20, 30]
     static let practiceId = "practice"
 }
 
@@ -55,12 +71,8 @@ enum WakeUps {
     static let imUp = "I'm up 👀"
     static let fiveMore = "5 more min 😩"
 
-    /// Answers needed before it can say bye (2 taps, 2 words, then at least 1 sentence).
-    static let requiredSteps = 5
-    /// No answer this long after a check-in and the alarm goes off again.
-    static let grace: TimeInterval = 2 * 60
-    /// How often a missed wake-up rings again.
-    static let ringEvery: TimeInterval = 3 * 60
+    static let stillGoing = "👍 Still going"
+
     /// Alarms set ahead at once: enough to keep ringing for half an hour.
     static let ringCount = 10
     /// The first few check-ins come every 3 minutes, then every 5.
@@ -98,28 +110,46 @@ enum WakeUps {
     }
 
     static func make(for item: Item, wakeAt: Date? = nil, minutes: Int = WakeUp.defaultMinutes,
+                     strictness: WakeStrictness = .regular, answers: WakeAnswerStyle = .buttonsFirst,
                      calendar: Calendar) -> WakeUp? {
         guard let start = item.startAt else { return nil }
         return WakeUp(itemId: item.id, title: item.title, eventAt: start,
-                      wakeAt: wakeAt ?? defaultWakeAt(for: start, calendar: calendar), minutes: minutes)
+                      wakeAt: wakeAt ?? defaultWakeAt(for: start, calendar: calendar), minutes: minutes,
+                      strictness: strictness, answers: answers)
     }
 
     // MARK: - The chat
 
-    static func level(step: Int) -> WakeLevel {
-        switch step {
-        case 0..<2: return .tap
-        case 2..<4: return .word
+    static func level(step: Int, answers: WakeAnswerStyle = .buttonsFirst) -> WakeLevel {
+        switch (answers, step) {
+        case (.buttonsFirst, 0..<2): return .tap
+        case (.buttonsFirst, 2..<4), (.typingOnly, 0..<2): return .word
         default: return .sentence
         }
     }
 
-    /// The level of whatever question is up now.
-    static func level(of wake: WakeUp) -> WakeLevel { level(step: wake.step) }
+    /// The level of whatever question is up now. Rushing: just taps.
+    static func level(of wake: WakeUp) -> WakeLevel {
+        wake.status == .rushing ? .tap : level(step: wake.step, answers: wake.answerStyle)
+    }
 
     /// What wait. asks at each step.
     static func question(step: Int, wake: WakeUp, calendar: Calendar) -> String {
         let time = wake.eventAt.formatted(date: .omitted, time: .shortened)
+        if step > 0 {
+            switch wake.status {
+            case .rushing:
+                return "Still going? 👍"
+            case .gettingReady:
+                let ready = ["What look are we going for today?", "Hair up or down?",
+                             "What's playing while you get ready?", "Almost done? What's left?"]
+                return ready[step % ready.count]
+            case .teeth, .shower:
+                return ["What's next after that?", "What are you wearing today?"][step % 2]
+            default:
+                break
+            }
+        }
         let sentences = [
             "What are you wearing today?",
             "What's for breakfast?",
@@ -166,11 +196,15 @@ enum WakeUps {
         return .ok
     }
 
-    /// Minutes until the next check-in: 3 at first, then 5; a bit longer while I'm walking around.
-    static func interval(afterStep step: Int, steps: Int?) -> TimeInterval {
-        let base: TimeInterval = step < fastChecks ? 3 * 60 : 5 * 60
+    /// Time until the next check-in. Regular: 3 minutes at first, then 5. In my ear:
+    /// every 2. Light: every 7. A bit longer while I'm walking around.
+    static func interval(afterStep step: Int, steps: Int?, strictness: WakeStrictness = .regular) -> TimeInterval {
         let walking = (steps ?? 0) >= walkingSteps
-        return base + (walking ? 2 * 60 : 0)
+        switch strictness {
+        case .strict: return (walking ? 3 : 2) * 60
+        case .regular: return (step < fastChecks ? 3 : 5) * 60 + (walking ? 2 * 60 : 0)
+        case .light: return (walking ? 9 : 7) * 60
+        }
     }
 
     enum Outcome: Equatable {
@@ -193,27 +227,47 @@ enum WakeUps {
         wake.messages.append(.init(fromMe: true, text: answer, at: now))
 
         let level = level(of: wake)
-        if case .tryAgain(let why) = check(answer, level: level, earlier: earlier) {
+        // "Doing my makeup", "en la ducha": counts as an answer, whatever the level.
+        let status = WakeStatus.find(in: answer)
+        if status == nil, case .tryAgain(let why) = check(answer, level: level, earlier: earlier) {
             wake.messages.append(.init(fromMe: false, text: why, at: now))
             return .tryAgain(why)
         }
 
         if wake.startedAt == nil { wake.startedAt = now }
-        let snoozed = level == .tap && answer == fiveMore
+        let snoozed = level == .tap && answer == fiveMore && status == nil
         if !snoozed { wake.step += 1 }
 
+        var showerPass = false
+        if let status {
+            let firstShower = status == .shower && wake.usedShowerPass != true
+            wake.status = status
+            if status == .shower { showerPass = firstShower; wake.usedShowerPass = true }
+            wake.messages.append(.init(fromMe: false, text: status.acknowledgment(firstShower: firstShower), at: now))
+            // Out the door or at my desk: up for sure.
+            if status.ends {
+                wake.finishedAt = now
+                wake.nextPromptAt = nil
+                return .finished
+            }
+        }
+
         let endsAt = (wake.startedAt ?? now).addingTimeInterval(Double(wake.minutes) * 60)
-        if now >= endsAt && wake.step >= requiredSteps {
+        if now >= endsAt && wake.step >= wake.requiredSteps {
             wake.finishedAt = now
             wake.nextPromptAt = nil
             wake.messages.append(.init(fromMe: false, text: "You're up. Go get 'em ✨", at: now))
             return .finished
         }
 
-        let next = now.addingTimeInterval(snoozed ? 3 * 60 : interval(afterStep: wake.step, steps: steps))
+        let wait = showerPass ? WakeStatus.showerPass
+            : snoozed ? wake.pushiness.snooze
+            : interval(afterStep: wake.step, steps: steps, strictness: wake.pushiness)
+        let next = now.addingTimeInterval(wait)
         wake.nextPromptAt = next
-        let ask = snoozed ? "Okay, 3 minutes 😌 Still with me?" : question(step: wake.step, wake: wake, calendar: calendar)
-        let note = stepNote(total: steps, before: wake.stepsAt, step: wake.step)
+        let ask = snoozed ? "Okay, \(Int(wait / 60)) minutes 😌 Still with me?" : question(step: wake.step, wake: wake, calendar: calendar)
+        let note = stepNote(total: steps, before: wake.stepsAt, step: wake.step,
+                            quiet: wake.status?.stillOnPurpose ?? false)
         if let steps { wake.stepsAt = steps }
         wake.messages.append(.init(fromMe: false, text: [note, ask].compactMap { $0 }.joined(separator: " "), at: next))
         return .next(next)
@@ -228,10 +282,12 @@ enum WakeUps {
 
     /// A word about my steps, in front of the next question: cheering when I'm moving,
     /// a push when I'm clearly still in bed. Nil without step counting, or too early to say.
-    static func stepNote(total: Int?, before: Int?, step: Int) -> String? {
+    static func stepNote(total: Int?, before: Int?, step: Int, quiet: Bool = false) -> String? {
         guard let total else { return nil }
         let moved = total - (before ?? 0)
         if moved >= 100 { return "You're moving, nice 👟 \(total) steps so far." }
+        // Sitting at the vanity or in the shower on purpose: no nagging.
+        if quiet { return nil }
         if step >= 2 && total < 20 {
             return total == 0 ? "You haven't taken a single step. Get up! 😤" : "Only \(total) steps so far. Get up! 😤"
         }
@@ -250,14 +306,14 @@ enum WakeUps {
         if wake.startedAt == nil {
             first = wake.wakeAt
         } else if let next = wake.nextPromptAt {
-            first = next.addingTimeInterval(grace)
+            first = next.addingTimeInterval(wake.pushiness.grace)
         } else {
             return []
         }
         // A wake-up nobody answered stops when the plan starts.
         let stop = wake.startedAt == nil ? max(wake.eventAt, wake.wakeAt.addingTimeInterval(1)) : .distantFuture
         return (0..<ringCount)
-            .map { first.addingTimeInterval(Double($0) * ringEvery) }
+            .map { first.addingTimeInterval(Double($0) * wake.pushiness.ringEvery) }
             .filter { $0 > now && $0 < stop }
     }
 
