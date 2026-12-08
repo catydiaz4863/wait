@@ -97,6 +97,7 @@ enum WakeAlarms {
         let configuration = AlarmManager.AlarmConfiguration<WakeAlarmMetadata>(
             schedule: .fixed(date),
             attributes: attributes,
+            stopIntent: RingAgainIntent(),
             secondaryIntent: OpenWakeChatIntent(),
             sound: .named(soundName))
         _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
@@ -119,6 +120,24 @@ struct OpenWakeChatIntent: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         AppRouter.shared.showsWakeChat = true
+        return .result()
+    }
+}
+#endif
+
+#if canImport(AlarmKit)
+/// Stop (or the power button) on the alarm: it doesn't count as being up, so wait.
+/// sets it to ring again in a minute, unless I answer first.
+@available(iOS 26.0, *)
+struct RingAgainIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Ring again unless I answer"
+    static var openAppWhenRun = false
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await WakeUpCenter.shared.alarmStopped()
         return .result()
     }
 }

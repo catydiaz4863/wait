@@ -36,6 +36,8 @@ struct WakeUp: Codable, Equatable, Identifiable {
     var status: WakeStatus?
     /// The one 10-minute shower pass is used.
     var usedShowerPass: Bool?
+    /// I stopped the alarm (Stop or the power button) without answering: it's back at this time.
+    var ringAgainAt: Date?
 
     var pushiness: WakeStrictness { strictness ?? .regular }
     var answerStyle: WakeAnswerStyle { answers ?? .buttonsFirst }
@@ -75,6 +77,10 @@ enum WakeUps {
 
     /// Alarms set ahead at once: enough to keep ringing for half an hour.
     static let ringCount = 10
+    /// Before the first answer, the first few rings come a minute apart.
+    static let quickRings = 5
+    /// Stopping the alarm without answering buys this much quiet.
+    static let ringAgainAfter: TimeInterval = 60
     /// The first few check-ins come every 3 minutes, then every 5.
     static let fastChecks = 3
     /// Walking around this many steps since the alarm: I'm clearly up, check less often.
@@ -222,6 +228,7 @@ enum WakeUps {
         guard wake.finishedAt == nil else { return .finished }
         let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let earlier = wake.messages.filter(\.fromMe).map(\.text)
+        wake.ringAgainAt = nil
         // Drop the question written ahead for later: it's being answered now instead.
         wake.messages.removeAll { !$0.fromMe && $0.at > now }
         wake.messages.append(.init(fromMe: true, text: answer, at: now))
@@ -298,23 +305,35 @@ enum WakeUps {
     // MARK: - When the alarm rings
 
     /// Every time the alarm should ring from now on, if I stop answering. Before I've
-    /// answered at all: from the wake-up time, every 3 minutes. Mid-chat: 2 minutes
-    /// after the next check-in, then every 3. Nothing once it's done.
+    /// answered at all: from the wake-up time, every minute for the first 5, then every
+    /// few minutes. Mid-chat: a bit after the next check-in, then every few minutes.
+    /// Stopping it without answering brings it back in a minute. Nothing once it's done.
     static func alarmTimes(for wake: WakeUp, now: Date) -> [Date] {
         guard wake.finishedAt == nil else { return [] }
-        let first: Date
+        let every = wake.pushiness.ringEvery
+        var times: [Date]
         if wake.startedAt == nil {
-            first = wake.wakeAt
+            let quick = (0..<quickRings).map { wake.wakeAt.addingTimeInterval(Double($0) * 60) }
+            let lastQuick = quick.last ?? wake.wakeAt
+            times = quick + (1...(ringCount - quickRings)).map { lastQuick.addingTimeInterval(Double($0) * every) }
         } else if let next = wake.nextPromptAt {
-            first = next.addingTimeInterval(wake.pushiness.grace)
+            let first = next.addingTimeInterval(wake.pushiness.grace)
+            times = (0..<ringCount).map { first.addingTimeInterval(Double($0) * every) }
         } else {
             return []
         }
+        if let again = wake.ringAgainAt { times.append(again) }
         // A wake-up nobody answered stops when the plan starts.
         let stop = wake.startedAt == nil ? max(wake.eventAt, wake.wakeAt.addingTimeInterval(1)) : .distantFuture
-        return (0..<ringCount)
-            .map { first.addingTimeInterval(Double($0) * wake.pushiness.ringEvery) }
-            .filter { $0 > now && $0 < stop }
+        return Array(Set(times.filter { $0 > now && $0 < stop })).sorted()
+    }
+
+    /// The alarm was stopped (Stop, or the power button) without an answer: ring again
+    /// in a minute. False when there's nothing to bring back.
+    static func stopped(_ wake: inout WakeUp, now: Date) -> Bool {
+        guard wake.finishedAt == nil, wake.wakeAt <= now.addingTimeInterval(60) else { return false }
+        wake.ringAgainAt = now.addingTimeInterval(ringAgainAfter)
+        return true
     }
 
     /// The wake-up whose chat is on now: rung, not finished, plan not long gone.

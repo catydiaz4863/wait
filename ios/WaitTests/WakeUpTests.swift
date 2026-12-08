@@ -4,8 +4,8 @@ import XCTest
 final class WakeUpTests: XCTestCase {
     private let calendar = TestClock.calendar
 
-    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
-        TestClock.date(2026, 12, day, hour, minute)
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0, _ second: Int = 0) -> Date {
+        TestClock.date(2026, 12, day, hour, minute).addingTimeInterval(Double(second))
     }
 
     private func plan(_ title: String = "Doctor", day: Int = 10, hour: Int = 8, minute: Int = 30,
@@ -126,10 +126,11 @@ final class WakeUpTests: XCTestCase {
         let times = WakeUps.alarmTimes(for: early, now: at(9, 22))
         XCTAssertEqual(times.first, at(10, 7, 30))
         XCTAssertEqual(times.count, WakeUps.ringCount)
-        XCTAssertEqual(times[1], at(10, 7, 33))
+        XCTAssertEqual(times.prefix(6), [at(10, 7, 30), at(10, 7, 31), at(10, 7, 32), at(10, 7, 33), at(10, 7, 34),
+                                         at(10, 7, 37)], "every minute at first, then every 3")
 
         let close = wake(wakeAt: at(10, 7, 30), eventAt: at(10, 7, 45))
-        XCTAssertEqual(WakeUps.alarmTimes(for: close, now: at(9, 22)).last, at(10, 7, 42))
+        XCTAssertEqual(WakeUps.alarmTimes(for: close, now: at(9, 22)).last, at(10, 7, 43))
     }
 
     func testTheChatIsOnOnlyAfterTheAlarm() {
@@ -300,5 +301,26 @@ final class WakeUpTests: XCTestCase {
         if case .tryAgain = WakeUps.reply("k", to: &wake, now: at(10, 7, 31), calendar: calendar) {} else {
             XCTFail("one letter isn't a word")
         }
+    }
+
+    // MARK: - Stop / the power button
+
+    func testStoppingTheAlarmWithoutAnsweringBringsItBackInAMinute() {
+        var wake = wake()
+        wake.startedAt = at(10, 7, 31)
+        wake.step = 2
+        wake.nextPromptAt = at(10, 7, 40)
+        // Missed the 7:40 check-in; the alarm rang at 7:42 and I hit the power button.
+        XCTAssertTrue(WakeUps.stopped(&wake, now: at(10, 7, 42, 10)))
+        XCTAssertEqual(WakeUps.alarmTimes(for: wake, now: at(10, 7, 42, 10)).first, at(10, 7, 43, 10))
+        // Answering clears it.
+        _ = WakeUps.reply("good", to: &wake, now: at(10, 7, 43), calendar: calendar)
+        XCTAssertNil(wake.ringAgainAt)
+    }
+
+    func testNothingComesBackOnceImUp() {
+        var wake = wake(minutes: 0)
+        _ = WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar)
+        XCTAssertFalse(WakeUps.stopped(&wake, now: at(10, 7, 32)))
     }
 }

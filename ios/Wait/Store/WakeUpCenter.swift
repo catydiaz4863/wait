@@ -113,6 +113,15 @@ final class WakeUpCenter {
         return outcome
     }
 
+    /// The alarm was stopped without an answer (Stop, or the power button): it comes
+    /// back in a minute. Only answering counts.
+    func alarmStopped(now: Date = Date()) async {
+        guard var wake = WakeUps.active(wakes, now: now.addingTimeInterval(60)),
+              WakeUps.stopped(&wake, now: now) else { return }
+        replace(wake)
+        await apply(now: now)
+    }
+
     // MARK: - Keeping up with plans
 
     /// After any change to items: moved plans move their alarm, gone ones lose it.
