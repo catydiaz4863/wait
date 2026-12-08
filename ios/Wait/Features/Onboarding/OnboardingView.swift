@@ -202,7 +202,7 @@ private struct ChatPicture: View {
     }
 }
 
-private struct Pill: View {
+private struct TutorialPill: View {
     let text: String
     let icon: String
     var prominent = false
@@ -233,9 +233,9 @@ private struct DayPicture: View {
                         .foregroundStyle(Theme.secondaryText)
                 }
                 HStack(spacing: 8) {
-                    Pill(text: "Done", icon: "checkmark", prominent: true)
-                    Pill(text: "Tomorrow", icon: "arrow.turn.up.right")
-                    Pill(text: "Drop it", icon: "xmark")
+                    TutorialPill(text: "Done", icon: "checkmark", prominent: true)
+                    TutorialPill(text: "Tomorrow", icon: "arrow.turn.up.right")
+                    TutorialPill(text: "Drop it", icon: "xmark")
                 }
             }
             .padding(14)
