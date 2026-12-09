@@ -51,6 +51,8 @@ targets:
       path: Wait/Info.plist
       properties:
         WaitBackendHost: $(WAIT_BACKEND_HOST)
+        # Only standard HTTPS: answers TestFlight's encryption question on every upload.
+        ITSAppUsesNonExemptEncryption: false
         NSAlarmKitUsageDescription: "Only for wake-ups you ask for: an alarm before an important morning plan that rings even on silent."
         NSMotionUsageDescription: "During a wake-up, your steps tell wait. you're up and moving, so it checks in less often. Steps stay on your phone."
     scheme:
