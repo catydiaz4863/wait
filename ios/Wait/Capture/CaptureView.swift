@@ -486,6 +486,7 @@ struct CaptureView: View {
                 schedule: store.itemsWithWork(), hours: store.dayHours(), memories: memories,
                 learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, now: Date(), calendar: .current)
             CaptureMapper.attach(linked.places, to: &result)
+            CaptureMapper.askWhen(said: message.text, result: &result)
             store.applyCapture(result)
             // "Wake me up for this": set with the usual time (an hour before); details show it.
             for id in result.wakeUps {
