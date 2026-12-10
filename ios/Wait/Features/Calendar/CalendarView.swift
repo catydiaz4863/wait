@@ -829,7 +829,7 @@ private struct BlockView: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 if let area {
-                    Image(systemName: area.icon)
+                    Image(systemName: area.symbol)
                         .font(.system(size: compact ? 7 : 9, weight: .semibold))
                         .accessibilityHidden(true)
                 }
