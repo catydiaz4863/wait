@@ -32,6 +32,8 @@ struct ReplyBubble: View {
     @State private var pickedFree: Date?
     /// Picked-time to-dos I moved to one of the other times.
     @State private var switched: [String: Date] = [:]
+    /// "When do you want me to remind you?": what I tapped for each ("Someday" or a time).
+    @State private var answered: [String: String] = [:]
 
     /// "🏋️ Gym logged for today · 2 of 3 this week"
     private func habitLine(_ change: HabitChange) -> String {
@@ -197,6 +199,10 @@ struct ReplyBubble: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if !result.whenChoices.isEmpty && !undone {
+                    whenPicker
+                }
+
                 if !result.isEmpty {
                     HStack {
                         Spacer()
@@ -289,6 +295,76 @@ struct ReplyBubble: View {
                 }
             }
         }
+    }
+
+    /// "Remind me to…" with no when: a few free times, Tomorrow and Someday. Nothing
+    /// is on the schedule until I tap one (or just say when).
+    @ViewBuilder
+    private var whenPicker: some View {
+        let asked = result.created.filter { result.whenChoices[$0.id] != nil }
+        ForEach(asked) { item in
+            let times = Array((result.whenChoices[item.id] ?? []).prefix(3))
+            let tomorrow = Self.tomorrowMorning(after: times)
+            VStack(alignment: .leading, spacing: 6) {
+                if asked.count > 1 {
+                    Text(item.title)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                FlowLayout(spacing: 8) {
+                    ForEach(times + [tomorrow].compactMap { $0 }, id: \.self) { start in
+                        let label = CaptureMapper.optionLabel(start, now: Date(), calendar: .current)
+                        whenChip(label, isOn: answered[item.id] == label) {
+                            remind(item, at: start, label: label)
+                        }
+                    }
+                    whenChip("Someday", isOn: answered[item.id] == "Someday") {
+                        var later = current(item)
+                        later.importance = .nice
+                        later.updatedAt = Date()
+                        store.update(later)
+                        answered[item.id] = "Someday"
+                        Haptics.light()
+                    }
+                }
+                Text("Or just tell me, like \"Saturday morning\".")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    private func whenChip(_ label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(isOn ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.outline))
+                .foregroundStyle(isOn ? Theme.onPrimary : Theme.text)
+        }
+        .buttonStyle(.plain)
+        .disabled(isOn)
+    }
+
+    private func remind(_ item: Item, at start: Date, label: String) {
+        var timed = current(item)
+        timed.startAt = start
+        timed.endAt = start.addingTimeInterval(15 * 60)
+        timed.timePrecision = .exact
+        timed.importance = .must
+        timed.updatedAt = Date()
+        store.update(timed)
+        answered[item.id] = label
+        Haptics.light()
+    }
+
+    /// 9 AM tomorrow, unless one of the free times is already tomorrow.
+    private static func tomorrowMorning(after times: [Date], calendar: Calendar = .current) -> Date? {
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())),
+              !times.contains(where: { calendar.isDate($0, inSameDayAs: tomorrow) }) else { return nil }
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow)
     }
 
     /// Moves a picked-time to-do to another of its free times, keeping its length.

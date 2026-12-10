@@ -99,6 +99,9 @@ struct CaptureResult {
     var pickedTimes: Set<String> = []
     /// For those: a couple of other free times, to switch with one tap.
     var timeOptions: [String: [Date]] = [:]
+    /// "Remind me to…" with no when: added with no time yet, and these free times
+    /// offered (plus Someday). Nothing is scheduled until I pick or say one.
+    var whenChoices: [String: [Date]] = [:]
     /// "When am I free for groceries?": times to pick from (nothing added until I tap one).
     var freeTimes: FreeTimes? = nil
     /// Morning plans I asked to be woken up for ("wake me up for the dentist").
@@ -551,7 +554,7 @@ enum CaptureMapper {
         of plan: CaptureService.Plan, context: [String: Item], lists: ListContext = ListContext(),
         existingLists: [ItemList] = [], schedule: [Item]? = nil, hours: Slotting.Window = Slotting.day,
         memories: MemoryContext = MemoryContext(), learns: Bool = true, habits: HabitContext = HabitContext(),
-        schedules: ScheduleContext = ScheduleContext(), now: Date, calendar: Calendar
+        schedules: ScheduleContext = ScheduleContext(), said: String? = nil, now: Date, calendar: Calendar
     ) -> CaptureResult {
         var created: [Item] = []
         var changes: [CaptureChange] = []
@@ -594,6 +597,13 @@ enum CaptureMapper {
         // To-dos without a clock time get one, from my free time. Only new ones and
         // ones this message moved: an old to-do I just added a note to stays as it is.
         var pickedTimes = Set<String>()
+        // "Remind me to…" with no when: it matters, but wait. asks before scheduling it.
+        let asking = said.map(asksToBeReminded) == true ? Set(created.filter(needsWhen).map(\.id)) : []
+        var whenChoices: [String: [Date]] = [:]
+        for index in created.indices where asking.contains(created[index].id) {
+            created[index].importance = .must
+            whenChoices[created[index].id] = []
+        }
         if let schedule {
             let changedIds = Set(changes.map(\.after.id))
             var around = schedule.filter { !changedIds.contains($0.id) } + changes.map(\.after) + created
@@ -602,6 +612,15 @@ enum CaptureMapper {
                 guard let picked = Slotting.scheduled(
                     created[index], minutes: length,
                     among: around, hours: hours, now: now, calendar: calendar) else { continue }
+                if asking.contains(picked.id) {
+                    // Offered, not booked.
+                    if let start = picked.startAt {
+                        whenChoices[picked.id] = [start] + Slotting.alternatives(
+                            for: created[index], picked: start, minutes: length, among: around, hours: hours,
+                            now: now, calendar: calendar)
+                    }
+                    continue
+                }
                 if let start = picked.startAt {
                     let others = Slotting.alternatives(
                         for: created[index], picked: start, minutes: length, among: around, hours: hours,
@@ -669,10 +688,11 @@ enum CaptureMapper {
 
         return CaptureResult(
             created: created, changes: changes,
-            summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
+            summary: nonEmpty(plan.summary),
+            question: nonEmpty(plan.question) ?? (asking.isEmpty ? nil : askWhenQuestion),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
             newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes,
-            timeOptions: timeOptions, freeTimes: freeTimes(plan.findTime, among: schedule ?? [], hours: hours, now: now, calendar: calendar),
+            timeOptions: timeOptions, whenChoices: whenChoices, freeTimes: freeTimes(plan.findTime, among: schedule ?? [], hours: hours, now: now, calendar: calendar),
             wakeUps: wakeUps,
             suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten,
             habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar),

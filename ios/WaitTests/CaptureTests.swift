@@ -318,4 +318,37 @@ final class CaptureTests: XCTestCase {
         chat.startFreshIfStale(now: Date().addingTimeInterval(3 * 60 * 60))
         XCTAssertTrue(chat.messages.isEmpty)
     }
+
+    // MARK: - "Remind me to…" with no when
+
+    func testReminderWithNoWhenAsksBeforeScheduling() {
+        let now = TestClock.date(2026, 12, 5, 10)
+        let result = CaptureMapper.result(
+            of: plan([CaptureAction(type: .create, item: captured("Give Alex his earphones back"))]),
+            context: [:], schedule: [], said: "Remind me to give Alex his earphones back", now: now, calendar: calendar)
+        let item = result.created.first
+        XCTAssertEqual(item?.importance, .must)  // never Someday
+        XCTAssertNil(item?.startAt)              // not booked yet
+        XCTAssertTrue(result.pickedTimes.isEmpty)
+        XCTAssertFalse(result.whenChoices[item?.id ?? ""]?.isEmpty ?? true)  // free times offered
+        XCTAssertEqual(result.question, CaptureMapper.askWhenQuestion)
+    }
+
+    func testPlainToDoStillGetsATimePicked() {
+        let now = TestClock.date(2026, 12, 5, 10)
+        var must = captured("Call the landlord")
+        must.importance = "must"
+        let result = CaptureMapper.result(
+            of: plan([CaptureAction(type: .create, item: must)]),
+            context: [:], schedule: [], said: "call the landlord", now: now, calendar: calendar)
+        XCTAssertTrue(result.whenChoices.isEmpty)
+        XCTAssertNil(result.question)
+    }
+
+    func testReminderWords() {
+        XCTAssertTrue(CaptureMapper.asksToBeReminded("Remind me to call mom"))
+        XCTAssertTrue(CaptureMapper.asksToBeReminded("recuérdame pagar el cable"))
+        XCTAssertFalse(CaptureMapper.asksToBeReminded("remind me someday to learn piano"))
+        XCTAssertFalse(CaptureMapper.asksToBeReminded("clean the closet"))
+    }
 }
