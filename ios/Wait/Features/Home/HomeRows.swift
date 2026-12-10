@@ -38,43 +38,21 @@ struct ScheduleRowView: View {
                 .frame(width: 3)
                 .frame(maxHeight: .infinity)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(item.title)
-                        .font(.body.weight(.semibold))
-                    if item.firmness == .locked {
-                        Image(systemName: "lock.fill")
-                            .font(.caption)
-                            .foregroundStyle(Theme.urgent)
-                            .accessibilityLabel("Can't miss")
-                    }
-                    RepeatMark(item: item)
-                    AreaMark(item: item)
-                }
-                if let detail = detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                if waitsForAnswer {
-                    Text(onDone == nil ? "Did it happen? Tap to say." : "Did it happen?")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.primary)
-                }
-                LinkLines(lines: links)
-            }
-            Spacer(minLength: 0)
+            // Just the name: tapping the row shows the rest.
+            Text(item.title)
+                .font(.body.weight(.semibold))
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if waitsForAnswer, let onDone {
                 Button(action: onDone) {
-                    Label("Done", systemImage: "checkmark")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Theme.primary, in: Capsule())
+                    Image(systemName: "checkmark")
+                        .font(.subheadline.weight(.bold))
+                        .frame(width: 34, height: 34)
+                        .background(Theme.primary, in: Circle())
                         .foregroundStyle(Theme.onPrimary)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Mark \(item.title) done")
+                .accessibilityLabel("Did \(item.title) happen? Mark it done")
             }
         }
         .fixedSize(horizontal: false, vertical: true)  // the line matches the text's height
@@ -86,20 +64,6 @@ struct ScheduleRowView: View {
 
     private var waitsForAnswer: Bool {
         isPast && (item.status == .open || item.status == .waiting)
-    }
-
-    private var detail: String? {
-        var parts: [String] = []
-        if let place = item.location { parts.append("📍 \(place)") }
-        if item.timePrecision == .exact, let end = item.endAt {
-            parts.append("Until \(end.formatted(date: .omitted, time: .shortened))")
-        }
-        if item.timePrecision == .range, let range = ItemFormat.timeOfDay(for: item) {
-            parts.append(range)
-        }
-        if item.importance == .must { parts.append("Must") }
-        if item.firmness == .tentative { parts.append("Maybe") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
