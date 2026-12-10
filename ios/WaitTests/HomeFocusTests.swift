@@ -55,3 +55,12 @@ final class HomeFocusTests: XCTestCase {
         XCTAssertFalse(FocusAsk.matches("dinner with Maya friday"))
     }
 }
+
+final class CalendarModeTests: XCTestCase {
+    func testFirstViewFollowsHowIPlan() {
+        XCTAssertEqual(CalendarView.defaultMode(.byTheHour), .threeDay)
+        XCTAssertEqual(CalendarView.defaultMode(.inBetween), .week)
+        XCTAssertEqual(CalendarView.defaultMode(.messy), .month)
+        XCTAssertEqual(CalendarView.Mode.allCases.map(\.label), ["Month", "Week", "3 Day"])
+    }
+}

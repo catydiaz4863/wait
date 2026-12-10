@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The Calendar tab: Month, Week, 3 Day and Agenda, like a regular calendar app.
-/// Swipe sideways to move; "Today" jumps back. The mode is remembered.
+/// The Calendar tab: Month, Week and 3 Day, for seeing my time. One header for all
+/// three ("Dec 6 – 12  ‹ ›  Today"). Swipe sideways to move; "Today" jumps back.
+/// The mode is remembered; the first time it follows "How do you plan?".
 struct CalendarView: View {
     enum Mode: String, CaseIterable, Identifiable {
-        case month, week, threeDay, agenda
+        case month, week, threeDay
 
         var id: String { rawValue }
 
@@ -13,7 +14,6 @@ struct CalendarView: View {
             case .month: return "Month"
             case .week: return "Week"
             case .threeDay: return "3 Day"
-            case .agenda: return "Agenda"
             }
         }
     }
@@ -21,7 +21,8 @@ struct CalendarView: View {
     let now: Date
 
     @Environment(ItemStore.self) private var store
-    @AppStorage("calendarMode") private var modeRaw = Mode.month.rawValue
+    /// "" until I pick one (an old "agenda" counts as not picked).
+    @AppStorage("calendarMode") private var modeRaw = ""
     @State private var grid: MonthGrid
     /// The day I'm looking at: the selected day in Month, the first day in 3 Day,
     /// a day of the week in Week.
@@ -36,25 +37,21 @@ struct CalendarView: View {
         _selected = State(initialValue: Calendar.current.startOfDay(for: now))
     }
 
-    private var mode: Mode { Mode(rawValue: modeRaw) ?? .month }
+    private var mode: Mode { Mode(rawValue: modeRaw) ?? Self.defaultMode(SetupAnswers.current().planning) }
+
+    /// By-the-hour planners see their days; messy ones the month; in between, the week.
+    static func defaultMode(_ planning: SetupAnswers.Planning) -> Mode {
+        switch planning {
+        case .byTheHour: return .threeDay
+        case .inBetween: return .week
+        case .messy: return .month
+        }
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("View", selection: $modeRaw) {
-                    ForEach(Mode.allCases) { mode in
-                        Text(mode.label).tag(mode.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .onChange(of: modeRaw) { _, raw in
-                    // The week view opens on the week's first day.
-                    if raw == Mode.week.rawValue {
-                        selected = CalendarLayout.weekStart(for: selected, calendar: calendar)
-                    }
-                }
+                header
 
                 switch mode {
                 case .month:
@@ -69,33 +66,11 @@ struct CalendarView: View {
                     DayColumnsView(
                         count: 3, firstDay: $selected, now: now,
                         open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newAt($0) })
-                case .agenda:
-                    AgendaModeView(now: now, open: { editorTarget = .edit(store.seriesItem(for: $0)) })
                 }
             }
             .background(Theme.background)
             .foregroundStyle(Theme.text)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if mode == .week || mode == .threeDay {
-                        HStack(spacing: 0) {
-                            Button { shift(days: -(mode == .week ? 7 : 3)) } label: {
-                                Image(systemName: "chevron.left")
-                            }
-                            .accessibilityLabel("Earlier")
-                            Button { shift(days: mode == .week ? 7 : 3) } label: {
-                                Image(systemName: "chevron.right")
-                            }
-                            .accessibilityLabel("Later")
-                        }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Today") { jump(to: now) }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
@@ -103,12 +78,101 @@ struct CalendarView: View {
         }
     }
 
+    // MARK: Header
+
+    /// The same in every view: what I'm looking at, ‹ ›, Today, then the views.
+    private var header: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Button { step(-1) } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 40, height: 40)
+                }
+                .accessibilityLabel(mode == .month ? "Previous month" : "Earlier")
+                Button { step(1) } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 40, height: 40)
+                }
+                .accessibilityLabel(mode == .month ? "Next month" : "Later")
+                Button { jump(to: now) } label: {
+                    Text("Today")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                        .background(Theme.primarySoft, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.outline))
+                        .foregroundStyle(Theme.onPrimarySoft)
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.primary)
+
+            Picker("View", selection: Binding(get: { mode.rawValue }, set: { modeRaw = $0 })) {
+                ForEach(Mode.allCases) { mode in
+                    Text(mode.label).tag(mode.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: mode) { old, new in switched(from: old, to: new) }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+    }
+
+    /// "December 2026", "Dec 6 – 12", "Today – Fri, Dec 11".
     private var title: String {
         switch mode {
-        case .month, .agenda:
-            return mode == .agenda ? "Agenda" : grid.month.formatted(.dateTime.month(.wide).year())
+        case .month:
+            return grid.month.formatted(.dateTime.month(.wide).year())
         case .week, .threeDay:
-            return selected.formatted(.dateTime.month(.wide).year())
+            let last = calendar.date(byAdding: .day, value: mode == .week ? 6 : 2, to: selected) ?? selected
+            if mode == .threeDay {
+                let first = calendar.isDate(selected, inSameDayAs: now)
+                    ? "Today" : selected.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                return first + " – " + last.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+            }
+            let sameMonth = calendar.isDate(selected, equalTo: last, toGranularity: .month)
+            return selected.formatted(.dateTime.month(.abbreviated).day()) + " – "
+                + (sameMonth ? last.formatted(.dateTime.day()) : last.formatted(.dateTime.month(.abbreviated).day()))
+        }
+    }
+
+    /// Switching views keeps what I was looking at. 3 Day starts today when today is
+    /// in the week I was on, else on the day I picked.
+    private func switched(from old: Mode, to new: Mode) {
+        switch new {
+        case .week:
+            selected = CalendarLayout.weekStart(for: selected, calendar: calendar)
+        case .threeDay:
+            if old == .week, let end = calendar.date(byAdding: .day, value: 7, to: selected),
+               now >= selected, now < end {
+                selected = calendar.startOfDay(for: now)
+            }
+        case .month:
+            grid = MonthGrid(containing: selected, calendar: calendar)
+        }
+    }
+
+    /// ‹ ›: a month, a week, or 3 days.
+    private func step(_ direction: Int) {
+        switch mode {
+        case .month:
+            withAnimation(.snappy) {
+                grid = grid.shifted(by: direction, calendar: calendar)
+                selected = grid.days.first { calendar.isDate($0, inSameDayAs: now) } ?? grid.month
+            }
+            Haptics.light()
+        case .week: shift(days: 7 * direction)
+        case .threeDay: shift(days: 3 * direction)
         }
     }
 
@@ -152,7 +216,6 @@ private struct MonthModeView: View {
 
         List {
             Section {
-                monthHeader
                 weekdayHeader
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(Array(grid.cells.enumerated()), id: \.offset) { _, day in
@@ -198,23 +261,6 @@ private struct MonthModeView: View {
         .scrollContentBackground(.hidden)
     }
 
-    private var monthHeader: some View {
-        HStack {
-            Text(grid.month.formatted(.dateTime.month(.wide).year()))
-                .font(.title3.weight(.bold))
-            Spacer()
-            Button { move(by: -1) } label: {
-                Image(systemName: "chevron.left").padding(8)
-            }
-            .accessibilityLabel("Previous month")
-            Button { move(by: 1) } label: {
-                Image(systemName: "chevron.right").padding(8)
-            }
-            .accessibilityLabel("Next month")
-        }
-        .buttonStyle(.borderless)
-    }
-
     private var weekdayHeader: some View {
         HStack(spacing: 0) {
             ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
@@ -230,7 +276,7 @@ private struct MonthModeView: View {
         let isSelected = day == selected
         let isToday = calendar.isDate(day, inSameDayAs: now)
         let pending = items.filter { $0.status != .done }
-        let hasPlan = pending.contains { $0.kind == .plan }
+            .sorted { dotRank($0) < dotRank($1) }
 
         return Button {
             selected = day
@@ -254,7 +300,7 @@ private struct MonthModeView: View {
                 HStack(spacing: 3) {
                     ForEach(0..<min(pending.count, 3), id: \.self) { index in
                         Circle()
-                            .fill(index == 0 && hasPlan ? Theme.primary : Theme.secondaryText.opacity(0.6))
+                            .fill(dotColor(pending[index]))
                             .frame(width: 5, height: 5)
                     }
                 }
@@ -265,6 +311,25 @@ private struct MonthModeView: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(accessibilityLabel(day, count: pending.count))
+    }
+
+    @AppStorage(Areas.enabledKey) private var areasOn = false
+
+    /// Plans first, then work and school, then the rest.
+    private func dotRank(_ item: Item) -> Int {
+        if item.kind == .plan { return 0 }
+        return isWorkOrSchool(item) ? 1 : 2
+    }
+
+    private func isWorkOrSchool(_ item: Item) -> Bool {
+        areasOn && (item.area == .work || item.area == .school)
+    }
+
+    /// One dot per thing (up to 3): plans in my color, work and school in the theme's
+    /// second color, to-dos quiet. How many shows how busy the day is.
+    private func dotColor(_ item: Item) -> Color {
+        if isWorkOrSchool(item) { return Theme.onComplementary }
+        return item.kind == .plan ? Theme.primary : Theme.secondaryText.opacity(0.6)
     }
 
     private var dayTitle: String {
@@ -325,6 +390,8 @@ private struct DayColumnsView: View {
     @AppStorage("calendarHourHeight") private var savedHourHeight: Double = 52
     /// Zoomed all the way out: the whole day fits, and stays fitted.
     @AppStorage("calendarFitsDay") private var fitsDay = false
+    /// "Pinch to fit your whole day", until I've pinched once.
+    @AppStorage("calendarPinchHintSeen") private var pinchHintSeen = false
     @State private var hourHeight: CGFloat = 52
     @State private var pinch: Pinch?
     @State private var visible: Date?
@@ -432,10 +499,29 @@ private struct DayColumnsView: View {
                     .onEnded { _ in
                         if let day = pinch?.day, visible != day { visible = day }
                         pinch = nil
+                        pinchHintSeen = true
                         fitsDay = hourHeight <= fitHeight + 0.5
                         if !fitsDay { savedHourHeight = Double(hourHeight) }
                     }
             )
+        }
+        .overlay(alignment: .bottom) {
+            if !pinchHintSeen {
+                Button { withAnimation { pinchHintSeen = true } } label: {
+                    Label("Pinch to fit your whole day, or spread it out", systemImage: "arrow.up.and.down")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Theme.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.inputBorder))
+                        .foregroundStyle(Theme.text)
+                        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 110)
+                .accessibilityHint("Dismisses this tip")
+                .transition(.opacity)
+            }
         }
         .onChange(of: visible) { _, day in
             if let day, day != firstDay { firstDay = day }
@@ -516,12 +602,12 @@ private struct DayColumnsView: View {
             }
             .frame(width: width, height: headerHeight)
             .background(Theme.background)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border.opacity(0.6)).frame(height: 0.5) }
             .modifier(Pinned(tracker: tracker))
         }
         .frame(width: width)
         .overlay(alignment: .leading) {
-            Rectangle().fill(Theme.border).frame(width: 0.5)
+            Rectangle().fill(Theme.border.opacity(0.45)).frame(width: 0.5)
         }
     }
 
@@ -579,7 +665,7 @@ private struct DayColumnsView: View {
             VStack(spacing: 0) {
                 ForEach(0..<24, id: \.self) { _ in
                     Rectangle()
-                        .fill(Theme.border)
+                        .fill(Theme.border.opacity(0.45))
                         .frame(height: 0.5)
                         .frame(maxHeight: .infinity, alignment: .top)
                 }
@@ -697,11 +783,17 @@ private struct DayColumnsView: View {
 
 }
 
-/// One timed thing on the timeline.
+/// One timed thing on the timeline. The shape says what kind it is: a plan is
+/// solid, a to-do is soft with a stripe, one without a real time yet is dashed,
+/// a done one is faded and crossed out. The color says the area (when School &
+/// work is on): my color for personal, the theme's second color for work and
+/// school, with its icon so color isn't the only clue.
 private struct BlockView: View {
     let block: CalendarLayout.Block
     let compact: Bool
     var hourHeight: CGFloat = 52
+
+    @AppStorage(Areas.enabledKey) private var areasOn = false
 
     /// How tall it is on screen, in points.
     private var height: CGFloat { CGFloat(block.end - block.start) / 60 * hourHeight }
@@ -709,86 +801,84 @@ private struct BlockView: View {
     private var item: Item { block.item }
     private var isPlan: Bool { item.kind == .plan }
     private var isDone: Bool { item.status == .done }
-
     private var isSoft: Bool { block.softLabel != nil }
+    /// Work or school, when areas are on.
+    private var area: Item.Area? {
+        guard areasOn, let area = item.area, area != .personal else { return nil }
+        return area
+    }
+
+    private var fill: Color {
+        if isSoft { return Theme.surface }
+        if area != nil { return isPlan ? Theme.complementary : Theme.complementarySoft }
+        return isPlan ? Theme.primary : Theme.primarySoft
+    }
+
+    private var ink: Color {
+        if isSoft { return Theme.text }
+        if area != nil { return Theme.onComplementary }
+        return isPlan ? Theme.onPrimary : Theme.text
+    }
+
+    private var accent: Color { area != nil ? Theme.onComplementary : Theme.primary }
+
+    /// Lines the title gets: as many as fit (narrow Week columns need them).
+    private var titleLines: Int { max(1, min(Int((height - 4) / (compact ? 12 : 15)), compact ? 4 : 3)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(item.title)
-                .font(.system(size: compact || height < 20 ? 9 : 12, weight: .semibold))
-                .strikethrough(isDone)
-                .lineLimit(height >= 40 ? 2 : 1)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                if let area {
+                    Image(systemName: area.icon)
+                        .font(.system(size: compact ? 7 : 9, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(item.title)
+                    .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                    .strikethrough(isDone)
+                    .lineLimit(titleLines)
+                    .minimumScaleFactor(compact ? 0.85 : 1)
+            }
             if height >= 40, !compact {
                 Text(block.softLabel ?? ItemFormat.scheduleLabel(for: item))
                     .font(.system(size: 10))
-                    .opacity(0.8)
+                    .opacity(0.85)
                     .lineLimit(1)
             }
             if height >= 64, !compact, let place = item.location {
-                Text(place)
+                Text("📍 " + place)
                     .font(.system(size: 10))
-                    .opacity(0.8)
+                    .opacity(0.85)
+                    .lineLimit(1)
+            }
+            if height >= 84, !compact, let people = item.people, !people.isEmpty {
+                Text("With " + people.joined(separator: ", "))
+                    .font(.system(size: 10))
+                    .opacity(0.85)
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, compact ? 3 : 5)
         .padding(.vertical, height < 20 ? 0 : 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
-        .background(isSoft ? Theme.surface : (isPlan ? Theme.primary : Theme.primarySoft),
-                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay {
             if isSoft {
                 // No real time yet: dashed, so it doesn't look like a fixed slot.
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             }
         }
         .overlay(alignment: .leading) {
             if !isPlan && !isSoft {
-                RoundedRectangle(cornerRadius: 2).fill(Theme.primary).frame(width: 3)
+                RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3)
             }
         }
-        .foregroundStyle(isSoft ? Theme.text : (isPlan ? Theme.onPrimary : Theme.text))
+        .foregroundStyle(ink)
         .opacity(isDone ? 0.5 : 1)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - Agenda
-
-/// Everything coming up, day by day, for the next few months. Empty days are skipped.
-private struct AgendaModeView: View {
-    let now: Date
-    let open: (Item) -> Void
-
-    @Environment(ItemStore.self) private var store
-    private let calendar = Calendar.current
-
-    var body: some View {
-        let days = CalendarLayout.agenda(store.calendarItems(), from: now, days: 120, calendar: calendar)
-
-        List {
-            if days.isEmpty {
-                Text("Nothing coming up ✨")
-                    .foregroundStyle(Theme.secondaryText)
-                    .listRowBackground(Theme.surface)
-            }
-            ForEach(days) { day in
-                Section {
-                    ForEach(day.items) { item in
-                        ItemRowView(item: item, now: now, showsDay: false,
-                                    links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
-                            ItemRowActions.toggleDone(item, store: store)
-                        }
-                        .itemRowActions(item, store: store) { open(item) }
-                    }
-                } header: {
-                    SectionTitle(ItemFormat.dayHeader(day.day, now: now, calendar: calendar))
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
+        .accessibilityLabel(item.title + (area.map { ", " + $0.title } ?? "") + (isDone ? ", done" : ""))
     }
 }
