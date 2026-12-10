@@ -9,15 +9,17 @@
 //   GET  /v1/export   → every item and event as JSON            (auth)
 //   POST /v1/capture  → what I typed → clean items, via Claude  (auth; see capture.ts)
 //   POST /v1/transcribe → a voice note → text, via Workers AI   (auth; see transcribe.ts)
+//   POST /v1/places/search, /v1/places/details → Google place search (auth; see places.ts)
 //
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
 
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
+import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { transcribe, type TranscribeEnv } from "./transcribe";
 
-export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv {
+export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv, PlacesEnv {
   DB: D1Database;
 }
 
@@ -97,6 +99,12 @@ export default {
         }
         if (url.pathname === "/v1/transcribe" && request.method === "POST") {
           return await transcribe(request, env);
+        }
+        if (url.pathname === "/v1/places/search" && request.method === "POST") {
+          return await placesSearch(request, env, caller.accountId);
+        }
+        if (url.pathname === "/v1/places/details" && request.method === "POST") {
+          return await placeDetails(request, env, caller.accountId);
         }
       } catch (error) {
         console.error("wait. backend error", error);

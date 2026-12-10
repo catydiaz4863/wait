@@ -91,6 +91,23 @@ npx wrangler secret delete API_TOKEN
 
 **Spend guard:** each account gets at most **$2 a day** of AI (`ACCOUNT_DAILY_BUDGET_USD`), and everyone together at most **$4 a day** (`DAILY_BUDGET_USD`). Past that, the app falls back to typing it in yourself until tomorrow (UTC). Change either as a Worker variable in the Cloudflare dashboard. `CAPTURE_MODEL` (default `claude-opus-5-5`) and `CAPTURE_EFFORT` (default `low`) can be overridden the same way.
 
+## Place search (Google)
+
+`POST /v1/places/search` and `/v1/places/details` search places with Google (`src/places.ts`), so the app finds places Apple Maps misses. Without a key the app just uses Apple Maps.
+
+1. In Google Cloud Console, turn on **Places API (New)**, make an API key restricted to it, and set a hard daily quota (APIs → Places API (New) → Quotas, e.g. 300 a day). A budget alert alone doesn't stop charges.
+2. Give the key to the Worker by pasting it when asked:
+   ```bash
+   npx wrangler secret put GOOGLE_PLACES_KEY
+   ```
+3. Create the table that counts searches:
+   ```bash
+   npx wrangler d1 migrations apply wait-db --remote
+   ```
+4. Deploy: `npm run deploy`.
+
+It stays in the free tier: Autocomplete with a session token, and Details asks only for address and location. Each account gets at most 300 Google calls a day (`PLACES_DAILY_LIMIT`); past that, or when Google says no, the app uses Apple Maps.
+
 **Privacy:** the text is sent to Claude only to understand it. So that it can change existing things, the phone also sends my open items (titles and times, never notes). The Worker doesn't log any of it, and anything captured with "Don't send to AI" never leaves the phone, not even as context later.
 
 ### Eval

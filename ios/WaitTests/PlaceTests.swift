@@ -93,3 +93,13 @@ extension PlaceTests {
         XCTAssertNil(store.habits.first { $0.id == gym.id }?.place)
     }
 }
+
+/// How far a search result is, in miles or kilometers.
+final class DistanceTests: XCTestCase {
+    func testMilesAndKilometers() {
+        XCTAssertEqual(Distance.text(meters: 1287, miles: true), "0.8 mi")
+        XCTAssertEqual(Distance.text(meters: 30_000, miles: true), "19 mi")
+        XCTAssertEqual(Distance.text(meters: 432, miles: false), "430 m")
+        XCTAssertEqual(Distance.text(meters: 4_100, miles: false), "4.1 km")
+    }
+}

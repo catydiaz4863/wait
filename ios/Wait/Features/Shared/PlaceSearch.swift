@@ -41,6 +41,12 @@ final class PlaceSearch: NSObject {
         if !results.isEmpty { results = [] }
     }
 
+    /// About where I am, for "nearest first" (asks for "While using" the first time).
+    func roughlyHere() -> CLLocation? {
+        askForLocationOnce()
+        return canUseLocation ? locations.location : nil
+    }
+
     /// The full place behind a suggestion (name, address, where it is).
     func place(for completion: MKLocalSearchCompletion) async -> Place? {
         let request = MKLocalSearch.Request(completion: completion)
@@ -277,88 +283,69 @@ struct PlaceField: View {
     }
 }
 
-/// The search screen behind a PlaceField: a map with a pin for each place found,
-/// the list under it. Tapping a row uses that place; tapping a pin shows which one it
-/// is first, with "Use".
+/// One row in the search: from Google (needs a details call when tapped) or a full
+/// place already (Apple Maps, a pasted link, the place picked before).
+private struct PlaceHit: Identifiable, Equatable {
+    enum Source: Equatable {
+        case google(GooglePlaces.Suggestion)
+        case place(Place)
+    }
+    let id: String
+    let name: String
+    let address: String
+    let meters: Double?
+    let source: Source
+}
+
+/// The search screen behind a PlaceField. Typing: places as I type, nearest first, and
+/// no map, so nothing jumps. Tapping one: the map with its pin and "Use this place".
+/// Google first, through the backend; Apple Maps when Google isn't available.
 private struct PlaceSearchSheet: View {
     let prompt: String
     let start: String
     let current: Place?
-    /// (a place from Maps, nil) or (nil, exactly what I typed).
+    /// (a place, nil) or (nil, exactly what I typed).
     let onDone: (Place?, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage(LocationLevel.storageKey) private var level = LocationLevel.search.rawValue
     @State private var query = ""
     @State private var active = true
-    @State private var results: [Place] = []
-    @State private var selected: Int?
-    @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var hits: [PlaceHit] = []
+    /// The search for `searched` came back (so "nothing found" can show).
+    @State private var searched = ""
+    /// Tapped: shown on the map with "Use this place".
+    @State private var picked: Place?
+    @State private var opening: String?
+    @State private var camera: MapCameraPosition = .automatic
     @State private var loadingLink = false
+    /// Google's search session: one per pick (that's what keeps it free).
+    @State private var session = UUID().uuidString
 
     /// A pasted Apple Maps / Google Maps link, if that's what's in the search bar.
     private var link: URL? { MapLinks.url(in: query) }
-
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var searches: Bool { level != LocationLevel.off.rawValue }
+    private var nothingFound: Bool {
+        searches && link == nil && typed.count >= 2 && searched == typed && hits.isEmpty
+    }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if searches {
-                    map
-                        .frame(height: 230)
+            Group {
+                if let picked {
+                    pickedView(picked)
+                        .transition(.opacity)
+                } else if nothingFound {
+                    notFound
+                        .transition(.opacity)
+                } else {
+                    list
+                        .transition(.opacity)
                 }
-                List {
-                    if typed.isEmpty {
-                        // Google's "Share" copies a name line and the link: take it all.
-                        PasteButton(payloadType: String.self) { strings in
-                            guard let text = strings.first else { return }
-                            Task { @MainActor in query = text }
-                        }
-                        .buttonBorderShape(.capsule)
-                        .labelStyle(.titleAndIcon)
-                        .listRowSeparator(.hidden)
-                    }
-                    if let link {
-                        Text(loadingLink ? "Opening the map link…" : (results.isEmpty ? "Couldn't find a place in that link." : "From \(link.host() ?? "the map link")"))
-                            .font(.footnote)
-                            .foregroundStyle(Theme.secondaryText)
-                    } else if !typed.isEmpty {
-                        Button {
-                            finish(nil, typed)
-                        } label: {
-                            Label("Use \u{201C}\(typed)\u{201D}", systemImage: "text.cursor")
-                                .foregroundStyle(Theme.text)
-                        }
-                    }
-                    ForEach(Array(results.enumerated()), id: \.offset) { index, place in
-                        Button {
-                            finish(place, "")
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: selected == index ? "mappin.circle.fill" : "mappin.circle")
-                                    .foregroundStyle(Theme.primary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(place.name)
-                                        .foregroundStyle(Theme.text)
-                                    if !place.address.isEmpty, place.address != place.name {
-                                        Text(place.address)
-                                            .font(.caption)
-                                            .foregroundStyle(Theme.secondaryText)
-                                            .lineLimit(1)
-                                    }
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .listStyle(.plain)
-                .scrollDismissesKeyboard(.immediately)
             }
+            .animation(.smooth(duration: 0.25), value: picked)
+            .animation(.smooth(duration: 0.2), value: nothingFound)
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Where?")
@@ -366,34 +353,18 @@ private struct PlaceSearchSheet: View {
             .searchable(text: $query, isPresented: $active,
                         placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
             .onSubmit(of: .search) {
-                if link == nil, !typed.isEmpty { finish(nil, typed) }
+                if let first = hits.first, link == nil { open(first) }
+                else if link == nil, !typed.isEmpty { finish(nil, typed) }
+            }
+            .onChange(of: query) { _, _ in
+                if picked != nil { picked = nil }  // typing again: back to the list
             }
             // Searches a moment after I stop typing (typing again cancels it).
-            .task(id: query) {
-                if let link {
-                    loadingLink = true
-                    let found = await PlaceSearch.shared.place(fromLink: link)
-                    guard !Task.isCancelled else { return }
-                    loadingLink = false
-                    show(found.map { [$0] } ?? [])
-                    selected = found == nil ? nil : 0
-                    return
-                }
-                guard searches else { return }
-                guard typed.count >= 2 else { return show(current.map { [$0] } ?? []) }
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                let found = await PlaceSearch.shared.places(for: typed)
-                guard !Task.isCancelled else { return }
-                show(found)
-            }
+            .task(id: query) { await search() }
             .onAppear {
                 query = start
                 active = true
-                if let current {
-                    show([current])
-                    selected = 0
-                }
+                if let current { hits = [hit(current)] }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -404,44 +375,270 @@ private struct PlaceSearchSheet: View {
         .tint(Theme.primary)
     }
 
-    private var map: some View {
-        Map(position: $camera, selection: $selected) {
-            UserAnnotation()
-            ForEach(Array(results.enumerated()), id: \.offset) { index, place in
-                Marker(place.name, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
-                    .tint(Theme.primary)
-                    .tag(index)
-            }
-        }
-        .mapControls { }
-        .overlay(alignment: .bottom) {
-            if let selected, results.indices.contains(selected) {
-                let place = results[selected]
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(place.name).font(.subheadline.weight(.semibold))
-                        if !place.address.isEmpty {
-                            Text(place.address).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
-                        }
-                    }
-                    Spacer()
-                    Button("Use") { finish(place, "") }
-                        .buttonStyle(.borderedProminent)
+    // MARK: - Typing
+
+    private var list: some View {
+        List {
+            if typed.isEmpty {
+                // Google's "Share" copies a name line and the link: take it all.
+                PasteButton(payloadType: String.self) { strings in
+                    guard let text = strings.first else { return }
+                    Task { @MainActor in query = text }
                 }
-                .padding(12)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                .padding(10)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .buttonBorderShape(.capsule)
+                .labelStyle(.titleAndIcon)
+                .listRowSeparator(.hidden)
+            }
+            if let link {
+                Text(loadingLink ? "Opening the map link…" : "From \(link.host() ?? "the map link")")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            } else if !hits.isEmpty, typed.count >= 2 {
+                Text("Nearest first")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(hits) { hit in
+                Button { open(hit) } label: { row(hit) }
+                    .buttonStyle(.plain)
+            }
+            if link == nil, !typed.isEmpty {
+                Button {
+                    finish(nil, typed)
+                } label: {
+                    Label("Use \u{201C}\(typed)\u{201D} as typed", systemImage: "text.cursor")
+                        .foregroundStyle(Theme.text)
+                }
             }
         }
-        .animation(.smooth(duration: 0.25), value: selected)
+        .listStyle(.plain)
+        .scrollDismissesKeyboard(.immediately)
     }
 
-    private func show(_ places: [Place]) {
-        results = places
-        if let selected, !places.indices.contains(selected) { self.selected = nil }
-        guard !places.isEmpty else { return }
-        withAnimation(.smooth(duration: 0.4)) { camera = .automatic }
+    private func row(_ hit: PlaceHit) -> some View {
+        HStack(spacing: 12) {
+            if opening == hit.id {
+                ProgressView().frame(width: 22)
+            } else {
+                Image(systemName: "mappin.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Theme.primary)
+                    .frame(width: 22)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hit.name)
+                    .foregroundStyle(Theme.text)
+                if !hit.address.isEmpty, hit.address != hit.name {
+                    Text(hit.address)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let meters = hit.meters {
+                Text(Distance.text(meters: meters))
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .monospacedDigit()
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - Nothing found
+
+    private var notFound: some View {
+        VStack(spacing: 14) {
+            Text("📍").font(.largeTitle)
+            Text("No place called \u{201C}\(typed)\u{201D}")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("Keep it as typed, or paste a link from Google Maps.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+            Button {
+                finish(nil, typed)
+            } label: {
+                Text("Use \u{201C}\(typed)\u{201D} as typed")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Theme.primary, in: Capsule())
+                    .foregroundStyle(Theme.onPrimary)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+            PasteButton(payloadType: String.self) { strings in
+                guard let text = strings.first else { return }
+                Task { @MainActor in query = text }
+            }
+            .buttonBorderShape(.capsule)
+            .labelStyle(.titleAndIcon)
+            Spacer()
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 40)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Picked
+
+    private func pickedView(_ place: Place) -> some View {
+        let spot = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+        let others = hits.filter { !isSame($0, place) }
+        return ScrollView {
+            VStack(spacing: 0) {
+                Map(position: $camera) {
+                    UserAnnotation()
+                    Marker(place.name, coordinate: spot)
+                        .tint(Theme.primary)
+                }
+                .mapControls { }
+                .frame(height: 300)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(place.name)
+                            .font(.title3.weight(.bold))
+                        Text([place.address, distance(to: place)].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    HStack(spacing: 10) {
+                        Button {
+                            finish(place, "")
+                        } label: {
+                            Text("Use this place")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 46)
+                                .background(Theme.primary, in: Capsule())
+                                .foregroundStyle(Theme.onPrimary)
+                        }
+                        Button {
+                            picked = nil
+                        } label: {
+                            Text("Back")
+                                .padding(.horizontal, 20)
+                                .frame(minHeight: 46)
+                                .background(Theme.primarySoft, in: Capsule())
+                                .foregroundStyle(Theme.text)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                .padding(.horizontal, 12)
+                .padding(.top, -40)
+
+                if !others.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Other matches")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                            .padding(.vertical, 8)
+                        ForEach(others) { hit in
+                            Button { open(hit) } label: { row(hit).padding(.vertical, 10) }
+                                .buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .onAppear { camera = .region(MKCoordinateRegion(center: spot, latitudinalMeters: 900, longitudinalMeters: 900)) }
+        .onChange(of: place) { _, new in
+            withAnimation(.smooth(duration: 0.4)) {
+                camera = .region(MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(latitude: new.latitude, longitude: new.longitude),
+                    latitudinalMeters: 900, longitudinalMeters: 900))
+            }
+        }
+    }
+
+    // MARK: - Searching
+
+    private func search() async {
+        if let link {
+            loadingLink = true
+            let found = await PlaceSearch.shared.place(fromLink: link)
+            guard !Task.isCancelled else { return }
+            loadingLink = false
+            hits = found.map { [hit($0)] } ?? []
+            searched = typed
+            if let found { picked = found }
+            return
+        }
+        guard searches else { return }
+        guard typed.count >= 2 else {
+            hits = current.map { [hit($0)] } ?? []
+            searched = ""
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        let text = typed
+        let here = PlaceSearch.shared.roughlyHere()
+        var found: [PlaceHit]
+        if let google = await GooglePlaces.search(text, near: here, session: session) {
+            found = google.map { PlaceHit(id: "g-" + $0.id, name: $0.name, address: $0.address,
+                                          meters: $0.meters, source: .google($0)) }
+        } else {
+            found = await PlaceSearch.shared.places(for: text).map { place in
+                hit(place, here: here)
+            }
+            found.sort { ($0.meters ?? .infinity) < ($1.meters ?? .infinity) }
+        }
+        guard !Task.isCancelled else { return }
+        hits = found
+        searched = text
+    }
+
+    private func open(_ hit: PlaceHit) {
+        switch hit.source {
+        case .place(let place):
+            picked = place
+        case .google(let suggestion):
+            guard opening == nil else { return }
+            opening = hit.id
+            Task {
+                let place = await GooglePlaces.place(for: suggestion, session: session)
+                session = UUID().uuidString  // that search is done
+                opening = nil
+                if let place {
+                    picked = place
+                } else if let apple = await PlaceSearch.shared.places(for: "\(hit.name) \(hit.address)").first {
+                    picked = apple  // Google failed just now: Apple's version of it
+                }
+            }
+        }
+        active = false  // the keyboard goes; the map has room
+    }
+
+    private func hit(_ place: Place, here: CLLocation? = nil) -> PlaceHit {
+        let meters = here.map { CLLocation(latitude: place.latitude, longitude: place.longitude).distance(from: $0) }
+        return PlaceHit(id: "p-\(place.name)-\(place.latitude),\(place.longitude)", name: place.name,
+                        address: place.address, meters: meters, source: .place(place))
+    }
+
+    private func isSame(_ hit: PlaceHit, _ place: Place) -> Bool {
+        switch hit.source {
+        case .place(let other): return other == place
+        case .google(let suggestion): return suggestion.name == place.name && place.address.hasPrefix(
+            suggestion.address.components(separatedBy: ",").first ?? "")
+        }
+    }
+
+    private func distance(to place: Place) -> String {
+        guard let here = PlaceSearch.shared.roughlyHere() else { return "" }
+        return Distance.text(meters: CLLocation(latitude: place.latitude, longitude: place.longitude).distance(from: here))
     }
 
     private func finish(_ place: Place?, _ text: String) {
