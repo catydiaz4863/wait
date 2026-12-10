@@ -157,6 +157,7 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
 13. **Chat's Done and New chat buttons get lost.** Make them obvious.
 14. **A reminder with no time went to Someday.** "Remind me to …" with no when should get one follow-up ("When do you want to do this?"), never Someday unless the person says someday/whenever.
 15. **Switching Month / Week / 3 Day is choppy.** Scrolling inside each view is smooth; the switch between them jumps and looks mixed up. Likely: each switch rebuilds the timeline from scratch (it scrolls to the hour and day after it appears). Fix: one timeline shared by Week and 3 Day that just changes column width, a soft crossfade to and from Month, and the scroll position set before it shows.
+16. **Schedule editor: School stays "Work", and it's confusing.** A new schedule is named "Work" by default, and switching "It's for" to School doesn't rename it (the title and name stay Work). The setup step also opens it as Work even after picking School. The editor is hard to understand and choppy. Fix: the name follows the area until typed over; open on the area picked in setup; a clear "Complicated schedule? Just tell wait. or send a screenshot" button at the top that opens the chat; simplify the manual steps (pick days, then hours) and smooth it out.
 
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
