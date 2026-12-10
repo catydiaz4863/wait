@@ -26,6 +26,12 @@ struct ReplyBubble: View {
     let undo: () -> Void
     /// Tapping a list or habit card opens it.
     let openLink: (ChatLink) -> Void
+    /// The newest reply in the chat: only its Add these and choices can be tapped.
+    var isLatest = false
+    /// Add these: saves what was proposed.
+    var add: () -> Void = {}
+    /// Tapping a choice says it, like typing it.
+    var say: ((String) -> Void)? = nil
 
     @Environment(ItemStore.self) private var store
     /// "When am I free?": the time I tapped (it's added then).
@@ -50,6 +56,9 @@ struct ReplyBubble: View {
 
     var body: some View {
         WaitBubble {
+            if result.proposal {
+                proposalView
+            } else {
             VStack(alignment: .leading, spacing: 12) {
                 if let answer = result.answer {
                     Text(answer)
@@ -223,6 +232,8 @@ struct ReplyBubble: View {
                     .buttonStyle(.plain)
                 }
 
+                choicesRow
+
                 if !result.isEmpty {
                     HStack {
                         Spacer()
@@ -241,9 +252,107 @@ struct ReplyBubble: View {
                 }
             }
             .opacity(undone ? 0.55 : 1)
+            }
         }
         // Out here, not on the button: the button goes away once tapped.
         .myPlacesEditor($editingPlace, places: $myPlaces)
+    }
+
+    // MARK: - Talking it through
+
+    /// What wait. proposes, with Add these. Nothing's saved until then.
+    private var proposalView: some View {
+        let items = result.created.filter { $0.sessionFor == nil } + result.changes.map(\.after)
+        return VStack(alignment: .leading, spacing: 12) {
+            if let answer = result.answer {
+                Text(answer)
+                    .font(.body)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { Divider() }
+                    proposalRow(item)
+                }
+                if isLatest {
+                    Button(action: add) {
+                        Text(items.count == 1 ? "Add it" : "Add these")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 8)
+                } else {
+                    Text("Not added")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.top, 6)
+                }
+            }
+            .padding(12)
+            .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            choicesRow
+        }
+    }
+
+    private func proposalRow(_ item: Item) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(Self.proposalTime(item))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.primary)
+                .frame(width: 70, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.body.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                let day = Self.proposalDay(item)
+                if !day.isEmpty {
+                    Text(day)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    static func proposalTime(_ item: Item) -> String {
+        guard let start = item.startAt, item.timePrecision == .exact else { return "Any time" }
+        return start.formatted(date: .omitted, time: .shortened)
+    }
+
+    /// "Today · until 9:00 PM", "Saturday".
+    static func proposalDay(_ item: Item, calendar: Calendar = .current) -> String {
+        guard let start = item.startAt else { return "" }
+        let day: String
+        if calendar.isDateInToday(start) { day = "Today" }
+        else if calendar.isDateInTomorrow(start) { day = "Tomorrow" }
+        else { day = start.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) }
+        guard let end = item.endAt, item.timePrecision == .exact, end > start else { return day }
+        return "\(day) · until \(end.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// "Both", "Just study": tap to say it.
+    @ViewBuilder
+    private var choicesRow: some View {
+        if isLatest, let say, !result.choices.isEmpty {
+            FlowLayout(spacing: 8) {
+                ForEach(result.choices, id: \.self) { choice in
+                    Button { say(choice) } label: {
+                        Text(choice)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Theme.primarySoft, in: Capsule())
+                            .foregroundStyle(Theme.primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     /// "When am I free?": up to three times; tapping one adds it there.

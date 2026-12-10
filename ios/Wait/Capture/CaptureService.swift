@@ -126,6 +126,11 @@ struct CaptureResult {
     /// "Heads up" lines about what was added or moved: overlaps, trips, packed days.
     /// Worked out on the phone after it's applied. See RealityCheck.
     var headsUp: [RealityCheck.Note] = []
+    /// Talking it through ("gym or study tonight?"): what's here is only proposed.
+    /// Nothing is saved until I tap Add these.
+    var proposal = false
+    /// Short replies to tap ("Both", "Just study").
+    var choices: [String] = []
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool {
@@ -192,6 +197,10 @@ enum CaptureService {
         var scheduleActions: [ScheduleActionWire] = []
         var findTime: FindTimeWire? = nil
         var discover: DiscoverWire? = nil
+        /// Talking it through: the actions are only a proposal (see CaptureResult.proposal).
+        var thinking = false
+        /// Short replies to tap while talking it through ("Both", "Just study").
+        var choices: [String] = []
     }
 
     /// "seafood restaurant", for the plan at `action` (-1: none).
@@ -269,6 +278,8 @@ enum CaptureService {
         let scheduleActions: [ScheduleActionWire]?
         let findTime: FindTimeWire?
         let discover: DiscoverWire?
+        let thinking: Bool?
+        let choices: [String]?
     }
 
     private struct ErrorBody: Decodable {
@@ -332,7 +343,8 @@ enum CaptureService {
             listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [],
             remember: decoded.remember ?? [], forget: decoded.forget ?? [],
             habitChecks: decoded.habitChecks ?? [], habitActions: decoded.habitActions ?? [], scheduleActions: decoded.scheduleActions ?? [],
-            findTime: decoded.findTime, discover: decoded.discover)
+            findTime: decoded.findTime, discover: decoded.discover,
+            thinking: decoded.thinking ?? false, choices: decoded.choices ?? [])
     }
 }
 
@@ -686,7 +698,7 @@ enum CaptureMapper {
                 itemId: itemForAction[wire.action] ?? (askedAbout.count == 1 ? askedAbout[0].id : nil))
         }
 
-        return CaptureResult(
+        var out = CaptureResult(
             created: created, changes: changes,
             summary: nonEmpty(plan.summary),
             question: nonEmpty(plan.question) ?? (asking.isEmpty ? nil : askWhenQuestion),
@@ -699,6 +711,30 @@ enum CaptureMapper {
             habitEdits: habitEdits(plan.habitActions, context: habits, now: now),
             scheduleChanges: scheduleChanges(plan.scheduleActions, context: schedules, now: now, calendar: calendar),
             discover: discover)
+        if plan.thinking { thinkingItThrough(&out, choices: plan.choices) }
+        return out
+    }
+
+    /// Talking it through: only the proposed plan and the talk stay. Nothing else
+    /// happens until I tap Add these.
+    static func thinkingItThrough(_ result: inout CaptureResult, choices: [String]) {
+        result.newLists = []
+        result.listChanges = []
+        result.remembered = []
+        result.forgotten = []
+        result.habitChanges = []
+        result.habitEdits = []
+        result.scheduleChanges = []
+        result.suggestions = []
+        result.discover = nil
+        result.freeTimes = nil
+        result.timeOptions = [:]
+        result.whenChoices = [:]
+        result.wakeUps = []
+        result.summary = nil
+        result.question = nil
+        result.choices = Array(choices.prefix(3))
+        result.proposal = !result.created.isEmpty || !result.changes.isEmpty
     }
 
     /// One update / complete / drop applied to an item I already have.

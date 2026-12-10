@@ -38,7 +38,10 @@ final class ChatSession {
     @ObservationIgnored private var lastActivity = Date.distantPast
 
     private static let staleAfter: TimeInterval = 2 * 60 * 60
-    private static let turnsSent = 4
+    /// How many earlier exchanges go along, so a back-and-forth holds together.
+    static let turnsSent = 8
+    /// Exchanges older than the last few are shortened to this many characters.
+    static let olderReplyLength = 200
 
     nonisolated init() {}
 
@@ -111,12 +114,44 @@ final class ChatSession {
                 said = nil
             }
         }
-        return Array(turns.suffix(Self.turnsSent))
+        return Self.trimmed(turns)
+    }
+
+    /// The last `turnsSent` exchanges; all but the latest 3 shortened.
+    static func trimmed(_ turns: [CaptureService.Turn]) -> [CaptureService.Turn] {
+        let kept = Array(turns.suffix(turnsSent))
+        return kept.enumerated().map { index, turn in
+            guard index < kept.count - 3, turn.replied.count > olderReplyLength else { return turn }
+            return CaptureService.Turn(said: turn.said, replied: String(turn.replied.prefix(olderReplyLength)) + "…")
+        }
+    }
+
+    /// The latest reply: the only one whose Add these and choices stay live.
+    var lastReplyId: UUID? {
+        messages.last { if case .reply = $0.kind { return true } else { return false } }?.id
+    }
+
+    /// Add these: the proposal becomes a normal reply (with Undo).
+    func accept(_ id: UUID) {
+        guard let index = messages.firstIndex(where: { $0.id == id }),
+              case .reply(var result, let undone) = messages[index].kind else { return }
+        result.proposal = false
+        result.choices = []
+        messages[index].kind = .reply(result, undone: undone)
+        lastActivity = Date()
     }
 
     /// What wait. "said" in a turn, in words.
     static func describe(_ result: CaptureResult, undone: Bool) -> String {
         var parts: [String] = []
+        if result.proposal {
+            if let answer = result.answer { parts.append(answer) }
+            let lines = (result.created.filter { $0.sessionFor == nil } + result.changes.map(\.after)).map { item in
+                item.title + (item.startAt.map { " at " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+            }
+            parts.append("(Proposed, not added yet: " + lines.joined(separator: ", ") + ". They can tap Add these.)")
+            return parts.joined(separator: " ")
+        }
         if let answer = result.answer { parts.append(answer) }
         if let summary = result.summary {
             parts.append(summary)

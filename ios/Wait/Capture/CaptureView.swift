@@ -240,7 +240,20 @@ struct CaptureView: View {
                     chat.markUndone(message.id)
                     Haptics.light()
                 },
-                openLink: { chatLink = $0 })
+                openLink: { chatLink = $0 },
+                isLatest: chat.lastReplyId == message.id && !isBusy,
+                add: {
+                    var accepted = result
+                    accepted.proposal = false
+                    accepted.choices = []
+                    store.applyCapture(accepted)
+                    chat.accept(message.id)
+                    Haptics.success()
+                },
+                say: { text in
+                    guard !isBusy else { return }
+                    Task { await send(PendingSend(text: text, images: [])) }
+                })
         case .failed(let text, let retry):
             WaitBubble {
                 VStack(alignment: .leading, spacing: 10) {
@@ -494,6 +507,13 @@ struct CaptureView: View {
                 learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, said: linked.text,
                 now: Date(), calendar: .current)
             CaptureMapper.attach(linked.places, to: &result)
+            if result.proposal || (result.isEmpty && !result.choices.isEmpty) {
+                // Talking it through: nothing is saved until I tap Add these.
+                Haptics.light()
+                chat.append(.reply(result, undone: false))
+                stage = .idle
+                return
+            }
             store.applyCapture(result)
             // "Wake me up for this": set with the usual time (an hour before); details show it.
             for id in result.wakeUps {

@@ -9,6 +9,7 @@ import {
   type KnownHabit,
   cleanActions,
   cleanActionsWithIndex,
+  cleanChoices,
   cleanDiscover,
   cleanHabitChecks,
   cleanScheduleActions,
@@ -375,5 +376,14 @@ group("making and changing habits", () => {
 
   it("tells the model the usual time when there is one", () => {
     expect(describeHabit({ ...gym, usual: "Mon, Wed 6 PM – 7 PM · Planet Fitness" })).toContain("usually Mon, Wed 6 PM");
+  });
+});
+
+group("thinking it through", () => {
+  it("keeps up to 3 short, different choices", () => {
+    expect(cleanChoices([" Both ", "Just study", "both", "", "Saturday instead", "A fourth one"])).toEqual([
+      "Both", "Just study", "Saturday instead",
+    ]);
+    expect(cleanChoices(["x".repeat(41)])).toEqual([]);
   });
 });

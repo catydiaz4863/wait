@@ -50,7 +50,7 @@ const MAX_DEBRIEF_TEXT = 12000;
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BASE64 = 5 * 1024 * 1024; // Claude's per-image limit is 5 MB; the app sends ~0.5 MB
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
-const MAX_HISTORY = 6;
+const MAX_HISTORY = 8;
 const MAX_LISTS = 40;
 const MAX_MEMORIES = 80;
 const MEMORY_CATEGORIES = ["routine", "people", "likes", "other"] as const;
@@ -129,7 +129,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "habitActions", "findTime", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "habitActions", "findTime", "summary", "question", "answer", "answerRefs", "thinking", "choices"],
   properties: {
     actions: {
       type: "array",
@@ -221,6 +221,8 @@ const OUTPUT_SCHEMA = {
     question: { type: "string" },
     answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
     answerRefs: { type: "array", items: { type: "string" }, description: "Refs of the items the answer is about" },
+    thinking: { type: "boolean", description: "True when talking it through (see Thinking it through): actions are only a proposal" },
+    choices: { type: "array", items: { type: "string" }, description: "While thinking: up to 3 short replies they can tap, else []" },
   },
 } as const;
 
@@ -294,6 +296,8 @@ const CaptureOutput = z.object({
   question: z.string(),
   answer: z.string(),
   answerRefs: z.array(z.string()).max(30),
+  thinking: z.boolean().catch(false).default(false),
+  choices: z.array(z.string()).catch([]).default([]),
 });
 
 /** What the phone sends about each open item (no notes: they stay on the phone). */
@@ -623,6 +627,15 @@ Finding a time ("when am I free?")
 - findTime: "title | minutes | from | to | part": what it's for (their words, short; empty if they just asked when they're free), about how long in minutes (60 if no idea), the first and last day to look (YYYY-MM-DD; this week = today to Sunday; no day said = today to 6 days from now), and morning, afternoon, evening or empty. "Groceries | 45 | 2026-12-10 | 2026-12-13 | " / " | 60 | 2026-12-12 | 2026-12-12 | evening".
 - answer: one short line to go above the times ("Here are a few times around work:"). Otherwise findTime is "".
 
+Thinking it through
+- Most messages are clear: add, change or answer right away, with thinking false. "dentist tuesday at 3" just gets added.
+- When they're unsure or thinking out loud ("gym or study tonight?", "help me plan my weekend", "where do I start this week?", "should I go to the party or rest?", "idk what to do first"), set thinking true and talk it through in answer: 2-4 short, warm sentences built on their real schedule, work & school hours, deadlines and habits. Give at most 3 options, or ask one question back. Not a lecture: just enough to decide.
+- choices: up to 3 very short replies they could tap (1-4 words, in their language: "Both", "Just study", "Saturday instead"), or [] when there's nothing to pick.
+- While thinking, actions holds only the plan you're proposing, once it's concrete (with times when you can): the app shows it as a card with "Add these" and adds nothing until they tap it. No concrete plan yet: actions is []. Never use listActions, habitChecks, habitActions, scheduleActions, remember, forget, findTime or discover while thinking.
+- When they settle ("both but short gym", "ok the first one", "yeah"), keep thinking true and put the final plan in actions, with one short line in answer ("Nice. Short gym first so you're awake for studying:"). If they plainly tell you to add it ("add them", "do it", "put it on my calendar"), thinking is false and you add it like any message.
+- "Earlier in this chat" shows what you proposed and whether they added it. Never propose the same thing again once it's added.
+- summary and question stay empty while thinking.
+
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable), or in this one case:
 - A time that hangs on a routine you don't know ("after the gym", "when I get out of class", "after my kid's practice") and isn't in their work & school hours or in what you know about them: still add it at your best guess, then ask once, short, so you know next time ("When do you usually get out of the gym?"). When they answer, remember it (category routine, "Usually gets out of the gym around 7 PM") and move the item to match. Never ask again about something you know.
 - A reminder with no when at all ("remind me to call mom", "recuérdame pagar el cable", "don't let me forget the permission slip"), no day, part of day, deadline or routine: add it as a must (they asked to be reminded, so it's not a someday thing), with no date, and ask once, short: "When do you want me to remind you?" When they answer, move that item to the time they say (update it, don't add another). Only "someday", "whenever", "no rush" or "maybe" makes a reminder a someday thing.
@@ -765,11 +778,22 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     question: output.question.trim(),
     answer: output.answer.trim(),
     answerRefs: [...new Set(output.answerRefs)].filter((ref) => body.items.some((item) => item.ref === ref)),
+    thinking: output.thinking,
+    choices: output.thinking ? cleanChoices(output.choices) : [],
     usage: { model: message.model, costUsd: Math.round(costMicro / 100) / 10_000 },
   });
 }
 
 // MARK: - Helpers
+
+/** Tap-to-answer replies while thinking: up to 3, short, no repeats. */
+export function cleanChoices(choices: string[]): string[] {
+  const seen = new Set<string>();
+  return choices
+    .map((choice) => choice.trim())
+    .filter((choice) => choice.length > 0 && choice.length <= 40 && !seen.has(choice.toLowerCase()) && seen.add(choice.toLowerCase()))
+    .slice(0, 3);
+}
 
 /** The answer format in words, for when the service won't take it as a schema. */
 const LOOSE_FORMAT = `Answer with only one JSON object, no other text and no code fences, exactly in this format (every key present; "" or [] when empty):

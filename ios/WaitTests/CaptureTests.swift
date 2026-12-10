@@ -351,4 +351,53 @@ final class CaptureTests: XCTestCase {
         XCTAssertFalse(CaptureMapper.asksToBeReminded("remind me someday to learn piano"))
         XCTAssertFalse(CaptureMapper.asksToBeReminded("clean the closet"))
     }
+
+    // MARK: Talking it through
+
+    func testThinkingOnlyProposesAndSavesNothingElse() {
+        let now = TestClock.date(2026, 12, 5, 10)
+        var talk = plan([CaptureAction(type: .create, item: captured("Gym"))], summary: "Added gym")
+        talk.thinking = true
+        talk.choices = ["Both", "Just study", "Gym tomorrow", "A fourth"]
+        talk.answer = "Short gym first so you're awake for studying:"
+        talk.remember = [RememberWire(text: "Likes the gym in the evening")]
+        let result = CaptureMapper.result(of: talk, context: [:], schedule: [], now: now, calendar: calendar)
+        XCTAssertTrue(result.proposal)
+        XCTAssertEqual(result.created.map(\.title), ["Gym"])
+        XCTAssertEqual(result.choices, ["Both", "Just study", "Gym tomorrow"])
+        XCTAssertTrue(result.remembered.isEmpty)  // nothing happens until Add these
+        XCTAssertNil(result.summary)
+        XCTAssertNotNil(result.answer)
+    }
+
+    func testThinkingWithNoPlanYetIsJustTalk() {
+        var talk = plan([])
+        talk.thinking = true
+        talk.answer = "You're free 6 to 10 tonight. Gym, study, or both?"
+        talk.choices = ["Both"]
+        let result = CaptureMapper.result(of: talk, context: [:], now: TestClock.date(2026, 12, 5, 10), calendar: calendar)
+        XCTAssertFalse(result.proposal)
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertEqual(result.choices, ["Both"])
+    }
+
+    @MainActor
+    func testLongerChatsKeepEightTurnsAndShortenOlderOnes() {
+        let long = String(repeating: "a", count: 500)
+        let turns = (0..<10).map { CaptureService.Turn(said: "said \($0)", replied: long) }
+        let sent = ChatSession.trimmed(turns)
+        XCTAssertEqual(sent.count, ChatSession.turnsSent)
+        XCTAssertEqual(sent.first?.said, "said 2")
+        XCTAssertEqual(sent.first?.replied.count, ChatSession.olderReplyLength + 1)  // + "…"
+        XCTAssertEqual(sent.last?.replied, long)  // the latest stay whole
+    }
+
+    @MainActor
+    func testAProposalIsDescribedAsNotAddedYet() {
+        var result = CaptureResult(created: [Item(title: "Gym")], changes: [], summary: nil, question: nil)
+        result.proposal = true
+        result.answer = "Gym first?"
+        let said = ChatSession.describe(result, undone: false)
+        XCTAssertTrue(said.contains("Proposed, not added yet: Gym"))
+    }
 }
