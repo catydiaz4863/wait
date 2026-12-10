@@ -13,6 +13,8 @@ struct ChatMessage: Identifiable {
         case failed(String, retry: PendingSend?)
         /// A plain line from wait. ("Opened it for you to fill in.")
         case note(String)
+        /// "What should I do now?", answered on the phone. See ChatFocus.
+        case focus(FocusAsk)
     }
 
     let id = UUID()
@@ -68,6 +70,24 @@ final class ChatSession {
         messages.removeAll { $0.id == id }
     }
 
+    /// "Something else", "I'm low on energy": the answer changes in place.
+    func setFocus(_ id: UUID, _ ask: FocusAsk) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages[index].kind = .focus(ask)
+        lastActivity = Date()
+    }
+
+    /// The latest "What should I do now?" answer: the only one that stays live.
+    var lastFocusId: UUID? {
+        messages.last { if case .focus = $0.kind { return true } else { return false } }?.id
+    }
+
+    /// Asks "What should I do now?" and answers it.
+    func askFocus() {
+        append(.mine(text: FocusAsk.question, images: []))
+        append(.focus(FocusAsk()))
+    }
+
     func markUndone(_ id: UUID) {
         guard let index = messages.firstIndex(where: { $0.id == id }),
               case .reply(let result, _) = messages[index].kind else { return }
@@ -87,7 +107,7 @@ final class ChatSession {
                     turns.append(CaptureService.Turn(said: saidText, replied: Self.describe(result, undone: undone)))
                 }
                 said = nil
-            case .failed, .note:
+            case .failed, .note, .focus:
                 said = nil
             }
         }

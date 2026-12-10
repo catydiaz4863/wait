@@ -14,8 +14,14 @@ struct HomeView: View {
     @State private var picked: CaptureResult?
     /// Something wait. noticed (Patterns), one at a time.
     @State private var insight: Patterns.Insight?
-    /// "Too much? Pick 3 for me."
-    @State private var showsPickThree = false
+    /// Today folded to its first few (not for by-the-hour planners).
+    @State private var showsAllToday = false
+    /// Which of wait.'s suggestions shows (one at a time).
+    @State private var suggestionIndex = 0
+    /// "Something else" on Do this now.
+    @State private var skippedFocus: Set<String> = []
+    /// Messy planners: "This week: …" opened.
+    @State private var showsComingUp = false
     /// The evening I last talked through (or waved off): see Debrief.
     @AppStorage(Debrief.storageKey) private var debriefDay = ""
     /// "" = everything; "school" / "work" / "personal" = just that. See AreaFilter.
@@ -30,116 +36,32 @@ struct HomeView: View {
     /// The area Home shows ("" = all). Always all while areas are off.
     private var shownArea: String { areasOn ? areaFilter : "" }
 
-    private static let plansShown = 6
-
     var body: some View {
         let agenda = Agenda.build(from: AreaFilter.apply(store.items, shownArea), now: now)
         let plans = agenda.upcomingAll
         let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
         let needingTimes = store.needingTimes.count
+        let planning = SetupAnswers.current().planning
 
         NavigationStack {
             List {
                 header(agenda)
 
-                if let next = Today.next(store.items, now: now) {
-                    upNext(next)
-                }
+                topCard(next: Today.next(store.items, now: now), planning: planning)
 
-                if let picked {
-                    pickedSection(picked)
-                } else if needingTimes > 0 {
-                    findTimesSection(count: needingTimes)
-                }
-
-                if let visit = PlanLinks.visits(
-                    items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: .current).first {
-                    visitSection(visit)
-                }
-
-                if let insight {
-                    insightSection(insight)
-                }
-
-                if areasOn && !hoursCardSeen && store.schedules.isEmpty {
-                    hoursSection
-                }
+                todaySection(agenda, planning: planning)
 
                 if Debrief.offers(now: now, handled: debriefDay) {
                     debriefSection
-                }
-
-                Section {
-                    if agenda.today.isEmpty {
-                        Text("Nothing on today ✨")
-                            .foregroundStyle(Theme.secondaryText)
-                            .listRowBackground(Theme.surface)
-                    }
-                    ForEach(Today.timeline(agenda.todaySchedule, now: now, calendar: .current)) { row in
-                        switch row {
-                        case .now:
-                            NowLine(now: now)
-                        case .item(let item, let past):
-                            ScheduleRowView(item: item, now: now, links: past ? [] : links(for: item), isPast: past)
-                                .itemRowActions(item, store: store) { editorTarget = .edit(item) }
-                        }
-                    }
-                    ForEach(agenda.todayTodos) { item in
-                        ItemRowView(item: item, now: now, showsDay: false, links: links(for: item)) {
-                            ItemRowActions.toggleDone(item, store: store)
-                        }
-                        .itemRowActions(item, store: store) { editorTarget = .edit(item) }
-                    }
-                    if !agenda.doneToday.isEmpty {
-                        DisclosureGroup(isExpanded: $showsDone) {
-                            ForEach(agenda.doneToday) { item in
-                                ItemRowView(item: item, now: now, showsDay: false) {
-                                    ItemRowActions.toggleDone(item, store: store)
-                                }
-                                .itemRowActions(item, store: store) { editorTarget = .edit(item) }
-                            }
-                        } label: {
-                            Text(DoneLabel.text(today: agenda.doneToday.count, week: agenda.doneThisWeek))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                        .listRowBackground(Theme.surface)
-                    }
-                } header: {
-                    SectionTitle("Today")
-                }
-
-                if !agenda.due.isEmpty {
-                    Section {
-                        ForEach(agenda.due) { item in
-                            ItemRowView(item: item, now: now, showsDay: false) {
-                                ItemRowActions.toggleDone(item, store: store)
-                            }
-                            .itemRowActions(item, store: store) { editorTarget = .edit(item) }
-                        }
-                    } header: {
-                        SectionTitle("Due soon")
-                    }
                 }
 
                 if !store.habits.isEmpty && (shownArea.isEmpty || shownArea == Item.Area.personal.rawValue) {
                     HabitsSection(now: now)
                 }
 
-                if !plans.isEmpty {
-                    Section {
-                        ForEach(plans.prefix(Self.plansShown)) { item in
-                            PlanRowView(item: item, now: now, links: links(for: item))
-                                .itemRowActions(item, store: store) { editorTarget = .edit(item) }
-                        }
-                    } header: {
-                        SectionTitle("Upcoming")
-                    } footer: {
-                        if plans.count > Self.plansShown {
-                            Text("+\(plans.count - Self.plansShown) more in Calendar")
-                        }
-                    }
-                }
+                suggestionCard(suggestions(needingTimes: needingTimes))
+
+                comingUpSection(HomeFocus.comingUp(due: agenda.due, plans: plans), planning: planning)
 
                 if !agenda.waiting.isEmpty {
                     Section {
@@ -178,12 +100,6 @@ struct HomeView: View {
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
-        }
-        .sheet(isPresented: $showsPickThree) {
-            PickThreeView(now: Date())
-                .environment(store)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showsSomeday) {
             TodosView(now: now)
@@ -259,7 +175,6 @@ struct HomeView: View {
 
     /// One-time nudge: optional, gone after either button.
     private var hoursSection: some View {
-        Section {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: "briefcase")
@@ -274,39 +189,30 @@ struct HomeView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: 20) {
                     Button {
                         hoursCardSeen = true
                         addsHours = Schedule(name: "Work")
                     } label: {
                         Text("Set up now")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Theme.primary, in: Capsule())
-                            .foregroundStyle(Theme.onPrimary)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(Theme.onComplementary)
                     }
                     Button {
                         hoursCardSeen = true
                     } label: {
                         Text("Later")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Theme.surfaceSecondary, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.outline))
-                            .foregroundStyle(Theme.text)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.vertical, 4)
-            .listRowBackground(Theme.complementary.opacity(0.35))
-        }
     }
 
     private func insightSection(_ insight: Patterns.Insight) -> some View {
-        Section {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: insight.systemImage)
@@ -321,7 +227,7 @@ struct HomeView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: 20) {
                     if case .keepsMoving(let item, _) = insight.kind {
                         Button {
                             store.dismiss(insight)
@@ -329,10 +235,8 @@ struct HomeView: View {
                         } label: {
                             Text("Pick a time")
                                 .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Theme.primary, in: Capsule())
-                                .foregroundStyle(Theme.onPrimary)
+                                .padding(.vertical, 6)
+                                .foregroundStyle(Theme.onComplementary)
                         }
                         Button {
                             store.dismiss(insight)
@@ -341,11 +245,8 @@ struct HomeView: View {
                         } label: {
                             Text("Let it go")
                                 .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Theme.surfaceSecondary, in: Capsule())
-                                .overlay(Capsule().strokeBorder(Theme.outline))
-                                .foregroundStyle(Theme.text)
+                                .padding(.vertical, 6)
+                                .foregroundStyle(Theme.secondaryText)
                         }
                     }
                     if case .learned(_, let upcoming, _) = insight.kind {
@@ -357,10 +258,8 @@ struct HomeView: View {
                             } label: {
                                 Text("Make it repeat")
                                     .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(Theme.primary, in: Capsule())
-                                    .foregroundStyle(Theme.onPrimary)
+                                    .padding(.vertical, 6)
+                                    .foregroundStyle(Theme.onComplementary)
                             }
                         }
                         Button {
@@ -370,10 +269,8 @@ struct HomeView: View {
                         } label: {
                             Text(insight.id.hasPrefix("hardclass-") ? "Give it more time" : "Remember it")
                                 .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(upcoming == nil ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
-                                .foregroundStyle(upcoming == nil ? Theme.onPrimary : Theme.text)
+                                .padding(.vertical, 6)
+                                .foregroundStyle(upcoming == nil ? Theme.onComplementary : Theme.secondaryText)
                         }
                     }
                     Button {
@@ -382,16 +279,12 @@ struct HomeView: View {
                     } label: {
                         Text(insight.isNews ? "Nice" : "Not now")
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .foregroundStyle(Theme.primary)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.vertical, 6)
-            .listRowBackground(Theme.surface)
-        }
     }
 
     // MARK: - Lists meet plans
@@ -402,24 +295,21 @@ struct HomeView: View {
     }
 
     private func visitSection(_ visit: PlanLinks.Visit) -> some View {
-        Section {
             VStack(alignment: .leading, spacing: 10) {
                 Text("How was \(visit.entry.text)?")
                     .font(.body.weight(.semibold))
                 Text("It was on \(visit.list.name).")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
-                HStack(spacing: 10) {
+                HStack(spacing: 20) {
                     Button {
                         store.finishVisit(visit, loved: true)
                         Haptics.success()
                     } label: {
                         Label("Loved it", systemImage: "heart.fill")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Theme.primary, in: Capsule())
-                            .foregroundStyle(Theme.onPrimary)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(Theme.onComplementary)
                     }
                     Button {
                         store.finishVisit(visit, loved: false)
@@ -427,23 +317,17 @@ struct HomeView: View {
                     } label: {
                         Text("It was fine")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Theme.surfaceSecondary, in: Capsule())
-                            .foregroundStyle(Theme.text)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.vertical, 6)
-            .listRowBackground(Theme.surface)
-        }
     }
 
     // MARK: - Picking times
 
     private func findTimesSection(count: Int) -> some View {
-        Section {
             VStack(alignment: .leading, spacing: 10) {
                 Text(count == 1 ? "1 to-do doesn't have a time yet" : "\(count) to-dos don't have a time yet")
                     .font(.body.weight(.semibold))
@@ -458,20 +342,14 @@ struct HomeView: View {
                 } label: {
                     Label("Find times", systemImage: "clock.badge.checkmark")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Theme.primary, in: Capsule())
-                        .foregroundStyle(Theme.onPrimary)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(Theme.onComplementary)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.vertical, 6)
-            .listRowBackground(Theme.surface)
-        }
     }
 
     private func pickedSection(_ result: CaptureResult) -> some View {
-        Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(result.changes.isEmpty
                      ? "Couldn't find free time this week. Try moving something."
@@ -506,9 +384,6 @@ struct HomeView: View {
                 .buttonStyle(.borderless)
                 .padding(.top, 2)
             }
-            .padding(.vertical, 6)
-            .listRowBackground(Theme.surface)
-        }
     }
 
     // MARK: - Top
@@ -566,57 +441,389 @@ struct HomeView: View {
                         selection: $areaFilter,
                         label: { Item.Area(rawValue: $0)?.title ?? "All" })
                 }
-                // Only when there's enough on my plate for choosing to be the hard part.
-                if PickThree.candidates(store.items, now: now, calendar: .current).count >= 3 {
-                    Button {
-                        showsPickThree = true
-                    } label: {
-                        Label("Too much? Pick 3 for me", systemImage: "sparkles")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Theme.primarySoft, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.outline))
-                            .foregroundStyle(Theme.onPrimarySoft)
-                    }
-                    .buttonStyle(.borderless)
-                    .padding(.top, 2)
-                }
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 4, trailing: 0))
         }
     }
 
-    /// "Up next · in 25 min": the next timed thing, with where and what to bring.
-    private func upNext(_ item: Item) -> some View {
-        Section {
-            Button { editorTarget = .edit(item) } label: {
-                HStack(spacing: 14) {
-                    TimeTile(date: item.startAt ?? now)
+    // MARK: - The one loud card
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Up next · " + Today.countdown(to: item.startAt ?? now, now: now))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.onComplementary)
+    /// Messy planners: "Do this now" when something important fits; otherwise Up next.
+    @ViewBuilder
+    private func topCard(next: Item?, planning: SetupAnswers.Planning) -> some View {
+        if planning == .messy,
+           let pick = HomeFocus.doThisNow(
+            AreaFilter.apply(store.items, shownArea), skipping: skippedFocus,
+            now: now, hours: store.dayHours(now: now), calendar: .current) {
+            doThisNow(pick, before: next)
+        } else if let next {
+            upNext(next, then: planning == .byTheHour ? nil
+                   : HomeFocus.thenDue(store.items, after: next, now: now, calendar: .current))
+        }
+    }
+
+    /// "Up next · in 25 min": the next timed thing, and what's due right after.
+    private func upNext(_ item: Item, then: Item?) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Button { editorTarget = .edit(item) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("UP NEXT · " + Today.countdown(to: item.startAt ?? now, now: now).uppercased())
+                            .font(.caption.weight(.bold))
+                            .tracking(0.6)
                         Text(item.title)
-                            .font(.headline)
-                            .foregroundStyle(Theme.text)
+                            .font(.title2.weight(.bold))
                             .lineLimit(2)
-                        if let place = item.location {
-                            Text("📍 \(place)")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.secondaryText)
-                                .lineLimit(1)
-                        }
+                            .multilineTextAlignment(.leading)
+                        Text(upNextDetail(item))
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(2)
                         LinkLines(lines: links(for: item))
                     }
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if let then, let due = then.dueAt {
+                    Divider().overlay(Theme.onPrimary.opacity(0.3))
+                    Button { editorTarget = .edit(then) } label: {
+                        (Text("Then: ") + Text(then.title).bold()
+                         + Text(" · due \(due.formatted(date: .omitted, time: .shortened)), \(Today.countdown(to: due, now: now))"))
+                            .font(.subheadline)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .foregroundStyle(Theme.onPrimary)
+            .padding(.vertical, 8)
+            .listRowBackground(Theme.primary)
+        }
+    }
+
+    /// "22:30 – 23:15 · 📍 Dr. Patel"
+    private func upNextDetail(_ item: Item) -> String {
+        var parts: [String] = []
+        if let start = item.startAt {
+            var time = start.formatted(date: .omitted, time: .shortened)
+            if let end = item.endAt { time += " – " + end.formatted(date: .omitted, time: .shortened) }
+            parts.append(time)
+        }
+        if let place = item.location { parts.append("📍 " + place) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "Do this now": one important thing, with Done or Something else.
+    private func doThisNow(_ pick: PickThree.Pick, before next: Item?) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("DO THIS NOW")
+                        .font(.caption.weight(.bold))
+                        .tracking(0.6)
+                    Text(pick.item.title)
+                        .font(.title2.weight(.bold))
+                        .lineLimit(2)
+                    Text(doThisNowDetail(pick, before: next))
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        store.complete(pick.item)
+                        Haptics.success()
+                    } label: {
+                        Text("Done")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.onPrimary, in: RoundedRectangle(cornerRadius: 14))
+                            .foregroundStyle(Theme.primary)
+                    }
+                    Button {
+                        withAnimation { _ = skippedFocus.insert(pick.item.id) }
+                        Haptics.light()
+                    } label: {
+                        Text("Something else")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.onPrimary.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .foregroundStyle(Theme.onPrimary)
+            .padding(.vertical, 8)
+            .listRowBackground(Theme.primary)
+        }
+    }
+
+    /// "About 5 min · you have 16 min before Renew passport"
+    private func doThisNowDetail(_ pick: PickThree.Pick, before next: Item?) -> String {
+        var line = "About \(pick.minutes) min"
+        if let next, let start = next.startAt, start > now {
+            let left = Int(start.timeIntervalSince(now) / 60)
+            line += left < 120 ? " · you have \(left) min before \(next.title)" : " · \(PickThree.why(pick.reason))"
+        } else {
+            line += " · " + PickThree.why(pick.reason)
+        }
+        return line
+    }
+
+    // MARK: - Today
+
+    /// Today's plans and to-dos. Folded to the first few unless I plan by the hour.
+    private func todaySection(_ agenda: Agenda, planning: SetupAnswers.Planning) -> some View {
+        let timeline = Today.timeline(agenda.todaySchedule, now: now, calendar: .current)
+        let folds = planning != .byTheHour && !showsAllToday
+        // Folded: what's still ahead (what's over is under "done" or faded anyway).
+        let ahead = timeline.filter { row in
+            if case .item(_, let past) = row { return !past }
+            return false
+        }
+        let shownTimeline = folds ? Array(ahead.prefix(HomeFocus.todayRows)) : timeline
+        let room = max(HomeFocus.todayRows - shownTimeline.count, 2)
+        let shownTodos = folds ? Array(agenda.todayTodos.prefix(room)) : agenda.todayTodos
+        let hidden = (folds ? ahead.count + agenda.todayTodos.count : 0) - shownTimeline.count - shownTodos.count
+        let busy = PickThree.candidates(AreaFilter.apply(store.items, shownArea), now: now, calendar: .current).count
+            >= HomeFocus.busyDay
+
+        return Section {
+            if agenda.today.isEmpty {
+                Text("Nothing on today ✨")
+                    .foregroundStyle(Theme.secondaryText)
+                    .listRowBackground(Theme.surface)
+            }
+            ForEach(shownTimeline) { row in
+                switch row {
+                case .now:
+                    NowLine(now: now)
+                case .item(let item, let past):
+                    ScheduleRowView(item: item, now: now, links: past ? [] : links(for: item), isPast: past)
+                        .itemRowActions(item, store: store) { editorTarget = .edit(item) }
+                }
+            }
+            ForEach(shownTodos) { item in
+                ItemRowView(item: item, now: now, showsDay: false, links: links(for: item)) {
+                    ItemRowActions.toggleDone(item, store: store)
+                }
+                .itemRowActions(item, store: store) { editorTarget = .edit(item) }
+            }
+            if hidden > 0 || (showsAllToday && planning != .byTheHour) {
+                Button {
+                    withAnimation { showsAllToday.toggle() }
+                } label: {
+                    Text(showsAllToday ? "Show less" : "Show all \(hidden + shownTimeline.count + shownTodos.count)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                }
+                .buttonStyle(.borderless)
+                .listRowBackground(Theme.surface)
+            }
+            if !agenda.doneToday.isEmpty {
+                DisclosureGroup(isExpanded: $showsDone) {
+                    ForEach(agenda.doneToday) { item in
+                        ItemRowView(item: item, now: now, showsDay: false) {
+                            ItemRowActions.toggleDone(item, store: store)
+                        }
+                        .itemRowActions(item, store: store) { editorTarget = .edit(item) }
+                    }
+                } label: {
+                    Text(DoneLabel.text(today: agenda.doneToday.count, week: agenda.doneThisWeek))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .listRowBackground(Theme.surface)
+            }
+        } header: {
+            SectionTitle("Today")
+        } footer: {
+            // Only when there's enough on my plate for choosing to be the hard part.
+            if busy {
+                Button {
+                    AppRouter.shared.capture = CaptureRequest(start: .whatNow)
+                } label: {
+                    Text("Too much? What should I do now →")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                }
+                .buttonStyle(.borderless)
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    // MARK: - wait.'s suggestions, one at a time
+
+    private enum Suggestion: Identifiable {
+        case picked(CaptureResult)
+        case findTimes(Int)
+        case insight(Patterns.Insight)
+        case visit(PlanLinks.Visit)
+        case hours
+
+        var id: String {
+            switch self {
+            case .picked: return "picked"
+            case .findTimes: return "findTimes"
+            case .insight(let insight): return "insight-" + insight.id
+            case .visit(let visit): return "visit-" + visit.id
+            case .hours: return "hours"
+            }
+        }
+    }
+
+    private func suggestions(needingTimes: Int) -> [Suggestion] {
+        var list: [Suggestion] = []
+        if let picked {
+            list.append(.picked(picked))
+        } else if needingTimes > 0 {
+            list.append(.findTimes(needingTimes))
+        }
+        if let insight { list.append(.insight(insight)) }
+        if let visit = PlanLinks.visits(
+            items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: .current).first {
+            list.append(.visit(visit))
+        }
+        if areasOn && !hoursCardSeen && store.schedules.isEmpty { list.append(.hours) }
+        return list
+    }
+
+    /// One soft card from wait., with "1 of 3 ›" to see the others.
+    @ViewBuilder
+    private func suggestionCard(_ list: [Suggestion]) -> some View {
+        if !list.isEmpty {
+            let index = suggestionIndex % list.count
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("FROM WAIT.")
+                            .font(.caption.weight(.bold))
+                            .tracking(0.6)
+                        Spacer()
+                        if list.count > 1 {
+                            Button {
+                                withAnimation { suggestionIndex = index + 1 }
+                            } label: {
+                                Text("\(index + 1) of \(list.count) ›")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Next suggestion. \(index + 1) of \(list.count)")
+                        }
+                    }
+                    .foregroundStyle(Theme.onComplementary)
+                    suggestionBody(list[index])
                 }
                 .padding(.vertical, 4)
+                .listRowBackground(Theme.complementarySoft)
             }
-            .buttonStyle(.plain)
-            .listRowBackground(Theme.complementarySoft)
         }
+    }
+
+    @ViewBuilder
+    private func suggestionBody(_ suggestion: Suggestion) -> some View {
+        switch suggestion {
+        case .picked(let result): pickedSection(result)
+        case .findTimes(let count): findTimesSection(count: count)
+        case .insight(let insight): insightSection(insight)
+        case .visit(let visit): visitSection(visit)
+        case .hours: hoursSection
+        }
+    }
+
+    // MARK: - Coming up
+
+    /// Due dates and plans after today, quieter than today. Messy planners: one line to open.
+    @ViewBuilder
+    private func comingUpSection(_ items: [Item], planning: SetupAnswers.Planning) -> some View {
+        if !items.isEmpty {
+            let shown = Array(items.prefix(HomeFocus.comingUpRows))
+            if planning == .messy {
+                Section {
+                    DisclosureGroup(isExpanded: $showsComingUp) {
+                        comingUpRows(shown, total: items.count)
+                    } label: {
+                        Text(comingUpSummary(items))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .listRowBackground(Theme.surface)
+                }
+            } else {
+                Section {
+                    comingUpRows(shown, total: items.count)
+                } header: {
+                    Text("Coming up")
+                        .font(.headline)
+                        .foregroundStyle(Theme.secondaryText)
+                        .textCase(nil)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func comingUpRows(_ shown: [Item], total: Int) -> some View {
+        ForEach(shown) { item in
+            ComingUpRow(item: item, now: now)
+                .itemRowActions(item, store: store) { editorTarget = .edit(item) }
+        }
+        if total > shown.count {
+            Text("+\(total - shown.count) more in Calendar")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+                .listRowBackground(Theme.surface)
+        }
+    }
+
+    /// "This week: 4 things due · 6 plans"
+    private func comingUpSummary(_ items: [Item]) -> String {
+        let due = items.filter { $0.dueAt != nil }.count
+        let plans = items.count - due
+        var parts: [String] = []
+        if due > 0 { parts.append(due == 1 ? "1 thing due" : "\(due) things due") }
+        if plans > 0 { parts.append(plans == 1 ? "1 plan" : "\(plans) plans") }
+        return "Coming up: " + parts.joined(separator: " · ")
+    }
+}
+
+/// One quiet line in Coming up: "Thu  07:00  Gym", "Sun  due 23:59  Bio: Ch. 12 quiz".
+struct ComingUpRow: View {
+    let item: Item
+    let now: Date
+
+    var body: some View {
+        let date = HomeFocus.date(item)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(date.map { ItemFormat.shortDay($0, now: now) } ?? "")
+                .frame(width: 74, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                if let line = detail(date) {
+                    Text(line)
+                        .font(.footnote)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.subheadline)
+        .foregroundStyle(Theme.secondaryText)
+        .listRowBackground(Theme.surface)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func detail(_ date: Date?) -> String? {
+        if item.dueAt != nil, let date { return "Due " + date.formatted(date: .omitted, time: .shortened) }
+        guard let date, item.timePrecision == .exact || item.timePrecision == .range else { return nil }
+        var line = date.formatted(date: .omitted, time: .shortened)
+        if let place = item.location { line += " · " + place }
+        return line
     }
 }

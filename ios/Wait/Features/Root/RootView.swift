@@ -45,9 +45,11 @@ struct RootView: View {
     private var tabs: some View {
         TabView(selection: $tab) {
             HomeView(now: now)
+                .bottomFade()
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(Tab.home)
             CalendarView(now: now)
+                .bottomFade()
                 .tabItem { Label("Calendar", systemImage: "calendar") }
                 .tag(Tab.calendar)
             // Room for the wait. button, drawn over it (below).
@@ -55,9 +57,11 @@ struct RootView: View {
                 .tabItem { Text(" ") }
                 .tag(Tab.wait)
             ListsView()
+                .bottomFade()
                 .tabItem { Label("Lists", systemImage: "list.bullet.rectangle") }
                 .tag(Tab.lists)
             HabitsView(now: now)
+                .bottomFade()
                 .tabItem { Label("Habits", systemImage: "leaf") }
                 .tag(Tab.habits)
         }
@@ -162,4 +166,19 @@ extension RootView {
 /// The plan a wake-up sheet is about.
 private struct WakeSetupTarget: Identifiable {
     let id: String
+}
+
+extension View {
+    /// A soft fade under the floating tab bar, so what scrolls behind it doesn't
+    /// compete with the tabs and the wait. button.
+    func bottomFade() -> some View {
+        overlay(alignment: .bottom) {
+            LinearGradient(colors: [Theme.background.opacity(0), Theme.background.opacity(0.92), Theme.background],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 96)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
 }

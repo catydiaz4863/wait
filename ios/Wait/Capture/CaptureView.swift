@@ -8,7 +8,7 @@ struct CaptureView: View {
     /// How I opened it: tapping wait. (type), the mic (record right away), the photo
     /// button, or holding wait. and talking (that recording, to write down and send).
     /// recorded: a hold on the wait. button, with the words heard live as a preview.
-    enum Start { case typing, voice, photos, recorded(URL, preview: String) }
+    enum Start { case typing, voice, photos, recorded(URL, preview: String), whatNow }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -31,6 +31,8 @@ struct CaptureView: View {
     @State private var editorTarget: ItemEditorView.Target?
     /// A list or habit opened from a chat card.
     @State private var chatLink: ChatLink?
+    /// The evening I last talked through (or waved off): see Debrief.
+    @AppStorage(Debrief.storageKey) private var debriefDay = ""
 
     private enum Stage: Equatable {
         case idle
@@ -132,15 +134,74 @@ struct CaptureView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 12) {
             WaitBubble {
-                Text("Hey 👋 Tell me what's going on, change a plan, or ask me something. Spanglish is fine.")
+                Text("Hey 👋 What's on your mind? Type it, say it, or send a photo. English, Spanish, Spanglish.")
                     .font(.body)
             }
-            if aiAvailable {
-                FlowChips(suggestions: ["Am I free tonight?", "What's tomorrow look like?", "What's coming up this week?"]) { text in
-                    Task { await send(PendingSend(text: text, images: [])) }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(starters) { starter in
+                    Button { starter.action() } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(starter.title)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Theme.text)
+                            Text(starter.detail)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.inputBorder))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
+    }
+
+    private struct Starter: Identifiable {
+        let title: String
+        let detail: String
+        let action: () -> Void
+        var id: String { title }
+    }
+
+    /// Up to 3 ways to start, for this time of day and what's going on.
+    private var starters: [Starter] {
+        let now = Date()
+        let hour = Calendar.current.component(.hour, from: now)
+        var list: [Starter] = []
+        if !PickThree.candidates(store.items, now: now, calendar: .current).isEmpty {
+            let window = PickThree.window(items: store.items, now: now, hours: store.dayHours(now: now), calendar: .current)
+            list.append(Starter(
+                title: FocusAsk.question,
+                detail: window.before.map { "One thing that fits before \($0.title)" } ?? "One thing at a time",
+                action: { chat.askFocus() }))
+        }
+        if Debrief.offers(now: now, handled: debriefDay) {
+            list.append(Starter(title: "How'd today go?", detail: "Talk it through, I'll check things off") {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppRouter.shared.showsDebrief = true }
+            })
+        }
+        if aiAvailable {
+            let ask: (String, String, String) = hour < 12
+                ? ("Plan my day", "What's on today and what fits", "What does my day look like today?")
+                : hour >= 17
+                ? ("Plan tomorrow", "What's on and where the gaps are", "What's tomorrow look like?")
+                : ("Am I free tonight?", "Before you make plans", "Am I free tonight?")
+            list.append(Starter(title: ask.0, detail: ask.1) {
+                Task { await send(PendingSend(text: ask.2, images: [])) }
+            })
+            if list.count < 3 {
+                list.append(Starter(title: "What's coming up this week?", detail: "Plans, due dates, the big stuff") {
+                    Task { await send(PendingSend(text: "What's coming up this week?", images: [])) }
+                })
+            }
+        }
+        return Array(list.prefix(3))
     }
 
     @ViewBuilder
@@ -191,6 +252,11 @@ struct CaptureView: View {
                 Text(text)
                     .foregroundStyle(Theme.secondaryText)
             }
+        case .focus(let ask):
+            FocusBubble(
+                ask: ask, live: chat.lastFocusId == message.id,
+                change: { chat.setFocus(message.id, $0) },
+                open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) })
         }
     }
 
@@ -346,6 +412,8 @@ struct CaptureView: View {
             showsPhotos = true
         case .recorded(let file, let preview):
             Task { await heard(file, preview: preview) }
+        case .whatNow:
+            chat.askFocus()
         default:
             focused = true
         }
@@ -361,6 +429,11 @@ struct CaptureView: View {
 
     private func send(_ message: PendingSend) async {
         guard stage == .idle else { return }
+        if message.images.isEmpty && FocusAsk.matches(message.text) {
+            chat.append(.mine(text: message.text, images: []))
+            chat.append(.focus(FocusAsk()))
+            return
+        }
         guard aiAvailable else {
             // No AI: I fill it in myself, and it stays on my phone if I asked.
             editorTarget = .newWithText(message.text, keepPrivate: keepPrivate)
