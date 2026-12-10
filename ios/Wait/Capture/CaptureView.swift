@@ -58,7 +58,9 @@ struct CaptureView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    // A plain VStack: a lazy one could leave the view scrolled past its end
+                    // (all blank) when "Thinking…" went away as the reply came in.
+                    VStack(alignment: .leading, spacing: 14) {
                         if chat.messages.isEmpty {
                             welcome
                         }
@@ -88,6 +90,11 @@ struct CaptureView: View {
                 .onChange(of: stage) { _, newStage in
                     if newStage == .hearing || newStage == .thinking {
                         withAnimation { proxy.scrollTo("typing", anchor: .bottom) }
+                    } else if let last = chat.messages.last?.id {
+                        // The reply is in: make sure it's on screen once the layout settles.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                        }
                     }
                 }
             }
