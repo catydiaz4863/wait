@@ -7,6 +7,7 @@ import SwiftUI
 struct CaptureRequest: Identifiable {
     let id = UUID()
     let start: CaptureView.Start
+    var screen: ChatScreen = .home
 }
 
 // MARK: - Rows

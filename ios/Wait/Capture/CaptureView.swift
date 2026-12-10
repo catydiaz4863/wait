@@ -9,6 +9,8 @@ struct CaptureView: View {
     enum Start { case typing, voice, photos }
 
     var start: Start = .typing
+    /// Where it was opened from (see ChatScreen).
+    var screen: ChatScreen = .home
 
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
@@ -378,7 +380,7 @@ struct CaptureView: View {
             let linked = await CaptureMapper.resolvingMapLinks(in: message.text)
             let plan = try await CaptureService.plan(
                 linked.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
-                memories: memories, habits: habits)
+                memories: memories, habits: habits, screen: screen)
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             var result = CaptureMapper.result(

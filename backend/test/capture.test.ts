@@ -16,6 +16,9 @@ import {
   cleanSuggestions,
   describe,
   normalize,
+  parseCaptureRequest,
+  userMessage,
+  whereTheyAre,
 } from "../src/capture";
 
 const NEVER = { every: 1, unit: "" as const, weekdays: [], monthDay: 0, until: "" };
@@ -237,5 +240,28 @@ group("suggestions and discover", () => {
       .toEqual({ query: "seafood spot", action: 0, reason: "r" });
     expect(cleanDiscover({ query: "tacos", action: 0, reason: "" }, cleaned)?.action).toBe(-1);
     expect(cleanDiscover({ query: " ", action: 1, reason: "" }, cleaned)).toBeNull();
+  });
+});
+
+group("where the chat was opened", () => {
+  const groceries = { ref: "l1", name: "Groceries", kind: "shopping", entries: [] } as unknown as ExistingList;
+  const base = { text: "eggs", now: "2026-12-10T10:00:00-05:00", timeZone: "America/New_York", items: [] };
+
+  it("points things at the list they're looking at", () => {
+    expect(whereTheyAre({ kind: "list", list: "l1" }, [groceries])).toContain('list l1 "Groceries"');
+    expect(userMessage({ ...base, lists: [groceries], screen: { kind: "list", list: "l1" } })).toContain('looking at their list l1 "Groceries"');
+  });
+
+  it("says nothing for Home, an unknown list, or the evening debrief", () => {
+    expect(whereTheyAre({ kind: "home" }, [groceries])).toBe("");
+    expect(whereTheyAre({ kind: "list", list: "l9" }, [groceries])).toBe("");
+    expect(whereTheyAre(undefined, [groceries])).toBe("");
+    expect(userMessage({ ...base, lists: [groceries], mode: "debrief", screen: { kind: "list", list: "l1" } })).not.toContain("looking at their list");
+  });
+
+  it("works for older apps that send no screen, and ignores one it doesn't know", () => {
+    expect(parseCaptureRequest(base).screen).toBeUndefined();
+    expect(parseCaptureRequest({ ...base, screen: { kind: "settings" } }).screen).toBeUndefined();
+    expect(parseCaptureRequest({ ...base, screen: { kind: "habits" } }).screen).toEqual({ kind: "habits" });
   });
 });

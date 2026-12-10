@@ -75,6 +75,7 @@ struct CalendarView: View {
             }
             .background(Theme.background)
             .foregroundStyle(Theme.text)
+            .safeAreaInset(edge: .bottom, spacing: 0) { ChatBar(screen: .calendar) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

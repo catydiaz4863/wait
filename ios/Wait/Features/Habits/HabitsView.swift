@@ -87,6 +87,7 @@ struct HabitsView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .foregroundStyle(Theme.text)
+            .safeAreaInset(edge: .bottom, spacing: 0) { ChatBar(screen: .habits) }
             .navigationTitle("Habits")
             .navigationDestination(for: String.self) { id in
                 HabitDetailView(habitId: id)

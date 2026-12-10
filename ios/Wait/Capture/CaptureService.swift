@@ -212,6 +212,13 @@ enum CaptureService {
         let memories: [KnownMemory]
         let habits: [KnownHabit]
         let mode: Mode
+        let screen: ScreenWire?
+    }
+
+    /// Where the chat was opened: "list" with the list's ref, "habits", "calendar"…
+    struct ScreenWire: Encodable, Equatable {
+        let kind: String
+        let list: String?
     }
 
     /// chat: the usual. debrief: the evening "tell me about your day", where wait.
@@ -255,7 +262,7 @@ enum CaptureService {
     static func plan(
         _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
         lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
-        habits: HabitContext = HabitContext(), mode: Mode = .chat, now: Date = Date()
+        habits: HabitContext = HabitContext(), mode: Mode = .chat, screen: ChatScreen = .home, now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -276,7 +283,8 @@ enum CaptureService {
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
-                history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire, mode: mode))
+                history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire, mode: mode,
+                screen: screen.wire(lists: lists)))
 
         let data: Data
         let response: URLResponse

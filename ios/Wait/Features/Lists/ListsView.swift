@@ -50,6 +50,7 @@ struct ListsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
+            .safeAreaInset(edge: .bottom, spacing: 0) { ChatBar(screen: .lists) }
             .navigationTitle("Lists")
             .navigationDestination(for: String.self) { id in
                 ListDetailView(listId: id)

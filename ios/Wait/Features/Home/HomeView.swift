@@ -7,9 +7,6 @@ struct HomeView: View {
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
     @State private var showsSettings = false
-    /// Which way I opened the chat. Passed in with the sheet itself, so the mic
-    /// and photo buttons always open the right thing.
-    @State private var capture: CaptureRequest?
     @State private var showsDone = false
     /// The Someday pile: things with no time on purpose.
     @State private var showsSomeday = false
@@ -168,19 +165,13 @@ struct HomeView: View {
             .background(Theme.background)
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) { captureBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) { ChatBar(screen: .home) }
         }
         .task(id: store.items) { refreshInsight() }
         .onChange(of: now) { refreshInsight() }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
-        }
-        .sheet(item: $capture) { request in
-            CaptureView(start: request.start)
-                .environment(store)
-                .environment(SyncService.shared)
-                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showsPickThree) {
             PickThreeView(now: Date())
@@ -570,58 +561,5 @@ struct HomeView: View {
             .buttonStyle(.plain)
             .listRowBackground(Theme.complementarySoft)
         }
-    }
-
-    /// Pinned to the bottom like a message box: tap the bar to type, the photo
-    /// to share a flyer or screenshot, the mic to talk.
-    private var captureBar: some View {
-        HStack(spacing: 8) {
-            Button {
-                capture = CaptureRequest(start: .typing)
-            } label: {
-                HStack {
-                    Text("Tell me or ask me anything…")
-                        .foregroundStyle(Theme.secondaryText)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 46)
-                .background(Theme.surface, in: Capsule())
-                .overlay(Capsule().stroke(Theme.inputBorder))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Type something to add, change or ask")
-
-            Button {
-                capture = CaptureRequest(start: .photos)
-            } label: {
-                Image(systemName: "photo")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.primary)
-                    .frame(width: 46, height: 46)
-                    .background(Theme.surfaceSecondary, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Add from a photo or screenshot")
-
-            Button {
-                capture = CaptureRequest(start: .voice)
-            } label: {
-                Image(systemName: "mic.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.onPrimary)
-                    .frame(width: 46, height: 46)
-                    .background(Theme.primary, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Say something to add, change or ask")
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .background(.bar)
     }
 }

@@ -117,6 +117,7 @@ struct ListDetailView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .safeAreaInset(edge: .bottom, spacing: 0) { ChatBar(screen: .list(id: list.id, name: list.name)) }
         .navigationTitle(list.name)
         .toolbar {
             if list.kind == .places, locationLevel != LocationLevel.off.rawValue {

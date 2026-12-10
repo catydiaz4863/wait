@@ -12,6 +12,8 @@ final class AppRouter {
     var showsWakeChat = false
     /// "Wake me up ⏰" on the night-before ask: the wake-up it just set, to adjust.
     var wakeSetupItemId: String?
+    /// The chat, opened from the bar on any tab or list (see ChatBar).
+    var capture: CaptureRequest?
 
     nonisolated init() {}
 }

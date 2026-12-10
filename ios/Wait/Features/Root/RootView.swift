@@ -74,6 +74,14 @@ struct RootView: View {
                 .environment(SyncService.shared)
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $router.capture) { request in
+            CaptureView(start: request.start, screen: request.screen)
+                .environment(store)
+                .environment(SyncService.shared)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        }
         .fullScreenCover(isPresented: $router.showsWakeChat) {
             WakeUpChatView()
         }

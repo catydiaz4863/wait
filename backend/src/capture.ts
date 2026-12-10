@@ -9,7 +9,8 @@
 //          lists?: [ExistingList],           // my lists (groceries, restaurants to try…) with refs
 //          memories?: [{ ref: "m3", text, category }],  // what wait. knows about me
 //          habits?: [{ ref: "h1", name, perWeek, days: ["2026-12-08"] }],  // habits + days done lately
-//          mode?: "chat" | "debrief" }   // debrief: the evening "tell me about your day"
+//          mode?: "chat" | "debrief",   // debrief: the evening "tell me about your day"
+//          screen?: { kind: "home" | "calendar" | "lists" | "list" | "habits", list?: "l1" } }  // where the chat was opened
 //   (out also has listActions: [ListAction]: add to / check off / remove from / love (been + loved) a list entry)
 //        (text may be empty when there are images)
 //   out: { actions: [Action], summary, question, answer, answerRefs, usage: { model, costUsd } }
@@ -528,7 +529,15 @@ type CaptureRequest = {
   habits?: KnownHabit[];
   /** "debrief": the evening talk-through (see "Evening debrief" in the prompt). */
   mode?: "chat" | "debrief";
+  /** Where the chat was opened from, so "eggs" on Groceries goes on Groceries. */
+  screen?: Screen;
 };
+
+const Screen = z.object({
+  kind: z.enum(["home", "calendar", "lists", "list", "habits"]),
+  list: z.string().max(10).optional(),
+});
+type Screen = z.infer<typeof Screen>;
 
 export async function capture(request: Request, env: CaptureEnv, accountId = ""): Promise<Response> {
   let body: CaptureRequest;
@@ -630,9 +639,9 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
 
 // MARK: - Helpers
 
-function parseCaptureRequest(raw: unknown): CaptureRequest {
+export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists, memories, habits, mode = "chat" } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists, memories, habits, mode = "chat", screen } = raw as Record<string, unknown>;
   if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
@@ -653,7 +662,9 @@ function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, mode };
+  // An app from before screens sends none; an unknown one is ignored rather than refused.
+  const where = Screen.safeParse(screen);
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, mode, screen: where.success ? where.data : undefined };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -668,7 +679,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], mode = "chat" }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], mode = "chat", screen }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -696,10 +707,29 @@ ${knowledge}
 Their habits:
 ${myHabits}
 
-${earlier}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
+${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
 <text>
 ${text || "(nothing, just the image)"}
 </text>`;
+}
+
+/** Where they opened the chat: a hint for where things go, never a rule. */
+export function whereTheyAre(screen: Screen | undefined, lists: ExistingList[]): string {
+  switch (screen?.kind) {
+    case "list": {
+      const list = lists.find((l) => l.ref === screen.list);
+      if (!list) return "";
+      return `They're looking at their list ${list.ref} "${list.name}". Things to add (buy, pack, try, watch…) go on it unless they name another list or it's clearly a plan or to-do; questions like "what am I missing?" are about it.\n\n`;
+    }
+    case "habits":
+      return `They're on their Habits screen: "did yoga" or "went to the gym" most likely checks off that habit.\n\n`;
+    case "calendar":
+      return `They're looking at their calendar.\n\n`;
+    case "lists":
+      return `They're on their Lists screen: things to buy, try or pack go on the list they fit.\n\n`;
+    default:
+      return "";
+  }
 }
 
 /** "l1 Groceries (shopping): e1 Eggs; e2 Conditioner [Target]" */
