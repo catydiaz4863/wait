@@ -91,15 +91,15 @@ const NO_REPEAT = { every: 1, unit: "" as const, weekdays: [] as (typeof WEEKDAY
 
 const ITEM_FIELDS = {
   title: { type: "string" },
-  kind: { type: "string", enum: KINDS },
-  importance: { type: "string", enum: ["must", "nice"] },
-  firmness: { type: "string", enum: ["tentative", "flexible", "locked"] },
-  precision: { type: "string", enum: PRECISIONS },
+  kind: { type: "string", description: "One of: task, plan, loop, money, recurring" },
+  importance: { type: "string", description: "One of: must, nice" },
+  firmness: { type: "string", description: "One of: tentative, flexible, locked" },
+  precision: { type: "string", description: "One of: none, day, partOfDay, exact, range" },
   date: { type: "string", description: "YYYY-MM-DD, or empty" },
   time: { type: "string", description: "HH:MM 24-hour, or empty" },
   endDate: { type: "string", description: "YYYY-MM-DD for ranges, or empty" },
   endTime: { type: "string", description: "HH:MM 24-hour, or empty" },
-  partOfDay: { type: "string", enum: PARTS },
+  partOfDay: { type: "string", description: "One of: empty (none), morning, afternoon, evening, night" },
   waitingOn: { type: "string" },
   location: { type: "string", description: "Where it happens: place name and/or address, or empty" },
   people: { type: "array", items: { type: "string" }, description: "Names of the people involved, or []" },
@@ -107,7 +107,7 @@ const ITEM_FIELDS = {
   minutes: { type: "integer", description: "About how long a to-do takes, in minutes; for something with sessions, how long each session is; 0 if not a to-do or no idea" },
   dueDate: { type: "string", description: "YYYY-MM-DD it must be turned in or finished by, or empty" },
   dueTime: { type: "string", description: "HH:MM 24-hour it's due, or empty" },
-  area: { type: "string", enum: AREAS, description: "What part of life it belongs to" },
+  area: { type: "string", description: "What part of life it belongs to; one of: personal, school, work" },
   sessions: { type: "integer", description: "Work sessions to book before the due date (0-4)" },
   wakeUp: { type: "boolean", description: "They asked to be woken up for this morning plan" },
   repeats: {
@@ -117,8 +117,8 @@ const ITEM_FIELDS = {
     description: "How it repeats; unit \"\" when it doesn't",
     properties: {
       every: { type: "integer", description: "Every N units (1 = every, 2 = every other)" },
-      unit: { type: "string", enum: REPEAT_UNITS },
-      weekdays: { type: "array", items: { type: "string", enum: WEEKDAY_CODES }, description: "For weekly: which days; [] = the day of date" },
+      unit: { type: "string", description: "One of: empty (none), day, week, month, year" },
+      weekdays: { type: "array", items: { type: "string", description: "One of: sun, mon, tue, wed, thu, fri, sat" }, description: "For weekly: which days; [] = the day of date" },
       monthDay: { type: "integer", description: "For monthly: day of the month (1-31); 0 = the day of date" },
       until: { type: "string", description: "YYYY-MM-DD of the last one, or empty" },
     },
@@ -138,7 +138,7 @@ const OUTPUT_SCHEMA = {
         additionalProperties: false,
         required: ["type", "ref", ...Object.keys(ITEM_FIELDS)],
         properties: {
-          type: { type: "string", enum: ACTION_TYPES },
+          type: { type: "string", description: "One of: create, update, complete, drop" },
           ref: { type: "string", description: "The existing item's ref for update/complete/drop; empty for create" },
           ...ITEM_FIELDS,
         },
@@ -151,10 +151,10 @@ const OUTPUT_SCHEMA = {
         additionalProperties: false,
         required: ["type", "listRef", "newList", "newListKind", "entryRef", "text", "note"],
         properties: {
-          type: { type: "string", enum: LIST_ACTION_TYPES },
+          type: { type: "string", description: "One of: add, check, remove, love" },
           listRef: { type: "string", description: "The list's ref (l2) for add; empty when making a new list" },
           newList: { type: "string", description: "Name of a new list to make for add; else empty" },
-          newListKind: { type: "string", enum: LIST_KINDS },
+          newListKind: { type: "string", description: "One of: shopping, places, packing, ideas, general" },
           entryRef: { type: "string", description: "The entry's ref (e7) for check/remove/love; else empty" },
           text: { type: "string" },
           note: { type: "string" },
@@ -192,7 +192,7 @@ const OUTPUT_SCHEMA = {
         required: ["text", "category"],
         properties: {
           text: { type: "string", description: "A short lasting fact about them, e.g. \"Maya is their sister\"" },
-          category: { type: "string", enum: MEMORY_CATEGORIES },
+          category: { type: "string", description: "One of: routine, people, likes, other" },
         },
       },
     },
@@ -204,7 +204,7 @@ const OUTPUT_SCHEMA = {
         additionalProperties: false,
         required: ["type", "habitRef", "date"],
         properties: {
-          type: { type: "string", enum: HABIT_CHECK_TYPES },
+          type: { type: "string", description: "One of: check, uncheck" },
           habitRef: { type: "string", description: "The habit's ref (h1)" },
           date: { type: "string", description: "The day they did it (or didn't), YYYY-MM-DD" },
         },
@@ -227,8 +227,9 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const Repeats = z.object({
   every: z.number().int().default(1),
-  unit: z.enum(REPEAT_UNITS).default(""),
-  weekdays: z.array(z.enum(WEEKDAY_CODES)).max(7).default([]),
+  unit: z.enum(REPEAT_UNITS).catch(""),
+  weekdays: z.array(z.string()).max(7).default([])
+    .transform((days) => days.filter((d): d is (typeof WEEKDAY_CODES)[number] => (WEEKDAY_CODES as readonly string[]).includes(d))),
   monthDay: z.number().int().default(0),
   until: z.string().default(""),
 });
@@ -236,15 +237,16 @@ export type Repeats = z.infer<typeof Repeats>;
 
 const ItemFields = z.object({
   title: z.string().trim().min(1).max(120),
-  kind: z.enum(KINDS),
-  importance: z.enum(["must", "nice"]),
-  firmness: z.enum(["tentative", "flexible", "locked"]),
-  precision: z.enum(PRECISIONS),
+  // Plain strings in the answer format (keeps it small), checked here.
+  kind: z.enum(KINDS).catch("task"),
+  importance: z.enum(["must", "nice"]).catch("nice"),
+  firmness: z.enum(["tentative", "flexible", "locked"]).catch("flexible"),
+  precision: z.enum(PRECISIONS).catch("none"),
   date: z.string(),
   time: z.string(),
   endDate: z.string(),
   endTime: z.string(),
-  partOfDay: z.enum(PARTS),
+  partOfDay: z.enum(PARTS).catch(""),
   waitingOn: z.string(),
   location: z.string().max(200),
   people: z.array(z.string().max(60)).max(10),
@@ -252,7 +254,7 @@ const ItemFields = z.object({
   minutes: z.number().int().default(0),
   dueDate: z.string().default(""),
   dueTime: z.string().default(""),
-  area: z.enum(AREAS).default("personal"),
+  area: z.enum(AREAS).catch("personal"),
   sessions: z.number().int().default(0),
   wakeUp: z.boolean().default(false),
   repeats: Repeats.default(NO_REPEAT),
@@ -266,7 +268,7 @@ const ListAction = z.object({
   type: z.enum(LIST_ACTION_TYPES),
   listRef: z.string(),
   newList: z.string().max(60),
-  newListKind: z.enum(LIST_KINDS),
+  newListKind: z.enum(LIST_KINDS).catch("general"),
   entryRef: z.string(),
   text: z.string().max(200),
   store: z.string().max(60).default(""),  // no longer asked for: lists have their own stores
@@ -280,7 +282,7 @@ const CaptureOutput = z.object({
   suggestions: z.array(z.object({ action: z.number().int(), entryRef: z.string(), reason: z.string().max(200) })).max(10),
   discover: z.object({ query: z.string().max(100), action: z.number().int(), reason: z.string().max(200) })
     .default({ query: "", action: -1, reason: "" }),
-  remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES) })).max(10).default([]),
+  remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES).catch("other") })).max(10).default([]),
   forget: z.array(z.string()).max(20).default([]),
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
   scheduleActions: z.array(z.string().max(4000)).max(10).default([]),
@@ -661,16 +663,28 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
   let message: Anthropic.Beta.BetaMessage;
-  try {
-    message = await client.beta.messages.create({
+  const ask = (strict: boolean) =>
+    client.beta.messages.create({
       model,
       max_tokens: 12000,  // room for a whole syllabus (up to 30 actions)
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort, format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      output_config: strict ? { effort, format: { type: "json_schema", schema: OUTPUT_SCHEMA } } : { effort },
+      system: strict
+        ? [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }]
+        : [{ type: "text", text: `${SYSTEM_PROMPT}\n\n${LOOSE_FORMAT}`, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: userContent(body) }],
     });
+  try {
+    try {
+      message = await ask(true);
+    } catch (error) {
+      // The AI service caps how big the answer format may be. If it ever refuses ours,
+      // ask again with the format written out instead, so the chat keeps working.
+      if (!(error instanceof Anthropic.BadRequestError) || !/grammar|schema/i.test(error.message)) throw error;
+      console.error("wait. capture: answer format refused, asking without it:", error.message);
+      message = await ask(false);
+    }
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) {
       return Response.json({ error: "ai_busy" }, { status: 503 });
@@ -707,7 +721,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   const text = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
   let output: z.infer<typeof CaptureOutput>;
   try {
-    output = CaptureOutput.parse(JSON.parse(text));
+    output = CaptureOutput.parse(JSON.parse(jsonPart(text)));
   } catch {
     return Response.json({ error: "ai_bad_output" }, { status: 502 });
   }
@@ -731,6 +745,17 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
 }
 
 // MARK: - Helpers
+
+/** The answer format in words, for when the service won't take it as a schema. */
+const LOOSE_FORMAT = `Answer with only one JSON object, no other text and no code fences, exactly in this format (every key present; "" or [] when empty):
+${JSON.stringify(OUTPUT_SCHEMA)}`;
+
+/** The JSON object in a reply, even with code fences or a stray line around it. */
+export function jsonPart(text: string): string {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  return start >= 0 && end > start ? text.slice(start, end + 1) : text;
+}
 
 export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");

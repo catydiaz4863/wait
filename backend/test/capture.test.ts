@@ -13,6 +13,7 @@ import {
   cleanScheduleActions,
   describeSchedule,
   parseScheduleLine,
+  jsonPart,
   type ScheduleAction,
   type KnownSchedule,
   cleanListActions,
@@ -326,5 +327,12 @@ group("schedule output from the model", () => {
     expect(off?.scheduleRef).toBe("s1");
     expect(off?.offDays).toEqual(["2026-12-24", "2026-12-25"]);
     expect(parseScheduleLine("hello there")).toBeNull();
+  });
+});
+
+group("reading the reply", () => {
+  it("finds the JSON even inside code fences", () => {
+    expect(jsonPart('```json\n{"a": 1}\n```')).toBe('{"a": 1}');
+    expect(jsonPart('{"a": {"b": 2}}')).toBe('{"a": {"b": 2}}');
   });
 });
