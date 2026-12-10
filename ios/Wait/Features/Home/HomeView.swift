@@ -23,6 +23,9 @@ struct HomeView: View {
     /// School & work tags on (Profile). Off: no chips, nothing filtered.
     @AppStorage(Areas.enabledKey) private var areasOn = false
     @State private var showsProfile = false
+    /// "Add your work hours?" shown once (for people who had areas on before schedules).
+    @AppStorage("hoursCardSeen") private var hoursCardSeen = false
+    @State private var addsHours: Schedule?
 
     /// The area Home shows ("" = all). Always all while areas are off.
     private var shownArea: String { areasOn ? areaFilter : "" }
@@ -56,6 +59,10 @@ struct HomeView: View {
 
                 if let insight {
                     insightSection(insight)
+                }
+
+                if areasOn && !hoursCardSeen && store.schedules.isEmpty {
+                    hoursSection
                 }
 
                 if Debrief.offers(now: now, handled: debriefDay) {
@@ -183,6 +190,9 @@ struct HomeView: View {
                 .environment(store)
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $addsHours) { schedule in
+            ScheduleEditorView(schedule: schedule)
+        }
         .sheet(isPresented: $showsProfile) {
             ProfileView()
                 .environment(store)
@@ -245,6 +255,54 @@ struct HomeView: View {
 
     private func refreshInsight() {
         withAnimation { insight = store.insights(now: Date()).first }
+    }
+
+    /// One-time nudge: optional, gone after either button.
+    private var hoursSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "briefcase")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.onComplementary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Add your work or school hours?")
+                            .font(.body.weight(.semibold))
+                        Text("Optional. wait. will plan around them and know what \"after work\" means. You can also just tell wait. or send a screenshot.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        hoursCardSeen = true
+                        addsHours = Schedule(name: "Work")
+                    } label: {
+                        Text("Set up now")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    Button {
+                        hoursCardSeen = true
+                    } label: {
+                        Text("Later")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Theme.surfaceSecondary, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.outline))
+                            .foregroundStyle(Theme.text)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 4)
+            .listRowBackground(Theme.complementary.opacity(0.35))
+        }
     }
 
     private func insightSection(_ insight: Patterns.Insight) -> some View {

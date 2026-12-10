@@ -227,6 +227,23 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v15-schedules") { db in
+            try db.create(table: "schedule") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("area", .text).notNull()
+                t.column("kind", .text).notNull()
+                t.column("week", .text).notNull()      // JSON
+                t.column("rotation", .text)            // JSON
+                t.column("shifts", .text).notNull()    // JSON
+                t.column("offDays", .text).notNull()   // JSON
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+        }
+
         return migrator
     }
 }

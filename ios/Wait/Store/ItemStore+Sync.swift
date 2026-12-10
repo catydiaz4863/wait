@@ -10,12 +10,15 @@ struct PendingChanges {
     var memories: [Memory] = []
     var habits: [Habit] = []
     var habitChecks: [HabitCheck] = []
+    var schedules: [Schedule] = []
 
     /// The backend takes at most this many records (lists, entries, memories, habits,
     /// check-ins) in one sync; see MAX_ITEMS_PER_SYNC in backend/src/index.ts.
     static let recordLimit = 1000
 
-    var recordCount: Int { lists.count + entries.count + memories.count + habits.count + habitChecks.count }
+    var recordCount: Int {
+        lists.count + entries.count + memories.count + habits.count + habitChecks.count + schedules.count
+    }
     var isEmpty: Bool { items.isEmpty && events.isEmpty && recordCount == 0 }
     /// Hit a batch limit: there may be more to send.
     var wasFull: Bool { items.count >= 500 || events.count >= 2000 || recordCount >= Self.recordLimit }
@@ -41,6 +44,8 @@ extension ItemStore {
                 pending.habits = try Self.unsynced(Habit.self, room: PendingChanges.recordLimit - pending.recordCount, db)
                 pending.habitChecks = try Self.unsynced(
                     HabitCheck.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+                pending.schedules = try Self.unsynced(
+                    Schedule.self, room: PendingChanges.recordLimit - pending.recordCount, db)
                 return pending
             }
         } catch {
@@ -69,6 +74,7 @@ extension ItemStore {
                          + (SELECT COUNT(*) FROM memory WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM habit WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM habitCheck WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM schedule WHERE needsSync = 1)
                     """)
             }
             return (count ?? 0) > 0
@@ -114,6 +120,11 @@ extension ItemStore {
                         sql: "UPDATE habitCheck SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [check.id, check.updatedAt])
                 }
+                for schedule in pending.schedules {
+                    try db.execute(
+                        sql: "UPDATE schedule SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [schedule.id, schedule.updatedAt])
+                }
             }
         } catch {
             print("wait.: failed to mark synced: \(error)")
@@ -131,6 +142,7 @@ extension ItemStore {
                 try db.execute(sql: "UPDATE memory SET needsSync = 1")
                 try db.execute(sql: "UPDATE habit SET needsSync = 1")
                 try db.execute(sql: "UPDATE habitCheck SET needsSync = 1")
+                try db.execute(sql: "UPDATE schedule SET needsSync = 1")
             }
         } catch {
             print("wait.: failed to mark everything for sync: \(error)")
@@ -144,7 +156,7 @@ extension ItemStore {
         items remoteItems: [Item], events remoteEvents: [ItemEvent],
         lists remoteLists: [ItemList] = [], entries remoteEntries: [ListEntry] = [],
         memories remoteMemories: [Memory] = [], habits remoteHabits: [Habit] = [],
-        habitChecks remoteChecks: [HabitCheck] = []
+        habitChecks remoteChecks: [HabitCheck] = [], schedules remoteSchedules: [Schedule] = []
     ) -> Bool {
         let changed: Bool
         do {
@@ -180,6 +192,9 @@ extension ItemStore {
                     if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
                 }
                 for remote in remoteChecks {
+                    if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
+                }
+                for remote in remoteSchedules {
                     if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
                 }
                 return changed
@@ -219,6 +234,7 @@ extension ItemStore {
             let memories: [Memory]
             let habits: [Habit]
             let habitChecks: [HabitCheck]
+            let schedules: [Schedule]
         }
         let export = try database.dbQueue.read { db in
             Export(
@@ -229,7 +245,8 @@ extension ItemStore {
                 listEntries: try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                 memories: try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                 habits: try Habit.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
-                habitChecks: try HabitCheck.filter(Column("deletedAt") == nil).order(Column("day")).fetchAll(db))
+                habitChecks: try HabitCheck.filter(Column("deletedAt") == nil).order(Column("day")).fetchAll(db),
+                schedules: try Schedule.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db))
         }
         let encoder = SyncWire.makeEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

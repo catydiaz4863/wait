@@ -43,6 +43,20 @@ struct ProfileView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        SchedulesView()
+                    } label: {
+                        LabeledContent {
+                            Text(store.schedules.isEmpty ? "None" : "\(store.schedules.count)")
+                        } label: {
+                            Label("Work & school hours", systemImage: "briefcase")
+                        }
+                    }
+                } footer: {
+                    Text("Optional. So wait. plans around them and knows what \"after work\" means.")
+                }
+
+                Section {
                     Button {
                         showsSetup = true
                     } label: {

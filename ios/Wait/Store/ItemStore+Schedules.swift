@@ -1,0 +1,40 @@
+import Foundation
+import GRDB
+
+/// Work and school hours. Not items: they never show as plans, only as context
+/// (see Logic/Schedules.swift).
+extension ItemStore {
+    /// New or changed: saves it (and syncs it).
+    func save(_ schedule: Schedule) {
+        var changed = schedule
+        changed.name = Self.nonEmpty(schedule.name) ?? (schedule.area == .school ? "School" : "Work")
+        if changed.area == .personal { changed.area = .work }
+        changed.week = Self.cleanWeek(schedule.week)
+        changed.shifts = Array(Set(schedule.shifts)).sorted { ($0.day, $0.start) < ($1.day, $1.start) }
+        changed.offDays = Array(Set(schedule.offDays)).sorted()
+        changed.updatedAt = Date()
+        write { db in try Self.saveRecord(changed, db) }
+    }
+
+    func deleteSchedule(_ schedule: Schedule) {
+        var gone = schedule
+        gone.deletedAt = Date()
+        gone.updatedAt = Date()
+        write { db in try Self.saveRecord(gone, db) }
+    }
+
+    /// Work and school stretches between two moments.
+    func scheduleBlocks(from: Date, to: Date, calendar: Calendar = .current) -> [Schedules.Block] {
+        Schedules.blocks(schedules, from: from, to: to, calendar: calendar)
+    }
+
+    /// One entry per weekday and start, hours kept in range.
+    private static func cleanWeek(_ week: [Schedule.DayHours]) -> [Schedule.DayHours] {
+        var seen = Set<String>()
+        return week.compactMap { day in
+            guard (1...7).contains(day.weekday), day.start != day.end else { return nil }
+            let clean = Schedule.DayHours(weekday: day.weekday, start: day.start % (24 * 60), end: day.end % (24 * 60))
+            return seen.insert("\(clean.weekday)-\(clean.start)").inserted ? clean : nil
+        }
+    }
+}

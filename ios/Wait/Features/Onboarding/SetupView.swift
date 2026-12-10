@@ -7,6 +7,7 @@ struct SetupView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var answers: SetupAnswers
     @State private var step = 0
+    @State private var addsHours: Schedule?
     /// Opened from Profile: starts from your answers and can be closed.
     private let isChanging: Bool
 
@@ -17,7 +18,16 @@ struct SetupView: View {
         _answers = State(initialValue: answers)
     }
 
-    private let count = 4
+    private enum Step { case planning, plate, hours, starters, day }
+
+    /// The hours question only when school or work is on the plate (and none are set yet).
+    private var steps: [Step] {
+        let hasHours = !answers.plate.isDisjoint(with: [.school, .work]) && (store.schedules.isEmpty || isAddingHours)
+        return hasHours ? [.planning, .plate, .hours, .starters, .day] : [.planning, .plate, .starters, .day]
+    }
+    @State private var isAddingHours = false
+
+    private var count: Int { steps.count }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,19 +78,24 @@ struct SetupView: View {
             .padding(.bottom, 24)
         }
         .background(Theme.background.ignoresSafeArea())
+        .sheet(item: $addsHours, onDismiss: {
+            if !store.schedules.isEmpty, step < count - 1 { step += 1 }
+        }) { schedule in
+            ScheduleEditorView(schedule: schedule)
+        }
     }
 
     @ViewBuilder
     private var question: some View {
-        switch step {
-        case 0:
+        switch steps[min(step, count - 1)] {
+        case .planning:
             title("How do you plan?", "No wrong answer. Messy is welcome here.")
             ForEach(SetupAnswers.Planning.allCases) { option in
                 Choice(label: option.label, detail: option.detail, isOn: answers.planning == option) {
                     answers.planning = option
                 }
             }
-        case 1:
+        case .plate:
             title("What's on your plate?", "Pick all that apply. School or work gets its own space, so it stays apart.")
             ForEach(SetupAnswers.Plate.allCases) { option in
                 Choice(label: option.label, isOn: answers.plate.contains(option), many: true) {
@@ -88,14 +103,31 @@ struct SetupView: View {
                     if answers.plate.isEmpty { answers.plate = [.life] }
                 }
             }
-        case 2:
+        case .hours:
+            let area: Item.Area = answers.plate.contains(.work) ? .work : .school
+            title("Add your \(area == .work ? "work" : "school") hours?",
+                  "Optional. wait. plans around them, knows what \"after \(area == .work ? "work" : "school")\" means, and gives you a heads-up when something lands on them. Same every week, changing shifts or a rotation all work.")
+            if store.schedules.isEmpty {
+                Choice(label: "Set up now", detail: "Takes a few taps. Or tell wait. later, or send a screenshot.", isOn: false) {
+                    isAddingHours = true
+                    addsHours = Schedule(name: area == .work ? "Work" : "School", area: area)
+                }
+                Choice(label: "Later", detail: "Any time in You → Work & school hours.", isOn: false) {
+                    step += 1
+                }
+            } else {
+                Choice(label: "Added: \(store.schedules.map(\.name).joined(separator: ", "))", isOn: true) {
+                    addsHours = store.schedules.first
+                }
+            }
+        case .starters:
             title("What do you want to keep track of?", "Each one becomes a list. Skip it if none, you can always just mention things later.")
             ForEach(SetupAnswers.Starter.allCases) { option in
                 Choice(label: option.label, isOn: answers.starters.contains(option), many: true) {
                     toggle(option, in: \.starters)
                 }
             }
-        default:
+        case .day:
             title("Your day?", "So the morning rundown, the evening check-in and the quiet hours land at the right time.")
             ForEach(SetupAnswers.Day.allCases) { option in
                 Choice(label: option.label, detail: option.detail, isOn: answers.day == option) {

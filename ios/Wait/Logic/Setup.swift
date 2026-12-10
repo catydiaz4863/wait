@@ -191,7 +191,7 @@ struct SetupAnswers: Equatable, Codable {
 
     /// Signed out: the next person answers for themselves.
     static func reset(_ defaults: UserDefaults = .standard) {
-        for key in [answersKey, doneKey, memoryKey, Areas.enabledKey, AreaFilter.storageKey, "firstLookSeen"] {
+        for key in [answersKey, doneKey, memoryKey, Areas.enabledKey, AreaFilter.storageKey, "firstLookSeen", "hoursCardSeen"] {
             defaults.removeObject(forKey: key)
         }
         Rhythm.save(nil, defaults)

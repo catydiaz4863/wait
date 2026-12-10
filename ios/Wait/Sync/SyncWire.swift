@@ -46,6 +46,7 @@ enum SyncWire {
         let memory: Memory?
         let habit: Habit?
         let habitCheck: HabitCheck?
+        let schedule: Schedule?
 
         private enum CodingKeys: String, CodingKey { case kind, data }
 
@@ -57,6 +58,7 @@ enum SyncWire {
             memory = kind == "memory" ? try? c.decode(Memory.self, forKey: .data) : nil
             habit = kind == "habit" ? try? c.decode(Habit.self, forKey: .data) : nil
             habitCheck = kind == "habitCheck" ? try? c.decode(HabitCheck.self, forKey: .data) : nil
+            schedule = kind == "schedule" ? try? c.decode(Schedule.self, forKey: .data) : nil
         }
     }
 
@@ -85,6 +87,7 @@ enum SyncWire {
         var memories: [Memory] { records?.compactMap(\.memory) ?? [] }
         var habits: [Habit] { records?.compactMap(\.habit) ?? [] }
         var habitChecks: [HabitCheck] { records?.compactMap(\.habitCheck) ?? [] }
+        var schedules: [Schedule] { records?.compactMap(\.schedule) ?? [] }
     }
 
     static func request(since: Int, pending: PendingChanges) -> Request {
@@ -108,6 +111,8 @@ enum SyncWire {
                 RecordPush(kind: "habit", id: habit.id, updatedAt: habit.updatedAt, deletedAt: habit.deletedAt, data: habit)
             } + pending.habitChecks.map { check in
                 RecordPush(kind: "habitCheck", id: check.id, updatedAt: check.updatedAt, deletedAt: check.deletedAt, data: check)
+            } + pending.schedules.map { schedule in
+                RecordPush(kind: "schedule", id: schedule.id, updatedAt: schedule.updatedAt, deletedAt: schedule.deletedAt, data: schedule)
             })
     }
 

@@ -50,7 +50,7 @@ type SyncRequest = {
   records: RecordPush[];
 };
 
-const RECORD_KINDS = new Set(["list", "listEntry", "memory", "habit", "habitCheck"]);
+const RECORD_KINDS = new Set(["list", "listEntry", "memory", "habit", "habitCheck", "schedule"]);
 
 const MAX_ITEMS_PER_SYNC = 500;
 
