@@ -1,0 +1,332 @@
+{
+ "Midnight & Brass": {
+  "sw": [
+   "192730",
+   "617980",
+   "6B5851",
+   "75473A",
+   "DCB8A0"
+  ],
+  "LR": {
+   "chip": "A2725E",
+   "pill": "DFCFCB",
+   "bub": "F0D6D6",
+   "bg": "F8ECE8"
+  },
+  "LHC": {
+   "chip": "C68561",
+   "pill": "9C654B",
+   "bub": "FACEA5",
+   "bg": "FAE7DD"
+  },
+  "DR": {
+   "chip": "C28D75",
+   "pill": "434756",
+   "bub": "57433F",
+   "bg": "1E212B"
+  },
+  "DHC": {
+   "chip": "C58C63",
+   "pill": "42393A",
+   "bub": "A27352",
+   "bg": "12141D"
+  }
+ },
+ "Autumn Ember": {
+  "sw": [
+   "F2DFD4",
+   "DFA680",
+   "C46545",
+   "86516A",
+   "561B27"
+  ],
+  "LR": {
+   "chip": "C17D7C",
+   "pill": "E0CDCB",
+   "bub": "F6D8D7",
+   "bg": "FCEEEB"
+  },
+  "LHC": {
+   "chip": "C75744",
+   "pill": "9E5F55",
+   "bub": "FBC7B7",
+   "bg": "FCE6DF"
+  },
+  "DR": {
+   "chip": "DD7063",
+   "pill": "47343E",
+   "bub": "704048",
+   "bg": "341E27"
+  },
+  "DHC": {
+   "chip": "E0844C",
+   "pill": "5B3540",
+   "bub": "D17941",
+   "bg": "321018"
+  }
+ },
+ "Rose Garden": {
+  "sw": [
+   "F6E8E1",
+   "EDC0C3",
+   "C4647E",
+   "787F64",
+   "4C1C2A"
+  ],
+  "LR": {
+   "chip": "C07483",
+   "pill": "E5D3D3",
+   "bub": "F6DADB",
+   "bg": "FDF5F4"
+  },
+  "LHC": {
+   "chip": "BD4859",
+   "pill": "D297A1",
+   "bub": "F7C5C8",
+   "bg": "FBE4E4"
+  },
+  "DR": {
+   "chip": "C99B77",
+   "pill": "48483F",
+   "bub": "6B5145",
+   "bg": "2A2A25"
+  },
+  "DHC": {
+   "chip": "CB808E",
+   "pill": "615B46",
+   "bub": "CB7F91",
+   "bg": "222218"
+  }
+ },
+ "Velvet Dusk": {
+  "sw": [
+   "ECE3F2",
+   "A39ED4",
+   "986082",
+   "D5AA82",
+   "2D295E"
+  ],
+  "LR": {
+   "chip": "876C92",
+   "pill": "D5CADC",
+   "bub": "F0DBEA",
+   "bg": "F6EDF7"
+  },
+  "LHC": {
+   "chip": "AD5877",
+   "pill": "BCA6C5",
+   "bub": "F7CDDA",
+   "bg": "F3E9F4"
+  },
+  "DR": {
+   "chip": "E2BFDC",
+   "pill": "48445B",
+   "bub": "6D4C69",
+   "bg": "27233C"
+  },
+  "DHC": {
+   "chip": "EDC6B0",
+   "pill": "505577",
+   "bub": "E5BA9E",
+   "bg": "141834"
+  }
+ },
+ "Emerald & Honey": {
+  "sw": [
+   "F8EEE5",
+   "B3BD9F",
+   "686C4D",
+   "E2A777",
+   "1A332C"
+  ],
+  "LR": {
+   "chip": "858763",
+   "pill": "E0D5CD",
+   "bub": "F6E3D7",
+   "bg": "F7E9DE"
+  },
+  "LHC": {
+   "chip": "807851",
+   "pill": "AFB39C",
+   "bub": "F7DAB8",
+   "bg": "E8E9DD"
+  },
+  "DR": {
+   "chip": "B7CFB6",
+   "pill": "39564F",
+   "bub": "60664B",
+   "bg": "1A2A28"
+  },
+  "DHC": {
+   "chip": "F2CD93",
+   "pill": "465E57",
+   "bub": "F2CD99",
+   "bg": "0E1C1B"
+  }
+ },
+ "Dark Tropic": {
+  "sw": [
+   "F6EAE3",
+   "A9B390",
+   "CF7A8B",
+   "D08A4F",
+   "481924"
+  ],
+  "LR": {
+   "chip": "D1878A",
+   "pill": "E7DAD8",
+   "bub": "FAD9D4",
+   "bg": "F9E8E5"
+  },
+  "LHC": {
+   "chip": "983344",
+   "pill": "E5BCC4",
+   "bub": "F3BDC5",
+   "bg": "F8DEDE"
+  },
+  "DR": {
+   "chip": "9F4B58",
+   "pill": "444342",
+   "bub": "6E343D",
+   "bg": "262726"
+  },
+  "DHC": {
+   "chip": "D36686",
+   "pill": "754353",
+   "bub": "CE748E",
+   "bg": "32111D"
+  }
+ },
+ "Sugar Tide": {
+  "sw": [
+   "EDEDEA",
+   "A2D6D2",
+   "6FA2A4",
+   "F0AFB1",
+   "DC5D83"
+  ],
+  "LR": {
+   "chip": "5D9CA1",
+   "pill": "D1DCDD",
+   "bub": "F9DADB",
+   "bg": "F5F4F2"
+  },
+  "LHC": {
+   "chip": "D86882",
+   "pill": "DEE7E7",
+   "bub": "F8C4CA",
+   "bg": "E3F2EF"
+  },
+  "DR": {
+   "chip": "60BABB",
+   "pill": "275B5E",
+   "bub": "815C6A",
+   "bg": "113034"
+  },
+  "DHC": {
+   "chip": "E3638A",
+   "pill": "2C6B72",
+   "bub": "E06488",
+   "bg": "04262B"
+  }
+ },
+ "Peony Cream": {
+  "sw": [
+   "F9ECE2",
+   "F4CDCC",
+   "B26D6C",
+   "A6AE90",
+   "9EACC8"
+  ],
+  "LR": {
+   "chip": "DA8D8F",
+   "pill": "E8DAD8",
+   "bub": "F7D9D8",
+   "bg": "FCF2EF"
+  },
+  "LHC": {
+   "chip": "D2536A",
+   "pill": "EBD3CF",
+   "bub": "D9D4AA",
+   "bg": "F9E1E2"
+  },
+  "DR": {
+   "chip": "E08B9A",
+   "pill": "434348",
+   "bub": "6F6752",
+   "bg": "242127"
+  },
+  "DHC": {
+   "chip": "E9A4B0",
+   "pill": "774C5B",
+   "bub": "E8B0B9",
+   "bg": "311723"
+  }
+ },
+ "Pure": {
+  "sw": [
+   "FEFEFE",
+   "E0E0E1",
+   "8A8A8A",
+   "8B8B8B",
+   "252426"
+  ],
+  "LR": {
+   "chip": "999899",
+   "pill": "DADADA",
+   "bub": "EBEBEB",
+   "bg": "F8F8F8"
+  },
+  "LHC": {
+   "chip": "6A6A6B",
+   "pill": "EDEEED",
+   "bub": "E5E5E5",
+   "bg": "F7F7F7"
+  },
+  "DR": {
+   "chip": "DDDDDD",
+   "pill": "444546",
+   "bub": "686868",
+   "bg": "2E2E31"
+  },
+  "DHC": {
+   "chip": "E6E6E6",
+   "pill": "343434",
+   "bub": "E0E0E0",
+   "bg": "0E0E0D"
+  }
+ },
+ "Obsidian": {
+  "sw": [
+   "060606",
+   "4D4C4D",
+   "505050",
+   "9F9F9F",
+   "CECDCD"
+  ],
+  "LR": {
+   "chip": "9A9A9A",
+   "pill": "DAD9DA",
+   "bub": "E7E6E7",
+   "bg": "F7F6F6"
+  },
+  "LHC": {
+   "chip": "4A4B4E",
+   "pill": "D0D1D1",
+   "bub": "CFD0CF",
+   "bg": "F2F2F2"
+  },
+  "DR": {
+   "chip": "C4C4C5",
+   "pill": "434548",
+   "bub": "545555",
+   "bg": "212327"
+  },
+  "DHC": {
+   "chip": "D9DAD9",
+   "pill": "4F4F51",
+   "bub": "DEDDDC",
+   "bg": "0C0C0C"
+  }
+ }
+}

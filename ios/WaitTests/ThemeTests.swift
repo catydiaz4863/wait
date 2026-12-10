@@ -1,7 +1,7 @@
 import XCTest
 @testable import Wait
 
-/// Appearance: 4 themes × 2 contrasts × light/dark. Checks every look against WCAG:
+/// Appearance: 10 themes × 2 contrasts × light/dark. Checks every look against WCAG:
 /// AA (4.5:1 text, 3:1 controls) in Regular, AAA (7:1) for text in High.
 final class ThemeTests: XCTestCase {
     private var looks: [(String, Theme.Tokens)] {
@@ -79,7 +79,7 @@ final class ThemeTests: XCTestCase {
     func testDarkKeepsTheThemesColors() {
         for name in Theme.Name.allCases {
             let dark = Theme.Tokens.make(name, .regular, dark: true)
-            XCTAssertEqual(dark.primary, name.spec.soft, name.label)
+            XCTAssertEqual(dark.primary, name.spec.dark.primary, name.label)
             XCTAssertLessThan(Theme.contrast(dark.background, 0x000000), 2, "\(name.label) is dark")
             XCTAssertNotEqual(dark.complementary, dark.surface, "\(name.label) highlight shows")
         }
@@ -88,7 +88,6 @@ final class ThemeTests: XCTestCase {
     func testHighContrastKeepsTheThemeAndDeepens() {
         for name in Theme.Name.allCases {
             let regular = Theme.Tokens.make(name, .regular), high = Theme.Tokens.make(name, .high)
-            XCTAssertEqual(regular.primarySoft, high.primarySoft, "\(name.label) keeps its soft color")
             XCTAssertEqual(regular.complementary, high.complementary, "\(name.label) keeps its highlight")
             XCTAssertGreaterThan(Theme.contrast(high.text, high.background), Theme.contrast(regular.text, regular.background))
             XCTAssertGreaterThan(Theme.contrast(high.secondaryText, high.surface),
@@ -97,37 +96,38 @@ final class ThemeTests: XCTestCase {
         }
     }
 
-    func testRoseMatchaKeepsTheBrandColors() {
-        let t = Theme.Tokens.make(.roseMatcha, .regular)
-        XCTAssertEqual(t.background, 0xFAF5F6)
-        XCTAssertEqual(t.primary, 0x693747)  // burgundy
-        XCTAssertEqual(t.primarySoft, 0xE9CED5)  // dusty pink
-        XCTAssertEqual(t.complementary, 0xBBC8AE)  // matcha
-        XCTAssertEqual(Theme.Name.roseMatcha.spec.signature, [0xE9CED5, 0xBBC8AE, 0x693747])
+    func testRoseGardenIsFromTheBoard() {
+        let spec = Theme.Name.roseGarden.spec
+        XCTAssertEqual(spec.swatches, [0xF6E8E1, 0xEDC0C3, 0xC4647E, 0x787F64, 0x4C1C2A])
+        XCTAssertEqual(Theme.Tokens.make(.roseGarden, .regular).background, 0xFDF5F4)
+        XCTAssertEqual(Theme.Name.allCases.count, 10)
     }
 
     func testDefaultsAndRemembering() {
         let defaults = UserDefaults(suiteName: "ThemeTests.\(UUID())")!
         let fresh = ThemeSettings(defaults: defaults)
-        XCTAssertEqual(fresh.choice, .roseMatcha)
+        XCTAssertEqual(fresh.choice, .roseGarden)
         XCTAssertEqual(fresh.contrast, .regular)
         XCTAssertEqual(fresh.mode, .phone)
 
-        fresh.choice = .blueberryMilk
+        fresh.choice = .sugarTide
         fresh.contrast = .high
         fresh.mode = .dark
-        XCTAssertEqual(fresh.light, Theme.Tokens.make(.blueberryMilk, .high))
-        XCTAssertEqual(fresh.dark, Theme.Tokens.make(.blueberryMilk, .high, dark: true))
+        XCTAssertEqual(fresh.light, Theme.Tokens.make(.sugarTide, .high))
+        XCTAssertEqual(fresh.dark, Theme.Tokens.make(.sugarTide, .high, dark: true))
 
         let restarted = ThemeSettings(defaults: defaults)
-        XCTAssertEqual(restarted.choice, .blueberryMilk)
+        XCTAssertEqual(restarted.choice, .sugarTide)
         XCTAssertEqual(restarted.contrast, .high)
         XCTAssertEqual(restarted.mode, .dark)
     }
 
     func testEarlierPicksCarryOver() {
         let defaults = UserDefaults(suiteName: "ThemeTests.\(UUID())")!
-        defaults.set("sage", forKey: "themeName")  // saved by the first version of themes
-        XCTAssertEqual(ThemeSettings(defaults: defaults).choice, .oliveHoney)
+        // Saved by the first themes: each moves to the closest new one.
+        for (old, new) in [("rose", Theme.Name.roseGarden), ("sage", .emeraldHoney), ("blue", .velvetDusk), ("paper", .pure)] {
+            defaults.set(old, forKey: "themeName")
+            XCTAssertEqual(ThemeSettings(defaults: defaults).choice, new, old)
+        }
     }
 }

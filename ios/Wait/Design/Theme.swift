@@ -5,8 +5,8 @@ import UIKit
 /// theme shares the same views. See docs/PRD.md §6 and "Appearance" in ios/README.md.
 ///
 /// The colors come from the theme, contrast and mode picked in Settings → Appearance
-/// (4 themes × Regular / High × Light / Dark). Each theme is designed light; its dark
-/// version keeps the same three colors on a deep version of its text color.
+/// (10 themes × Regular / High × Light / Dark). Each theme has its own four looks, from
+/// the theme board.
 /// Views read these inside `body`; the tokens live on an @Observable, so a change
 /// redraws every screen at once, and each color follows light/dark by itself.
 ///
@@ -112,89 +112,283 @@ enum Theme {
         var label: String { self == .regular ? "Regular" : "High contrast" }
     }
 
-    /// Raw values are the names saved before the themes were renamed, so an
-    /// earlier pick carries over.
+    /// The themes. Some raw values are names saved by earlier versions, so an earlier pick
+    /// carries over to the closest new theme: rose → Rose Garden, sage → Emerald & Honey,
+    /// blue → Velvet Dusk, paper → Pure.
     enum Name: String, CaseIterable, Identifiable {
-        case roseMatcha = "rose"
-        case oliveHoney = "sage"
-        case blueberryMilk = "blue"
-        case paperClay = "paper"
+        case midnightBrass = "midnight"
+        case autumnEmber = "autumn"
+        case roseGarden = "rose"
+        case velvetDusk = "blue"
+        case emeraldHoney = "sage"
+        case darkTropic = "tropic"
+        case sugarTide = "sugar"
+        case peonyCream = "peony"
+        case pure = "paper"
+        case obsidian = "obsidian"
 
         var id: String { rawValue }
         var label: String { spec.label }
 
-        /// The home screen icon in this theme's colors (nil = the main one, Rose & Matcha).
+        /// The home screen icon in this theme's colors (nil = the main one, Rose Garden).
+        /// Three keep the file names of the first themes, so an icon picked then stays valid.
         var iconName: String? {
             switch self {
-            case .roseMatcha: return nil
-            case .oliveHoney: return "AppIcon-Olive"
-            case .blueberryMilk: return "AppIcon-Blueberry"
-            case .paperClay: return "AppIcon-Paper"
+            case .midnightBrass: return "AppIcon-MidnightBrass"
+            case .autumnEmber: return "AppIcon-AutumnEmber"
+            case .roseGarden: return nil
+            case .velvetDusk: return "AppIcon-Blueberry"
+            case .emeraldHoney: return "AppIcon-Olive"
+            case .darkTropic: return "AppIcon-DarkTropic"
+            case .sugarTide: return "AppIcon-SugarTide"
+            case .peonyCream: return "AppIcon-PeonyCream"
+            case .pure: return "AppIcon-Paper"
+            case .obsidian: return "AppIcon-Obsidian"
             }
         }
 
         /// A small copy of that icon, to show in Settings (app icons can't be shown directly).
         var iconPreview: String {
             switch self {
-            case .roseMatcha: return "IconPreview-Rose"
-            case .oliveHoney: return "IconPreview-Olive"
-            case .blueberryMilk: return "IconPreview-Blueberry"
-            case .paperClay: return "IconPreview-Paper"
+            case .midnightBrass: return "IconPreview-MidnightBrass"
+            case .autumnEmber: return "IconPreview-AutumnEmber"
+            case .roseGarden: return "IconPreview-RoseGarden"
+            case .velvetDusk: return "IconPreview-VelvetDusk"
+            case .emeraldHoney: return "IconPreview-EmeraldHoney"
+            case .darkTropic: return "IconPreview-DarkTropic"
+            case .sugarTide: return "IconPreview-SugarTide"
+            case .peonyCream: return "IconPreview-PeonyCream"
+            case .pure: return "IconPreview-Pure"
+            case .obsidian: return "IconPreview-Obsidian"
             }
         }
 
+        /// Generated from the theme board (light, light high contrast, dark, dark high
+        /// contrast), with shades nudged only where text needed it: AA (4.5:1) in Regular,
+        /// AAA (7:1) in High contrast. See ThemeTests.
         var spec: Spec {
             switch self {
-            case .roseMatcha:
-                return Spec(label: "Rose & Matcha",
-                            soft: 0xE9CED5, complementary: 0xBBC8AE, deep: 0x693747,
-                            background: 0xFAF5F6, text: 0x30252A, secondaryText: 0x75616A,
-                            border: 0xE4D4DA, complementaryText: 0x283D25,
-                            high: .init(background: 0xFFF8FA, deep: 0x502034, text: 0x211019,
-                                        secondaryText: 0x58404B, border: 0x9D7886))
-            case .oliveHoney:
-                return Spec(label: "Olive & Honey",
-                            soft: 0xD5E2D2, complementary: 0xDFC79B, deep: 0x3E5948,
-                            background: 0xF4F6F1, text: 0x28332B, secondaryText: 0x606E62,
-                            border: 0xD5DED3, complementaryText: 0x503B1C,
-                            high: .init(background: 0xF7FAF4, deep: 0x234532, text: 0x14271A,
-                                        secondaryText: 0x405747, border: 0x7B9380))
-            case .blueberryMilk:
-                // Secondary text proposed as #606D80: 4.46:1 on chips, just under AA.
-                // #5B6779 is the same slate blue a shade deeper (4.87:1).
-                return Spec(label: "Blueberry Milk",
-                            soft: 0xD4DFED, complementary: 0xE9CED5, deep: 0x454D78,
-                            background: 0xF2F5F9, text: 0x293442, secondaryText: 0x5B6779,
-                            border: 0xD4DDE8, complementaryText: 0x693747,
-                            high: .init(background: 0xF5F8FC, deep: 0x30385F, text: 0x152438,
-                                        secondaryText: 0x40546D, border: 0x7B91AE))
-            case .paperClay:
-                // Ivory proposed as #F5F2EC: 1.06:1 against white, so chips and tiles
-                // disappeared. #EBE5DA is the same warm ivory, a little deeper.
-                return Spec(label: "Paper & Clay",
-                            soft: 0xEBE5DA, complementary: 0xD9B3A2, deep: 0x424240,
-                            background: 0xFAFAF8, text: 0x292927, secondaryText: 0x686864,
-                            border: 0xDEDEDA, complementaryText: 0x56382D,
-                            high: .init(background: 0xFFFFFF, deep: 0x171717, text: 0x101010,
-                                        secondaryText: 0x454545, border: 0x858585))
+            case .midnightBrass:
+                return Spec(
+                    label: "Midnight & Brass", detail: "Sophisticated, moody, metallic",
+                    swatches: [0x192730, 0x617980, 0x6B5851, 0x75473A, 0xDCB8A0],
+                    light: .init(background: 0xF8ECE8, surface: 0xFFFFFF, surfaceSecondary: 0xF7E8E8, text: 0x443028,
+                          secondaryText: 0x786760, primary: 0x8B6251, onPrimary: 0xFFFFFF, primarySoft: 0xF0D6D6,
+                          complementary: 0xAAB6BA, complementarySoft: 0xDDE2E3, onComplementary: 0x3A494D,
+                          border: 0xE2D5D1, strongBorder: 0x968680, secondaryAction: 0x826458),
+                    lightHigh: .init(background: 0xFCF0E9, surface: 0xFFFFFF, surfaceSecondary: 0xFEF0E4, text: 0x231711,
+                          secondaryText: 0x4E423C, primary: 0x6D4935, onPrimary: 0xFFFFFF, primarySoft: 0xFACEA5,
+                          complementary: 0xAAB6BA, complementarySoft: 0xDDE2E3, onComplementary: 0x222A2D,
+                          border: 0xA59993, strongBorder: 0x7A6E67, secondaryAction: 0x5E4638),
+                    dark: .init(background: 0x1E212B, surface: 0x2E313A, surfaceSecondary: 0x3E4049, text: 0xFAF2EF,
+                          secondaryText: 0xB8B3B4, primary: 0xC28D75, onPrimary: 0x1E212B, primarySoft: 0x57433F,
+                          complementary: 0x2F3841, complementarySoft: 0x272D37, onComplementary: 0xA8B5B9,
+                          border: 0x42454D, strongBorder: 0x7C7E84, secondaryAction: 0x7E5C4C),
+                    darkHigh: .init(background: 0x12141D, surface: 0x23242D, surfaceSecondary: 0x33353D, text: 0xFFFFFF,
+                          secondaryText: 0xDEDEDF, primary: 0xD2A687, onPrimary: 0x12141D, primarySoft: 0x70523F,
+                          complementary: 0x272E37, complementarySoft: 0x1D222B, onComplementary: 0xD0D7D9,
+                          border: 0x595A61, strongBorder: 0x949599, secondaryAction: 0x805B40))
+            case .autumnEmber:
+                return Spec(
+                    label: "Autumn Ember", detail: "Cozy autumn leaves, cinnamon & plum",
+                    swatches: [0xF2DFD4, 0xDFA680, 0xC46545, 0x86516A, 0x561B27],
+                    light: .init(background: 0xFCEEEB, surface: 0xFFFFFF, surfaceSecondary: 0xFAEAE9, text: 0x492F2E,
+                          secondaryText: 0x7D6765, primary: 0x95605F, onPrimary: 0xFFFFFF, primarySoft: 0xF6D8D7,
+                          complementary: 0xE0AA85, complementarySoft: 0xF3DDCE, onComplementary: 0x584233,
+                          border: 0xE7D7D4, strongBorder: 0x9A8684, secondaryAction: 0x896462),
+                    lightHigh: .init(background: 0xFDEFEA, surface: 0xFFFFFF, surfaceSecondary: 0xFEEEE9, text: 0x26100D,
+                          secondaryText: 0x513D39, primary: 0x853A2E, onPrimary: 0xFFFFFF, primarySoft: 0xFBC7B7,
+                          complementary: 0xE0AA85, complementarySoft: 0xF3DDCE, onComplementary: 0x34271E,
+                          border: 0xA79692, strongBorder: 0x7C6965, secondaryAction: 0x6B3C34),
+                    dark: .init(background: 0x341E27, surface: 0x422E36, surfaceSecondary: 0x503E45, text: 0xFDF3F1,
+                          secondaryText: 0xC1B3B4, primary: 0xE18074, onPrimary: 0x341E27, primarySoft: 0x704048,
+                          complementary: 0x60413E, complementarySoft: 0x4C3133, onComplementary: 0xEDCEB9,
+                          border: 0x54424A, strongBorder: 0x897C82, secondaryAction: 0x904940),
+                    darkHigh: .init(background: 0x321018, surface: 0x402128, surfaceSecondary: 0x4F3138, text: 0xFFFFFF,
+                          secondaryText: 0xE2DEDF, primary: 0xE9A880, onPrimary: 0x321018, primarySoft: 0x86482E,
+                          complementary: 0x5F3733, complementarySoft: 0x4A2527, onComplementary: 0xF5E4D9,
+                          border: 0x70585D, strongBorder: 0xA39397, secondaryAction: 0x925631))
+            case .roseGarden:
+                return Spec(
+                    label: "Rose Garden", detail: "Romantic roses and earthy olive",
+                    swatches: [0xF6E8E1, 0xEDC0C3, 0xC4647E, 0x787F64, 0x4C1C2A],
+                    light: .init(background: 0xFDF5F4, surface: 0xFFFFFF, surfaceSecondary: 0xFAEBEB, text: 0x4D2F35,
+                          secondaryText: 0x7F666B, primary: 0x9D5F6B, onPrimary: 0xFFFFFF, primarySoft: 0xF6DADB,
+                          complementary: 0xB2B7A7, complementarySoft: 0xE0E2DC, onComplementary: 0x45493A,
+                          border: 0xE8DDDD, strongBorder: 0x9E8A8D, secondaryAction: 0x8E626B),
+                    lightHigh: .init(background: 0xFDEFEF, surface: 0xFFFFFF, surfaceSecondary: 0xFDEEEE, text: 0x240E11,
+                          secondaryText: 0x4F3B3D, primary: 0x8A3541, onPrimary: 0xFFFFFF, primarySoft: 0xF7C5C8,
+                          complementary: 0xB2B7A7, complementarySoft: 0xE0E2DC, onComplementary: 0x282B22,
+                          border: 0xA69596, strongBorder: 0x7B686A, secondaryAction: 0x6C383F),
+                    dark: .init(background: 0x2A2A25, surface: 0x393934, surfaceSecondary: 0x484844, text: 0xFEF8F7,
+                          secondaryText: 0xBEBAB8, primary: 0xC99B77, onPrimary: 0x2A2A25, primarySoft: 0x6B5145,
+                          complementary: 0x3E4035, complementarySoft: 0x35362E, onComplementary: 0xB5B9AA,
+                          border: 0x4C4C48, strongBorder: 0x838381, secondaryAction: 0x83654D),
+                    darkHigh: .init(background: 0x222218, surface: 0x313128, surfaceSecondary: 0x414138, text: 0xFFFFFF,
+                          secondaryText: 0xE0E0DF, primary: 0xDFB2BA, onPrimary: 0x222218, primarySoft: 0x734F52,
+                          complementary: 0x383A2C, complementarySoft: 0x2E2F23, onComplementary: 0xD6D9D0,
+                          border: 0x64645D, strongBorder: 0x9C9C97, secondaryAction: 0x84535C))
+            case .velvetDusk:
+                return Spec(
+                    label: "Velvet Dusk", detail: "Dreamy, vintage, colorful",
+                    swatches: [0xECE3F2, 0xA39ED4, 0x986082, 0xD5AA82, 0x2D295E],
+                    light: .init(background: 0xF6EDF7, surface: 0xFFFFFF, surfaceSecondary: 0xF7EBF3, text: 0x403346,
+                          secondaryText: 0x746878, primary: 0x7E6488, onPrimary: 0xFFFFFF, primarySoft: 0xF0DBEA,
+                          complementary: 0xD7AD87, complementarySoft: 0xEFDECF, onComplementary: 0x544333,
+                          border: 0xE0D7E2, strongBorder: 0x928695, secondaryAction: 0x796680),
+                    lightHigh: .init(background: 0xF7F0F7, surface: 0xFFFFFF, surfaceSecondary: 0xFDF0F4, text: 0x2A151D,
+                          secondaryText: 0x534149, primary: 0x7B3E54, onPrimary: 0xFFFFFF, primarySoft: 0xF7CDDA,
+                          complementary: 0xD7AD87, complementarySoft: 0xEFDECF, onComplementary: 0x32281E,
+                          border: 0xA598A0, strongBorder: 0x7C6D74, secondaryAction: 0x67404E),
+                    dark: .init(background: 0x27233C, surface: 0x36324A, surfaceSecondary: 0x454257, text: 0xF9F2F9,
+                          secondaryText: 0xBAB4C0, primary: 0xE2BFDC, onPrimary: 0x27233C, primarySoft: 0x6D4C69,
+                          complementary: 0x54464E, complementarySoft: 0x3F3646, onComplementary: 0xE8D0BA,
+                          border: 0x4A465B, strongBorder: 0x827F8E, secondaryAction: 0x847081),
+                    darkHigh: .init(background: 0x141834, surface: 0x242842, surfaceSecondary: 0x353850, text: 0xFFFFFF,
+                          secondaryText: 0xDEDFE3, primary: 0xEDC6B0, onPrimary: 0x141834, primarySoft: 0x61545B,
+                          complementary: 0x463E48, complementarySoft: 0x2F2C3F, onComplementary: 0xF2E6DA,
+                          border: 0x5A5D71, strongBorder: 0x9597A4, secondaryAction: 0x887264))
+            case .emeraldHoney:
+                return Spec(
+                    label: "Emerald & Honey", detail: "Botanical greens and golden warmth",
+                    swatches: [0xF8EEE5, 0xB3BD9F, 0x686C4D, 0xE2A777, 0x1A332C],
+                    light: .init(background: 0xF8EBE0, surface: 0xFFFFFF, surfaceSecondary: 0xFAF0E9, text: 0x3B3C2C,
+                          secondaryText: 0x6F6C5D, primary: 0x6C6D50, onPrimary: 0xFFFFFF, primarySoft: 0xF6E3D7,
+                          complementary: 0xE2A777, complementarySoft: 0xF3DCC9, onComplementary: 0x58412E,
+                          border: 0xE1D6CA, strongBorder: 0x8E887A, secondaryAction: 0x6E6C56),
+                    lightHigh: .init(background: 0xF2F2EC, surface: 0xFFFFFF, surfaceSecondary: 0xFDF4EA, text: 0x232116,
+                          secondaryText: 0x4C4B41, primary: 0x575237, onPrimary: 0xFFFFFF, primarySoft: 0xF7DAB8,
+                          complementary: 0xE2A777, complementarySoft: 0xF3DCC9, onComplementary: 0x32251A,
+                          border: 0x9F9E96, strongBorder: 0x76756C, secondaryAction: 0x524E3C),
+                    dark: .init(background: 0x1A2A28, surface: 0x2A3937, surfaceSecondary: 0x3A4846, text: 0xFAF1E9,
+                          secondaryText: 0xB7B5AF, primary: 0xB7CFB6, onPrimary: 0x1A2A28, primarySoft: 0x60664B,
+                          complementary: 0x4E4A3D, complementarySoft: 0x363C33, onComplementary: 0xEFCFB4,
+                          border: 0x3F4C4A, strongBorder: 0x7A8382, secondaryAction: 0x6B7A6A),
+                    darkHigh: .init(background: 0x0E1C1B, surface: 0x1F2C2B, surfaceSecondary: 0x303C3B, text: 0xFFFFFF,
+                          secondaryText: 0xDDDFDF, primary: 0xF2CD93, onPrimary: 0x0E1C1B, primarySoft: 0x5C5846,
+                          complementary: 0x454033, complementarySoft: 0x2C2F28, onComplementary: 0xF6E5D6,
+                          border: 0x56605F, strongBorder: 0x939998, secondaryAction: 0x877253))
+            case .darkTropic:
+                return Spec(
+                    label: "Dark Tropic", detail: "Deep tropical greens, berries and amber",
+                    swatches: [0xF6EAE3, 0xA9B390, 0xCF7A8B, 0xD08A4F, 0x481924],
+                    light: .init(background: 0xF9EAE7, surface: 0xFFFFFF, surfaceSecondary: 0xFCEAE7, text: 0x4B3031,
+                          secondaryText: 0x7D6665, primary: 0x905D5F, onPrimary: 0xFFFFFF, primarySoft: 0xFAD9D4,
+                          complementary: 0xAFB998, complementarySoft: 0xDFE3D6, onComplementary: 0x45493A,
+                          border: 0xE4D4D1, strongBorder: 0x998383, secondaryAction: 0x866262),
+                    lightHigh: .init(background: 0xFCEFEF, surface: 0xFFFFFF, surfaceSecondary: 0xFBEBEE, text: 0x16080A,
+                          secondaryText: 0x443638, primary: 0x8F3040, onPrimary: 0xFFFFFF, primarySoft: 0xF3BDC5,
+                          complementary: 0xAFB998, complementarySoft: 0xDFE3D6, onComplementary: 0x282B22,
+                          border: 0xA09393, strongBorder: 0x726466, secondaryAction: 0x6A333C),
+                    dark: .init(background: 0x262726, surface: 0x353635, surfaceSecondary: 0x444544, text: 0xFBF0EE,
+                          secondaryText: 0xBBB4B2, primary: 0xC49199, onPrimary: 0x262726, primarySoft: 0x6E343D,
+                          complementary: 0x484B42, complementarySoft: 0x383B35, onComplementary: 0xD0D5C2,
+                          border: 0x494A49, strongBorder: 0x818281, secondaryAction: 0x673139),
+                    darkHigh: .init(background: 0x32111D, surface: 0x40222D, surfaceSecondary: 0x4F323D, text: 0xFFFFFF,
+                          secondaryText: 0xE2DEDF, primary: 0xE5A5B8, onPrimary: 0x32111D, primarySoft: 0x854559,
+                          complementary: 0x513B3B, complementarySoft: 0x43282D, onComplementary: 0xE5E8DE,
+                          border: 0x705861, strongBorder: 0xA39499, secondaryAction: 0x894257))
+            case .sugarTide:
+                return Spec(
+                    label: "Sugar Tide", detail: "Dreamy turquoise and strawberry pink",
+                    swatches: [0xEDEDEA, 0xA2D6D2, 0x6FA2A4, 0xF0AFB1, 0xDC5D83],
+                    light: .init(background: 0xF5F4F2, surface: 0xFFFFFF, surfaceSecondary: 0xFCEBEB, text: 0x233B3D,
+                          secondaryText: 0x5F7071, primary: 0x47777A, onPrimary: 0xFFFFFF, primarySoft: 0xF9DADB,
+                          complementary: 0xF0AFB1, complementarySoft: 0xF9DFE0, onComplementary: 0x624748,
+                          border: 0xDCDEDC, strongBorder: 0x839090, secondaryAction: 0x537476),
+                    lightHigh: .init(background: 0xE9F5F2, surface: 0xFFFFFF, surfaceSecondary: 0xFDEDEF, text: 0x200F14,
+                          secondaryText: 0x483D40, primary: 0x7F3D4D, onPrimary: 0xFFFFFF, primarySoft: 0xF8C4CA,
+                          complementary: 0xF0AFB1, complementarySoft: 0xF9DFE0, onComplementary: 0x3E2D2E,
+                          border: 0x999999, strongBorder: 0x706B6D, secondaryAction: 0x643D46),
+                    dark: .init(background: 0x113034, surface: 0x223E42, surfaceSecondary: 0x324D50, text: 0xF8F7F6,
+                          secondaryText: 0xB3BBBC, primary: 0x60BABB, onPrimary: 0x113034, primarySoft: 0x815C6A,
+                          complementary: 0x375B5D, complementarySoft: 0x25474A, onComplementary: 0xCCE8E6,
+                          border: 0x375154, strongBorder: 0x758789, secondaryAction: 0x3E797A),
+                    darkHigh: .init(background: 0x04262B, surface: 0x16353A, surfaceSecondary: 0x274449, text: 0xFFFFFF,
+                          secondaryText: 0xDCE1E1, primary: 0xF0ABC0, onPrimary: 0x04262B, primarySoft: 0x7D485E,
+                          complementary: 0x2D5456, complementarySoft: 0x1A3F42, onComplementary: 0xE3F3F2,
+                          border: 0x4F676B, strongBorder: 0x8E9DA0, secondaryAction: 0x94405A))
+            case .peonyCream:
+                return Spec(
+                    label: "Peony Cream", detail: "Soft, feminine, floral and elegant",
+                    swatches: [0xF9ECE2, 0xF4CDCC, 0xB26D6C, 0xA6AE90, 0x9EACC8],
+                    light: .init(background: 0xFCF2EF, surface: 0xFFFFFF, surfaceSecondary: 0xFBEAEA, text: 0x4A3031,
+                          secondaryText: 0x7C6766, primary: 0x966163, onPrimary: 0xFFFFFF, primarySoft: 0xF7D9D8,
+                          complementary: 0xB0B79C, complementarySoft: 0xDFE2D7, onComplementary: 0x45483B,
+                          border: 0xE7DBD8, strongBorder: 0x9B8988, secondaryAction: 0x896464),
+                    lightHigh: .init(background: 0xFCEFEF, surface: 0xFFFFFF, surfaceSecondary: 0xF4F2E6, text: 0x260F14,
+                          secondaryText: 0x513C40, primary: 0x883645, onPrimary: 0xFFFFFF, primarySoft: 0xD9D4AA,
+                          complementary: 0xB0B79C, complementarySoft: 0xDFE2D7, onComplementary: 0x272922,
+                          border: 0xA69597, strongBorder: 0x7C696C, secondaryAction: 0x6C3942),
+                    dark: .init(background: 0x242127, surface: 0x333136, surfaceSecondary: 0x434045, text: 0xFDF6F4,
+                          secondaryText: 0xBCB6B6, primary: 0xE08B9A, onPrimary: 0x242127, primarySoft: 0x6F6752,
+                          complementary: 0x464642, complementarySoft: 0x363536, onComplementary: 0xCED2C2,
+                          border: 0x47454A, strongBorder: 0x807E82, secondaryAction: 0x925A64),
+                    darkHigh: .init(background: 0x311723, surface: 0x3F2732, surfaceSecondary: 0x4E3742, text: 0xFFFFFF,
+                          secondaryText: 0xE2DFE0, primary: 0xEAA9B5, onPrimary: 0x311723, primarySoft: 0x734E59,
+                          complementary: 0x4F3E3F, complementarySoft: 0x412C32, onComplementary: 0xE4E7DE,
+                          border: 0x6F5D65, strongBorder: 0xA2979C, secondaryAction: 0x976B72))
+            case .pure:
+                return Spec(
+                    label: "Pure", detail: "Clean, minimal, neutral",
+                    swatches: [0xFEFEFE, 0xE0E0E1, 0x8A8A8A, 0x8B8B8B, 0x252426],
+                    light: .init(background: 0xF8F8F8, surface: 0xFFFFFF, surfaceSecondary: 0xF4F4F4, text: 0x3D3D3D,
+                          secondaryText: 0x707070, primary: 0x737273, onPrimary: 0xFFFFFF, primarySoft: 0xEBEBEB,
+                          complementary: 0xE0E0E1, complementarySoft: 0xF3F3F3, onComplementary: 0x636364,
+                          border: 0xE2E2E2, strongBorder: 0x909090, secondaryAction: 0x727172),
+                    lightHigh: .init(background: 0xF7F7F7, surface: 0xFFFFFF, surfaceSecondary: 0xF7F7F7, text: 0x262626,
+                          secondaryText: 0x505050, primary: 0x545455, onPrimary: 0xFFFFFF, primarySoft: 0xE5E5E5,
+                          complementary: 0xE0E0E1, complementarySoft: 0xF3F3F3, onComplementary: 0x474748,
+                          border: 0xA3A3A3, strongBorder: 0x7A7A7A, secondaryAction: 0x525252),
+                    dark: .init(background: 0x2E2E31, surface: 0x3D3D3F, surfaceSecondary: 0x4B4B4E, text: 0xFAFAFA,
+                          secondaryText: 0xBDBDBE, primary: 0xDDDDDD, onPrimary: 0x2E2E31, primarySoft: 0x686868,
+                          complementary: 0x5C5C5F, complementarySoft: 0x47474A, onComplementary: 0xEEEEEE,
+                          border: 0x4F4F52, strongBorder: 0x868688, secondaryAction: 0x767676),
+                    darkHigh: .init(background: 0x0E0E0D, surface: 0x1F1F1E, surfaceSecondary: 0x30302F, text: 0xFFFFFF,
+                          secondaryText: 0xDDDDDD, primary: 0xE6E6E6, onPrimary: 0x0E0E0D, primarySoft: 0x575757,
+                          complementary: 0x454544, complementarySoft: 0x2B2B2B, onComplementary: 0xF6F6F6,
+                          border: 0x565656, strongBorder: 0x939392, secondaryAction: 0x767676))
+            case .obsidian:
+                return Spec(
+                    label: "Obsidian", detail: "True black, monochromatic",
+                    swatches: [0x060606, 0x4D4C4D, 0x505050, 0x9F9F9F, 0xCECDCD],
+                    light: .init(background: 0xF7F6F6, surface: 0xFFFFFF, surfaceSecondary: 0xF2F1F2, text: 0x3A3A3A,
+                          secondaryText: 0x6F6E6E, primary: 0x707070, onPrimary: 0xFFFFFF, primarySoft: 0xE7E6E7,
+                          complementary: 0xB4B4B4, complementarySoft: 0xE1E1E1, onComplementary: 0x464646,
+                          border: 0xE0DFDF, strongBorder: 0x8F8E8E, secondaryAction: 0x706F6F),
+                    lightHigh: .init(background: 0xF2F2F2, surface: 0xFFFFFF, surfaceSecondary: 0xF1F1F1, text: 0x131314,
+                          secondaryText: 0x404040, primary: 0x4A4B4E, onPrimary: 0xFFFFFF, primarySoft: 0xCFD0CF,
+                          complementary: 0xB4B4B4, complementarySoft: 0xE1E1E1, onComplementary: 0x292929,
+                          border: 0x999999, strongBorder: 0x6C6C6D, secondaryAction: 0x454647),
+                    dark: .init(background: 0x212327, surface: 0x313236, surfaceSecondary: 0x404245, text: 0xF9F9F9,
+                          secondaryText: 0xB8B9BA, primary: 0xC4C4C5, onPrimary: 0x212327, primarySoft: 0x545555,
+                          complementary: 0x424346, complementarySoft: 0x333438, onComplementary: 0xCACACA,
+                          border: 0x45464A, strongBorder: 0x7E7F82, secondaryAction: 0x767677),
+                    darkHigh: .init(background: 0x0C0C0C, surface: 0x1D1D1D, surfaceSecondary: 0x2E2E2E, text: 0xFFFFFF,
+                          secondaryText: 0xDDDDDD, primary: 0xD9DAD9, onPrimary: 0x0C0C0C, primarySoft: 0x585757,
+                          complementary: 0x323232, complementarySoft: 0x212121, onComplementary: 0xE2E2E2,
+                          border: 0x555555, strongBorder: 0x929292, secondaryAction: 0x757675))
             }
         }
     }
 
-    /// A theme as designed: three signature colors and its neutrals.
+    /// One look of a theme, every color worked out.
+    struct Look: Equatable {
+        let background, surface, surfaceSecondary, text, secondaryText, primary, onPrimary: UInt32
+        let primarySoft, complementary, complementarySoft, onComplementary: UInt32
+        let border, strongBorder, secondaryAction: UInt32
+    }
+
+    /// A theme: its name, its five swatches and its four looks.
     struct Spec: Equatable {
-        struct High: Equatable {
-            let background, deep, text, secondaryText, border: UInt32
-        }
-
         let label: String
-        let soft, complementary, deep: UInt32
-        let background, text, secondaryText, border, complementaryText: UInt32
-        let high: High
-        let surface: UInt32 = 0xFFFFFF
+        /// "Romantic roses and earthy olive"
+        let detail: String
+        /// The five swatches shown in Settings.
+        let swatches: [UInt32]
+        let light, lightHigh, dark, darkHigh: Look
 
-        /// The three swatches shown in Settings.
-        var signature: [UInt32] { [soft, complementary, deep] }
+        var signature: [UInt32] { swatches }
     }
 
     /// Status colors. Muted to sit with every theme; stronger in High contrast;
@@ -227,70 +421,19 @@ enum Theme {
         let status: Status
 
         static func make(_ name: Name, _ contrast: Contrast, dark: Bool = false) -> Tokens {
-            dark ? makeDark(name, contrast) : makeLight(name, contrast)
-        }
-
-        private static func makeLight(_ name: Name, _ contrast: Contrast) -> Tokens {
             let s = name.spec
             let high = contrast == .high
-            let primary = high ? s.high.deep : s.deep
-            let text = high ? s.high.text : s.text
-            let secondaryText = high ? s.high.secondaryText : s.secondaryText
-            let border = high ? s.high.border : s.border
-            // Complementary text darkened 35% toward black in High contrast: 7:1+ on its color.
-            let onComplementary = high ? mix(s.complementaryText, 0x000000, 0.35) : s.complementaryText
+            let l = dark ? (high ? s.darkHigh : s.dark) : (high ? s.lightHigh : s.light)
             return Tokens(
-                background: high ? s.high.background : s.background,
-                surface: s.surface,
-                // Lighter in High contrast so secondary text on it reaches 7:1; an outline marks it instead.
-                surfaceSecondary: mix(s.soft, 0xFFFFFF, high ? 0.7 : 0.45),
-                primary: primary,
-                onPrimary: 0xFFFFFF,
-                primarySoft: s.soft,
-                onPrimarySoft: text,
-                complementary: s.complementary,
-                complementarySoft: mix(s.complementary, 0xFFFFFF, 0.6),
-                onComplementary: onComplementary,
-                text: text,
-                secondaryText: secondaryText,
-                border: border,
-                strongBorder: high ? mix(s.high.border, s.high.text, 0.35) : mix(s.border, s.secondaryText, 0.7),
-                icon: high ? text : secondaryText,
-                activeNavigation: primary,
-                inactiveNavigation: secondaryText,
-                secondaryAction: mix(primary, secondaryText, 0.5),
-                status: high ? .high : .regular)
-        }
-
-        /// Dark: the theme's text color, deepened, becomes the page; the soft color becomes
-        /// the primary (buttons, selection); the deep color tints to-do blocks and tiles;
-        /// the complementary color stays a calm highlight, with light text in its hue.
-        private static func makeDark(_ name: Name, _ contrast: Contrast) -> Tokens {
-            let s = name.spec
-            let high = contrast == .high
-            let background = mix(high ? s.high.text : s.text, 0x000000, 0.15)
-            let text: UInt32 = high ? 0xFFFFFF : s.background
-            let secondaryText = mix(text, background, high ? 0.14 : 0.30)
-            return Tokens(
-                background: background,
-                surface: mix(background, 0xFFFFFF, 0.07),
-                surfaceSecondary: mix(background, 0xFFFFFF, 0.14),
-                primary: s.soft,
-                onPrimary: background,
-                primarySoft: mix(s.deep, background, 0.25),
-                onPrimarySoft: text,
-                complementary: mix(s.complementary, background, 0.74),
-                complementarySoft: mix(s.complementary, background, 0.86),
-                onComplementary: mix(s.complementary, 0xFFFFFF, high ? 0.7 : 0.45),
-                text: text,
-                secondaryText: secondaryText,
-                border: mix(background, 0xFFFFFF, high ? 0.3 : 0.16),
-                strongBorder: mix(background, 0xFFFFFF, high ? 0.55 : 0.42),
-                icon: high ? text : secondaryText,
-                activeNavigation: s.soft,
-                inactiveNavigation: secondaryText,
-                secondaryAction: high ? s.high.deep : s.deep,
-                status: high ? .highDark : .regularDark)
+                background: l.background, surface: l.surface, surfaceSecondary: l.surfaceSecondary,
+                primary: l.primary, onPrimary: l.onPrimary, primarySoft: l.primarySoft, onPrimarySoft: l.text,
+                complementary: l.complementary, complementarySoft: l.complementarySoft,
+                onComplementary: l.onComplementary,
+                text: l.text, secondaryText: l.secondaryText, border: l.border, strongBorder: l.strongBorder,
+                icon: high ? l.text : l.secondaryText,
+                activeNavigation: l.primary, inactiveNavigation: l.secondaryText,
+                secondaryAction: l.secondaryAction,
+                status: dark ? (high ? .highDark : .regularDark) : (high ? .high : .regular))
         }
     }
 
@@ -320,7 +463,7 @@ enum Theme {
 }
 
 /// The theme, contrast and mode I picked, remembered on this phone (UserDefaults,
-/// like the rest of wait.'s preferences). New: Rose & Matcha, Regular, Auto.
+/// like the rest of wait.'s preferences). New: Rose Garden, Regular, Auto.
 @Observable
 final class ThemeSettings {
     static let shared = ThemeSettings()
@@ -351,7 +494,7 @@ final class ThemeSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let choice = defaults.string(forKey: Self.nameKey).flatMap(Theme.Name.init) ?? .roseMatcha
+        let choice = defaults.string(forKey: Self.nameKey).flatMap(Theme.Name.init) ?? .roseGarden
         let contrast: Theme.Contrast = defaults.bool(forKey: Self.contrastKey) ? .high : .regular
         self.choice = choice
         self.contrast = contrast
@@ -406,7 +549,7 @@ enum AppIcon {
     @MainActor
     static var current: Theme.Name {
         let name = UIApplication.shared.alternateIconName
-        return Theme.Name.allCases.first { $0.iconName == name } ?? .roseMatcha
+        return Theme.Name.allCases.first { $0.iconName == name } ?? .roseGarden
     }
 
     @MainActor

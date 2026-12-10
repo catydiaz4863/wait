@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Appearance: four themes, Regular or High contrast, Light / Dark / Auto,
+/// Settings → Appearance: ten themes, Regular or High contrast, Light / Dark / Auto,
 /// and a small preview made of the app's own pieces.
 struct ThemeSection: View {
     @Bindable private var settings = ThemeSettings.shared
@@ -42,11 +42,11 @@ struct ThemeSection: View {
 /// The home screen icon, in any theme's colors. Separate from the theme because iPhone
 /// pops up "You have changed the icon" every time it changes.
 struct AppIconSection: View {
-    @State private var current = Theme.Name.roseMatcha
+    @State private var current = Theme.Name.roseGarden
 
     var body: some View {
         Section {
-            HStack(spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 10) {
                 ForEach(Theme.Name.allCases) { name in
                     Button {
                         current = name
@@ -56,14 +56,14 @@ struct AppIconSection: View {
                         Image(name.iconPreview)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 58, height: 58)
-                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .frame(width: 52, height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .strokeBorder(Theme.border, lineWidth: 0.5))
                             .padding(4)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                RoundedRectangle(cornerRadius: 15, style: .continuous)
                                     .strokeBorder(current == name ? Theme.primary : .clear, lineWidth: 2.5))
                             .frame(maxWidth: .infinity)
                     }
@@ -82,7 +82,7 @@ struct AppIconSection: View {
     }
 }
 
-/// One theme: its name, its three signature colors, and a check when it's on.
+/// One theme: its five colors, its name and feel, and a check when it's on.
 struct ThemeOption: View {
     let name: Theme.Name
     let isSelected: Bool
@@ -91,17 +91,24 @@ struct ThemeOption: View {
     var body: some View {
         Button(action: pick) {
             HStack(spacing: 12) {
-                HStack(spacing: -6) {
-                    ForEach(Array(name.spec.signature.enumerated()), id: \.offset) { _, hex in
+                HStack(spacing: -7) {
+                    ForEach(Array(name.spec.swatches.enumerated()), id: \.offset) { _, hex in
                         Circle()
                             .fill(Color(hex: hex))
-                            .frame(width: 26, height: 26)
+                            .frame(width: 24, height: 24)
                             .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
                     }
                 }
-                Text(name.label)
-                    .font(.body.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(Theme.text)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name.label)
+                        .font(.body.weight(isSelected ? .semibold : .regular))
+                        .foregroundStyle(Theme.text)
+                    Text(name.spec.detail)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
                 Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)

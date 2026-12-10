@@ -127,15 +127,21 @@ struct OnboardingView: View {
         .accessibilityLabel("Page \(page + 1) of \(count)")
     }
 
+    /// Ten themes: scrolls inside the card.
     private var themePicker: some View {
-        VStack(spacing: 8) {
-            ForEach(Theme.Name.allCases) { name in
-                ThemeOption(name: name, isSelected: theme.choice == name) {
-                    theme.choice = name
-                    Haptics.light()
+        ScrollView {
+            VStack(spacing: 8) {
+                ForEach(Theme.Name.allCases) { name in
+                    ThemeOption(name: name, isSelected: theme.choice == name) {
+                        theme.choice = name
+                        Haptics.light()
+                    }
                 }
             }
+            .padding(.vertical, 2)
         }
+        .frame(maxHeight: 330)
+        .scrollIndicators(.visible)
     }
 
     /// Done or skipped: don't show it again, and ask for notifications if it never did.
