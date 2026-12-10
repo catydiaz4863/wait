@@ -111,6 +111,62 @@ enum Slotting {
         return out
     }
 
+    // MARK: - Options
+
+    /// Up to `count` free starts across `days`: one per day first (so there's a real
+    /// choice), then later on the same days. Goes around everything busy.
+    static func options(
+        minutes: Int, days: [Date], window: Window, among items: [Item], count: Int = 3,
+        except: [Date] = [], now: Date, calendar: Calendar
+    ) -> [Date] {
+        let length = min(max(minutes, 5), 480)
+        var busy = busyTimes(items, calendar: calendar)
+        // Taken (or already offered) starts, padded so the options aren't back to back.
+        func take(_ start: Date) {
+            busy.append(Busy(start: start.addingTimeInterval(-30 * 60),
+                             end: start.addingTimeInterval(TimeInterval(length * 60 + 90 * 60))))
+        }
+        except.forEach(take)
+        var found: [Date] = []
+        for _ in 0..<2 {
+            for day in days where found.count < count {
+                guard let start = firstFree(on: day, window: window, minutes: length, busy: busy, now: now, calendar: calendar)
+                else { continue }
+                found.append(start)
+                take(start)
+            }
+        }
+        return found.sorted()
+    }
+
+    /// Other times a to-do wait. just placed could go, on the days it was looking at.
+    static func alternatives(
+        for original: Item, picked: Date, minutes: Int?, among items: [Item], hours: Window = day,
+        now: Date, calendar: Calendar
+    ) -> [Date] {
+        let (days, window) = searchDays(for: original, hours: hours, now: now, calendar: calendar)
+        return options(minutes: minutes ?? defaultMinutes, days: days, window: window,
+                       among: items.filter { $0.id != original.id }, count: 2, except: [picked],
+                       now: now, calendar: calendar)
+    }
+
+    /// The days (and hours) a to-do without a time could go.
+    static func searchDays(for item: Item, hours: Window, now: Date, calendar: Calendar) -> (days: [Date], window: Window) {
+        let today = calendar.startOfDay(for: now)
+        let week = (0..<searchDays).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        guard item.timePrecision != .none, let span = item.daySpan(in: calendar), span.last >= today else {
+            return (week, hours)
+        }
+        var days: [Date] = []
+        var current = max(span.first, today)
+        while current <= span.last {
+            days.append(current)
+            guard let next = calendar.date(byAdding: .day, value: 1, to: current) else { break }
+            current = next
+        }
+        return (days, item.timePrecision == .partOfDay ? window(for: item.partOfDay) : hours)
+    }
+
     // MARK: - Pieces
 
     struct Busy: Equatable {

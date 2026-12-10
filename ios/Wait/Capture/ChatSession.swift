@@ -136,6 +136,11 @@ final class ChatSession {
             }
             parts.append("(Habits logged: " + lines.joined(separator: "; ") + ".)")
         }
+        if let free = result.freeTimes {
+            let times = free.options.map { $0.formatted(date: .abbreviated, time: .shortened) }
+            parts.append("(The app offered free times" + (free.title.isEmpty ? "" : " for \(free.title)") + ": "
+                         + (times.isEmpty ? "none found" : times.joined(separator: ", ")) + ". Tapping one adds it.)")
+        }
         if !result.scheduleChanges.isEmpty {
             parts.append("(Work/school hours: " + result.scheduleChanges.map(CaptureMapper.scheduleLine).joined(separator: "; ") + ".)")
         }

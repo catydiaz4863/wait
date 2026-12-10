@@ -97,6 +97,10 @@ struct CaptureResult {
     var listChanges: [ListChange] = []
     /// Ids of to-dos wait. picked a time for (I didn't say one). See Slotting.
     var pickedTimes: Set<String> = []
+    /// For those: a couple of other free times, to switch with one tap.
+    var timeOptions: [String: [Date]] = [:]
+    /// "When am I free for groceries?": times to pick from (nothing added until I tap one).
+    var freeTimes: FreeTimes? = nil
     /// Morning plans I asked to be woken up for ("wake me up for the dentist").
     var wakeUps: Set<String> = []
     /// Places from my lists for a vague plan ("Try Sunday in Brooklyn?").
@@ -180,6 +184,7 @@ enum CaptureService {
         var forget: [String] = []
         var habitChecks: [HabitCheckWire] = []
         var scheduleActions: [ScheduleActionWire] = []
+        var findTime: FindTimeWire? = nil
         var discover: DiscoverWire? = nil
     }
 
@@ -255,6 +260,7 @@ enum CaptureService {
         let forget: [String]?
         let habitChecks: [HabitCheckWire]?
         let scheduleActions: [ScheduleActionWire]?
+        let findTime: FindTimeWire?
         let discover: DiscoverWire?
     }
 
@@ -319,7 +325,7 @@ enum CaptureService {
             listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [],
             remember: decoded.remember ?? [], forget: decoded.forget ?? [],
             habitChecks: decoded.habitChecks ?? [], scheduleActions: decoded.scheduleActions ?? [],
-            discover: decoded.discover)
+            findTime: decoded.findTime, discover: decoded.discover)
     }
 }
 
@@ -552,6 +558,7 @@ enum CaptureMapper {
         /// Which item each action is about, by the action's index (for suggestions).
         var itemForAction: [Int: String] = [:]
         var wakeUps = Set<String>()
+        var timeOptions: [String: [Date]] = [:]
 
         for (index, action) in plan.actions.enumerated() {
             if action.type == .create {
@@ -587,9 +594,16 @@ enum CaptureMapper {
             let changedIds = Set(changes.map(\.after.id))
             var around = schedule.filter { !changedIds.contains($0.id) } + changes.map(\.after) + created
             for index in created.indices {
+                let length = minutes[created[index].id].flatMap { $0 > 0 ? $0 : nil }
                 guard let picked = Slotting.scheduled(
-                    created[index], minutes: minutes[created[index].id].flatMap { $0 > 0 ? $0 : nil },
+                    created[index], minutes: length,
                     among: around, hours: hours, now: now, calendar: calendar) else { continue }
+                if let start = picked.startAt {
+                    let others = Slotting.alternatives(
+                        for: created[index], picked: start, minutes: length, among: around, hours: hours,
+                        now: now, calendar: calendar)
+                    if !others.isEmpty { timeOptions[picked.id] = others }
+                }
                 created[index] = picked
                 around.removeAll { $0.id == picked.id }
                 around.append(picked)
@@ -653,7 +667,9 @@ enum CaptureMapper {
             created: created, changes: changes,
             summary: nonEmpty(plan.summary), question: nonEmpty(plan.question),
             answer: nonEmpty(plan.answer), answerItems: answerItems,
-            newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes, wakeUps: wakeUps,
+            newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes,
+            timeOptions: timeOptions, freeTimes: freeTimes(plan.findTime, among: schedule ?? [], hours: hours, now: now, calendar: calendar),
+            wakeUps: wakeUps,
             suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten,
             habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar),
             scheduleChanges: scheduleChanges(plan.scheduleActions, context: schedules, now: now, calendar: calendar),

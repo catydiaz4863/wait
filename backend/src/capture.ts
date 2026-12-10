@@ -129,7 +129,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "findTime", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -215,6 +215,7 @@ const OUTPUT_SCHEMA = {
       items: { type: "string" },
       description: "Work/school hours to add or change, one line each (see Work & school schedules)",
     },
+    findTime: { type: "string", description: "When they ask when they're free for something: one line (see Finding a time), else empty" },
     summary: { type: "string" },
     question: { type: "string" },
     answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
@@ -286,6 +287,7 @@ const CaptureOutput = z.object({
   forget: z.array(z.string()).max(20).default([]),
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
   scheduleActions: z.array(z.string().max(4000)).max(10).default([]),
+  findTime: z.string().max(300).default(""),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -603,7 +605,14 @@ Work & school schedules ("Their work & school hours" in the message)
 - Mention it warmly in summary ("Got your shifts for this week 🏥"). Don't also remember hours as a memory.
 - A plan that lands during their work or school hours is still fine to add; never refuse or question it (the app gives them a heads-up).
 
-question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
+Finding a time ("when am I free?")
+- "When can I do groceries this week?", "when am I free saturday?", "find me time for a 2 hour study session", "cuándo puedo ir al gym mañana?": they want options, not a decision. Set findTime and don't add the thing to actions. The app looks at their schedule and work hours and shows 3 times to tap.
+- findTime: "title | minutes | from | to | part": what it's for (their words, short; empty if they just asked when they're free), about how long in minutes (60 if no idea), the first and last day to look (YYYY-MM-DD; this week = today to Sunday; no day said = today to 6 days from now), and morning, afternoon, evening or empty. "Groceries | 45 | 2026-12-10 | 2026-12-13 | " / " | 60 | 2026-12-12 | 2026-12-12 | evening".
+- answer: one short line to go above the times ("Here are a few times around work:"). Otherwise findTime is "".
+
+question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable), or in this one case:
+- A time that hangs on a routine you don't know ("after the gym", "when I get out of class", "after my kid's practice") and isn't in their work & school hours or in what you know about them: still add it at your best guess, then ask once, short, so you know next time ("When do you usually get out of the gym?"). When they answer, remember it (category routine, "Usually gets out of the gym around 7 PM") and move the item to match. Never ask again about something you know.
+- Never ask about anything else to do with time or importance; the app lets them fix those.`;
 
 // MARK: - Handler
 
@@ -736,6 +745,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     habitChecks: cleanHabitChecks(output.habitChecks, body.habits ?? [], body.now.slice(0, 10)),
     scheduleActions: cleanScheduleActions(
       output.scheduleActions.map(parseScheduleLine).filter((a): a is ScheduleAction => a !== null), body.schedules ?? []),
+    findTime: parseFindTime(output.findTime, body.now.slice(0, 10)),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
@@ -1103,6 +1113,35 @@ function cost(message: Anthropic.Beta.BetaMessage): number {
       (usage.cache_creation_input_tokens ?? 0) * cacheWrite) /
     1_000_000
   );
+}
+
+// MARK: - Finding a time
+
+export type FindTime = { title: string; minutes: number; from: string; to: string; part: "" | "morning" | "afternoon" | "evening" | "night" };
+
+/** "Groceries | 45 | 2026-12-10 | 2026-12-13 | evening" → what the phone looks for. Null if empty or unreadable;
+ *  days are kept between today and two weeks out. */
+export function parseFindTime(line: string, today: string): FindTime | null {
+  const parts = line.split("|").map((part) => part.trim());
+  if (parts.length < 4) return null;
+  const [title, minutes, from, to, part = ""] = parts;
+  if (!DATE.test(from) || !DATE.test(to)) return null;
+  const last = addDays(today, 13);
+  const start = from < today ? today : from > last ? last : from;
+  const end = to < start ? start : to > last ? last : to;
+  const length = Math.round(Number(minutes));
+  return {
+    title: title.slice(0, 120),
+    minutes: Number.isFinite(length) && length >= 5 ? Math.min(length, 480) : 60,
+    from: start,
+    to: end,
+    part: (["morning", "afternoon", "evening", "night"] as const).find((p) => p === part.toLowerCase()) ?? "",
+  };
+}
+
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 // MARK: - Schedules

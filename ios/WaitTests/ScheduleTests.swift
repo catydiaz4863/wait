@@ -193,3 +193,45 @@ final class WorkHeadsUpTests: XCTestCase {
         XCTAssertNil(RealityCheck.duringSchedule(dinner, schedules: [work], calendar: calendar))
     }
 }
+
+final class FreeTimeTests: XCTestCase {
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }()
+    private func at(_ key: String, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Habits.date(fromKey: key, calendar: calendar)!)!
+    }
+
+    func testThreeTimesOnePerDayAroundWork() {
+        // Monday 2026-12-07, 8 AM; work Mon–Wed 9–5.
+        let work = Schedule(name: "Work", week: (2...4).map { .init(weekday: $0, start: 9 * 60, end: 17 * 60) })
+        let busy = Schedules.busyItems([work], from: at("2026-12-07", 0), to: at("2026-12-14", 0), calendar: calendar)
+        let found = CaptureMapper.freeTimes(
+            FindTimeWire(title: "Groceries", minutes: 45, from: "2026-12-07", to: "2026-12-09", part: ""),
+            among: busy, hours: Slotting.day, now: at("2026-12-07", 8), calendar: calendar)
+        XCTAssertEqual(found?.options, [at("2026-12-07", 17), at("2026-12-08", 17), at("2026-12-09", 17)])
+        XCTAssertEqual(found?.title, "Groceries")
+    }
+
+    func testMoreThanOneOnADayWhenThatsAllThereIs() {
+        let found = CaptureMapper.freeTimes(
+            FindTimeWire(title: "", minutes: 60, from: "2026-12-12", to: "2026-12-12", part: "evening"),
+            among: [], hours: Slotting.day, now: at("2026-12-07", 8), calendar: calendar)
+        XCTAssertEqual(found?.options.count, 2)  // 5 PM, then the next gap 90 min after
+        XCTAssertEqual(found?.options.first, at("2026-12-12", 17))
+        XCTAssertNil(CaptureMapper.freeTimes(nil, among: [], hours: Slotting.day, now: Date(), calendar: calendar))
+    }
+
+    func testAPickedTimeComesWithOthers() {
+        var laundry = Item(title: "Laundry")
+        laundry.kind = .task
+        laundry.timePrecision = .day
+        laundry.startAt = Habits.date(fromKey: "2026-12-12", calendar: calendar)
+        let others = Slotting.alternatives(for: laundry, picked: at("2026-12-12", 9), minutes: 60, among: [],
+                                           now: at("2026-12-07", 8), calendar: calendar)
+        XCTAssertEqual(others.count, 2)
+        XCTAssertFalse(others.contains(at("2026-12-12", 9)))
+    }
+}

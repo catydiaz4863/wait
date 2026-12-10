@@ -28,6 +28,10 @@ struct ReplyBubble: View {
     let openLink: (ChatLink) -> Void
 
     @Environment(ItemStore.self) private var store
+    /// "When am I free?": the time I tapped (it's added then).
+    @State private var pickedFree: Date?
+    /// Picked-time to-dos I moved to one of the other times.
+    @State private var switched: [String: Date] = [:]
 
     /// "🏋️ Gym logged for today · 2 of 3 this week"
     private func habitLine(_ change: HabitChange) -> String {
@@ -54,7 +58,7 @@ struct ReplyBubble: View {
                         .font(.body)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if result.isEmpty && result.answer == nil && result.question == nil {
+                } else if result.isEmpty && result.answer == nil && result.question == nil && result.freeTimes == nil {
                     Text("I didn't catch anything to add or change.")
                 }
 
@@ -139,11 +143,16 @@ struct ReplyBubble: View {
                     .strikethrough(undone)
                 }
 
+                if let free = result.freeTimes {
+                    freeTimes(free)
+                }
+
                 if !result.pickedTimes.isEmpty && !undone {
                     Label(Self.pickedLine(result), systemImage: "clock.badge.checkmark")
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
+                    otherTimes
                 }
 
                 if !undone {
@@ -186,6 +195,91 @@ struct ReplyBubble: View {
             }
             .opacity(undone ? 0.55 : 1)
         }
+    }
+
+    /// "When am I free?": up to three times; tapping one adds it there.
+    @ViewBuilder
+    private func freeTimes(_ free: FreeTimes) -> some View {
+        if free.options.isEmpty {
+            Text("I couldn't find a free stretch then. Try other days?")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+        } else if let pickedFree {
+            Label("Added \(free.title.isEmpty ? "it" : free.title) · "
+                  + CaptureMapper.optionLabel(pickedFree, now: Date(), calendar: .current),
+                  systemImage: "checkmark.circle.fill")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.primary)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(free.options, id: \.self) { start in
+                    Button {
+                        store.add(CaptureMapper.item(for: free, at: start))
+                        pickedFree = start
+                        Haptics.success()
+                    } label: {
+                        HStack {
+                            Image(systemName: "clock")
+                            Text(CaptureMapper.optionLabel(start, now: Date(), calendar: .current))
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Text(free.title.isEmpty ? "Add" : "Add \(free.title)")
+                                .font(.footnote)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .foregroundStyle(Theme.onPrimarySoft)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// "Laundry · or: Sat 10:00 AM · Sun 6:00 PM": other free times, one tap to switch.
+    @ViewBuilder
+    private var otherTimes: some View {
+        let picked = (result.created + result.changes.map(\.after)).filter { result.timeOptions[$0.id] != nil }
+        ForEach(picked) { item in
+            let options = result.timeOptions[item.id] ?? []
+            VStack(alignment: .leading, spacing: 6) {
+                Text(picked.count > 1 ? "\(item.title): or" : "Or:")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                HStack(spacing: 8) {
+                    ForEach(options, id: \.self) { start in
+                        let isOn = switched[item.id] == start
+                        Button {
+                            move(item, to: start)
+                        } label: {
+                            Text(CaptureMapper.optionLabel(start, now: Date(), calendar: .current))
+                                .font(.footnote.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(isOn ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Theme.outline))
+                                .foregroundStyle(isOn ? Theme.onPrimary : Theme.text)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isOn)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Moves a picked-time to-do to another of its free times, keeping its length.
+    private func move(_ item: Item, to start: Date) {
+        var moved = current(item)
+        let length = moved.endAt.flatMap { end in moved.startAt.map { end.timeIntervalSince($0) } } ?? 30 * 60
+        moved.startAt = start
+        moved.endAt = start.addingTimeInterval(length)
+        moved.updatedAt = Date()
+        store.update(moved)
+        switched[item.id] = start
+        Haptics.light()
     }
 
     /// For each plan or to-do this reply added or moved: what my lists have for it.

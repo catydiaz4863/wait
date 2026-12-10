@@ -14,6 +14,7 @@ import {
   describeSchedule,
   parseScheduleLine,
   jsonPart,
+  parseFindTime,
   type ScheduleAction,
   type KnownSchedule,
   cleanListActions,
@@ -334,5 +335,16 @@ group("reading the reply", () => {
   it("finds the JSON even inside code fences", () => {
     expect(jsonPart('```json\n{"a": 1}\n```')).toBe('{"a": 1}');
     expect(jsonPart('{"a": {"b": 2}}')).toBe('{"a": {"b": 2}}');
+  });
+});
+
+group("finding a time", () => {
+  it("reads what to look for, kept to the next two weeks", () => {
+    expect(parseFindTime("Groceries | 45 | 2026-12-10 | 2026-12-13 | Evening", "2026-12-10"))
+      .toEqual({ title: "Groceries", minutes: 45, from: "2026-12-10", to: "2026-12-13", part: "evening" });
+    expect(parseFindTime(" | x | 2026-12-01 | 2027-03-01 | ", "2026-12-10"))
+      .toEqual({ title: "", minutes: 60, from: "2026-12-10", to: "2026-12-23", part: "" });
+    expect(parseFindTime("", "2026-12-10")).toBeNull();
+    expect(parseFindTime("Gym | 60 | soon | later", "2026-12-10")).toBeNull();
   });
 });
