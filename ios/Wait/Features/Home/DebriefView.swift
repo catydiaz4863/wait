@@ -104,7 +104,10 @@ struct DebriefView: View {
     @ViewBuilder
     private var today: some View {
         let agenda = Agenda.build(from: store.items, now: Date())
-        if !agenda.doneToday.isEmpty || !agenda.today.isEmpty {
+        // Then what I may have missed (yesterday, musts from the last few days), in
+        // case I forgot: just listed, the talk takes care of it.
+        let missed = Missed.items(store.items, now: Date(), calendar: .current, letGo: Missed.letGoIds())
+        if !agenda.doneToday.isEmpty || !agenda.today.isEmpty || !missed.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(agenda.doneToday.prefix(4)) { item in
                     line(item.title, done: true)
@@ -112,7 +115,18 @@ struct DebriefView: View {
                 ForEach(agenda.today.prefix(6)) { item in
                     line(item.title, done: false)
                 }
+                if !missed.isEmpty {
+                    Text("From before")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                    ForEach(missed.prefix(4)) { item in
+                        line(item.title, done: false)
+                    }
+                }
                 let more = max(0, agenda.doneToday.count - 4) + max(0, agenda.today.count - 6)
+                    + max(0, missed.count - 4)
                 if more > 0 {
                     Text("+\(more) more")
                         .font(.subheadline)

@@ -34,7 +34,11 @@ enum HomeFocus {
         _ items: [Item], skipping: Set<String> = [], now: Date, hours: Slotting.Window, calendar: Calendar
     ) -> PickThree.Pick? {
         // Plans stay in so the time until the next one is still known.
-        let important = items.filter { $0.kind == .plan || isImportant($0, now: now, calendar: calendar) }
+        // Not something from days ago that I let go (yesterday's still counts).
+        let important = items.filter {
+            ($0.kind == .plan || isImportant($0, now: now, calendar: calendar))
+                && !Missed.isLetGo($0, now: now, calendar: calendar)
+        }
         return PickThree.picks(important, time: .auto, energy: .okay, skipping: skipping,
                                now: now, hours: hours, calendar: calendar).first
     }

@@ -35,25 +35,21 @@ final class AgendaTests: XCTestCase {
         XCTAssertEqual(agenda.later.map(\.title), ["First later day"])
     }
 
-    func testOverdueOpenItemsCarryIntoTodayFirst() {
+    func testTodayStaysToday() {
         var lunch = Item.on(9, "Lunch", precision: .exact)
         lunch.startAt = TestClock.date(2026, 12, 9, 12)
         var rent = Item.on(7, "Pay rent")
         rent.importance = .must
+        var essay = Item(title: "Essay")
+        essay.dueAt = TestClock.date(2026, 12, 8, 23, 59)
 
-        let agenda = build([lunch, rent])
+        let agenda = build([lunch, rent, Item.on(7, "Go to the mall"), essay])
 
-        XCTAssertEqual(agenda.today.map(\.title), ["Pay rent", "Lunch"])
+        // Missed things stay on their day, not done; they never fill up today.
+        XCTAssertEqual(agenda.today.map(\.title), ["Lunch"])
+        XCTAssertTrue(agenda.anytime.isEmpty)
+        XCTAssertTrue(agenda.due.isEmpty)
         XCTAssertTrue(rent.isOverdue(now: TestClock.now, calendar: TestClock.calendar))
-    }
-
-    func testMissedNiceToHaveLeavesToday() {
-        let mall = Item.on(7, "Go to the mall")  // nice by default
-
-        let agenda = build([mall])
-
-        XCTAssertTrue(agenda.today.isEmpty)
-        XCTAssertEqual(agenda.anytime.map(\.title), ["Go to the mall"])
     }
 
     func testDoneThisWeekIsRolling() {

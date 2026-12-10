@@ -112,7 +112,8 @@ final class CaptureTests: XCTestCase {
         let soon = Item.on(8, "Soon")
         let undated = Item(title: "Someday")
 
-        let context = CaptureMapper.context(from: [secret, done, gone, later, undated, soon], calendar: calendar)
+        let context = CaptureMapper.context(
+            from: [secret, done, gone, later, undated, soon], calendar: calendar, now: TestClock.now)
         XCTAssertEqual(context.count, 3)
         XCTAssertEqual(context["i1"]?.title, "Soon")
         XCTAssertEqual(context["i2"]?.title, "Later")

@@ -46,12 +46,13 @@ enum Resurfacing {
 
     static func track(for item: Item, now: Date, calendar: Calendar) -> Track {
         guard item.status == .open || item.status == .waiting else { return .none }
-        if let span = item.daySpan(in: calendar) {
-            guard span.last < calendar.startOfDay(for: now) else { return .none }
-            return item.importance == .must ? .overdueMust : .nice
-        }
-        // A deadline still ahead has its own nudges (the evening before, the morning of).
-        if let due = item.dueAt, due > now { return .none }
+        // Dated things never resurface: before their day they're just coming up, and
+        // once it passes they stay on it, not done, with no asks (Missed shows them
+        // once, the day after).
+        if item.daySpan(in: calendar) != nil { return .none }
+        // A deadline has its own nudges (the evening before, the morning of); a passed
+        // one is let go like a passed day.
+        if item.dueAt != nil { return .none }
         if item.kind == .money { return .money }
         if item.kind == .loop || item.status == .waiting { return .waiting }
         return item.importance == .must ? .must : .nice
@@ -80,6 +81,13 @@ enum Resurfacing {
         // moves on to the next one. Repeating musts (rent) wait for me like any must.
         if original.repeatRule != nil, original.importance == .nice, original.status == .open,
            original.isOverdue(now: now, calendar: calendar),
+           let caughtUp = Repeats.caughtUp(original, now: now, calendar: calendar) {
+            return Change(item: caughtUp, event: .rescheduled)
+        }
+        // A repeating must (rent) waits while Missed still shows it, then moves on to
+        // the next one so the next month still comes.
+        if original.repeatRule != nil, original.importance == .must,
+           Missed.isLetGo(original, now: now, calendar: calendar),
            let caughtUp = Repeats.caughtUp(original, now: now, calendar: calendar) {
             return Change(item: caughtUp, event: .rescheduled)
         }

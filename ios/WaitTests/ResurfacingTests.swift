@@ -32,14 +32,13 @@ final class ResurfacingTests: XCTestCase {
         XCTAssertEqual(maintain(clothes).nextCheckAt, slot(9))
     }
 
-    func testMissedDatedNiceToHaveLetsGoOfTheDate() {
+    func testMissedDatedThingsStayOnTheirDayQuietly() {
         let mall = Item.on(7, "Go to the mall")
         let maintained = maintain(mall)
 
-        XCTAssertEqual(maintained.timePrecision, .none)
-        XCTAssertNil(maintained.startAt)
-        XCTAssertEqual(maintained.nextCheckAt, slot(14))
-        XCTAssertEqual(maintained.status, .open)
+        XCTAssertEqual(maintained.startAt, TestClock.day(7))  // still on its day
+        XCTAssertNil(maintained.nextCheckAt)                  // and never asked about
+        XCTAssertEqual(maintained.status, .open)              // not done, not dropped
     }
 
     func testUnansweredAsksSpaceOutThenAFinalAsk() {
@@ -104,13 +103,26 @@ final class ResurfacingTests: XCTestCase {
         XCTAssertEqual(maintain(money).nextCheckAt, slot(15))
     }
 
-    func testOverdueMustGetsAStillOnAfterThreeDays() {
+    func testOverdueMustDoesntNag() {
         var rent = Item.on(5, "Pay rent")
         rent.importance = .must
 
         let maintained = maintain(rent)
-        XCTAssertEqual(maintained.nextCheckAt, slot(9))  // Dec 8 passed → today 12:30
+        XCTAssertNil(maintained.nextCheckAt)
         XCTAssertEqual(maintained.startAt, TestClock.day(5))  // keeps its date
+    }
+
+    func testARepeatingMustMovesOnOnceItsLetGo() {
+        var rent = Item.on(5, "Pay rent")
+        rent.importance = .must
+        rent.repeatRule = RepeatRule(unit: .month)
+        // Dec 5 is 4 days ago: past the 3 days Missed shows a must, so the next one comes.
+        XCTAssertEqual(maintain(rent).startAt, TestClock.date(2027, 1, 5))
+
+        var recent = Item.on(7, "Pay phone bill")
+        recent.importance = .must
+        recent.repeatRule = RepeatRule(unit: .month)
+        XCTAssertEqual(maintain(recent).startAt, TestClock.day(7))  // still shown: waits
     }
 
     // MARK: - Housekeeping
@@ -135,7 +147,7 @@ final class ResurfacingTests: XCTestCase {
         let applied = items.map { item in once.first { $0.item.id == item.id }?.item ?? item }
         let twice = Resurfacing.maintain(items: applied, now: TestClock.now, calendar: calendar)
 
-        XCTAssertEqual(once.count, 2)
+        XCTAssertEqual(once.count, 1)  // only the undated one gets an ask
         XCTAssertTrue(twice.isEmpty)
     }
 }

@@ -175,6 +175,8 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
 
 24. ✅ **Room to think in the chat.** The chat stays quick ("dentist Tuesday at 3" just gets added), but when I'm unsure or thinking out loud ("gym or study?", "help me plan my weekend", "where do I start this week?") wait. talks it through: 2–4 short sentences, at most 2–3 options or one question back, nothing added until I settle, then "Want me to add gym at 6 and study at 8?" with a tap to add. It remembers more of the chat (about 8 turns, older ones shortened) so a back-and-forth holds together. Same AI and daily limit; not a deep brainstorm, just enough to decide.
 
+25. ✅ **Today stays today; missed things don't nag.** Something whose day passed and that I never said happened never piles into Today. The day after, Home shows one folded line, "You may have missed 2 things" (✓ it happened, Today to do it today, swipe or Let it go), and the evening debrief lists them under "From before". Musts show for 3 days, everything else only the day after; then they're let go quietly: still not done, still on their day in the calendar, no notifications or asks. A repeating must (rent) moves on to the next one once it's let go. On Home, today's rows are just the time and the name; one whose time passed shows a small ✓ until I answer.
+
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
 - Share extension (share a screenshot straight to wait.)

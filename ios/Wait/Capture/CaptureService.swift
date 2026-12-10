@@ -513,9 +513,11 @@ enum CaptureMapper {
     /// The items Claude may see and change: open or waiting, not private.
     /// Dated ones first (soonest first), then undated by most recently touched.
     /// Refs are "i1", "i2", … in that order.
-    static func context(from items: [Item], calendar: Calendar) -> [String: Item] {
+    static func context(from items: [Item], calendar: Calendar, now: Date = Date()) -> [String: Item] {
+        // Not old things whose day passed and were let go: they'd crowd out what's coming up.
         let eligible = items.filter {
             $0.deletedAt == nil && ($0.status == .open || $0.status == .waiting) && $0.keepPrivate != true
+                && !Missed.isLetGo($0, now: now, calendar: calendar)
         }
         let dated = eligible.filter { $0.timePrecision != .none && $0.startAt != nil }
             .sorted { $0.sortDate(in: calendar) < $1.sortDate(in: calendar) }

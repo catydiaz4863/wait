@@ -34,11 +34,11 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(briefs.first?.title, "Today · 1 thing")
         XCTAssertTrue(briefs.first?.body.contains("Call landlord") ?? false)
 
-        // A must carries over every day until it's done.
+        // Even a must doesn't carry into later briefs: today stays today.
         var rent = Item.on(10, "Pay rent")
         rent.importance = .must
         let rentBriefs = plan([rent]).filter { $0.kind == .brief }
-        XCTAssertEqual(rentBriefs.map(\.fireDate), (10...15).map { TestClock.date(2026, 12, $0, 8) })
+        XCTAssertEqual(rentBriefs.map(\.fireDate), [TestClock.date(2026, 12, 10, 8)])
     }
 
     func testReminderAndCheckInForExactTimes() {

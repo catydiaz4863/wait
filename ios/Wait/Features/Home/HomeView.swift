@@ -7,6 +7,10 @@ struct HomeView: View {
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
     @State private var showsDone = false
+    /// "You may have missed 2 things" opened.
+    @State private var showsMissed = false
+    /// Let go from the card (kept on the phone).
+    @State private var letGo = Missed.letGoIds()
     /// The Someday pile: things with no time on purpose.
     @State private var showsSomeday = false
     /// What "Find times" just did, shown with Undo until I close it.
@@ -59,6 +63,9 @@ struct HomeView: View {
                 topCard(next: Today.next(store.items, now: now), planning: planning)
 
                 todaySection(agenda, planning: planning)
+
+                missedSection(Missed.items(AreaFilter.apply(store.items, shownArea), now: now,
+                                           calendar: .current, letGo: letGo))
 
                 if !store.habits.isEmpty && (shownArea.isEmpty || shownArea == Item.Area.personal.rawValue) {
                     HabitsSection(now: now)
@@ -668,6 +675,109 @@ struct HomeView: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    // MARK: - Missed
+
+    /// Things from yesterday (musts from the last few days) I never said happened.
+    /// One quiet, folded line; never in Today, never a notification.
+    @ViewBuilder
+    private func missedSection(_ missed: [Item]) -> some View {
+        if !missed.isEmpty {
+            Section {
+                DisclosureGroup(isExpanded: $showsMissed) {
+                    ForEach(missed) { item in
+                        missedRow(item)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button("Let it go") { withAnimation { letItGo(item) } }
+                                    .tint(Theme.secondaryText)
+                            }
+                    }
+                    Button {
+                        withAnimation { missed.forEach(letItGo) }
+                    } label: {
+                        Text(missed.count == 1 ? "Let it go" : "Let them all go")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .buttonStyle(.borderless)
+                } label: {
+                    Text(missed.count == 1 ? "You may have missed 1 thing" : "You may have missed \(missed.count) things")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .listRowBackground(Theme.surface)
+            }
+        }
+    }
+
+    private func missedRow(_ item: Item) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(2)
+                Text(missedDay(item))
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { editorTarget = .edit(item) }
+            Button {
+                withAnimation { store.update(Self.movedToToday(item, now: now, calendar: .current)) }
+                Haptics.light()
+            } label: {
+                Text("Today")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .background(Theme.primarySoft, in: Capsule())
+                    .foregroundStyle(Theme.primary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Do \(item.title) today")
+            Button {
+                withAnimation { store.complete(item) }
+                Haptics.success()
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.subheadline.weight(.bold))
+                    .frame(width: 34, height: 34)
+                    .background(Theme.primary, in: Circle())
+                    .foregroundStyle(Theme.onPrimary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("\(item.title) happened")
+        }
+    }
+
+    /// "Yesterday", "Mon"
+    private func missedDay(_ item: Item) -> String {
+        guard let day = item.startAt ?? item.dueAt else { return "" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide))
+    }
+
+    private func letItGo(_ item: Item) {
+        Missed.letGo(item.id)
+        letGo.insert(item.id)
+    }
+
+    /// "Do it today": on today, any time (its old time already passed).
+    static func movedToToday(_ item: Item, now: Date, calendar: Calendar) -> Item {
+        var moved = item
+        let today = calendar.startOfDay(for: now)
+        if item.daySpan(in: calendar) != nil || item.dueAt == nil {
+            moved.timePrecision = .day
+            moved.startAt = today
+            moved.endAt = nil
+            moved.partOfDay = nil
+        }
+        if item.dueAt != nil {
+            moved.dueAt = calendar.date(bySettingHour: 23, minute: 59, second: 0, of: today)
+        }
+        return moved
     }
 
     // MARK: - wait.'s suggestions, one at a time

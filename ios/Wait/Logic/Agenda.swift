@@ -77,6 +77,10 @@ struct Agenda {
                 break
             }
 
+            // Its day passed: it stays on that day (the calendar), not done. Today never
+            // fills up with it; Home's Missed card shows it the day after.
+            if Missed.isPast(item, now: now, calendar: calendar) { continue }
+
             guard let span = item.daySpan(in: calendar) else {
                 if let dueAt = item.dueAt {
                     if dueAt < tomorrow { agenda.today.append(item) } else { agenda.due.append(item) }
@@ -90,12 +94,8 @@ struct Agenda {
                 continue
             }
 
-            if span.last < today && item.importance == .nice {
-                // A missed nice-to-have doesn't nag in Today; it goes back on the list
-                // (Resurfacing turns it undated on the next wake-up).
-                agenda.anytime.append(item)
-            } else if span.first < tomorrow {
-                // Today, a range that includes today, or overdue.
+            if span.first < tomorrow {
+                // Today, or a range that includes today.
                 agenda.today.append(item)
             } else if span.first < horizon {
                 byDay[span.first, default: []].append(item)
