@@ -111,6 +111,8 @@ struct CaptureResult {
     var forgotten: [Memory] = []
     /// Habit days logged or un-logged ("went to the gym").
     var habitChanges: [HabitChange] = []
+    /// Habits made or changed ("make reading a habit", "I usually go 6–7").
+    var habitEdits: [HabitEdit] = []
     /// Work or school hours added or changed ("my shifts this week are…").
     var scheduleChanges: [ScheduleChange] = []
     /// "Find something new nearby": what to search for, and what the phone found.
@@ -126,7 +128,7 @@ struct CaptureResult {
     var isEmpty: Bool {
         created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty
             && remembered.isEmpty && forgotten.isEmpty && habitChanges.isEmpty
-            && scheduleChanges.isEmpty
+            && scheduleChanges.isEmpty && habitEdits.isEmpty
     }
 }
 
@@ -183,6 +185,7 @@ enum CaptureService {
         var remember: [RememberWire] = []
         var forget: [String] = []
         var habitChecks: [HabitCheckWire] = []
+        var habitActions: [HabitActionWire] = []
         var scheduleActions: [ScheduleActionWire] = []
         var findTime: FindTimeWire? = nil
         var discover: DiscoverWire? = nil
@@ -259,6 +262,7 @@ enum CaptureService {
         let remember: [RememberWire]?
         let forget: [String]?
         let habitChecks: [HabitCheckWire]?
+        let habitActions: [HabitActionWire]?
         let scheduleActions: [ScheduleActionWire]?
         let findTime: FindTimeWire?
         let discover: DiscoverWire?
@@ -324,7 +328,7 @@ enum CaptureService {
             answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],
             listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [],
             remember: decoded.remember ?? [], forget: decoded.forget ?? [],
-            habitChecks: decoded.habitChecks ?? [], scheduleActions: decoded.scheduleActions ?? [],
+            habitChecks: decoded.habitChecks ?? [], habitActions: decoded.habitActions ?? [], scheduleActions: decoded.scheduleActions ?? [],
             findTime: decoded.findTime, discover: decoded.discover)
     }
 }
@@ -672,6 +676,7 @@ enum CaptureMapper {
             wakeUps: wakeUps,
             suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten,
             habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar),
+            habitEdits: habitEdits(plan.habitActions, context: habits, now: now),
             scheduleChanges: scheduleChanges(plan.scheduleActions, context: schedules, now: now, calendar: calendar),
             discover: discover)
     }

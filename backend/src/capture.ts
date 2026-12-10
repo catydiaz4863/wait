@@ -129,7 +129,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "findTime", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "habitActions", "findTime", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -215,6 +215,7 @@ const OUTPUT_SCHEMA = {
       items: { type: "string" },
       description: "Work/school hours to add or change, one line each (see Work & school schedules)",
     },
+    habitActions: { type: "array", items: { type: "string" }, description: "Habits to make or change, one line each (see Habits)" },
     findTime: { type: "string", description: "When they ask when they're free for something: one line (see Finding a time), else empty" },
     summary: { type: "string" },
     question: { type: "string" },
@@ -287,6 +288,7 @@ const CaptureOutput = z.object({
   forget: z.array(z.string()).max(20).default([]),
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
   scheduleActions: z.array(z.string().max(4000)).max(10).default([]),
+  habitActions: z.array(z.string().max(500)).max(10).default([]),
   findTime: z.string().max(300).default(""),
   summary: z.string(),
   question: z.string(),
@@ -353,6 +355,8 @@ const KnownHabit = z.object({
   name: z.string().max(80),
   perWeek: z.number().int().min(1).max(7),
   days: z.array(z.string().regex(DATE)).max(31).default([]),
+  // Optional so an app from before habit details still works: "Mon, Wed, Fri 6 PM – 7 PM · Planet Fitness".
+  usual: z.string().max(200).default(""),
 });
 export type KnownHabit = z.infer<typeof KnownHabit>;
 /** One of their work or school schedules, with its hours for the next two weeks. */
@@ -562,15 +566,23 @@ discover (new places near them, found by the phone)
 - Otherwise query is "", action -1, reason "".
 
 Habits ("Their habits" in the message)
-- Habits are things they're trying to do regularly (gym 3 times a week, water the plants every day). They are not on the schedule.
+- Habits are things they're trying to do regularly and keep count of (gym 3 times a week, read more, water the plants more often). Plans are things that happen once, with someone or somewhere, on a day ("movies with Jenny Friday"). Habits are not on the schedule.
+- Making a habit: "I want to read more", "I need to water my plants more often", "gym 3 times a week", "track my water" → habitActions create. Don't also add it to actions.
+- Not sure if it's a habit or a one-time thing ("go to the gym", "yoga", "call grandma more")? Add nothing and ask, explaining the difference in a few friendly words: "Want this as a habit (something you keep count of, like the gym 3× a week) or a plan (a one-time thing, like movies with Jenny on Friday)?" When they answer, do that.
+- A session of a habit with a time ("gym 5–6 today", "yoga tomorrow at 8") is a plan in actions for that time, titled like the habit. Marking it done logs the habit.
+- habitActions lines, a type then "key=value" parts separated by " | ":
+  - "create | name=Read | emoji=📚 | perWeek=4". name short (Gym, Read, Water the plants); perWeek 1–7 (7 = every day; their words, else a sensible guess: 3 for most things, 7 for daily things); emoji one that fits.
+  - "update | ref=h1 | ..." with only what changes: name=, emoji=, perWeek=, place= (where they usually do it, "Planet Fitness"), time= usual time "18:00-19:00" (or "off" to clear it), days= usual days "mon,wed,fri" (or "off"), calendar=yes or no (show the usual time on their calendar).
+  - The same parts work on create too, when they said them.
+- Usual times and places are optional details, remembered, not booked: they help you understand "after the gym" and plan around it. They show on the calendar only if they ask (calendar=yes).
+- After making a habit, you may ask one short optional follow-up if it would help ("Do you usually go at a certain time or place? Totally optional."). Never more than one, never again once they skip it or tell you.
 - When they say they did one ("went to the gym", "fui al gym", "watered the plants yesterday", "did my stretches this morning"), add a habitChecks check: habitRef = that habit, date = the day they did it (today unless they say otherwise). Days they list ("gym monday and wednesday") are one check each.
 - "I didn't actually go", "undo the gym" → uncheck that day. Days already listed under "done on" don't need another check.
 - Match by meaning, in either language ("gym", "workout", "lifted" → a Gym habit). If it doesn't clearly match one of their habits, don't log anything; never log a habit for something they plan to do later.
 - Never a date in the future, or more than ${HABIT_DAYS_BACK} days ago.
 - If the same thing is also on their schedule today (a "Gym" plan), complete that item too.
-- You can't make habits; if they ask to track something new, say in summary they can add it in the Habits tab.
 - Questions like "how many times did I go to the gym this week?" get answered from "Their habits".
-- Mention it warmly and briefly in summary ("Logged the gym 💪"). Never guilt them about days they missed.
+- Mention it warmly and briefly in summary ("Logged the gym 💪", "Made Read a habit, 4× a week 📚"). Never guilt them about days they missed.
 
 Evening debrief (when the message says "This is their evening debrief")
 - They're talking through their day out loud, usually rambling, half in Spanish, jumping around. It is not a request list. Pull out only what matters for their schedule, habits and what you know about them.
@@ -745,6 +757,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     habitChecks: cleanHabitChecks(output.habitChecks, body.habits ?? [], body.now.slice(0, 10)),
     scheduleActions: cleanScheduleActions(
       output.scheduleActions.map(parseScheduleLine).filter((a): a is ScheduleAction => a !== null), body.schedules ?? []),
+    habitActions: cleanHabitActions(output.habitActions.map(parseHabitLine), body.habits ?? []),
     findTime: parseFindTime(output.findTime, body.now.slice(0, 10)),
     summary: output.summary.trim(),
     question: output.question.trim(),
@@ -879,7 +892,8 @@ export function describeList(list: ExistingList): string {
 export function describeHabit(habit: KnownHabit): string {
   const goal = habit.perWeek >= 7 ? "every day" : `${habit.perWeek}× a week`;
   const days = [...new Set(habit.days)].sort();
-  return `${habit.ref} ${habit.name} (${goal}), done on: ${days.length ? days.join(", ") : "(nothing lately)"}`;
+  const usual = habit.usual ? `, usually ${habit.usual}` : "";
+  return `${habit.ref} ${habit.name} (${goal}${usual}), done on: ${days.length ? days.join(", ") : "(nothing lately)"}`;
 }
 
 /** Keeps checks for real habits on real days from the last 60 days (HABIT_DAYS_BACK) up to today; one per habit and day. */
@@ -1113,6 +1127,70 @@ function cost(message: Anthropic.Beta.BetaMessage): number {
       (usage.cache_creation_input_tokens ?? 0) * cacheWrite) /
     1_000_000
   );
+}
+
+// MARK: - Making and changing habits
+
+export type HabitAction = {
+  type: "create" | "update";
+  habitRef: string;
+  name: string;
+  emoji: string;
+  perWeek: number;  // 0 = keep
+  place: string;
+  time: string;  // "18:00-19:00", "off" to clear, "" to keep
+  days: string[] | null;  // ["mon", "wed"], [] to clear, null to keep
+  calendar: "yes" | "no" | "";
+};
+
+/** "create | name=Read | emoji=📚 | perWeek=4" / "update | ref=h1 | time=18:00-19:00 | days=mon,wed" → a habit change. */
+export function parseHabitLine(line: string): HabitAction | null {
+  const [head, ...rest] = line.split("|").map((part) => part.trim());
+  const type = head?.toLowerCase();
+  if (type !== "create" && type !== "update") return null;
+  const f: Record<string, string> = {};
+  for (const part of rest) {
+    const at = part.indexOf("=");
+    if (at > 0) f[part.slice(0, at).trim().toLowerCase()] = part.slice(at + 1).trim();
+  }
+  const clock = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/.exec(f.time ?? "");
+  const time = f.time?.toLowerCase() === "off" ? "off" : clock ? `${clock[1].padStart(5, "0")}-${clock[2].padStart(5, "0")}` : "";
+  const days = f.days === undefined ? null : f.days.toLowerCase() === "off" ? []
+    : f.days.toLowerCase().split(/[,\s]+/).map((d) => d.slice(0, 3)).filter((d) => (WEEKDAY_CODES as readonly string[]).includes(d));
+  const perWeek = Math.round(Number(f.perweek ?? 0));
+  const calendar = f.calendar?.toLowerCase();
+  return {
+    type,
+    habitRef: f.ref ?? "",
+    name: (f.name ?? "").slice(0, 80),
+    emoji: [...(f.emoji ?? "")].slice(0, 2).join(""),
+    perWeek: Number.isFinite(perWeek) && perWeek >= 1 ? Math.min(perWeek, 7) : 0,
+    place: (f.place ?? "").slice(0, 120),
+    time,
+    days: days && days.length ? [...new Set(days)] : days,
+    calendar: calendar === "yes" || calendar === "no" ? calendar : "",
+  };
+}
+
+/** Creates need a name; updates need a real habit. At most one change per habit. */
+export function cleanHabitActions(actions: (HabitAction | null)[], habits: KnownHabit[]): HabitAction[] {
+  const refs = new Set(habits.map((h) => h.ref));
+  const names = new Set(habits.map((h) => h.name.toLowerCase()));
+  const seen = new Set<string>();
+  const out: HabitAction[] = [];
+  for (const action of actions) {
+    if (!action) continue;
+    if (action.type === "create") {
+      const name = action.name.trim();
+      if (!name || names.has(name.toLowerCase()) || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      out.push({ ...action, name, habitRef: "", perWeek: action.perWeek || 3 });
+    } else if (refs.has(action.habitRef) && !seen.has(action.habitRef)) {
+      seen.add(action.habitRef);
+      out.push(action);
+    }
+  }
+  return out.slice(0, 5);
 }
 
 // MARK: - Finding a time

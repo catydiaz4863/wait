@@ -2,6 +2,7 @@
 // the phone only ever gets consistent items, real refs and sane dates.
 import { describe as group, expect, it } from "vitest";
 import {
+  describeHabit,
   type Action,
   type ExistingItem,
   type ExistingList,
@@ -15,6 +16,8 @@ import {
   parseScheduleLine,
   jsonPart,
   parseFindTime,
+  parseHabitLine,
+  cleanHabitActions,
   type ScheduleAction,
   type KnownSchedule,
   cleanListActions,
@@ -200,7 +203,7 @@ group("cleanListActions", () => {
 });
 
 group("cleanHabitChecks", () => {
-  const habits: KnownHabit[] = [{ ref: "h1", name: "Gym", perWeek: 3, days: [] }];
+  const habits: KnownHabit[] = [{ ref: "h1", name: "Gym", perWeek: 3, days: [], usual: "" }];
 
   it("keeps real habits on real, recent days, once each", () => {
     const out = cleanHabitChecks([
@@ -346,5 +349,31 @@ group("finding a time", () => {
       .toEqual({ title: "", minutes: 60, from: "2026-12-10", to: "2026-12-23", part: "" });
     expect(parseFindTime("", "2026-12-10")).toBeNull();
     expect(parseFindTime("Gym | 60 | soon | later", "2026-12-10")).toBeNull();
+  });
+});
+
+group("making and changing habits", () => {
+  const gym = { ref: "h1", name: "Gym", perWeek: 3, days: [], usual: "" };
+  it("reads creates and updates", () => {
+    expect(parseHabitLine("create | name=Read | emoji=📚 | perWeek=4")).toMatchObject({ type: "create", name: "Read", emoji: "📚", perWeek: 4, days: null, time: "" });
+    expect(parseHabitLine("update | ref=h1 | time=6:00-7:30 | days=Mon, Wednesday, fri | place=Planet Fitness | calendar=yes"))
+      .toMatchObject({ habitRef: "h1", time: "06:00-07:30", days: ["mon", "wed", "fri"], place: "Planet Fitness", calendar: "yes" });
+    expect(parseHabitLine("update | ref=h1 | time=off | days=off")).toMatchObject({ time: "off", days: [] });
+    expect(parseHabitLine("delete | ref=h1")).toBeNull();
+  });
+
+  it("keeps real changes only", () => {
+    const kept = cleanHabitActions([
+      parseHabitLine("create | name=Read"),
+      parseHabitLine("create | name=gym"),  // already a habit
+      parseHabitLine("update | ref=h9 | perWeek=2"),
+      parseHabitLine("update | ref=h1 | perWeek=4"),
+    ], [gym]);
+    expect(kept.map((a) => a.name || a.habitRef)).toEqual(["Read", "h1"]);
+    expect(kept[0].perWeek).toBe(3);
+  });
+
+  it("tells the model the usual time when there is one", () => {
+    expect(describeHabit({ ...gym, usual: "Mon, Wed 6 PM – 7 PM · Planet Fitness" })).toContain("usually Mon, Wed 6 PM");
   });
 });

@@ -43,11 +43,13 @@ extension ItemStore {
     /// How far ahead work hours count when picking free times.
     static let workDaysAhead = 42
 
-    /// My items plus my work and school hours as stand-in plans: what picking a free
-    /// time goes around. The stand-ins are never saved.
+    /// My items plus my work and school hours (and habit times I put on my calendar)
+    /// as stand-in plans: what picking a free time goes around. The stand-ins are never saved.
     func itemsWithWork(now: Date = Date(), calendar: Calendar = .current) -> [Item] {
-        guard !schedules.isEmpty,
+        let shownHabits = habits.contains { $0.onCalendar == true && $0.hasUsualTime }
+        guard !schedules.isEmpty || shownHabits,
               let end = calendar.date(byAdding: .day, value: Self.workDaysAhead, to: now) else { return items }
         return items + Schedules.busyItems(schedules, from: now, to: end, calendar: calendar)
+            + Habits.busyItems(habits, from: now, to: end, calendar: calendar)
     }
 }

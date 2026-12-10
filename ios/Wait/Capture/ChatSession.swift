@@ -130,6 +130,9 @@ final class ChatSession {
         if !result.remembered.isEmpty {
             parts.append("(Remembered: " + result.remembered.map(\.text).joined(separator: "; ") + ".)")
         }
+        if !result.habitEdits.isEmpty {
+            parts.append("(Habits: " + result.habitEdits.map(CaptureMapper.habitEditLine).joined(separator: "; ") + ".)")
+        }
         if !result.habitChanges.isEmpty {
             let lines = result.habitChanges.map { change in
                 "\(change.habit.name) \(change.checked ? "done" : "taken off") \(change.day)"

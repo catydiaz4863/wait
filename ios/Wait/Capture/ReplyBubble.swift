@@ -110,6 +110,27 @@ struct ReplyBubble: View {
                     .strikethrough(undone)
                 }
 
+                if !result.habitEdits.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(result.habitEdits) { edit in
+                            Button { openLink(.habit(edit.after.id)) } label: {
+                                HStack(spacing: 6) {
+                                    Text(CaptureMapper.habitEditLine(edit))
+                                        .multilineTextAlignment(.leading)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2.weight(.semibold))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(undone)
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .strikethrough(undone)
+                }
+
                 if !result.habitChanges.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(result.habitChanges) { change in

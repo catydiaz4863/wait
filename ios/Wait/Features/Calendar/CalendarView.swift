@@ -586,6 +586,7 @@ private struct DayColumnsView: View {
             }
 
             workBands(day.date, width: width)
+            habitBands(day.date, width: width)
 
             // Tap an empty spot: a new plan at that half hour.
             Color.clear
@@ -650,6 +651,37 @@ private struct DayColumnsView: View {
                     .offset(y: top)
                     .allowsHitTesting(false)
                     .accessibilityLabel("\(block.name) hours")
+            }
+        }
+    }
+
+    /// Usual habit times I asked to see ("Show on my calendar"): a soft labeled band,
+    /// not a plan. Always shown when on, since I turned it on myself.
+    @ViewBuilder
+    private func habitBands(_ day: Date, width: CGFloat) -> some View {
+        if let next = calendar.date(byAdding: .day, value: 1, to: day) {
+            ForEach(Array(Habits.usualTimes(store.habits, from: day, to: next, calendar: calendar).enumerated()), id: \.offset) { _, usual in
+                let start = max(usual.start, day), end = min(usual.end, next)
+                let top = CGFloat(start.timeIntervalSince(day) / 3600) * hourHeight
+                let height = CGFloat(end.timeIntervalSince(start) / 3600) * hourHeight
+                Rectangle()
+                    .fill(Theme.complementary.opacity(0.08))
+                    .overlay(alignment: .topLeading) {
+                        if !compact {
+                            Text("\(usual.emoji) \(usual.name)")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                                .padding(.horizontal, 4)
+                                .padding(.top, 2)
+                        }
+                    }
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Theme.complementary.opacity(0.4)).frame(width: 2)
+                    }
+                    .frame(width: width, height: max(height, 0))
+                    .offset(y: top)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Usually \(usual.name)")
             }
         }
     }

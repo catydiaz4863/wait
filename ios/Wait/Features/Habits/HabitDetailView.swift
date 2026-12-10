@@ -68,6 +68,13 @@ struct HabitDetailView: View {
                     Text("\(habit.rhythm), any days")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
+                    let usual = Habits.usualSummary(habit)
+                    if !usual.isEmpty {
+                        Label("Usually \(usual)", systemImage: habit.onCalendar == true ? "calendar" : "clock")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                            .multilineTextAlignment(.center)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)

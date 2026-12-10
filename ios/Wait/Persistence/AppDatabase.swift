@@ -244,6 +244,16 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v16-habit-times") { db in
+            try db.alter(table: "habit") { t in
+                t.add(column: "usualStart", .integer)
+                t.add(column: "usualEnd", .integer)
+                t.add(column: "usualDays", .text)  // JSON
+                t.add(column: "onCalendar", .boolean)
+                t.add(column: "usualPlace", .text)
+            }
+        }
+
         return migrator
     }
 }

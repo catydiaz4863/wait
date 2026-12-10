@@ -100,6 +100,10 @@ final class ItemStore {
             item.completedAt = Date()
             item.nextCheckAt = nil
         }
+        // A session of a habit ("Gym 5–6") counts for the habit, on the day it was.
+        if let habit = Habits.habit(for: item.title, in: habits) {
+            setCheck(habit, on: min(item.startAt ?? Date(), Date()), checked: true)
+        }
     }
 
     func drop(_ item: Item) {
@@ -248,6 +252,9 @@ final class ItemStore {
                 gone.updatedAt = stamp
                 try Self.saveRecord(gone, db)
             }
+            for edit in result.habitEdits {
+                try Self.saveRecord(edit.after, db)
+            }
             for change in result.habitChanges {
                 try Self.setHabitCheck(change.habit, day: change.day, checked: change.checked, at: stamp, db)
             }
@@ -307,6 +314,12 @@ final class ItemStore {
             }
             for change in result.habitChanges {
                 try Self.setHabitCheck(change.habit, day: change.day, checked: !change.checked, at: stamp, db)
+            }
+            for edit in result.habitEdits {
+                var back = edit.before ?? edit.after
+                if edit.before == nil { back.deletedAt = stamp }
+                back.updatedAt = stamp
+                try Self.saveRecord(back, db)
             }
             for change in result.scheduleChanges {
                 var back = change.before ?? change.after

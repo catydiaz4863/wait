@@ -209,3 +209,81 @@ enum Habits {
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }.filter { $0 <= today }
     }
 }
+
+// MARK: - Usual times
+
+extension Habits {
+    /// One usual stretch of a habit on one day.
+    struct Usual: Equatable {
+        var habitId: String
+        var name: String
+        var emoji: String
+        var start: Date
+        var end: Date
+    }
+
+    /// "Mon, Wed, Fri 6 PM – 7 PM · Planet Fitness", "Planet Fitness", "" (nothing set).
+    static func usualSummary(_ habit: Habit) -> String {
+        var parts: [String] = []
+        var when = ""
+        if let days = habit.usualDays, !days.isEmpty, days.count < 7 { when = Schedules.days(days) }
+        if habit.hasUsualTime, let start = habit.usualStart, let end = habit.usualEnd {
+            when += (when.isEmpty ? "" : " ") + Schedules.clock(start, end)
+        }
+        if !when.isEmpty { parts.append(when) }
+        if let place = habit.whereName { parts.append(place) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The usual times of habits I asked to see on my calendar, overlapping [from, to).
+    /// Habits without a usual time, or with "Show on my calendar" off, give none.
+    static func usualTimes(_ habits: [Habit], from: Date, to: Date, calendar: Calendar) -> [Usual] {
+        let shown = habits.filter { $0.deletedAt == nil && $0.onCalendar == true && $0.hasUsualTime }
+        guard to > from, !shown.isEmpty else { return [] }
+        var result: [Usual] = []
+        var day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: from)) ?? from
+        while day < to {
+            let weekday = calendar.component(.weekday, from: day)
+            for habit in shown {
+                guard let startMinutes = habit.usualStart, let endMinutes = habit.usualEnd else { continue }
+                if let days = habit.usualDays, !days.isEmpty, !days.contains(weekday) { continue }
+                let endOffset = endMinutes > startMinutes ? endMinutes : endMinutes + 24 * 60
+                guard let start = calendar.date(byAdding: .minute, value: startMinutes, to: day),
+                      let end = calendar.date(byAdding: .minute, value: endOffset, to: day),
+                      end > from, start < to else { continue }
+                result.append(Usual(habitId: habit.id, name: habit.name, emoji: habit.emoji, start: start, end: end))
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return result.sorted { $0.start < $1.start }
+    }
+
+    /// Those usual times as stand-in plans, so picking free times goes around them. Never saved.
+    static func busyItems(_ habits: [Habit], from: Date, to: Date, calendar: Calendar) -> [Item] {
+        usualTimes(habits, from: from, to: to, calendar: calendar).map { usual in
+            var item = Item(title: usual.name)
+            item.id = "habit-\(usual.habitId)-\(Int(usual.start.timeIntervalSince1970))"
+            item.kind = .plan
+            item.timePrecision = .exact
+            item.startAt = usual.start
+            item.endAt = usual.end
+            return item
+        }
+    }
+
+    /// The habit a finished plan was a session of: "Gym" for "Gym", "Go to the gym",
+    /// "gym with Sam". The longest matching name wins; short names must be whole words.
+    static func habit(for title: String, in habits: [Habit]) -> Habit? {
+        let words = Set(title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+        let lowered = title.lowercased()
+        return habits
+            .filter { $0.deletedAt == nil }
+            .filter { habit in
+                let name = habit.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                guard name.count >= 3 else { return false }
+                return name.contains(" ") ? lowered.contains(name) : words.contains(name)
+            }
+            .max { $0.name.count < $1.name.count }
+    }
+}
