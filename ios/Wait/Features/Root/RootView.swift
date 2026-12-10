@@ -22,7 +22,6 @@ struct RootView: View {
     /// The "hold to talk" hint is up.
     @State private var holdHint: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
 
     /// First the swipe-through, then signing in, then the four questions, then the app.
     var body: some View {

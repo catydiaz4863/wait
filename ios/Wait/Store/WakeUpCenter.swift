@@ -10,7 +10,7 @@ import UserNotifications
 final class WakeUpCenter {
     static let shared = WakeUpCenter()
 
-    private static let savedKey = "wakeUps"
+    nonisolated private static let savedKey = "wakeUps"
     private static let minutesKey = "wakeUpMinutes"
     private static let strictnessKey = "wakeUpStrictness"
     private static let answersKey = "wakeUpAnswers"
