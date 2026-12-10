@@ -173,18 +173,22 @@ struct CaptureView: View {
         let now = Date()
         let hour = Calendar.current.component(.hour, from: now)
         var list: [Starter] = []
+        // Every evening, even after "Not tonight" on Home (the first thing at night).
+        if Debrief.evening(of: now) != nil {
+            let talked = !Debrief.offers(now: now, handled: debriefDay)
+            list.append(Starter(
+                title: talked ? "Anything else from today?" : "How'd today go?",
+                detail: "Talk it through, I'll check things off") {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppRouter.shared.showsDebrief = true }
+            })
+        }
         if !PickThree.candidates(store.items, now: now, calendar: .current).isEmpty {
             let window = PickThree.window(items: store.items, now: now, hours: store.dayHours(now: now), calendar: .current)
             list.append(Starter(
                 title: FocusAsk.question,
                 detail: window.before.map { "One thing that fits before \($0.title)" } ?? "One thing at a time",
                 action: { chat.askFocus() }))
-        }
-        if Debrief.offers(now: now, handled: debriefDay) {
-            list.append(Starter(title: "How'd today go?", detail: "Talk it through, I'll check things off") {
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppRouter.shared.showsDebrief = true }
-            })
         }
         if aiAvailable {
             let ask: (String, String, String) = hour < 12

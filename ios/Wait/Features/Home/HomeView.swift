@@ -47,13 +47,14 @@ struct HomeView: View {
             List {
                 header(agenda)
 
-                topCard(next: Today.next(store.items, now: now), planning: planning)
-
-                todaySection(agenda, planning: planning)
-
+                // At night, talking the day through comes first.
                 if Debrief.offers(now: now, handled: debriefDay) {
                     debriefSection
                 }
+
+                topCard(next: Today.next(store.items, now: now), planning: planning)
+
+                todaySection(agenda, planning: planning)
 
                 if !store.habits.isEmpty && (shownArea.isEmpty || shownArea == Item.Area.personal.rawValue) {
                     HabitsSection(now: now)
@@ -133,7 +134,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("How'd today go?")
                             .font(.body.weight(.semibold))
-                        Text("Talk it through. wait. checks things off and learns what you like.")
+                        Text("Talk it through. wait. checks things off and learns what you like. Not now? Just tell wait. later.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
