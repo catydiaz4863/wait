@@ -1,0 +1,128 @@
+import SwiftUI
+
+/// Where the chat was opened from. wait. uses it as a hint: "eggs" said on Groceries goes
+/// on Groceries, "did yoga" said on Habits checks off yoga.
+enum ChatScreen: Equatable {
+    case home, calendar, lists, habits
+    case list(id: String, name: String)
+
+    /// What the backend gets: the kind, and for a list its ref in this message ("l2").
+    func wire(lists: ListContext) -> CaptureService.ScreenWire? {
+        switch self {
+        case .home: return nil
+        case .calendar: return .init(kind: "calendar", list: nil)
+        case .lists: return .init(kind: "lists", list: nil)
+        case .habits: return .init(kind: "habits", list: nil)
+        case .list(let id, _):
+            guard let ref = lists.lists.first(where: { $0.value.id == id })?.key else { return nil }
+            return .init(kind: "list", list: ref)
+        }
+    }
+}
+
+/// The round wait. button in the middle of the tab bar. Tap: the chat (type, talk or
+/// share a photo). Hold: talk; a bubble shows the words as they come, and letting go
+/// opens the chat with them. Both open half-height over the screen (RootView shows it).
+struct WaitButton: View {
+    let screen: ChatScreen
+
+    @State private var talk = HoldToTalk.shared
+    @State private var pressedAt: Date?
+    @State private var holding = false
+
+    /// How long a press counts as a tap.
+    private let holdAfter: Duration = .milliseconds(280)
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Theme.primary)
+                .frame(width: 56, height: 56)
+                .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                .scaleEffect(holding ? 1.12 : 1)
+            Image(systemName: "waveform")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Theme.onPrimary)
+                .symbolEffect(.variableColor.iterative, isActive: holding)
+        }
+        .animation(.spring(duration: 0.25), value: holding)
+        .overlay(alignment: .bottom) {
+            if holding {
+                bubble
+                    .offset(y: -76)
+                    .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+            }
+        }
+        .contentShape(Circle())
+        .gesture(press)
+        .accessibilityElement()
+        .accessibilityLabel("wait.")
+        .accessibilityHint("Opens the chat. Hold to talk.")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open(.typing) }
+    }
+
+    /// Down: wait a beat; still down then, start listening. Up: a tap, or done talking.
+    private var press: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard pressedAt == nil else { return }
+                let now = Date()
+                pressedAt = now
+                Task {
+                    try? await Task.sleep(for: holdAfter)
+                    guard pressedAt == now else { return }
+                    holding = true
+                    Haptics.light()
+                    if !(await talk.start()) {
+                        holding = false
+                        pressedAt = nil
+                        open(.voice)  // the chat explains what's missing (mic permission)
+                    }
+                }
+            }
+            .onEnded { _ in
+                defer { pressedAt = nil }
+                guard holding else {
+                    open(.typing)
+                    return
+                }
+                holding = false
+                if let file = talk.stop() {
+                    Haptics.light()
+                    open(.recorded(file))
+                }
+            }
+    }
+
+    /// "Listening…", then the words as they come.
+    private var bubble: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 3) {
+                ForEach(0..<5) { bar in
+                    Capsule()
+                        .fill(Theme.primary)
+                        .frame(width: 3, height: 6 + CGFloat(talk.level) * CGFloat([10, 16, 20, 16, 10][bar]))
+                }
+            }
+            .frame(height: 26)
+            .animation(.easeOut(duration: 0.1), value: talk.level)
+            Text(talk.preview.isEmpty ? "Listening… let go when you're done" : talk.preview)
+                .font(.subheadline)
+                .foregroundStyle(talk.preview.isEmpty ? Theme.secondaryText : Theme.text)
+                .lineLimit(4)
+                .truncationMode(.head)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(width: 280, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.border))
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+        .allowsHitTesting(false)
+    }
+
+    private func open(_ start: CaptureView.Start) {
+        AppRouter.shared.capture = CaptureRequest(start: start, screen: screen)
+    }
+}

@@ -4,11 +4,14 @@ import SwiftUI
 struct RootView: View {
     enum Tab: Hashable {
         case home, calendar, lists, habits
+        /// The space in the middle of the tab bar where the wait. button sits.
+        case wait
     }
 
     @Environment(ItemStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .home
+    @State private var lastTab: Tab = .home
     @State private var now = Date()
     @State private var router = AppRouter.shared
     @State private var account = Account.shared
@@ -47,6 +50,10 @@ struct RootView: View {
             CalendarView(now: now)
                 .tabItem { Label("Calendar", systemImage: "calendar") }
                 .tag(Tab.calendar)
+            // Room for the wait. button, drawn over it (below).
+            Color.clear
+                .tabItem { Text(" ") }
+                .tag(Tab.wait)
             ListsView()
                 .tabItem { Label("Lists", systemImage: "list.bullet.rectangle") }
                 .tag(Tab.lists)
@@ -55,6 +62,19 @@ struct RootView: View {
                 .tag(Tab.habits)
         }
         .tint(Theme.activeNavigation)
+        .onChange(of: tab) { old, new in
+            // The space under the button got the tap: stay put and open the chat.
+            if new == .wait {
+                tab = old
+                router.capture = CaptureRequest(start: .typing, screen: chatScreen)
+            } else {
+                lastTab = new
+            }
+        }
+        .overlay(alignment: .bottom) {
+            WaitButton(screen: chatScreen)
+                .padding(.bottom, Self.buttonLift)
+        }
         .overlay(alignment: .top) {
             if store.isTesting {
                 Text("TEST MODE")
@@ -115,6 +135,26 @@ struct RootView: View {
             default:
                 break
             }
+        }
+    }
+}
+
+extension RootView {
+    /// Where the wait. button sits above the bottom edge: the middle of the tab bar.
+    static var buttonLift: CGFloat {
+        if #available(iOS 26, *) { return 4 }
+        return -2
+    }
+
+    /// Where the chat is opened from: the tab, or the list that's open on Lists.
+    var chatScreen: ChatScreen {
+        switch tab {
+        case .home, .wait: return .home
+        case .calendar: return .calendar
+        case .habits: return .habits
+        case .lists:
+            if let list = router.openList { return .list(id: list.id, name: list.name) }
+            return .lists
         }
     }
 }

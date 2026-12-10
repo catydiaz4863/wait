@@ -165,7 +165,6 @@ struct HomeView: View {
             .background(Theme.background)
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) { ChatBar(screen: .home) }
         }
         .task(id: store.items) { refreshInsight() }
         .onChange(of: now) { refreshInsight() }

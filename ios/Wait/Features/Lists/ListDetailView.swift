@@ -117,7 +117,11 @@ struct ListDetailView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .safeAreaInset(edge: .bottom, spacing: 0) { ChatBar(screen: .list(id: list.id, name: list.name)) }
+        // So tapping wait. here knows "eggs" go on this list.
+        .onAppear { AppRouter.shared.openList = .init(id: list.id, name: list.name) }
+        .onDisappear {
+            if AppRouter.shared.openList?.id == list.id { AppRouter.shared.openList = nil }
+        }
         .navigationTitle(list.name)
         .toolbar {
             if list.kind == .places, locationLevel != LocationLevel.off.rawValue {

@@ -12,8 +12,15 @@ final class AppRouter {
     var showsWakeChat = false
     /// "Wake me up ⏰" on the night-before ask: the wake-up it just set, to adjust.
     var wakeSetupItemId: String?
-    /// The chat, opened from the bar on any tab or list (see ChatBar).
+    /// The chat, opened from the wait. button (see WaitButton).
     var capture: CaptureRequest?
+    /// The list on screen, if one is open, so the chat knows "eggs" go on it.
+    var openList: OpenList?
+
+    struct OpenList: Equatable {
+        let id: String
+        let name: String
+    }
 
     nonisolated init() {}
 }

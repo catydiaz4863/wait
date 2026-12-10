@@ -20,14 +20,14 @@ struct FirstLookView: View {
 
     private let pointers = [
         Pointer(title: "Talk to wait. here",
-                text: "Type it, tap 🎙 to say it, or snap a photo. Plans, to-dos, groceries, anything. This is the main thing.",
-                alignment: .bottom, inset: 128, arrow: "arrow.down"),
+                text: "Tap to type, talk or snap a photo. Hold it and just talk. Plans, to-dos, groceries, anything. This is the main thing.",
+                alignment: .bottom, inset: 80, arrow: "arrow.down"),
         Pointer(title: "Your day",
                 text: "What's on today. Tap something for Done, Tomorrow or Drop it, so nothing piles up.",
                 alignment: .top, inset: 150, arrow: "arrow.up"),
         Pointer(title: "Calendar, Lists, Habits",
                 text: "Your week, your lists (groceries, restaurants, gifts), and the things you want to do more.",
-                alignment: .bottom, inset: 58, arrow: "arrow.down"),
+                alignment: .bottom, inset: 80, arrow: "arrow.down"),
         Pointer(title: "You",
                 text: "The person icon up top: what wait. knows about you, how you plan, wake-ups. Change anything, any time.",
                 alignment: .topTrailing, inset: 56, arrow: "arrow.up.right"),

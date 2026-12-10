@@ -5,8 +5,9 @@ import SwiftUI
 /// photo; wait. adds things, changes things, answers questions about my plans,
 /// and shows what it did with an Undo. Follow-ups work ("the work one").
 struct CaptureView: View {
-    /// How I opened it: the bar (type), the mic (record right away) or the photo button.
-    enum Start { case typing, voice, photos }
+    /// How I opened it: tapping wait. (type), the mic (record right away), the photo
+    /// button, or holding wait. and talking (that recording, to write down and send).
+    enum Start { case typing, voice, photos, recorded(URL) }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -342,6 +343,8 @@ struct CaptureView: View {
             Task { await startListening() }
         case .photos where imagesAvailable:
             showsPhotos = true
+        case .recorded(let file):
+            Task { await heard(file) }
         default:
             focused = true
         }
@@ -430,6 +433,17 @@ struct CaptureView: View {
             return
         }
         Haptics.light()
+        await heard(file)
+    }
+
+    /// Writes a recording down and sends it, unless I was mid-message or it looks
+    /// private (then it goes in the box for me to check).
+    private func heard(_ file: URL) async {
+        guard voiceAvailable else {
+            try? FileManager.default.removeItem(at: file)
+            focused = true
+            return
+        }
         stage = .hearing
         do {
             let heard = try await TranscribeService.transcribe(file)
