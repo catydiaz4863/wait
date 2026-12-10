@@ -12,7 +12,7 @@ enum Visits {
     static let idPrefix = "visit."
 
     struct Nudge: Equatable {
-        enum Kind: String, CaseIterable { case habit, store }
+        enum Kind: String, CaseIterable { case habit, store, task }
 
         let kind: Kind
         let after: TimeInterval
@@ -20,13 +20,16 @@ enum Visits {
         let body: String
         /// For `.habit`: which habit "Log it" logs.
         let habitId: String?
+        /// For `.task` with one thing to do here: Done / Not now act on it.
+        var itemId: String? = nil
 
         func id(for place: MyPlace) -> String { "\(Visits.idPrefix)\(place.id).\(kind.rawValue)" }
     }
 
     /// On arriving: what to say if I'm still here a little later.
     static func arrival(
-        at place: MyPlace, habits: [Habit], loggedToday: Set<String>, lists: [ItemList], entries: [ListEntry]
+        at place: MyPlace, habits: [Habit], loggedToday: Set<String>, lists: [ItemList], entries: [ListEntry],
+        items: [Item] = [], now: Date = Date(), calendar: Calendar = .current
     ) -> [Nudge] {
         var nudges: [Nudge] = []
         if place.mode == .ask, let habit = habit(for: place, in: habits), !loggedToday.contains(habit.id) {
@@ -37,7 +40,18 @@ enum Visits {
                 habitId: habit.id))
         }
         let toBuy = shopping(at: place, lists: lists, entries: entries)
-        if !toBuy.isEmpty {
+        // Things to do here ("pick up curbside at HEB"): a reminder, never checked off for
+        // me (I might be here for something else). The list rides along in the same one.
+        let here = tasks(at: place, items: items, now: now, calendar: calendar)
+        if !here.isEmpty {
+            var body = here.prefix(3).map(\.title).joined(separator: " · ")
+            if here.count > 3 { body += " +\(here.count - 3)" }
+            if !toBuy.isEmpty { body += "\nYour list: " + PlanLinks.summary(toBuy, shown: 3) }
+            nudges.append(Nudge(
+                kind: .task, after: storeStay,
+                title: "\(toBuy.isEmpty ? "📍" : "🛒") At \(storeName(for: place, lists: lists))",
+                body: body, habitId: nil, itemId: here.count == 1 ? here[0].id : nil))
+        } else if !toBuy.isEmpty {
             nudges.append(Nudge(
                 kind: .store, after: storeStay,
                 title: "🛒 At \(storeName(for: place, lists: lists))",
@@ -45,6 +59,28 @@ enum Visits {
                 habitId: nil))
         }
         return nudges
+    }
+
+    /// Open to-dos and plans tied to this place, for today or with no day (not ones for later).
+    static func tasks(at place: MyPlace, items: [Item], now: Date, calendar: Calendar) -> [Item] {
+        let endOfToday = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        return items.filter { item in
+            guard item.deletedAt == nil, item.status == .open || item.status == .waiting,
+                  item.kind == .task || item.kind == .plan else { return false }
+            if let start = item.startAt, start >= endOfToday { return false }
+            return isAt(place, item: item)
+        }
+    }
+
+    /// The item's place is this one: within about 150 m, or the same name.
+    static func isAt(_ place: MyPlace, item: Item) -> Bool {
+        if let spot = item.place {
+            let dLat = (spot.latitude - place.place.latitude) * 111_000
+            let dLon = (spot.longitude - place.place.longitude) * 111_000 * cos(place.place.latitude * .pi / 180)
+            if (dLat * dLat + dLon * dLon).squareRoot() < 150 { return true }
+        }
+        let names = [item.place?.name, item.location].compactMap { $0 }
+        return names.contains { matches(place, store: $0) }
     }
 
     /// On leaving: the habit to log for me, when the place logs on its own, I stayed

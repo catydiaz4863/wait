@@ -77,7 +77,7 @@ final class PlaceWatcher: NSObject {
         let store = ItemStore.shared
         let nudges = Visits.arrival(
             at: place, habits: store.habits, loggedToday: loggedToday(store, now: now),
-            lists: store.lists, entries: store.entries)
+            lists: store.lists, entries: store.entries, items: store.items, now: now)
         for nudge in nudges {
             let content = UNMutableNotificationContent()
             content.title = nudge.title
@@ -88,6 +88,12 @@ final class PlaceWatcher: NSObject {
             if let habitId = nudge.habitId {
                 info["habitId"] = habitId
                 content.categoryIdentifier = NotificationCategory.atHabit.rawValue
+            }
+            if let itemId = nudge.itemId {
+                // Done · Not now · Drop it, handled like any item's notification.
+                info["source"] = "item"
+                info["itemID"] = itemId
+                content.categoryIdentifier = NotificationCategory.resurface.rawValue
             }
             content.userInfo = info
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: nudge.after, repeats: false)

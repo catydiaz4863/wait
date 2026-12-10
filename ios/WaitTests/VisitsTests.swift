@@ -67,6 +67,41 @@ final class VisitsTests: XCTestCase {
                                      entries: [entry("Conditioner", at: "Target")]).isEmpty)
     }
 
+    func testATaskHereRemindsAndNeverChecksItself() {
+        let heb = MyPlace(name: "HEB", emoji: "🛒", place: spot)
+        var pickup = Item(title: "Pick up curbside order")
+        pickup.location = "HEB"
+        pickup.startAt = TestClock.date(2026, 12, 10, 9)
+        pickup.timePrecision = .exact
+        var later = Item(title: "Return the cooler")
+        later.location = "HEB"
+        later.startAt = TestClock.date(2026, 12, 20, 9)
+        later.timePrecision = .exact
+        let elsewhere = Item(title: "Call mom")
+        let now = TestClock.date(2026, 12, 10, 12)
+
+        let nudges = Visits.arrival(at: heb, habits: [], loggedToday: [], lists: [], entries: [],
+                                    items: [pickup, later, elsewhere], now: now, calendar: TestClock.calendar)
+        XCTAssertEqual(nudges.count, 1)
+        XCTAssertEqual(nudges.first?.kind, .task)
+        XCTAssertEqual(nudges.first?.title, "📍 At HEB")
+        XCTAssertEqual(nudges.first?.body, "Pick up curbside order")
+        XCTAssertEqual(nudges.first?.itemId, pickup.id)  // Done / Not now act on it
+    }
+
+    func testATaskAtTheStoreBringsTheListAlong() {
+        var heb = MyPlace(name: "HEB", emoji: "🛒", place: spot)
+        heb.store = "HEB"
+        var pickup = Item(title: "Pick up curbside order")
+        pickup.place = Place(name: "H-E-B", address: "", latitude: 30.2601, longitude: -87.7401)
+        let nudges = Visits.arrival(at: heb, habits: [], loggedToday: [], lists: [groceries],
+                                    entries: [entry("Eggs", at: "HEB")], items: [pickup],
+                                    now: TestClock.date(2026, 12, 10, 12), calendar: TestClock.calendar)
+        XCTAssertEqual(nudges.map(\.kind), [.task])
+        XCTAssertEqual(nudges.first?.title, "🛒 At HEB")
+        XCTAssertEqual(nudges.first?.body, "Pick up curbside order\nYour list: Eggs")
+    }
+
     func testMyPlacesAreKeptOnThePhone() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "VisitsTests"))
         defaults.removePersistentDomain(forName: "VisitsTests")

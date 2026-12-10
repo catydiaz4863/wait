@@ -54,13 +54,24 @@ struct ScheduleRowView: View {
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
+                if waitsForAnswer {
+                    Text("Did it happen? Tap to say.")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                }
                 LinkLines(lines: links)
             }
             Spacer(minLength: 0)
         }
         .fixedSize(horizontal: false, vertical: true)  // the line matches the text's height
         .padding(.vertical, 4)
-        .opacity(isPast ? 0.45 : 1)
+        // A past plan fades; a to-do whose time passed doesn't (it isn't done just
+        // because its time went by), it asks instead.
+        .opacity(isPast && !waitsForAnswer ? 0.45 : 1)
+    }
+
+    private var waitsForAnswer: Bool {
+        isPast && item.kind != .plan && item.status == .open
     }
 
     private var detail: String? {
