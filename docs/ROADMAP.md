@@ -168,6 +168,7 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
    - **In the chat:** after a plan or list mentions a place, a "📍 Tag Target?" button on the reply.
    - **In the editors:** after picking a place, a "Remind me when I'm here" switch.
    - The same pattern for other hidden features (hold to talk, wake-ups, screenshots of schedules, pinch in the calendar), so the app teaches itself without anyone explaining it.
+   - **A soft nudge when someone seems stuck.** If Home sits untouched for about 30 seconds (no taps or scrolls), a small, low-opacity hint fades in above the wait. button for a few seconds, then fades out on its own: "Hold to talk through your day" (morning: "Hold to plan your day"; busy day: "Too much? Hold and tell me"; night: "Hold to talk about today"). Never lingers, never blocks a tap, not while the tour or a sheet is up. At most once a day, and it stops for good once the person has used hold-to-talk a few times (they know). Respects Reduce Motion.
 
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
