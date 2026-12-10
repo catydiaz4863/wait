@@ -20,6 +20,8 @@ struct ScheduleRowView: View {
     var links: [String] = []
     /// Already over: faded, above the now line.
     var isPast = false
+    /// Its time passed and it's still open: one tap says it happened.
+    var onDone: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -55,23 +57,35 @@ struct ScheduleRowView: View {
                         .foregroundStyle(Theme.secondaryText)
                 }
                 if waitsForAnswer {
-                    Text("Did it happen? Tap to say.")
+                    Text(onDone == nil ? "Did it happen? Tap to say." : "Did it happen?")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.primary)
                 }
                 LinkLines(lines: links)
             }
             Spacer(minLength: 0)
+            if waitsForAnswer, let onDone {
+                Button(action: onDone) {
+                    Label("Done", systemImage: "checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Theme.primary, in: Capsule())
+                        .foregroundStyle(Theme.onPrimary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Mark \(item.title) done")
+            }
         }
         .fixedSize(horizontal: false, vertical: true)  // the line matches the text's height
         .padding(.vertical, 4)
-        // A past plan fades; a to-do whose time passed doesn't (it isn't done just
-        // because its time went by), it asks instead.
+        // Nothing is done just because its time went by: a plan or to-do that's still
+        // open stays plain and asks instead. Only what's finished fades.
         .opacity(isPast && !waitsForAnswer ? 0.45 : 1)
     }
 
     private var waitsForAnswer: Bool {
-        isPast && item.kind != .plan && item.status == .open
+        isPast && (item.status == .open || item.status == .waiting)
     }
 
     private var detail: String? {

@@ -581,13 +581,19 @@ struct HomeView: View {
 
     // MARK: - Today
 
+    /// Not done, dropped or moved on: still waiting for me to say it happened.
+    static func stillOpen(_ item: Item) -> Bool {
+        item.status == .open || item.status == .waiting
+    }
+
     /// Today's plans and to-dos. Folded to the first few unless I plan by the hour.
     private func todaySection(_ agenda: Agenda, planning: SetupAnswers.Planning) -> some View {
         let timeline = Today.timeline(agenda.todaySchedule, now: now, calendar: .current)
         let folds = planning != .byTheHour && !showsAllToday
-        // Folded: what's still ahead (what's over is under "done" or faded anyway).
+        // Folded: what's still ahead, plus anything whose time passed but that I
+        // haven't said happened (slept through the 7:00 pickup and went at 10).
         let ahead = timeline.filter { row in
-            if case .item(_, let past) = row { return !past }
+            if case .item(let item, let past) = row { return !past || Self.stillOpen(item) }
             return false
         }
         let shownTimeline = folds ? Array(ahead.prefix(HomeFocus.todayRows)) : timeline
@@ -608,7 +614,9 @@ struct HomeView: View {
                 case .now:
                     NowLine(now: now)
                 case .item(let item, let past):
-                    ScheduleRowView(item: item, now: now, links: past ? [] : links(for: item), isPast: past)
+                    ScheduleRowView(
+                        item: item, now: now, links: past ? [] : links(for: item), isPast: past,
+                        onDone: past && Self.stillOpen(item) ? { ItemRowActions.toggleDone(item, store: store) } : nil)
                         .itemRowActions(item, store: store) { editorTarget = .edit(item) }
                 }
             }
