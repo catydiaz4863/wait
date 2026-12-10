@@ -83,3 +83,113 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(Schedules.days([1, 7]), "Sat, Sun")  // Monday first
     }
 }
+
+final class CaptureScheduleTests: XCTestCase {
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }()
+    private var now: Date { Habits.date(fromKey: "2026-12-07", calendar: calendar)! }
+
+    private func wire(
+        _ type: ScheduleActionWire.Kind, ref: String = "", kind: String = "weekly",
+        week: [ScheduleActionWire.Day] = [], shifts: [ScheduleActionWire.Shift] = [], offDays: [String] = []
+    ) -> ScheduleActionWire {
+        ScheduleActionWire(type: type, scheduleRef: ref, name: "Hospital", area: "work", kind: kind,
+                           week: week, rotation: nil, shifts: shifts, offDays: offDays)
+    }
+
+    func testSendsTheNextTwoWeeksOfHours() {
+        let work = Schedule(name: "Work", week: [.init(weekday: 2, start: 9 * 60, end: 17 * 60)])
+        let context = ScheduleContext.build([work], now: now, calendar: calendar)
+        XCTAssertEqual(context.wire.first?.ref, "s1")
+        XCTAssertEqual(context.wire.first?.days.count, 14)
+        XCTAssertEqual(context.wire.first?.days.first, KnownSchedule.Day(date: "2026-12-07", hours: ["09:00-17:00"]))
+        XCTAssertEqual(context.wire.first?.days[1].hours, [])
+    }
+
+    func testCreatesAWeeklySchedule() {
+        let changes = CaptureMapper.scheduleChanges(
+            [wire(.create, week: [.init(day: "mon", start: "09:00", end: "17:00"), .init(day: "fri", start: "9", end: "5")])],
+            context: ScheduleContext(), now: now, calendar: calendar)
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertNil(changes[0].before)
+        XCTAssertEqual(changes[0].after.week, [.init(weekday: 2, start: 9 * 60, end: 17 * 60)])
+        XCTAssertEqual(CaptureMapper.scheduleChanges([wire(.create)], context: ScheduleContext(), now: now, calendar: calendar).count, 0)
+    }
+
+    func testShiftsAndDaysOffGoOnTheRightSchedule() {
+        let hospital = Schedule(name: "Hospital", kind: .changing)
+        let context = ScheduleContext.build([hospital], now: now, calendar: calendar)
+        let changes = CaptureMapper.scheduleChanges([
+            wire(.shifts, ref: "s1", shifts: [.init(date: "2026-12-08", start: "19:00", end: "07:00"),
+                                              .init(date: "2026-02-30", start: "07:00", end: "19:00")]),
+            wire(.shifts, ref: "s1", offDays: ["2026-12-24"]),
+            wire(.shifts, ref: "s9", offDays: ["2026-12-25"]),
+        ], context: context, now: now, calendar: calendar)
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(changes[0].before, hospital)
+        XCTAssertEqual(changes[0].after.shifts, [.init(day: "2026-12-08", start: 19 * 60, end: 7 * 60)])
+        XCTAssertEqual(changes[0].after.offDays, ["2026-12-24"])
+        XCTAssertEqual(CaptureMapper.scheduleLine(changes[0]), "Hospital: 1 shift, 1 day off")
+    }
+}
+
+final class ShiftHeadsUpTests: XCTestCase {
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }()
+    private func day(_ key: String) -> Date { Habits.date(fromKey: key, calendar: calendar)! }
+
+    func testMorningWhenThereIsTimeElseTheEveningBefore() {
+        let hospital = Schedule(name: "Hospital", kind: .changing, shifts: [
+            .init(day: "2026-12-08", start: 11 * 60, end: 23 * 60),  // brief at 8 is 3 h before: morning
+            .init(day: "2026-12-09", start: 7 * 60, end: 19 * 60),   // starts before the brief: evening before
+        ])
+        let rules = NotificationRules()
+        let notes = NotificationPlanner.shiftHeadsUps([hospital], today: day("2026-12-07"), rules: rules, calendar: calendar)
+        XCTAssertEqual(notes.count, 2)
+        XCTAssertEqual(notes[0].title, "You're working today")
+        XCTAssertEqual(notes[0].fireDate, calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day("2026-12-08")))
+        XCTAssertEqual(notes[1].title, "You're working tomorrow")
+        XCTAssertEqual(notes[1].fireDate, calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day("2026-12-08")))
+        XCTAssertTrue(notes[1].body.hasPrefix("Hospital · "))
+    }
+
+    func testSameEveryWeekGetsNoReminder() {
+        let work = Schedule(name: "Work", week: (2...6).map { .init(weekday: $0, start: 9 * 60, end: 17 * 60) })
+        XCTAssertTrue(NotificationPlanner.shiftHeadsUps([work], today: day("2026-12-07"), rules: NotificationRules(), calendar: calendar).isEmpty)
+    }
+}
+
+final class WorkHeadsUpTests: XCTestCase {
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }()
+
+    func testAPlanDuringWorkGetsAHeadsUpButWorkThingsDoNot() {
+        let monday = Habits.date(fromKey: "2026-12-07", calendar: calendar)!
+        let work = Schedule(name: "Work", week: [.init(weekday: 2, start: 9 * 60, end: 17 * 60)])
+        var brunch = Item(title: "Brunch")
+        brunch.kind = .plan
+        brunch.timePrecision = .exact
+        brunch.startAt = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: monday)
+        let notes = RealityCheck.notes(for: [brunch], among: [], hours: Slotting.day, schedules: [work],
+                                       planning: .byTheHour, now: monday, calendar: calendar)
+        XCTAssertEqual(notes.first?.kind, .duringWork)
+        XCTAssertTrue(notes.first?.text.contains("Still want") ?? false)
+
+        var standup = brunch
+        standup.area = .work
+        XCTAssertNil(RealityCheck.duringSchedule(standup, schedules: [work], calendar: calendar))
+
+        var dinner = brunch
+        dinner.startAt = calendar.date(bySettingHour: 19, minute: 0, second: 0, of: monday)
+        XCTAssertNil(RealityCheck.duringSchedule(dinner, schedules: [work], calendar: calendar))
+    }
+}

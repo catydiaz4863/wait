@@ -10,6 +10,10 @@ import {
   cleanActionsWithIndex,
   cleanDiscover,
   cleanHabitChecks,
+  cleanScheduleActions,
+  describeSchedule,
+  type ScheduleAction,
+  type KnownSchedule,
   cleanListActions,
   cleanMemories,
   cleanRepeats,
@@ -263,5 +267,43 @@ group("where the chat was opened", () => {
     expect(parseCaptureRequest(base).screen).toBeUndefined();
     expect(parseCaptureRequest({ ...base, screen: { kind: "settings" } }).screen).toBeUndefined();
     expect(parseCaptureRequest({ ...base, screen: { kind: "habits" } }).screen).toEqual({ kind: "habits" });
+  });
+});
+
+group("work and school schedules", () => {
+  const hospital: KnownSchedule = {
+    ref: "s1", name: "Hospital", area: "work", kind: "changing", summary: "",
+    days: [{ date: "2026-12-10", hours: ["07:00-19:00"] }, { date: "2026-12-11", hours: [] }],
+  };
+  const noRotation = { on: 0, off: 0, unit: "days", startDay: "", start: "", end: "" } as const;
+  const action = (over: Partial<ScheduleAction>): ScheduleAction => ({
+    type: "create", scheduleRef: "", name: "Work", area: "work", kind: "weekly",
+    week: [], rotation: { ...noRotation }, shifts: [], offDays: [], ...over,
+  });
+
+  it("shows their hours for the coming days", () => {
+    const text = describeSchedule(hospital);
+    expect(text).toContain("s1 Hospital (work, changes week to week)");
+    expect(text).toContain("Thu 12-10 07:00-19:00; Fri 12-11 off");
+  });
+
+  it("is optional for older apps", () => {
+    const base = { text: "hi", now: "2026-12-10T10:00:00-05:00", timeZone: "America/New_York", items: [] };
+    expect(parseCaptureRequest(base).schedules).toEqual([]);
+    expect(parseCaptureRequest({ ...base, schedules: [hospital] }).schedules?.[0].name).toBe("Hospital");
+  });
+
+  it("keeps real hours and drops what can't be applied", () => {
+    const kept = cleanScheduleActions([
+      action({ week: [{ day: "mon", start: "09:00", end: "17:00" }, { day: "tue", start: "9am", end: "17:00" }] }),
+      action({ week: [] }),
+      action({ kind: "rotation", rotation: { on: 3, off: 3, unit: "months", startDay: "2026-12-01", start: "07:00", end: "19:00" } }),
+      action({ type: "shifts", scheduleRef: "s1", shifts: [{ date: "2026-12-12", start: "19:00", end: "07:00" }], offDays: ["2026-12-24", "soon"] }),
+      action({ type: "shifts", scheduleRef: "s9", shifts: [{ date: "2026-12-12", start: "07:00", end: "15:00" }] }),
+    ], [hospital]);
+    expect(kept).toHaveLength(3);
+    expect(kept[0].week).toEqual([{ day: "mon", start: "09:00", end: "17:00" }]);
+    expect(kept[1].rotation.on).toBe(3);
+    expect(kept[2].offDays).toEqual(["2026-12-24"]);
   });
 });

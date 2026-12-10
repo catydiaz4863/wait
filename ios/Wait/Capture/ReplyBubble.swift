@@ -127,6 +127,18 @@ struct ReplyBubble: View {
                     .strikethrough(undone)
                 }
 
+                if !result.scheduleChanges.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(result.scheduleChanges) { change in
+                            Label(CaptureMapper.scheduleLine(change), systemImage: "briefcase")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .strikethrough(undone)
+                }
+
                 if !result.pickedTimes.isEmpty && !undone {
                     Label(Self.pickedLine(result), systemImage: "clock.badge.checkmark")
                         .font(.footnote)

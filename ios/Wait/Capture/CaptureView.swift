@@ -377,19 +377,20 @@ struct CaptureView: View {
         let lists = ListContext.build(lists: store.lists, entries: store.entries)
         let memories = MemoryContext.build(store.memories)
         let habits = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: Date(), calendar: .current)
+        let schedules = ScheduleContext.build(store.schedules, now: Date(), calendar: .current)
         do {
             // Map links become the place's name and address for the AI; the exact spot
             // goes onto what it makes.
             let linked = await CaptureMapper.resolvingMapLinks(in: message.text)
             let plan = try await CaptureService.plan(
                 linked.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
-                memories: memories, habits: habits, screen: screen)
+                memories: memories, habits: habits, schedules: schedules, screen: screen)
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             var result = CaptureMapper.result(
                 of: plan, context: latest, lists: lists, existingLists: store.lists,
-                schedule: store.items, hours: store.dayHours(), memories: memories,
-                learns: ItemStore.learnsFromChats, habits: habits, now: Date(), calendar: .current)
+                schedule: store.itemsWithWork(), hours: store.dayHours(), memories: memories,
+                learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, now: Date(), calendar: .current)
             CaptureMapper.attach(linked.places, to: &result)
             store.applyCapture(result)
             // "Wake me up for this": set with the usual time (an hour before); details show it.

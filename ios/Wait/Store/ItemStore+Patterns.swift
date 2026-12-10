@@ -47,6 +47,7 @@ extension ItemStore {
         let moves = moveCounts(now: now, calendar: calendar).filter { movedIds.contains($0.key) }
         let current = touched.map { item in items.first { $0.id == item.id } ?? item }
         return RealityCheck.notes(for: current, among: items, moves: moves, hours: dayHours(now: now),
+                                  schedules: schedules, planning: SetupAnswers.current().planning,
                                   now: now, calendar: calendar)
     }
 

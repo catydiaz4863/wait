@@ -124,3 +124,20 @@ enum Schedules {
         return sorted.map { dayLetters[$0 - 1] }.joined(separator: ", ")
     }
 }
+
+extension Schedules {
+    /// Work and school stretches as stand-in plans, so picking free times (Slotting,
+    /// work sessions) goes around them. Never saved.
+    static func busyItems(_ schedules: [Schedule], from: Date, to: Date, calendar: Calendar) -> [Item] {
+        blocks(schedules, from: from, to: to, calendar: calendar).map { block in
+            var item = Item(title: block.name)
+            item.id = "schedule-\(block.scheduleId)-\(Int(block.start.timeIntervalSince1970))"
+            item.kind = .plan
+            item.firmness = .locked
+            item.timePrecision = .exact
+            item.startAt = block.start
+            item.endAt = block.end
+            return item
+        }
+    }
+}

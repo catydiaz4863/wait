@@ -585,6 +585,8 @@ private struct DayColumnsView: View {
                 }
             }
 
+            workBands(day.date, width: width)
+
             // Tap an empty spot: a new plan at that half hour.
             Color.clear
                 .contentShape(Rectangle())
@@ -614,6 +616,40 @@ private struct DayColumnsView: View {
                 .frame(width: width)
                 .offset(y: CGFloat(minute) / 60 * hourHeight - 4)
                 .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// Work and school hours behind the plans: a labeled band for by-the-hour
+    /// planners, a faint one in between, nothing for messy ones.
+    @ViewBuilder
+    private func workBands(_ day: Date, width: CGFloat) -> some View {
+        let planning = SetupAnswers.current().planning
+        if planning != .messy, !store.schedules.isEmpty,
+           let next = calendar.date(byAdding: .day, value: 1, to: day) {
+            let strong = planning == .byTheHour
+            ForEach(Array(Schedules.blocks(store.schedules, from: day, to: next, calendar: calendar).enumerated()), id: \.offset) { _, block in
+                let start = max(block.start, day), end = min(block.end, next)
+                let top = CGFloat(start.timeIntervalSince(day) / 3600) * hourHeight
+                let height = CGFloat(end.timeIntervalSince(start) / 3600) * hourHeight
+                Rectangle()
+                    .fill(Theme.secondaryText.opacity(strong ? 0.12 : 0.06))
+                    .overlay(alignment: .topLeading) {
+                        if strong && !compact {
+                            Text(block.name)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                                .padding(.horizontal, 4)
+                                .padding(.top, 2)
+                        }
+                    }
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Theme.secondaryText.opacity(strong ? 0.35 : 0.15)).frame(width: 2)
+                    }
+                    .frame(width: width, height: max(height, 0))
+                    .offset(y: top)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("\(block.name) hours")
             }
         }
     }

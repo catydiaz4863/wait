@@ -251,6 +251,9 @@ final class ItemStore {
             for change in result.habitChanges {
                 try Self.setHabitCheck(change.habit, day: change.day, checked: change.checked, at: stamp, db)
             }
+            for change in result.scheduleChanges {
+                try Self.saveRecord(change.after, db)
+            }
         }
     }
 
@@ -305,6 +308,12 @@ final class ItemStore {
             for change in result.habitChanges {
                 try Self.setHabitCheck(change.habit, day: change.day, checked: !change.checked, at: stamp, db)
             }
+            for change in result.scheduleChanges {
+                var back = change.before ?? change.after
+                if change.before == nil { back.deletedAt = stamp }
+                back.updatedAt = stamp
+                try Self.saveRecord(back, db)
+            }
         }
     }
 
@@ -330,7 +339,7 @@ final class ItemStore {
     @discardableResult
     func pickTimes(now: Date = Date()) -> CaptureResult {
         let todo = needingTimes.map { (item: $0, minutes: Int?.none) }
-        let picked = Slotting.scheduleAll(todo, among: items, hours: dayHours(now: now), now: now, calendar: calendar)
+        let picked = Slotting.scheduleAll(todo, among: itemsWithWork(now: now, calendar: calendar), hours: dayHours(now: now), now: now, calendar: calendar)
         let changes = picked.compactMap { after -> CaptureChange? in
             guard let before = items.first(where: { $0.id == after.id }) else { return nil }
             var stamped = after

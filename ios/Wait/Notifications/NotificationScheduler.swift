@@ -17,7 +17,7 @@ final class NotificationScheduler {
         }
         let plan = NotificationPlanner.plan(
             items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories,
-            wakeUps: WakeUpCenter.itemIds())
+            wakeUps: WakeUpCenter.itemIds(), schedules: store.schedules)
         let plannedIDs = Set(plan.map(\.id))
         let openItemIDs = Set(items.filter { $0.status == .open || $0.status == .waiting }.map(\.id))
         let prefix = NotificationPlanner.idPrefix
@@ -69,7 +69,7 @@ final class NotificationScheduler {
                 .lazy
                 .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
                 .first
-        case .due, .reminder, .checkIn: preview = nil
+        case .due, .reminder, .checkIn, .shift: preview = nil
         }
         let planned = preview ?? PlannedNotification(
             id: "", kind: kind, fireDate: now,

@@ -9,6 +9,7 @@
 //          lists?: [ExistingList],           // my lists (groceries, restaurants to try…) with refs
 //          memories?: [{ ref: "m3", text, category }],  // what wait. knows about me
 //          habits?: [{ ref: "h1", name, perWeek, days: ["2026-12-08"] }],  // habits + days done lately
+//          schedules?: [{ ref: "s1", name, area, kind, summary, days: [{ date, hours: ["07:00-19:00"] }] }],  // work & school hours
 //          mode?: "chat" | "debrief",   // debrief: the evening "tell me about your day"
 //          screen?: { kind: "home" | "calendar" | "lists" | "list" | "habits", list?: "l1" } }  // where the chat was opened
 //   (out also has listActions: [ListAction]: add to / check off / remove from / love (been + loved) a list entry)
@@ -60,6 +61,10 @@ const MAX_EXISTING = 80;
 const MAX_HABITS = 20;
 const HABIT_DAYS_BACK = 60; // how far back the chat can log a habit
 const HABIT_CHECK_TYPES = ["check", "uncheck"] as const;
+const MAX_SCHEDULES = 10;
+const SCHEDULE_ACTION_TYPES = ["create", "update", "shifts"] as const;
+const SCHEDULE_KINDS = ["weekly", "changing", "rotation"] as const;
+const ROTATION_UNITS = ["days", "weeks", "months"] as const;
 
 // $ per million tokens: [input, output, cache read, cache write].
 const PRICES: Record<string, [number, number, number, number]> = {
@@ -124,7 +129,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "summary", "question", "answer", "answerRefs"],
+  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "summary", "question", "answer", "answerRefs"],
   properties: {
     actions: {
       type: "array",
@@ -206,6 +211,64 @@ const OUTPUT_SCHEMA = {
         },
       },
     },
+    scheduleActions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["type", "scheduleRef", "name", "area", "kind", "week", "rotation", "shifts", "offDays"],
+        properties: {
+          type: { type: "string", enum: SCHEDULE_ACTION_TYPES },
+          scheduleRef: { type: "string", description: "The schedule's ref (s1) for update/shifts; empty for create" },
+          name: { type: "string", description: "\"Work\", \"Hospital\", \"Classes\"; empty to keep it" },
+          area: { type: "string", enum: ["work", "school"] },
+          kind: { type: "string", enum: SCHEDULE_KINDS },
+          week: {
+            type: "array",
+            description: "Weekly hours, one per day (same every week); empty to keep them",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["day", "start", "end"],
+              properties: {
+                day: { type: "string", enum: WEEKDAY_CODES },
+                start: { type: "string", description: "HH:MM" },
+                end: { type: "string", description: "HH:MM (before start = past midnight)" },
+              },
+            },
+          },
+          rotation: {
+            type: "object",
+            additionalProperties: false,
+            required: ["on", "off", "unit", "startDay", "start", "end"],
+            description: "For rotation only; on 0 otherwise",
+            properties: {
+              on: { type: "integer" },
+              off: { type: "integer" },
+              unit: { type: "string", enum: ROTATION_UNITS },
+              startDay: { type: "string", description: "First day of a stretch on, YYYY-MM-DD" },
+              start: { type: "string", description: "HH:MM" },
+              end: { type: "string", description: "HH:MM" },
+            },
+          },
+          shifts: {
+            type: "array",
+            description: "Dated hours (changing schedules, or one-off changes)",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["date", "start", "end"],
+              properties: {
+                date: { type: "string", description: "YYYY-MM-DD" },
+                start: { type: "string", description: "HH:MM" },
+                end: { type: "string", description: "HH:MM" },
+              },
+            },
+          },
+          offDays: { type: "array", items: { type: "string" }, description: "Dates off from the usual, YYYY-MM-DD" },
+        },
+      },
+    },
     summary: { type: "string" },
     question: { type: "string" },
     answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
@@ -274,6 +337,7 @@ const CaptureOutput = z.object({
   remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES) })).max(10).default([]),
   forget: z.array(z.string()).max(20).default([]),
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
+  scheduleActions: z.array(z.lazy(() => ScheduleAction)).max(10).default([]),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -341,6 +405,30 @@ const KnownHabit = z.object({
   days: z.array(z.string().regex(DATE)).max(31).default([]),
 });
 export type KnownHabit = z.infer<typeof KnownHabit>;
+/** One of their work or school schedules, with its hours for the next two weeks. */
+const KnownSchedule = z.object({
+  ref: z.string().regex(/^s\d{1,2}$/),
+  name: z.string().max(80),
+  area: z.enum(["work", "school"]).default("work"),
+  kind: z.enum(SCHEDULE_KINDS),
+  summary: z.string().max(200).default(""),
+  days: z.array(z.object({ date: z.string().regex(DATE), hours: z.array(z.string().max(20)).max(4) })).max(21).default([]),
+});
+export type KnownSchedule = z.infer<typeof KnownSchedule>;
+
+const ScheduleAction = z.object({
+  type: z.enum(SCHEDULE_ACTION_TYPES),
+  scheduleRef: z.string(),
+  name: z.string().max(80),
+  area: z.enum(["work", "school"]),
+  kind: z.enum(SCHEDULE_KINDS),
+  week: z.array(z.object({ day: z.enum(WEEKDAY_CODES), start: z.string(), end: z.string() })).max(14),
+  rotation: z.object({ on: z.number().int(), off: z.number().int(), unit: z.enum(ROTATION_UNITS), startDay: z.string(), start: z.string(), end: z.string() }),
+  shifts: z.array(z.object({ date: z.string(), start: z.string(), end: z.string() })).max(62),
+  offDays: z.array(z.string()).max(62),
+});
+export type ScheduleAction = z.infer<typeof ScheduleAction>;
+
 export type HabitCheck = { type: (typeof HABIT_CHECK_TYPES)[number]; habitRef: string; date: string };
 
 // MARK: - Prompt
@@ -511,6 +599,18 @@ repeats (things that happen again and again)
 - Updates, completes and drops copy the item's repeats like every other field. "skip therapy this week" / "no trash this week" = drop (the next one still comes). "I stopped going to therapy", "cancelled Spotify", "no more X" = drop with repeats.unit "" (that ends it). "move therapy to wednesdays" = update with the new day and weekdays.
 - Their schedule shows only the next one of each repeating thing ("repeats every Tue").
 
+Work & school schedules ("Their work & school hours" in the message)
+- Their hours, never plans: they don't go in actions. Each has its hours for the next two weeks.
+- Time words: "after work", "after school", "on my lunch", "before my shift", "on my day off" mean the hours from those schedules on that day ("after work" on a day they work 9–5 → 5:30 PM or "evening"; "on my next day off" → the next day with no hours). If they have no schedule for it, guess sensibly (after work → evening) and don't ask.
+- When they tell you their hours ("I work mon-fri 9 to 5", "my shifts this week are tue wed sat 7a-7p", "I'm off on the 24th", "I do 3 months on, 3 off") or share a screenshot of a work or school schedule, add scheduleActions:
+  - create: a new schedule. kind weekly (same every week; fill week), changing (different every week; fill shifts with each dated shift), or rotation (on/off stretches; fill rotation, startDay = the first day of a stretch on they mentioned, or today if they're on now). Name it what they call it ("Hospital", "Work", "Classes"); area school for classes, else work.
+  - update: change an existing one (scheduleRef). Copy name, area and kind; fill only what changes (week to replace the weekly hours, rotation to replace the rotation); leave the rest empty.
+  - shifts: dated shifts and days off for an existing one (scheduleRef), e.g. this week's shifts from a screenshot, "I picked up a shift Saturday 7 to 3", "I'm off Friday". If they have no schedule yet, use create with kind changing instead.
+  - Unused parts: week [], shifts [], offDays [], rotation with on 0 (unit "days", startDay "", start "", end "").
+- Only when they clearly told you hours. Read screenshots carefully: only their own shifts, real dates.
+- Mention it warmly in summary ("Got your shifts for this week 🏥"). Don't also remember hours as a memory.
+- A plan that lands during their work or school hours is still fine to add; never refuse or question it (the app gives them a heads-up).
+
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable). Never ask about time or importance; the app lets them fix those.`;
 
 // MARK: - Handler
@@ -527,6 +627,7 @@ type CaptureRequest = {
   lists?: ExistingList[];
   memories?: KnownMemory[];
   habits?: KnownHabit[];
+  schedules?: KnownSchedule[];
   /** "debrief": the evening talk-through (see "Evening debrief" in the prompt). */
   mode?: "chat" | "debrief";
   /** Where the chat was opened from, so "eggs" on Groceries goes on Groceries. */
@@ -629,6 +730,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     discover: cleanDiscover(output.discover, cleaned),
     ...cleanMemories(output.remember, output.forget, body.memories ?? []),
     habitChecks: cleanHabitChecks(output.habitChecks, body.habits ?? [], body.now.slice(0, 10)),
+    scheduleActions: cleanScheduleActions(output.scheduleActions, body.schedules ?? []),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
@@ -641,10 +743,11 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
 
 export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists, memories, habits, mode = "chat", screen } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists, memories, habits, schedules, mode = "chat", screen } = raw as Record<string, unknown>;
   if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
+  const mySchedules = z.array(KnownSchedule).max(MAX_SCHEDULES).parse(schedules ?? []);
   const myLists = z.array(ExistingList).max(MAX_LISTS).parse(lists ?? []);
   if (myLists.reduce((sum, list) => sum + list.entries.length, 0) > MAX_LIST_ENTRIES) throw new Error("too many list entries");
   const turns = z
@@ -664,7 +767,7 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
   // An app from before screens sends none; an unknown one is ignored rather than refused.
   const where = Screen.safeParse(screen);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, mode, screen: where.success ? where.data : undefined };
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -679,7 +782,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], mode = "chat", screen }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -688,6 +791,7 @@ export function userMessage({ text, now, timeZone, items, images = [], history =
   const myLists = lists.length ? lists.map(describeList).join("\n") : "(none yet)";
   const knowledge = memories.length ? memories.map((m) => `${m.ref} ${m.text}`).join("\n") : "(nothing yet)";
   const myHabits = habits.length ? habits.map(describeHabit).join("\n") : "(none)";
+  const hours = schedules.length ? schedules.map(describeSchedule).join("\n") : "(none set)";
   const earlier = history.length
     ? `Earlier in this chat (already handled; never redo it, only use it to understand what they mean now):\n${history
         .map((turn) => `They: ${turn.said || "(an image)"}\nYou: ${turn.replied}`)
@@ -706,6 +810,9 @@ ${knowledge}
 
 Their habits:
 ${myHabits}
+
+Their work & school hours:
+${hours}
 
 ${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
 <text>
@@ -980,4 +1087,45 @@ function cost(message: Anthropic.Beta.BetaMessage): number {
       (usage.cache_creation_input_tokens ?? 0) * cacheWrite) /
     1_000_000
   );
+}
+
+// MARK: - Schedules
+
+/** "s1 Hospital (work, changes week to week: …)\n  Tue 12-08 07:00-19:00, Wed 12-09 off …" */
+export function describeSchedule(schedule: KnownSchedule): string {
+  const head = `${schedule.ref} ${schedule.name} (${schedule.area}, ${schedule.kind === "weekly" ? "same every week" : schedule.kind === "changing" ? "changes week to week" : "rotation"}${schedule.summary ? `: ${schedule.summary}` : ""})`;
+  if (!schedule.days.length) return head;
+  const days = schedule.days.map((day) => {
+    const [y, m, d] = day.date.split("-").map(Number);
+    const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()].slice(0, 3);
+    return `${weekday} ${day.date.slice(5)} ${day.hours.length ? day.hours.join(", ") : "off"}`;
+  });
+  return `${head}\n  next two weeks: ${days.join("; ")}`;
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Drops what can't be applied: unknown refs, bad times and dates, empty creates. */
+export function cleanScheduleActions(actions: ScheduleAction[], schedules: KnownSchedule[]): ScheduleAction[] {
+  const known = new Set(schedules.map((s) => s.ref));
+  const result: ScheduleAction[] = [];
+  for (const action of actions) {
+    const week = action.week.filter((w) => HHMM.test(w.start) && HHMM.test(w.end) && w.start !== w.end);
+    const shifts = action.shifts.filter((s) => DATE.test(s.date) && HHMM.test(s.start) && HHMM.test(s.end) && s.start !== s.end);
+    const offDays = [...new Set(action.offDays.filter((d) => DATE.test(d)))];
+    const r = action.rotation;
+    const rotationOk = r.on > 0 && r.on <= 60 && r.off >= 0 && r.off <= 60 && DATE.test(r.startDay) && HHMM.test(r.start) && HHMM.test(r.end);
+    const rotation = rotationOk ? r : { on: 0, off: 0, unit: "days" as const, startDay: "", start: "", end: "" };
+    const cleaned = { ...action, name: action.name.trim(), week, shifts, offDays, rotation };
+    if (action.type === "create") {
+      const hasHours = action.kind === "weekly" ? week.length > 0 : action.kind === "rotation" ? rotationOk : shifts.length > 0;
+      if (!hasHours) continue;
+      result.push({ ...cleaned, scheduleRef: "" });
+    } else {
+      if (!known.has(action.scheduleRef)) continue;
+      if (!week.length && !rotationOk && !shifts.length && !offDays.length && !cleaned.name) continue;
+      result.push(cleaned);
+    }
+  }
+  return result;
 }

@@ -74,7 +74,7 @@ enum NotificationCategory: String {
 
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, due, reminder, checkIn, resurface
+        case brief, sweep, due, reminder, checkIn, resurface, shift
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -100,7 +100,8 @@ enum NotificationPlanner {
         lists: [ItemList] = [],
         entries: [ListEntry] = [],
         memories: [Memory] = [],
-        wakeUps: Set<String> = []
+        wakeUps: Set<String> = [],
+        schedules: [Schedule] = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -118,6 +119,8 @@ enum NotificationPlanner {
                 planned.append(sweep)
             }
         }
+
+        planned += shiftHeadsUps(schedules, today: today, rules: rules, calendar: calendar)
 
         for item in items where item.status == .open || item.status == .waiting {
             guard item.timePrecision == .exact, let start = item.startAt else { continue }
@@ -253,6 +256,41 @@ enum NotificationPlanner {
                 }
                 .sorted { $0.fireDate < $1.fireDate }
                 .prefix(rules.maxPending))
+    }
+
+    // MARK: - Work days
+
+    /// "You're working today · Hospital 7 AM – 7 PM" for hours that change (shifts,
+    /// rotations, a one-off change): at the morning brief if that's at least an hour
+    /// before it starts, else the evening before. Same-every-week hours need no reminder.
+    static func shiftHeadsUps(
+        _ schedules: [Schedule], today: Date, rules: NotificationRules, calendar: Calendar
+    ) -> [PlannedNotification] {
+        var out: [PlannedNotification] = []
+        for offset in 0...rules.daysAhead {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            let key = dayKey(day, calendar: calendar)
+            for schedule in schedules where schedule.deletedAt == nil {
+                let changed = schedule.shifts.contains { $0.day == key }
+                guard schedule.kind != .weekly || changed,
+                      let hours = Schedules.hours(schedule, on: day, calendar: calendar).min(by: { $0.start < $1.start }),
+                      let start = calendar.date(byAdding: .minute, value: hours.start, to: day),
+                      let briefAt = calendar.date(bySettingHour: rules.briefHour, minute: rules.briefMinute, second: 0, of: day),
+                      let eveningBefore = calendar.date(byAdding: .day, value: -1, to: day)
+                          .flatMap({ calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: $0) })
+                else { continue }
+                let inMorning = briefAt <= start.addingTimeInterval(-60 * 60)
+                let when = inMorning ? "today" : "tomorrow"
+                out.append(PlannedNotification(
+                    id: "\(idPrefix)shift.\(schedule.id).\(key)",
+                    kind: .shift,
+                    fireDate: inMorning ? briefAt : eveningBefore,
+                    title: schedule.area == .school ? "School \(when)" : "You're working \(when)",
+                    body: "\(schedule.name) · \(Schedules.clock(hours.start, hours.end))",
+                    itemID: nil))
+            }
+        }
+        return out
     }
 
     // MARK: - Brief & sweep

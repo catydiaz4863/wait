@@ -118,13 +118,14 @@ Built in three slices, each installed on the phone before the next:
 Found while Angel tested the first TestFlight build. Build these as one batch: the schedule feeds the rest.
 
 1. ✅ **"General" → "Personal", plus "All".** General reads as "everything". Area filters become All / Personal / Work / School.
-2. **Schedules for school and work (optional).** In setup, after picking School or Work: "Set up schedule now" or "Later" (then in Profile). Three kinds:
+2. ✅ **Schedules for school and work (optional).** In setup, after picking School or Work: "Set up schedule now" or "Later" (then in Profile). Three kinds:
    - **Set:** e.g. Mon–Fri 9–5, weekends off.
    - **Changes week to week:** shifts, several jobs; add hours as they come, e.g. by telling the chat "I work Tue 2–10, Thu 9–5 this week".
    - **Rotation:** e.g. 3 months on / 3 off, or 4 days on / 3 off; set once, repeats.
-3. **Understand time words from the schedule.** "Remind me after school" → a real time (3:30 PM). Same for "after work", "before my shift".
+   - Built: as many as you want, in You → Work & school hours, the setup step, or a one-time Home card. Presets (Mon–Fri, weekends, every day) or pick days; per-day hours; dated shifts and days off. Tell the chat or send it a screenshot and it adds them. No holidays, and no "are you working today?" question: changing shifts and rotations get "You're working today · 7 AM – 7 PM" at the morning brief, or the evening before when the shift starts earlier than that.
+3. ✅ **Understand time words from the schedule.** "Remind me after school" → a real time (3:30 PM). Same for "after work", "before my shift".
 4. **Follow-up questions only when it's unclear.** "After the gym" with no known gym time → "When do you usually get out of the gym?" The answer goes into What wait. knows about you, so it never asks twice. Clear requests never get a question.
-5. **Overlaps are a heads-up, never a blocker.** Brunch at 11 during work → "Heads up: that's during work. Still on?" One tap and it's on anyway (I work from home, take brunch, make up the time later).
+5. ✅ **Overlaps are a heads-up, never a blocker.** Brunch at 11 during work → "Heads up: that's during work. Still on?" One tap and it's on anyway (I work from home, take brunch, make up the time later). Built: the chat reply says it (with Undo); the editor asks "You have Work then. Add it anyway?" (by the hour and in between; messy just gets the note). Picking free times goes around work hours.
 6. **How firm things are follows "How do you plan?"** Habits stay off the schedule unless the person asks. When they do:
 
    | | 🗓 By the hour | ⚖️ In between | 🌊 Messy |
@@ -132,6 +133,8 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
    | Habit on the schedule (opt-in) | A set time (gym 6 PM daily) | A rough window ("evening") | "Sometime today": going counts |
    | Something overlaps | Clear heads-up: "That's your gym time, move it?" | Soft heads-up | Nothing |
    | Work / school hours | Blocks; overlaps flagged | A gentle note | Only to understand "after work" |
+
+   Work and school hours: built (calendar bands for by the hour, faint for in between, hidden for messy). Habits on the schedule: not yet.
 
    Nothing is ever a hard block, even by the hour. Structured people get structure; messy people never get scolded.
 

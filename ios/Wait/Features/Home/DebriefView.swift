@@ -325,14 +325,15 @@ struct DebriefView: View {
         let lists = ListContext.build(lists: store.lists, entries: store.entries)
         let memories = MemoryContext.build(store.memories)
         let habits = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: Date(), calendar: .current)
+        let schedules = ScheduleContext.build(store.schedules, now: Date(), calendar: .current)
         do {
             let plan = try await CaptureService.plan(
-                text, context: context, lists: lists, memories: memories, habits: habits, mode: .debrief)
+                text, context: context, lists: lists, memories: memories, habits: habits, schedules: schedules, mode: .debrief)
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             let result = CaptureMapper.result(
                 of: plan, context: latest, lists: lists, existingLists: store.lists,
-                schedule: store.items, hours: store.dayHours(), memories: memories,
-                learns: ItemStore.learnsFromChats, habits: habits, now: Date(), calendar: .current)
+                schedule: store.itemsWithWork(), hours: store.dayHours(), memories: memories,
+                learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, now: Date(), calendar: .current)
             store.applyCapture(result, detail: "debrief")
             draft = ""
             Debrief.markHandled()

@@ -8,7 +8,7 @@ enum RealityCheck {
     struct Note: Identifiable, Equatable {
         enum Kind: Int, Comparable {
             // Most useful first.
-            case overlap, duringTrip, keepsMoving, packedDay
+            case overlap, duringWork, duringTrip, keepsMoving, packedDay
 
             static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
         }
@@ -21,6 +21,7 @@ enum RealityCheck {
         var systemImage: String {
             switch kind {
             case .overlap: return "rectangle.on.rectangle"
+            case .duringWork: return "briefcase"
             case .duringTrip: return "airplane"
             case .keepsMoving: return "arrow.triangle.2.circlepath"
             case .packedDay: return "calendar.badge.exclamationmark"
@@ -37,8 +38,12 @@ enum RealityCheck {
     /// Notes about `changed` (what I just added or moved), checked against everything else.
     /// `moves`: how many times I've moved each item (see Patterns.moveCounts); only
     /// pass it for things I just moved.
+    /// `schedules`: my work and school hours; a plan landing on them gets a heads-up,
+    /// worded by how I plan (`planning`).
     static func notes(for changed: [Item], among items: [Item], moves: [String: Int] = [:],
-                      hours: Slotting.Window, now: Date, calendar: Calendar) -> [Note] {
+                      hours: Slotting.Window, schedules: [Schedule] = [],
+                      planning: SetupAnswers.Planning = .inBetween,
+                      now: Date, calendar: Calendar) -> [Note] {
         let live = changed.filter(isLive)
         let changedIds = Set(live.map(\.id))
         let others = items.filter { isLive($0) && !changedIds.contains($0.id) }
@@ -57,6 +62,16 @@ enum RealityCheck {
                         text: "\(quoted(item.title)) overlaps \(quoted(other.title)) "
                             + "(\(clock(theirs.start, calendar))–\(clock(theirs.end, calendar)))."))
                 }
+            }
+
+            // During work or school hours.
+            if let block = duringSchedule(item, schedules: schedules, calendar: calendar) {
+                let hours = "\(clock(block.start, calendar)) – \(clock(block.end, calendar))"
+                notes.append(Note(
+                    id: "work-\(item.id)-\(block.scheduleId)", kind: .duringWork,
+                    text: planning == .messy
+                        ? "\(quoted(item.title)) is during \(block.name) (\(hours))."
+                        : "Heads up: you have \(block.name) then (\(hours)). Still want \(quoted(item.title)) then?"))
             }
 
             // During a trip (or any plan spanning days).
@@ -113,6 +128,16 @@ enum RealityCheck {
             return Note(id: id, kind: .packedDay, text: "\(name) already has \(onDay.count) things on it.")
         }
         return nil
+    }
+
+    /// The work or school stretch a timed thing lands on, if any. Things that are
+    /// themselves for that work or school (a shift meeting) don't count.
+    static func duringSchedule(_ item: Item, schedules: [Schedule], calendar: Calendar) -> Schedules.Block? {
+        guard !schedules.isEmpty, item.kind != .recurring, let span = interval(item, calendar: calendar) else { return nil }
+        let blocks = Schedules.blocks(schedules, from: span.start, to: span.end, calendar: calendar)
+        return blocks.first { block in
+            block.area != item.area && block.start < span.end && span.start < block.end
+        }
     }
 
     // MARK: - Helpers

@@ -121,6 +121,9 @@ final class ChatSession {
             }
             parts.append("(Habits logged: " + lines.joined(separator: "; ") + ".)")
         }
+        if !result.scheduleChanges.isEmpty {
+            parts.append("(Work/school hours: " + result.scheduleChanges.map(CaptureMapper.scheduleLine).joined(separator: "; ") + ".)")
+        }
         if !result.forgotten.isEmpty {
             parts.append("(Forgot: " + result.forgotten.map(\.text).joined(separator: "; ") + ".)")
         }

@@ -11,7 +11,7 @@ extension ItemStore {
         let stale = items.filter {
             $0.sessionFor == deadline.id && $0.status == .open && ($0.startAt ?? now) >= now
         }
-        let schedule = items.filter { item in !stale.contains { $0.id == item.id } }
+        let schedule = itemsWithWork(now: now, calendar: calendar).filter { item in !stale.contains { $0.id == item.id } }
         let booked = Deadlines.sessions(
             for: deadline, count: count, minutes: minutes, among: schedule,
             hours: dayHours(now: now), now: now, calendar: calendar)

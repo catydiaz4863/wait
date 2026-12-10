@@ -55,6 +55,14 @@ struct ItemEditorView: View {
     @State private var touched: Set<Field> = []
     /// "You've moved it 3 times…" before saving a new day or time.
     @State private var moveAsk: MoveAgainAsk?
+    /// "You have Work then. Add it anyway?" (not for messy planners: the note is enough).
+    @State private var workAsk: WorkAsk?
+
+    struct WorkAsk: Identifiable {
+        let id = UUID()
+        let item: Item
+        let block: Schedules.Block
+    }
     /// Opening something I have shows its details first; Edit switches to the form.
     @State private var showsDetails: Bool
     /// The details' height, so the sheet fits them instead of leaving empty space.
@@ -322,6 +330,14 @@ struct ItemEditorView: View {
                 if isNew { applyGuess(newTitle) }
             }
             .askBeforeMovingAgain($moveAsk, store: store) { dismiss() }
+            .confirmationDialog(
+                workAsk.map { "You have \($0.block.name) then (\(Schedules.clock(minutesOf($0.block.start), minutesOf($0.block.end))))." } ?? "",
+                isPresented: Binding(get: { workAsk != nil }, set: { if !$0 { workAsk = nil } }),
+                titleVisibility: .visible, presenting: workAsk
+            ) { ask in
+                Button(isNew ? "Add it anyway" : "Keep it then") { proceed(ask.item) }
+                Button("Pick another time", role: .cancel) {}
+            }
         }
         .tint(Theme.primary)
     }
@@ -353,7 +369,9 @@ struct ItemEditorView: View {
         draft.title = canSave ? savedTitle : "This"
         draft.kind = kind
         when.apply(to: &draft, now: Date(), calendar: .current)
+        draft.area = area == .personal ? nil : area
         return RealityCheck.notes(for: [draft], among: store.items, hours: store.dayHours(),
+                                  schedules: store.schedules, planning: SetupAnswers.current().planning,
                                   now: Date(), calendar: .current)
     }
 
@@ -407,6 +425,26 @@ struct ItemEditorView: View {
         if item.status == .open && kind == .loop { item.status = .waiting }
         if item.status == .waiting && kind != .loop { item.status = .open }
 
+        // Lands on work or school hours: ask once (by the hour and in between planners).
+        let timeChanged: Bool = {
+            guard case .edit(let existing) = target else { return true }
+            return existing.startAt != item.startAt || existing.endAt != item.endAt
+        }()
+        if timeChanged, SetupAnswers.current().planning != .messy,
+           let block = RealityCheck.duringSchedule(item, schedules: store.schedules, calendar: .current) {
+            workAsk = WorkAsk(item: item, block: block)
+            return
+        }
+        proceed(item)
+    }
+
+    private func minutesOf(_ date: Date) -> Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    /// After the work-hours question: the "moved again" one, then saving.
+    private func proceed(_ item: Item) {
         // A new day or time for something I've moved a few times already: ask first.
         if case .edit(let existing) = target,
            existing.startAt != item.startAt || existing.timePrecision != item.timePrecision

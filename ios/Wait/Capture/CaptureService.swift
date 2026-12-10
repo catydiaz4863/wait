@@ -107,6 +107,8 @@ struct CaptureResult {
     var forgotten: [Memory] = []
     /// Habit days logged or un-logged ("went to the gym").
     var habitChanges: [HabitChange] = []
+    /// Work or school hours added or changed ("my shifts this week are…").
+    var scheduleChanges: [ScheduleChange] = []
     /// "Find something new nearby": what to search for, and what the phone found.
     var discover: Discover.Request? = nil
     var nearby: [Discover.Found] = []
@@ -120,6 +122,7 @@ struct CaptureResult {
     var isEmpty: Bool {
         created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty
             && remembered.isEmpty && forgotten.isEmpty && habitChanges.isEmpty
+            && scheduleChanges.isEmpty
     }
 }
 
@@ -176,6 +179,7 @@ enum CaptureService {
         var remember: [RememberWire] = []
         var forget: [String] = []
         var habitChecks: [HabitCheckWire] = []
+        var scheduleActions: [ScheduleActionWire] = []
         var discover: DiscoverWire? = nil
     }
 
@@ -211,6 +215,7 @@ enum CaptureService {
         let lists: [ExistingList]
         let memories: [KnownMemory]
         let habits: [KnownHabit]
+        let schedules: [KnownSchedule]
         let mode: Mode
         let screen: ScreenWire?
     }
@@ -249,6 +254,7 @@ enum CaptureService {
         let remember: [RememberWire]?
         let forget: [String]?
         let habitChecks: [HabitCheckWire]?
+        let scheduleActions: [ScheduleActionWire]?
         let discover: DiscoverWire?
     }
 
@@ -262,7 +268,8 @@ enum CaptureService {
     static func plan(
         _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
         lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
-        habits: HabitContext = HabitContext(), mode: Mode = .chat, screen: ChatScreen = .home, now: Date = Date()
+        habits: HabitContext = HabitContext(), schedules: ScheduleContext = ScheduleContext(),
+        mode: Mode = .chat, screen: ChatScreen = .home, now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -283,7 +290,8 @@ enum CaptureService {
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
-                history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire, mode: mode,
+                history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire,
+                schedules: schedules.wire, mode: mode,
                 screen: screen.wire(lists: lists)))
 
         let data: Data
@@ -310,7 +318,8 @@ enum CaptureService {
             answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],
             listActions: decoded.listActions ?? [], suggestions: decoded.suggestions ?? [],
             remember: decoded.remember ?? [], forget: decoded.forget ?? [],
-            habitChecks: decoded.habitChecks ?? [], discover: decoded.discover)
+            habitChecks: decoded.habitChecks ?? [], scheduleActions: decoded.scheduleActions ?? [],
+            discover: decoded.discover)
     }
 }
 
@@ -532,7 +541,7 @@ enum CaptureMapper {
         of plan: CaptureService.Plan, context: [String: Item], lists: ListContext = ListContext(),
         existingLists: [ItemList] = [], schedule: [Item]? = nil, hours: Slotting.Window = Slotting.day,
         memories: MemoryContext = MemoryContext(), learns: Bool = true, habits: HabitContext = HabitContext(),
-        now: Date, calendar: Calendar
+        schedules: ScheduleContext = ScheduleContext(), now: Date, calendar: Calendar
     ) -> CaptureResult {
         var created: [Item] = []
         var changes: [CaptureChange] = []
@@ -647,6 +656,7 @@ enum CaptureMapper {
             newLists: listSide.newLists, listChanges: listSide.changes, pickedTimes: pickedTimes, wakeUps: wakeUps,
             suggestions: suggestions, remembered: memorySide.remembered, forgotten: memorySide.forgotten,
             habitChanges: habitChanges(plan.habitChecks, context: habits, now: now, calendar: calendar),
+            scheduleChanges: scheduleChanges(plan.scheduleActions, context: schedules, now: now, calendar: calendar),
             discover: discover)
     }
 
