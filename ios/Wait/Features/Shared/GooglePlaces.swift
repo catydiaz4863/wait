@@ -48,12 +48,17 @@ enum GooglePlaces {
         guard let result = try? await URLSession.shared.upload(for: request, from: data) else { return nil }
         let (reply, response) = result
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 503 || code == 429 {
-            // Not set up, or out for today: Apple until later (a fresh launch tries again).
-            offUntil = Date().addingTimeInterval(code == 429 ? 3 * 3600 : 15 * 60)
+        guard code == 200 else {
+            // Out for today, not set up, or the server is having trouble: Apple for a
+            // while instead of a failed call on every search (a fresh launch tries again).
+            switch code {
+            case 429: offUntil = Date().addingTimeInterval(3 * 3600)
+            case 503: offUntil = Date().addingTimeInterval(15 * 60)
+            case 400, 404: break  // just this search
+            default: offUntil = Date().addingTimeInterval(5 * 60)
+            }
             return nil
         }
-        guard code == 200 else { return nil }
         return try? JSONDecoder().decode(T.self, from: reply)
     }
 }

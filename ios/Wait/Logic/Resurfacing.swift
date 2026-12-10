@@ -46,6 +46,12 @@ enum Resurfacing {
 
     static func track(for item: Item, now: Date, calendar: Calendar) -> Track {
         guard item.status == .open || item.status == .waiting else { return .none }
+        // Waiting on someone: "Still waiting?" every few days once its day (if any) passed.
+        if Missed.isWaiting(item) {
+            if item.daySpan(in: calendar) != nil || item.dueAt != nil,
+               !Missed.dayPassed(item, now: now, calendar: calendar) { return .none }
+            return .waiting
+        }
         // Dated things never resurface: before their day they're just coming up, and
         // once it passes they stay on it, not done, with no asks (Missed shows them
         // once, the day after).

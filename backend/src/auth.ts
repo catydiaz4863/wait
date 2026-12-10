@@ -155,6 +155,7 @@ export async function deleteAccount(caller: Caller, env: AuthEnv): Promise<Respo
     env.DB.prepare("DELETE FROM item_event WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM record WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account_spend WHERE account_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM place_use WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account_session WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account WHERE id = ?1").bind(id),
   ]);

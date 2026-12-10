@@ -246,6 +246,10 @@ struct CaptureView: View {
                     var accepted = result
                     accepted.proposal = false
                     accepted.choices = []
+                    // Something I edited since it was proposed keeps my edit.
+                    accepted.changes = accepted.changes.filter { change in
+                        store.items.first { $0.id == change.after.id }?.updatedAt == change.before.updatedAt
+                    }
                     store.applyCapture(accepted)
                     chat.accept(message.id)
                     Haptics.success()

@@ -238,6 +238,8 @@ enum CaptureService {
         let schedules: [KnownSchedule]
         let mode: Mode
         let screen: ScreenWire?
+        /// "thinking": this app holds proposals until Add these (older apps don't).
+        var features = ["thinking"]
     }
 
     /// Where the chat was opened: "list" with the list's ref, "habits", "calendar"…
@@ -612,7 +614,9 @@ enum CaptureMapper {
         // ones this message moved: an old to-do I just added a note to stays as it is.
         var pickedTimes = Set<String>()
         // "Remind me to…" with no when: it matters, but wait. asks before scheduling it.
-        let asking = said.map(asksToBeReminded) == true ? Set(created.filter(needsWhen).map(\.id)) : []
+        // (Not while talking it through: then the proposal gets a time like any to-do.)
+        let asking = !plan.thinking && said.map(asksToBeReminded) == true
+            ? Set(created.filter(needsWhen).map(\.id)) : []
         var whenChoices: [String: [Date]] = [:]
         for index in created.indices where asking.contains(created[index].id) {
             created[index].importance = .must

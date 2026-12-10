@@ -660,6 +660,8 @@ type CaptureRequest = {
   mode?: "chat" | "debrief";
   /** Where the chat was opened from, so "eggs" on Groceries goes on Groceries. */
   screen?: Screen;
+  /** What this app version understands, e.g. "thinking" (proposals it holds until Add). */
+  features?: string[];
 };
 
 const Screen = z.object({
@@ -762,7 +764,10 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     return Response.json({ error: "ai_bad_output" }, { status: 502 });
   }
 
-  const cleaned = cleanActionsWithIndex(output.actions, body.items);
+  // An older app doesn't know a proposal must wait for Add these: it would save it
+  // straight away. It gets the talk only, and nothing is added for it.
+  const talkOnly = output.thinking && !(body.features ?? []).includes("thinking");
+  const cleaned = cleanActionsWithIndex(talkOnly ? [] : output.actions, body.items);
   return Response.json({
     actions: cleaned.actions,
     listActions: cleanListActions(output.listActions, body.lists ?? []),
@@ -808,7 +813,7 @@ export function jsonPart(text: string): string {
 
 export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists, memories, habits, schedules, mode = "chat", screen } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists, memories, habits, schedules, mode = "chat", screen, features } = raw as Record<string, unknown>;
   if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
@@ -832,7 +837,8 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
   // An app from before screens sends none; an unknown one is ignored rather than refused.
   const where = Screen.safeParse(screen);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined };
+  const knows = z.array(z.string().max(30)).max(10).catch([]).parse(features ?? []);
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

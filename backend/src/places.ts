@@ -127,11 +127,22 @@ async function guard(env: PlacesEnv, accountId: string): Promise<Response | null
   if (!env.GOOGLE_PLACES_KEY) return Response.json({ error: "google_off" }, { status: 503 });
   const limit = Number(env.PLACES_DAILY_LIMIT ?? DEFAULT_DAILY_LIMIT);
   const today = new Date().toISOString().slice(0, 10);
-  const used = await env.DB.prepare(
-    `INSERT INTO place_use (account_id, day, calls) VALUES (?1, ?2, 1)
-     ON CONFLICT (account_id, day) DO UPDATE SET calls = calls + 1
-     RETURNING calls`,
-  ).bind(accountId, today).first<number>("calls");
+  let used: number | null;
+  try {
+    used = await env.DB.prepare(
+      `INSERT INTO place_use (account_id, day, calls) VALUES (?1, ?2, 1)
+       ON CONFLICT (account_id, day) DO UPDATE SET calls = calls + 1
+       RETURNING calls`,
+    ).bind(accountId, today).first<number>("calls");
+    // Only today's count is needed: the first call of a day clears older ones.
+    if (used === 1) {
+      await env.DB.prepare("DELETE FROM place_use WHERE account_id = ?1 AND day < ?2").bind(accountId, today).run();
+    }
+  } catch (error) {
+    // e.g. the table isn't there yet: the phone uses Apple instead of failing each search.
+    console.error("wait. places: counting failed", error);
+    return Response.json({ error: "google_off" }, { status: 503 });
+  }
   if ((used ?? 0) > limit) return Response.json({ error: "daily_limit" }, { status: 429 });
   return null;
 }

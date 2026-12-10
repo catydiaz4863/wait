@@ -275,6 +275,12 @@ group("where the chat was opened", () => {
     expect(parseCaptureRequest({ ...base, screen: { kind: "settings" } }).screen).toBeUndefined();
     expect(parseCaptureRequest({ ...base, screen: { kind: "habits" } }).screen).toEqual({ kind: "habits" });
   });
+
+  it("knows which apps understand proposals (older ones send nothing)", () => {
+    expect(parseCaptureRequest(base).features).toEqual([]);
+    expect(parseCaptureRequest({ ...base, features: ["thinking"] }).features).toEqual(["thinking"]);
+    expect(parseCaptureRequest({ ...base, features: "thinking" }).features).toEqual([]);
+  });
 });
 
 group("work and school schedules", () => {

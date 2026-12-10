@@ -80,6 +80,11 @@ struct Agenda {
             // Its day passed: it stays on that day (the calendar), not done. Today never
             // fills up with it; Home's Missed card shows it the day after.
             if Missed.isPast(item, now: now, calendar: calendar) { continue }
+            // Waiting on someone past its day: with the other things I'm waiting on.
+            if Missed.isWaiting(item), Missed.dayPassed(item, now: now, calendar: calendar) {
+                agenda.waiting.append(item)
+                continue
+            }
 
             guard let span = item.daySpan(in: calendar) else {
                 if let dueAt = item.dueAt {

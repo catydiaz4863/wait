@@ -147,7 +147,10 @@ final class ChatSession {
         if result.proposal {
             if let answer = result.answer { parts.append(answer) }
             let lines = (result.created.filter { $0.sessionFor == nil } + result.changes.map(\.after)).map { item in
-                item.title + (item.startAt.map { " at " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+                guard let start = item.startAt else { return item.title }
+                return item.timePrecision == .exact
+                    ? "\(item.title) at \(start.formatted(date: .abbreviated, time: .shortened))"
+                    : "\(item.title) on \(start.formatted(date: .abbreviated, time: .omitted))"
             }
             parts.append("(Proposed, not added yet: " + lines.joined(separator: ", ") + ". They can tap Add these.)")
             return parts.joined(separator: " ")

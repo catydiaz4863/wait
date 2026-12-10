@@ -619,7 +619,9 @@ private struct PlaceSearchSheet: View {
                 }
             }
         }
-        active = false  // the keyboard goes; the map has room
+        // The keyboard goes so the map has room. Not `active = false`: dismissing the
+        // search clears its text, and that would take me back to the list.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func hit(_ place: Place, here: CLLocation? = nil) -> PlaceHit {

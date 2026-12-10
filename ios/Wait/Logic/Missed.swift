@@ -10,14 +10,24 @@ enum Missed {
     /// "Let it go" on the card: not shown again.
     static let letGoKey = "missedLetGo"
 
-    /// Still open, and its day (or due date) is before today.
+    /// Still open (mine to do, not waiting on someone), and its day or due date is
+    /// before today.
     static func isPast(_ item: Item, now: Date, calendar: Calendar) -> Bool {
-        guard item.deletedAt == nil, item.status == .open || item.status == .waiting,
-              item.kind != .loop else { return false }
+        guard item.deletedAt == nil, item.status == .open, item.kind != .loop else { return false }
+        return dayPassed(item, now: now, calendar: calendar)
+    }
+
+    /// Its day, or its due date when it has no day, is before today.
+    static func dayPassed(_ item: Item, now: Date, calendar: Calendar) -> Bool {
         let today = calendar.startOfDay(for: now)
         if let span = item.daySpan(in: calendar) { return span.last < today }
         if let due = item.dueAt { return due < today }
         return false
+    }
+
+    /// Waiting on someone (a loop, or something I marked waiting).
+    static func isWaiting(_ item: Item) -> Bool {
+        item.kind == .loop || item.status == .waiting
     }
 
     /// Past, and still recent enough to show: yesterday, or within `mustDays` for a must.

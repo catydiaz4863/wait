@@ -68,6 +68,8 @@ enum Visits {
             guard item.deletedAt == nil, item.status == .open || item.status == .waiting,
                   item.kind == .task || item.kind == .plan else { return false }
             if let start = item.startAt, start >= endOfToday { return false }
+            // Something from days ago I never answered is let go: it doesn't follow me here.
+            if Missed.isLetGo(item, now: now, calendar: calendar) { return false }
             return isAt(place, item: item)
         }
     }
