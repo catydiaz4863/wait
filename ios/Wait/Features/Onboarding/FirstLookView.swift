@@ -3,7 +3,8 @@ import SwiftUI
 /// Four quick pointers over the real Home screen, once, right after setup (and once for
 /// people who set up before it existed). Tap anywhere for the next one.
 struct FirstLookView: View {
-    static let seenKey = "firstLookSeen"
+    /// "2": the tour after the calmer Home and Calendar, shown once more to everyone.
+    static let seenKey = "firstLookSeen2"
 
     @AppStorage(FirstLookView.seenKey) private var seen = false
     @State private var step = 0
@@ -20,16 +21,16 @@ struct FirstLookView: View {
 
     private let pointers = [
         Pointer(title: "Talk to wait. here",
-                text: "Tap to type, talk or snap a photo. Hold it and just talk. Plans, to-dos, groceries, anything. This is the main thing.",
+                text: "Tap to type, talk or snap a photo, or hold it and just talk. It opens with ideas to start, like \"What should I do now?\". This is the main thing.",
                 alignment: .bottom, inset: 80, arrow: "arrow.down"),
         Pointer(title: "Your day",
-                text: "What's on today. Tap something for Done, Tomorrow or Drop it, so nothing piles up.",
+                text: "The card on top is what needs you next (at night: how'd today go?). Tap anything for Done, Tomorrow or Drop it. Too much? \"What should I do now?\" is under Today.",
                 alignment: .top, inset: 150, arrow: "arrow.up"),
         Pointer(title: "Calendar, Lists, Habits",
-                text: "Your week, your lists (groceries, restaurants, gifts), and the things you want to do more.",
+                text: "Month, Week or 3 Day (pinch to fit your day). Your lists: groceries, restaurants, gifts. And habits you want to do more, counted by the week.",
                 alignment: .bottom, inset: 80, arrow: "arrow.down"),
         Pointer(title: "You",
-                text: "The person icon up top: what wait. knows about you, how you plan, wake-ups. Change anything, any time.",
+                text: "The person icon up top: what wait. knows about you and how you plan (it shapes Home and Calendar), wake-ups, work hours. Change anything, any time.",
                 alignment: .topTrailing, inset: 56, arrow: "arrow.up.right"),
     ]
 

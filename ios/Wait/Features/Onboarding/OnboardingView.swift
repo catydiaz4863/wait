@@ -12,7 +12,7 @@ struct OnboardingView: View {
     @State private var notifications: UNAuthorizationStatus = .notDetermined
     @Bindable private var theme = ThemeSettings.shared
 
-    private let count = 7
+    private let count = 8
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,22 +31,25 @@ struct OnboardingView: View {
                 card(0, "wait.", "For people who don't plan. Just tell it what's going on, and it sorts it out.") {
                     WelcomePicture()
                 }
-                card(1, "Just say it", "Type it, say it 🎙 or snap a photo: a flyer, a screenshot, a syllabus. wait. turns it into plans, to-dos and lists.") {
+                card(1, "Just say it", "Tap the wait. button to type, talk 🎙 or snap a photo: a flyer, a screenshot, a syllabus. Or hold it and just talk. Spanglish is fine.") {
                     ChatPicture()
                 }
-                card(2, "Your day", "Home shows what's on today. Done, Tomorrow or Drop it in one tap, so nothing piles up forever. Habits keep count of the things you want to do more.") {
+                card(2, "One thing at a time", "Home puts what needs you next on top; the rest stays quiet. Too much? Ask \"What should I do now?\" and wait. picks one thing that fits.") {
                     DayPicture()
                 }
-                card(3, "It checks in", "Answer from your lock screen without opening the app. Must-dos keep coming back; nice-to-haves fade on their own.") {
+                card(3, "Habits, not homework", "Read more, hit the gym, water the plants: counted by the week, and a missed day never resets anything. Tell wait. when you usually go; it remembers without blocking your calendar.") {
+                    HabitsPicture()
+                }
+                card(4, "It checks in", "Answer from your lock screen without opening the app. At night, talk your day through and wait. checks things off for you.") {
                     NotificationPicture()
                 }
-                card(4, "Lists & places", "Groceries pop up when you're at the store. Restaurants to try, gift ideas, packing lists: just mention them.") {
+                card(5, "See your time", "Month, Week or 3 Day, shaped by how you plan. Pinch to fit your whole day. Work and school hours show up too, if you want them.") {
+                    CalendarPicture()
+                }
+                card(6, "Lists & places", "Groceries pop up when you're at the store. Restaurants to try, gift ideas, packing lists: just mention them.") {
                     ListsPicture()
                 }
-                card(5, "Wake-ups", "Big morning? An alarm that rings on silent, then a quick chat that makes sure you're really up.") {
-                    WakeUpPicture()
-                }
-                card(6, "Make it yours", "Pick your colors. The app icon can match too, in Settings. More in Profile: wake-ups, your places, and School & work if you want them.") {
+                card(7, "Make it yours", "Pick your colors. The app icon can match too, in Settings. More in Profile: how you plan, wake-ups, your places, and School & work.") {
                     themePicker
                 }
             }
@@ -226,32 +229,120 @@ private struct TutorialPill: View {
 private struct DayPicture: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Today")
-                .font(.headline)
-                .foregroundStyle(Theme.text)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Call the landlord")
-                        .foregroundStyle(Theme.text)
-                    Spacer()
-                    Text("2:00 PM")
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("UP NEXT · IN 20 MIN")
+                    .font(.caption.weight(.bold))
+                    .tracking(0.6)
+                Text("Call the landlord")
+                    .font(.title3.weight(.bold))
+                Text("Then: rent is due at 5 PM")
+                    .font(.subheadline)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.primary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .foregroundStyle(Theme.onPrimary)
+            HStack(spacing: 8) {
+                TutorialPill(text: "Done", icon: "checkmark", prominent: true)
+                TutorialPill(text: "Tomorrow", icon: "arrow.turn.up.right")
+                TutorialPill(text: "Drop it", icon: "xmark")
+            }
+            Bubble(text: "What should I do now?", fromMe: true)
+        }
+    }
+}
+
+private struct HabitsPicture: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Bubble(text: "I want to read more", fromMe: true)
+            Bubble(text: "Made Read a habit, 4× a week 📚")
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    TutorialPill(text: "Done", icon: "checkmark", prominent: true)
-                    TutorialPill(text: "Tomorrow", icon: "arrow.turn.up.right")
-                    TutorialPill(text: "Drop it", icon: "xmark")
+                    Text("🏋️ Gym 2/3")
+                    Text("📖 Read 1/4")
+                    Text("🪴 Plants 5/7")
                 }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.text)
+                Label("Gym: usually Mon, Wed 6 PM", systemImage: "clock")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
             }
             .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            HStack(spacing: 8) {
-                Text("🏋️ Gym 2/3 this week")
-                Text("📖 Read 4/5")
+        }
+    }
+}
+
+private struct CalendarPicture: View {
+    private let days = ["Wed", "Thu", "Fri"]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                ForEach(["Month", "Week", "3 Day"], id: \.self) { mode in
+                    Text(mode)
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(mode == "3 Day" ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+                        .foregroundStyle(mode == "3 Day" ? Theme.onPrimary : Theme.text)
+                }
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.secondaryText)
+            HStack(alignment: .top, spacing: 6) {
+                column("Wed", [(0, 2, "Team meeting", true), (3, 2, "Laundry", false)])
+                column("Thu", [(1, 4, "Work", nil)])
+                column("Fri", [(2, 2, "Haircut", true)])
+            }
+            .frame(height: 150)
+        }
+    }
+
+    /// A day: blocks as (start row, rows, title, plan?); nil = work hours.
+    private func column(_ day: String, _ blocks: [(Int, Int, String, Bool?)]) -> some View {
+        VStack(spacing: 4) {
+            Text(day)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: 10).fill(Theme.surface)
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    Text(block.2)
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(2)
+                        .padding(5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .frame(height: CGFloat(block.1) * 20)
+                        .background(fill(block.3), in: RoundedRectangle(cornerRadius: 6))
+                        .overlay {
+                            if block.3 == false {
+                                RoundedRectangle(cornerRadius: 6)
+                                    .strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                            }
+                        }
+                        .foregroundStyle(ink(block.3))
+                        .padding(.horizontal, 4)
+                        .offset(y: 6 + CGFloat(block.0) * 20)
+                }
+            }
+        }
+    }
+
+    private func fill(_ plan: Bool?) -> Color {
+        switch plan {
+        case true?: return Theme.primary
+        case false?: return Theme.surface
+        case nil: return Theme.complementary
+        }
+    }
+
+    private func ink(_ plan: Bool?) -> Color {
+        switch plan {
+        case true?: return Theme.onPrimary
+        case false?: return Theme.text
+        case nil: return Theme.onComplementary
         }
     }
 }
