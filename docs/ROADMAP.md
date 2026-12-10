@@ -152,6 +152,11 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
 10. ✅ **"When am I free?"** Ask for options: "when can I do groceries without hitting work or the gym?" It suggests times from your schedule and plans instead of making you pick blind. When a reminder has no day, it offers choices ("Saturday morning or Sunday after work?"). Built: three tappable times in the chat; when wait. places a to-do itself, two other times to switch to with one tap.
 11. ✅ **It decides what kind of thing it is.** Event (fixed time), to-do (sometime) or habit (keep count), from how you said it. Habits never go on the calendar by default; but "gym 5–6 today, dinner right after" puts just that one session on the calendar for today. Everything optional, nothing on for everyone.
 
+### From Angel's test of build 3 (to fix next)
+12. **Light/dark switch doesn't stick.** Switching Appearance to Light, then back to Dark, doesn't change back; colors stop updating live (parts go white, others change), and only look right after leaving Settings.
+13. **Chat's Done and New chat buttons get lost.** Make them obvious.
+14. **A reminder with no time went to Someday.** "Remind me to …" with no when should get one follow-up ("When do you want to do this?"), never Someday unless the person says someday/whenever.
+
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
 - Share extension (share a screenshot straight to wait.)
