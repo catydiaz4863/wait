@@ -98,9 +98,12 @@ struct FirstLookView: View {
         case .lists: 3
         case .habits: 4
         }
-        let bar = (targets.frames[.waitButton]?.midY ?? (size.height - 60)) - origin.y
-        let width = size.width / 5
-        let rect = CGRect(x: width * slot + 6, y: bar - 4, width: width - 12, height: 52)
+        // The floating dock is narrower than the screen and its tabs sit a bit below the
+        // wait. button's middle (measured on an iPhone): spaced evenly around the center.
+        let button = (targets.frames[.waitButton]?.midY ?? (size.height - 76)) - origin.y
+        let spacing = (size.width - 72) / 5
+        let center = CGPoint(x: size.width / 2 + (slot - 2) * spacing, y: button + 20)
+        let rect = CGRect(x: center.x - 40, y: center.y - 32, width: 80, height: 64)
         return Spot(rect: rect, radius: 26, isTab: true)
     }
 
