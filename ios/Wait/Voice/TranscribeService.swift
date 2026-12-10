@@ -12,7 +12,7 @@ enum TranscribeService {
 
         var errorDescription: String? {
             switch self {
-            case .notConnected: return "Connect your backend in Settings to use voice."
+            case .notConnected: return "Connect your backend in You → Backup & your data to use voice."
             case .notConfigured: return "Voice isn't set up on the backend yet (the Workers AI binding)."
             case .nothingHeard: return "I didn't hear anything. Try again, a little closer?"
             case .failed(let reason): return "Couldn't hear that right now (\(reason))."

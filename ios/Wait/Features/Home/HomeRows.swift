@@ -237,3 +237,24 @@ struct TimeTile: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.outline))
     }
 }
+
+/// Home's "THU / 10": today, big and in the theme color, so it's never in doubt.
+struct TodayTile: View {
+    let date: Date
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                .font(.footnote.weight(.bold))
+                .tracking(1)
+            Text(date.formatted(.dateTime.day()))
+                .font(.system(size: 36, weight: .bold, design: .rounded))
+                .monospacedDigit()
+        }
+        .foregroundStyle(Theme.onPrimary)
+        .frame(width: 72, height: 78)
+        .background(Theme.primary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+    }
+}

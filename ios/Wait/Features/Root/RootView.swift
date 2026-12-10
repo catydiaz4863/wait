@@ -31,8 +31,7 @@ struct RootView: View {
                 tabs
                     .overlay {
                         if !firstLookSeen && !showsOnboarding {
-                            FirstLookView()
-                                .onAppear { tab = .home }
+                            FirstLookView(tab: $tab)
                         }
                     }
             }
@@ -77,6 +76,7 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             WaitButton(screen: chatScreen)
+                .tourTarget(.waitButton)
                 .padding(.bottom, Self.buttonLift)
         }
         .overlay(alignment: .top) {

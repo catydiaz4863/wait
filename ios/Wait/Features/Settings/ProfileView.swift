@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// You: what wait. knows about you and your day, your places, and how you sort your
-/// life. The personal stuff; Settings keeps the technical stuff.
+/// You: the one place for everything, behind the person icon on Home. Account on top,
+/// then about you, places, look & sound, nudges, help, and the rarely-needed stuff.
 struct ProfileView: View {
     @Environment(ItemStore.self) private var store
+    @Environment(SyncService.self) private var sync
+    @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
+    @AppStorage(TranscribeService.Engine.storageKey) private var voiceEngine = TranscribeService.Engine.whisper.rawValue
+    @State private var theme = ThemeSettings.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Areas.enabledKey) private var areasOn = false
     @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
@@ -21,28 +25,37 @@ struct ProfileView: View {
         NavigationStack {
             Form {
                 Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person.fill")
+                            .font(.title3)
+                            .foregroundStyle(Theme.primary)
+                            .frame(width: 48, height: 48)
+                            .background(Theme.primarySoft, in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.isRequired ? "Signed in with Apple" : "On this phone")
+                                .font(.body.weight(.semibold))
+                            SyncStatusText()
+                                .font(.footnote)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                Section("About you") {
                     NavigationLink {
                         MemoryView()
                     } label: {
-                        Label("What wait. knows about you", systemImage: "brain")
+                        Label("What wait. knows", systemImage: "brain")
                     }
-                } footer: {
-                    Text("What you like, your people, your routines, and the hours your day runs.")
-                }
-
-                Section {
-                    NavigationLink {
-                        LocationSettingsView()
+                    Button {
+                        showsSetup = true
                     } label: {
                         LabeledContent {
-                            Text(LocationLevel(rawValue: locationLevel)?.title ?? "")
+                            Text(SetupAnswers.current().planning.shortLabel)
                         } label: {
-                            Label("My places & location", systemImage: "location")
+                            Label("How you plan & your day", systemImage: "slider.horizontal.3")
                         }
                     }
-                }
-
-                Section {
                     NavigationLink {
                         SchedulesView()
                     } label: {
@@ -52,46 +65,94 @@ struct ProfileView: View {
                             Label("Work & school hours", systemImage: "briefcase")
                         }
                     }
-                } footer: {
-                    Text("Optional. So wait. plans around them and knows what \"after work\" means.")
+                    Toggle(isOn: $areasOn) {
+                        Label("Keep school & work apart", systemImage: "square.split.2x1")
+                    }
+                    .onChange(of: areasOn) { _, on in
+                        if !on { areaFilter = "" }
+                    }
                 }
 
-                Section {
-                    Button {
-                        showsSetup = true
+                Section("Places & wake-ups") {
+                    NavigationLink {
+                        LocationSettingsView()
                     } label: {
-                        Label("How you plan & your day", systemImage: "slider.horizontal.3")
+                        LabeledContent {
+                            Text(LocationLevel(rawValue: locationLevel)?.title ?? "")
+                        } label: {
+                            Label("My places & location", systemImage: "location")
+                        }
                     }
-                    Button {
-                        showsTutorial = true
-                    } label: {
-                        Label("How wait. works", systemImage: "sparkles")
-                    }
-                } footer: {
-                    Text("The four questions from the start: change them any time.")
-                }
-
-                Section {
                     NavigationLink {
                         WakeUpDefaultsView()
                     } label: {
                         Label("Wake-ups", systemImage: "alarm")
                     }
-                } footer: {
-                    Text("How long and how pushy the morning check-ins are, and a practice run.")
+                }
+
+                Section("Look & sound") {
+                    NavigationLink {
+                        AppearanceView()
+                    } label: {
+                        LabeledContent {
+                            Text(theme.choice.label)
+                        } label: {
+                            Label("Appearance", systemImage: "paintpalette")
+                        }
+                    }
+                    Picker(selection: $voiceEngine) {
+                        ForEach(TranscribeService.Engine.allCases) { engine in
+                            Text(engine.label).tag(engine.rawValue)
+                        }
+                    } label: {
+                        Label("Voice", systemImage: "waveform")
+                    }
                 }
 
                 Section {
-                    Toggle(isOn: $areasOn) {
-                        Label("Separate school & work", systemImage: "square.split.2x1")
+                    Toggle(isOn: $asksBeforeMovingAgain) {
+                        Label("Ask before I move something again", systemImage: "arrow.uturn.right")
                     }
-                    .onChange(of: areasOn) { _, on in
-                        if !on { areaFilter = "" }
-                    }
+                } header: {
+                    Text("Nudges")
                 } footer: {
-                    Text(areasOn
-                         ? "Things can be Personal, School or Work. Home gets chips to see just one, and the editor gets a picker."
-                         : "For when school or work should stay apart from everything else. Off, there's nothing extra to think about.")
+                    Text("From the third time you move something yourself, wait. asks: move it, drop it, or leave it.")
+                }
+
+                Section("Help") {
+                    Button {
+                        showsTutorial = true
+                    } label: {
+                        Label("How wait. works", systemImage: "sparkles")
+                    }
+                }
+
+                Section("More") {
+                    NavigationLink {
+                        BackupSettingsView()
+                    } label: {
+                        LabeledContent {
+                            SyncStatusText(short: true)
+                        } label: {
+                            Label("Backup & your data", systemImage: "icloud")
+                        }
+                    }
+                    if account.showsTestTools {
+                        NavigationLink {
+                            TestModeSettingsView()
+                        } label: {
+                            LabeledContent {
+                                Text(store.isTesting ? "On" : "Off")
+                            } label: {
+                                Label("Test mode", systemImage: "testtube.2")
+                            }
+                        }
+                        NavigationLink {
+                            DeveloperSettingsView()
+                        } label: {
+                            Label("Developer", systemImage: "hammer")
+                        }
+                    }
                 }
 
                 if account.isRequired {
@@ -103,10 +164,8 @@ struct ProfileView: View {
                                 .font(.footnote)
                                 .foregroundStyle(Theme.error)
                         }
-                    } header: {
-                        Text("Account")
                     } footer: {
-                        Text("Signed in with Apple. Signing out clears this phone; your stuff stays in your account for next time.")
+                        Text("Signing out clears this phone; your stuff stays in your account for next time.")
                     }
                     .disabled(isLeaving)
                 }
@@ -159,5 +218,20 @@ struct ProfileView: View {
             }
             isLeaving = false
         }
+    }
+}
+
+/// You → Appearance: light or dark, the themes, contrast and the app icon, on their own
+/// page so they don't take over the main screen.
+struct AppearanceView: View {
+    var body: some View {
+        Form {
+            ThemeSection()
+            AppIconSection()
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle("Appearance")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -17,6 +17,15 @@ struct SetupAnswers: Equatable, Codable {
             }
         }
 
+        /// "In between", for a settings row.
+        var shortLabel: String {
+            switch self {
+            case .byTheHour: "By the hour"
+            case .inBetween: "In between"
+            case .messy: "Messy"
+            }
+        }
+
         var detail: String {
             switch self {
             case .byTheHour: "Exact times, more reminders"
@@ -191,7 +200,7 @@ struct SetupAnswers: Equatable, Codable {
 
     /// Signed out: the next person answers for themselves.
     static func reset(_ defaults: UserDefaults = .standard) {
-        for key in [answersKey, doneKey, memoryKey, Areas.enabledKey, AreaFilter.storageKey, "firstLookSeen2", "hoursCardSeen"] {
+        for key in [answersKey, doneKey, memoryKey, Areas.enabledKey, AreaFilter.storageKey, "firstLookSeen3", "hoursCardSeen"] {
             defaults.removeObject(forKey: key)
         }
         Rhythm.save(nil, defaults)

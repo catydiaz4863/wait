@@ -1,62 +1,126 @@
 import SwiftUI
 
-/// Four quick pointers over the real Home screen, once, right after setup (and once for
-/// people who set up before it existed). Tap anywhere for the next one.
+/// A few quick pointers over the real app, once, right after setup. Each one switches to
+/// the tab it talks about and spotlights the real thing; one short line each.
 struct FirstLookView: View {
-    /// "2": the tour after the calmer Home and Calendar, shown once more to everyone.
-    static let seenKey = "firstLookSeen2"
+    /// "3": the tour that walks the tabs, shown once more to everyone.
+    static let seenKey = "firstLookSeen3"
 
+    @Binding var tab: RootView.Tab
     @AppStorage(FirstLookView.seenKey) private var seen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = 0
+    @State private var pulse = false
+    private let targets = TourFrames.shared
 
     private struct Pointer {
+        let tab: RootView.Tab
+        /// What to spotlight; nil points at the tab itself.
+        let target: TourTarget?
         let title: String
         let text: String
-        /// Where on screen the thing it points at is.
-        let alignment: Alignment
-        /// How far from that edge the card sits, to land next to the thing.
-        let inset: CGFloat
-        let arrow: String
     }
 
     private let pointers = [
-        Pointer(title: "Talk to wait. here",
-                text: "Tap to type, talk or snap a photo, or hold it and just talk. It opens with ideas to start, like \"What should I do now?\". This is the main thing.",
-                alignment: .bottom, inset: 80, arrow: "arrow.down"),
-        Pointer(title: "Your day",
-                text: "The card on top is what needs you next (at night: how'd today go?). Tap anything for Done, Tomorrow or Drop it. Too much? \"What should I do now?\" is under Today.",
-                alignment: .top, inset: 150, arrow: "arrow.up"),
-        Pointer(title: "Calendar, Lists, Habits",
-                text: "Month, Week or 3 Day (pinch to fit your day). Your lists: groceries, restaurants, gifts. And habits you want to do more, counted by the week.",
-                alignment: .bottom, inset: 80, arrow: "arrow.down"),
-        Pointer(title: "You",
-                text: "The person icon up top: what wait. knows about you and how you plan (it shapes Home and Calendar), wake-ups, work hours. Change anything, any time.",
-                alignment: .topTrailing, inset: 56, arrow: "arrow.up.right"),
+        Pointer(tab: .home, target: .waitButton, title: "Talk to wait. here", text: "Tap to type. Hold to talk."),
+        Pointer(tab: .home, target: .topCard, title: "What's next is on top", text: "Tap it for Done or Tomorrow."),
+        Pointer(tab: .calendar, target: .calendarHeader, title: "Your week, at a glance", text: "Pinch to fit the whole day."),
+        Pointer(tab: .lists, target: nil, title: "Lists for everything", text: "Groceries pop up at the store."),
+        Pointer(tab: .habits, target: nil, title: "Habits, by the week", text: "No streaks to lose."),
+        Pointer(tab: .home, target: .you, title: "You", text: "Settings, places and how you plan."),
     ]
 
     var body: some View {
-        let pointer = pointers[step]
-        ZStack(alignment: pointer.alignment) {
-            Color.black.opacity(0.45)
-                .ignoresSafeArea()
+        GeometryReader { proxy in
+            let origin = proxy.frame(in: .global).origin
+            let size = proxy.size
+            let pointer = pointers[step]
+            let spot = spotlight(for: pointer, origin: origin, size: size)
 
-            card(pointer)
-                .padding(pointer.alignment == .bottom ? .bottom : .top, pointer.inset)
-                .padding(.horizontal, 20)
-                .id(step)
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            ZStack {
+                // Dim everything but the spotlight.
+                ZStack {
+                    Color.black.opacity(0.55)
+                    if let spot {
+                        RoundedRectangle(cornerRadius: spot.radius, style: .continuous)
+                            .frame(width: spot.rect.width, height: spot.rect.height)
+                            .position(x: spot.rect.midX, y: spot.rect.midY)
+                            .blendMode(.destinationOut)
+                    }
+                }
+                .compositingGroup()
+
+                if let spot {
+                    RoundedRectangle(cornerRadius: spot.radius, style: .continuous)
+                        .strokeBorder(.white, lineWidth: 3)
+                        .frame(width: spot.rect.width, height: spot.rect.height)
+                        .scaleEffect(pulse && !reduceMotion ? 1.06 : 1)
+                        .opacity(pulse && !reduceMotion ? 0.5 : 1)
+                        .position(x: spot.rect.midX, y: spot.rect.midY)
+                        .allowsHitTesting(false)
+                }
+
+                card(pointer, spot: spot, size: size)
+                    .id(step)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
         }
+        .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture(perform: next)
-        .animation(.easeInOut(duration: 0.2), value: step)
+        .animation(.easeInOut(duration: 0.25), value: step)
+        .onAppear {
+            tab = pointers[0].tab
+            withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { pulse = true }
+        }
         .accessibilityAddTraits(.isModal)
     }
 
-    private func card(_ pointer: Pointer) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if pointer.alignment != .bottom { arrow(pointer) }
+    private struct Spot {
+        let rect: CGRect
+        let radius: CGFloat
+        /// Pointing at the tab bar (Lists, Habits): the card sits just above it.
+        let isTab: Bool
+    }
+
+    private func spotlight(for pointer: Pointer, origin: CGPoint, size: CGSize) -> Spot? {
+        if let target = pointer.target {
+            guard let frame = targets.frames[target], frame.width > 0 else { return nil }
+            let rect = frame.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -8, dy: -8)
+            let round = target == .waitButton || target == .you
+            return Spot(rect: rect, radius: round ? rect.height / 2 : 22, isTab: false)
+        }
+        // A tab: its spot in the tab bar (five slots, the wait. button in the middle).
+        let slot: CGFloat = switch pointer.tab {
+        case .home: 0
+        case .calendar: 1
+        case .wait: 2
+        case .lists: 3
+        case .habits: 4
+        }
+        let bar = (targets.frames[.waitButton]?.midY ?? (size.height - 60)) - origin.y
+        let width = size.width / 5
+        let rect = CGRect(x: width * slot + 6, y: bar - 4, width: width - 12, height: 52)
+        return Spot(rect: rect, radius: 26, isTab: true)
+    }
+
+    private func card(_ pointer: Pointer, spot: Spot?, size: CGSize) -> some View {
+        // Below the spotlight when it's in the top half, else above it.
+        let above = spot.map { $0.rect.midY > size.height / 2 } ?? true
+        return VStack(spacing: 0) {
+            if !above, let spot { Color.clear.frame(height: spot.rect.maxY + 16) }
+            if above { Spacer(minLength: 0) }
+            content(pointer)
+            if !above { Spacer(minLength: 0) }
+            if above { Color.clear.frame(height: spot.map { size.height - $0.rect.minY + 16 } ?? 140) }
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private func content(_ pointer: Pointer) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text(pointer.title)
-                .font(.headline)
+                .font(.title3.weight(.bold))
                 .foregroundStyle(Theme.text)
             Text(pointer.text)
                 .font(.subheadline)
@@ -68,35 +132,40 @@ struct FirstLookView: View {
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
                 if step < pointers.count - 1 {
-                    Button("Skip") { seen = true }
+                    Button("Skip") { finish() }
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
+                        .frame(minHeight: 44)
                 }
-                Button(step < pointers.count - 1 ? "Next" : "Got it", action: next)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.primary)
-                    .padding(.leading, 8)
+                Button(action: next) {
+                    Text(step < pointers.count - 1 ? "Next" : "Got it")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.onPrimary)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 40)
+                        .background(Theme.primary, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 6)
             }
-            if pointer.alignment == .bottom { arrow(pointer) }
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: 340, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-    }
-
-    private func arrow(_ pointer: Pointer) -> some View {
-        Image(systemName: pointer.arrow)
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(Theme.primary)
-            .frame(maxWidth: .infinity, alignment: pointer.alignment == .topTrailing ? .trailing : .center)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
     }
 
     private func next() {
         if step < pointers.count - 1 {
             step += 1
+            tab = pointers[step].tab
         } else {
-            seen = true
+            finish()
         }
+    }
+
+    private func finish() {
+        tab = .home
+        seen = true
     }
 }

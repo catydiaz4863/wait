@@ -133,6 +133,7 @@ struct CalendarView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 8)
+        .tourTarget(.calendarHeader)
     }
 
     /// "December 2026", "Dec 6 – 12", "Today – Fri, Dec 11".
@@ -294,15 +295,15 @@ private struct MonthModeView: View {
                     .font(.callout.weight(isToday || isSelected ? .bold : .regular))
                     .monospacedDigit()
                     .frame(width: 32, height: 32)
+                    // Today is always the filled red circle; the picked day is just a ring.
                     .background {
+                        if isToday { Circle().fill(Theme.now) }
                         if isSelected {
-                            Circle().fill(Theme.primary)
-                        } else if isToday {
-                            Circle().fill(Theme.complementary)
-                            Circle().strokeBorder(Theme.onComplementary, lineWidth: 1.5)
+                            Circle().strokeBorder(Theme.primary, lineWidth: 2)
+                                .padding(isToday ? -3 : 0)
                         }
                     }
-                    .foregroundStyle(isSelected ? Theme.onPrimary : isToday ? Theme.onComplementary : Theme.text)
+                    .foregroundStyle(isToday ? Theme.background : Theme.text)
 
                 HStack(spacing: 3) {
                     ForEach(0..<min(pending.count, 3), id: \.self) { index in
@@ -650,11 +651,14 @@ private struct DayColumnsView: View {
         _ day: Date, width: CGFloat, headerHeight: CGFloat, showsAllDay: Bool, dayStart: Int
     ) -> some View {
         let laidOut = cache.layout(day, calendar: calendar)
+        let isToday = calendar.isDate(day, inSameDayAs: now)
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: headerHeight)
                 timeline(laidOut, width: width)
                     .frame(width: width, height: hourHeight * 24)
+                    // Today's column is softly tinted, so it stands out while scrolling.
+                    .background(isToday ? Theme.primarySoft.opacity(0.35) : Color.clear)
             }
             VStack(spacing: 4) {
                 dayHeader(day)
@@ -676,14 +680,15 @@ private struct DayColumnsView: View {
         let isToday = calendar.isDate(day, inSameDayAs: now)
         return VStack(spacing: 2) {
             Text(day.formatted(.dateTime.weekday(compact ? .narrow : .abbreviated)))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(isToday ? Theme.onComplementary : Theme.secondaryText)
+                .font(.caption2.weight(isToday ? .heavy : .semibold))
+                .foregroundStyle(isToday ? Theme.now : Theme.secondaryText)
+            // Today: a filled red circle, like the "now" line, never mistaken for a picked day.
             Text(day.formatted(.dateTime.day()))
                 .font(.callout.weight(isToday ? .bold : .regular))
                 .monospacedDigit()
                 .frame(width: 30, height: 30)
-                .background { if isToday { Circle().fill(Theme.complementary) } }
-                .foregroundStyle(isToday ? Theme.onComplementary : Theme.text)
+                .background { if isToday { Circle().fill(Theme.now) } }
+                .foregroundStyle(isToday ? Theme.background : Theme.text)
         }
         .padding(.top, 4)
         .frame(maxWidth: .infinity)

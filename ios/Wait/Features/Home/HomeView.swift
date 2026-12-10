@@ -6,7 +6,6 @@ struct HomeView: View {
 
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
-    @State private var showsSettings = false
     @State private var showsDone = false
     /// The Someday pile: things with no time on purpose.
     @State private var showsSomeday = false
@@ -112,10 +111,6 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showsProfile) {
             ProfileView()
-                .environment(store)
-        }
-        .sheet(isPresented: $showsSettings) {
-            SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
         }
@@ -400,42 +395,34 @@ struct HomeView: View {
                     Button {
                         showsProfile = true
                     } label: {
-                        Image(systemName: "person.crop.circle")
-                            .font(.title3)
+                        Image(systemName: "person.fill")
+                            .font(.body)
                             .foregroundStyle(Theme.text)
-                            .padding(6)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.surfaceSecondary, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.outline))
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Profile")
-                    Button {
-                        showsSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.title3)
-                            .foregroundStyle(Theme.text)
-                            .padding(6)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Settings")
+                    .tourTarget(.you)
+                    .accessibilityLabel("You and settings")
                 }
-                HStack(alignment: .center, spacing: 12) {
+                // Today, at a glance: a big date tile, then the greeting. The date is said once.
+                HStack(alignment: .center, spacing: 14) {
+                    TodayTile(date: now)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(Today.greeting(at: now, calendar: .current))
                             .font(.largeTitle.weight(.bold))
                             .foregroundStyle(Theme.text)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.6)
                             .lineLimit(1)
-                        Text(now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-                             + " · " + Today.summary(agenda))
+                        Text(headerLine(agenda))
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                             .lineLimit(2)
                     }
                     Spacer(minLength: 0)
-                    if let progress = Today.progress(agenda) {
-                        ProgressRing(progress: progress)
-                    }
                 }
+                .accessibilityElement(children: .combine)
                 if areasOn && (AreaFilter.offered(store.items) || !areaFilter.isEmpty) {
                     ChipPicker(
                         options: [""] + Item.Area.allCases.map(\.rawValue),
@@ -446,6 +433,15 @@ struct HomeView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 4, trailing: 0))
         }
+    }
+
+    /// "1 plan and 1 thing to do · 0 of 2 done".
+    private func headerLine(_ agenda: Agenda) -> String {
+        var line = Today.summary(agenda)
+        if let progress = Today.progress(agenda), progress.done > 0 || progress.total > 1 {
+            line += " · \(progress.done) of \(progress.total) done"
+        }
+        return line
     }
 
     // MARK: - The one loud card
@@ -500,6 +496,7 @@ struct HomeView: View {
             }
             .foregroundStyle(Theme.onPrimary)
             .padding(.vertical, 8)
+            .tourTarget(.topCard)
             .listRowBackground(Theme.primary)
         }
     }
@@ -556,6 +553,7 @@ struct HomeView: View {
             }
             .foregroundStyle(Theme.onPrimary)
             .padding(.vertical, 8)
+            .tourTarget(.topCard)
             .listRowBackground(Theme.primary)
         }
     }

@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 /// The swipe-through on first launch: one card per feature, pictures made from the
-/// app's own pieces. Skip any time; replay from Profile → How wait. works.
+/// app's own pieces. Skip any time; replay from You → How wait. works.
 struct OnboardingView: View {
     static let seenKey = "onboardingSeen"
 
@@ -28,28 +28,28 @@ struct OnboardingView: View {
             .padding(.horizontal, 20)
 
             TabView(selection: $page) {
-                card(0, "wait.", "For people who don't plan. Just tell it what's going on, and it sorts it out.") {
+                card(0, "wait.", "For people who don't plan.") {
                     WelcomePicture()
                 }
-                card(1, "Just say it", "Tap the wait. button to type, talk 🎙 or snap a photo: a flyer, a screenshot, a syllabus. Or hold it and just talk. Spanglish is fine.") {
+                card(1, "Say it. wait. schedules it.", "Type, talk, or send a photo.") {
                     ChatPicture()
                 }
-                card(2, "One thing at a time", "Home puts what needs you next on top; the rest stays quiet. Too much? Ask \"What should I do now?\" and wait. picks one thing that fits.") {
+                card(2, "One thing at a time", "What's next is always on top.") {
                     DayPicture()
                 }
-                card(3, "Habits, not homework", "Read more, hit the gym, water the plants: counted by the week, and a missed day never resets anything. Tell wait. when you usually go; it remembers without blocking your calendar.") {
+                card(3, "Habits, not homework", "Counted by the week. No streaks to lose.") {
                     HabitsPicture()
                 }
-                card(4, "It checks in", "Answer from your lock screen without opening the app. At night, talk your day through and wait. checks things off for you.") {
+                card(4, "It checks in", "Answer right from your lock screen.") {
                     NotificationPicture()
                 }
-                card(5, "See your time", "Month, Week or 3 Day, shaped by how you plan. Pinch to fit your whole day. Work and school hours show up too, if you want them.") {
+                card(5, "See your time", "Pinch to fit your whole day.") {
                     CalendarPicture()
                 }
-                card(6, "Lists & places", "Groceries pop up when you're at the store. Restaurants to try, gift ideas, packing lists: just mention them.") {
+                card(6, "Lists & places", "Your list pops up at the store.") {
                     ListsPicture()
                 }
-                card(7, "Make it yours", "Pick your colors. The app icon can match too, in Settings. More in Profile: how you plan, wake-ups, your places, and School & work.") {
+                card(7, "Make it yours", "Pick your colors. Change it any time in You.") {
                     themePicker
                 }
             }
@@ -101,10 +101,13 @@ struct OnboardingView: View {
             Spacer(minLength: 0)
             picture()
                 .frame(maxWidth: .infinity)
+                .modifier(RiseIn(active: page == index))
             VStack(spacing: 10) {
                 Text(title)
                     .font(.largeTitle.weight(.bold))
                     .foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.8)
                 Text(text)
                     .font(.body)
                     .foregroundStyle(Theme.secondaryText)
@@ -428,5 +431,27 @@ private struct WakeUpPicture: View {
             Bubble(text: "I'm up 👀", fromMe: true)
             Bubble(text: "You're moving, nice 👟 What are you wearing today?")
         }
+    }
+}
+
+/// The picture slides up into place each time its card comes on screen, so the
+/// picture does the explaining (still for Reduce Motion).
+private struct RiseIn: ViewModifier {
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: shown || reduceMotion ? 0 : 24)
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .onAppear { if active { show() } }
+            .onChange(of: active) { _, isActive in
+                if isActive { show() } else { shown = false }
+            }
+    }
+
+    private func show() {
+        withAnimation(.spring(duration: 0.6).delay(0.1)) { shown = true }
     }
 }
