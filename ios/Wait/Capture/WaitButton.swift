@@ -29,9 +29,11 @@ struct WaitButton: View {
     @State private var talk = HoldToTalk.shared
     @State private var pressedAt: Date?
     @State private var holding = false
+    /// Finger down: the button reacts right away, before it knows tap or hold.
+    @State private var pressed = false
 
     /// How long a press counts as a tap.
-    private let holdAfter: Duration = .milliseconds(280)
+    private let holdAfter: Duration = .milliseconds(180)
 
     var body: some View {
         ZStack {
@@ -39,13 +41,14 @@ struct WaitButton: View {
                 .fill(Theme.primary)
                 .frame(width: 56, height: 56)
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-                .scaleEffect(holding ? 1.12 : 1)
+                .scaleEffect(holding ? 1.12 : (pressed ? 0.92 : 1))
             Image(systemName: "waveform")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(Theme.onPrimary)
                 .symbolEffect(.variableColor.iterative, isActive: holding)
         }
         .animation(.spring(duration: 0.25), value: holding)
+        .animation(.spring(duration: 0.15), value: pressed)
         .overlay(alignment: .bottom) {
             if holding {
                 bubble
@@ -60,6 +63,7 @@ struct WaitButton: View {
         .accessibilityHint("Opens the chat. Hold to talk.")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open(.typing) }
+        .onAppear { talk.prepare() }
     }
 
     /// Down: wait a beat; still down then, start listening. Up: a tap, or done talking.
@@ -69,28 +73,43 @@ struct WaitButton: View {
                 guard pressedAt == nil else { return }
                 let now = Date()
                 pressedAt = now
+                pressed = true
+                Haptics.press()
                 Task {
                     try? await Task.sleep(for: holdAfter)
                     guard pressedAt == now else { return }
-                    holding = true
-                    Haptics.light()
-                    if !(await talk.start()) {
+                    holding = true  // the bubble shows straight away
+                    let started = await talk.start()
+                    guard pressedAt == now else {
+                        talk.cancel()  // let go while it was starting
+                        return
+                    }
+                    if started {
+                        Haptics.start()  // listening now
+                    } else {
                         holding = false
+                        pressed = false
                         pressedAt = nil
                         open(.voice)  // the chat explains what's missing (mic permission)
                     }
                 }
             }
             .onEnded { _ in
-                defer { pressedAt = nil }
+                defer {
+                    pressedAt = nil
+                    pressed = false
+                }
                 guard holding else {
                     open(.typing)
                     return
                 }
                 holding = false
+                let said = talk.preview
                 if let file = talk.stop() {
                     Haptics.light()
-                    open(.recorded(file))
+                    open(.recorded(file, preview: said))
+                } else {
+                    talk.cancel()
                 }
             }
     }

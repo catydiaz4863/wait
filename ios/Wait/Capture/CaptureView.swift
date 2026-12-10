@@ -7,7 +7,8 @@ import SwiftUI
 struct CaptureView: View {
     /// How I opened it: tapping wait. (type), the mic (record right away), the photo
     /// button, or holding wait. and talking (that recording, to write down and send).
-    enum Start { case typing, voice, photos, recorded(URL) }
+    /// recorded: a hold on the wait. button, with the words heard live as a preview.
+    enum Start { case typing, voice, photos, recorded(URL, preview: String) }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -343,8 +344,8 @@ struct CaptureView: View {
             Task { await startListening() }
         case .photos where imagesAvailable:
             showsPhotos = true
-        case .recorded(let file):
-            Task { await heard(file) }
+        case .recorded(let file, let preview):
+            Task { await heard(file, preview: preview) }
         default:
             focused = true
         }
@@ -439,11 +440,18 @@ struct CaptureView: View {
 
     /// Writes a recording down and sends it, unless I was mid-message or it looks
     /// private (then it goes in the box for me to check).
-    private func heard(_ file: URL) async {
+    /// `preview`: the words heard live while holding. They show as my message right
+    /// away, like any chat; the careful write-up replaces them when it's back.
+    private func heard(_ file: URL, preview: String = "") async {
         guard voiceAvailable else {
             try? FileManager.default.removeItem(at: file)
             focused = true
             return
+        }
+        let quick = preview.trimmingCharacters(in: .whitespacesAndNewlines)
+        var shown: UUID?
+        if !quick.isEmpty, trimmed.isEmpty, aiAvailable, !SensitiveCheck.looksSensitive(quick) {
+            shown = chat.append(.mine(text: quick, images: pending.map(\.thumbnail)))
         }
         stage = .hearing
         do {
@@ -452,14 +460,20 @@ struct CaptureView: View {
             if trimmed.isEmpty && !SensitiveCheck.looksSensitive(heard) {
                 let message = PendingSend(text: heard, images: pending)
                 pending = []
-                await send(message)
+                if let shown, aiAvailable {
+                    chat.setText(shown, heard)
+                    await run(message, showMine: false)
+                } else {
+                    await send(message)
+                }
             } else {
+                if let shown { chat.remove(shown) }
                 draft = trimmed.isEmpty ? heard : trimmed + " " + heard
                 focused = true
             }
         } catch {
             stage = .idle
-            chat.append(.failed(error.localizedDescription, retry: nil))
+            chat.append(.failed(error.localizedDescription, retry: shown == nil ? nil : PendingSend(text: quick, images: [])))
         }
     }
 

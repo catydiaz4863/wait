@@ -26,6 +26,13 @@ final class HoldToTalk {
 
     nonisolated init() {}
 
+    /// Sets the microphone up ahead of time (no sound changes, nothing recorded), so a
+    /// hold starts listening right away.
+    func prepare() {
+        try? AVAudioSession.sharedInstance().setCategory(
+            .playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+    }
+
     /// Starts listening. False if the mic isn't allowed or can't start.
     func start() async -> Bool {
         guard !isRecording else { return true }
@@ -34,7 +41,9 @@ final class HoldToTalk {
 
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+            if session.category != .playAndRecord {
+                try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+            }
             try session.setActive(true, options: .notifyOthersOnDeactivation)
 
             let engine = AVAudioEngine()

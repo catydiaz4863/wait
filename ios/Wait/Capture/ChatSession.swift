@@ -48,9 +48,24 @@ final class ChatSession {
         messages.removeAll()
     }
 
-    func append(_ kind: ChatMessage.Kind) {
-        messages.append(ChatMessage(kind: kind))
+    @discardableResult
+    func append(_ kind: ChatMessage.Kind) -> UUID {
+        let message = ChatMessage(kind: kind)
+        messages.append(message)
         lastActivity = Date()
+        return message.id
+    }
+
+    /// Puts better words in a message of mine (the written-down recording replacing
+    /// the quick preview).
+    func setText(_ id: UUID, _ text: String) {
+        guard let index = messages.firstIndex(where: { $0.id == id }),
+              case .mine(_, let images) = messages[index].kind else { return }
+        messages[index].kind = .mine(text: text, images: images)
+    }
+
+    func remove(_ id: UUID) {
+        messages.removeAll { $0.id == id }
     }
 
     func markUndone(_ id: UUID) {

@@ -13,4 +13,14 @@ enum Haptics {
     static func light() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
+
+    /// A finger landing on something that reacts to holding.
+    static func press() {
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
+    }
+
+    /// Something just started (listening).
+    static func start() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
 }
