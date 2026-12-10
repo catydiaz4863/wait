@@ -213,26 +213,8 @@ const OUTPUT_SCHEMA = {
     },
     scheduleActions: {
       type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["type", "scheduleRef", "name", "area", "kind", "week", "shifts", "offDays", "rotationOn", "rotationOff", "rotationUnit", "rotationStartDay", "rotationHours"],
-        properties: {
-          type: { type: "string", enum: SCHEDULE_ACTION_TYPES },
-          scheduleRef: { type: "string", description: "The schedule's ref (s1) for update/shifts; empty for create" },
-          name: { type: "string", description: "Work, Hospital, Classes; empty to keep it" },
-          area: { type: "string", enum: ["work", "school"] },
-          kind: { type: "string", enum: SCHEDULE_KINDS },
-          week: { type: "array", items: { type: "string" }, description: "Weekly hours, one per day: \"mon 09:00-17:00\"" },
-          shifts: { type: "array", items: { type: "string" }, description: "Dated hours: \"2026-12-12 07:00-19:00\"" },
-          offDays: { type: "array", items: { type: "string" }, description: "Dates off from the usual, YYYY-MM-DD" },
-          rotationOn: { type: "integer", description: "Rotation only: how many on (0 if not a rotation)" },
-          rotationOff: { type: "integer" },
-          rotationUnit: { type: "string", enum: ROTATION_UNITS },
-          rotationStartDay: { type: "string", description: "First day of a stretch on, YYYY-MM-DD" },
-          rotationHours: { type: "string", description: "\"07:00-19:00\"" },
-        },
-      },
+      items: { type: "string" },
+      description: "Work/school hours to add or change, one line each (see Work & school schedules)",
     },
     summary: { type: "string" },
     question: { type: "string" },
@@ -302,7 +284,7 @@ const CaptureOutput = z.object({
   remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES) })).max(10).default([]),
   forget: z.array(z.string()).max(20).default([]),
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
-  scheduleActions: z.array(z.lazy(() => ScheduleOutput)).max(10).default([]),
+  scheduleActions: z.array(z.string().max(4000)).max(10).default([]),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -394,41 +376,44 @@ const ScheduleAction = z.object({
 });
 export type ScheduleAction = z.infer<typeof ScheduleAction>;
 
-/** What the model writes: flat, so the output format stays simple. Cleaned into ScheduleAction. */
-const ScheduleOutput = z.object({
-  type: z.enum(SCHEDULE_ACTION_TYPES),
-  scheduleRef: z.string(),
-  name: z.string().max(80),
-  area: z.enum(["work", "school"]),
-  kind: z.enum(SCHEDULE_KINDS),
-  week: z.array(z.string().max(40)).max(14),
-  shifts: z.array(z.string().max(40)).max(62),
-  offDays: z.array(z.string()).max(62),
-  rotationOn: z.number().int(),
-  rotationOff: z.number().int(),
-  rotationUnit: z.enum(ROTATION_UNITS),
-  rotationStartDay: z.string(),
-  rotationHours: z.string(),
-});
-export type ScheduleOutput = z.infer<typeof ScheduleOutput>;
-
-/** "mon 09:00-17:00" → { day, start, end }; "2026-12-12 07:00-19:00" → { date, start, end }. */
-export function unflattenSchedule(out: ScheduleOutput): ScheduleAction {
+/**
+ * What the model writes: one line per change, so the output format stays tiny.
+ * "create | name=Hospital | area=work | kind=changing | shifts=2026-12-12 07:00-19:00, 2026-12-13 19:00-07:00"
+ * "shifts | ref=s1 | off=2026-12-24"
+ * "create | name=Hospital | kind=rotation | rotation=3 on 3 off months from 2026-12-01 07:00-19:00"
+ * Unreadable lines give null; cleanScheduleActions checks the rest.
+ */
+export function parseScheduleLine(line: string): ScheduleAction | null {
+  const [head, ...rest] = line.split("|").map((part) => part.trim());
+  const type = (SCHEDULE_ACTION_TYPES as readonly string[]).find((t) => t === head?.toLowerCase());
+  if (!type) return null;
+  const fields: Record<string, string> = {};
+  for (const part of rest) {
+    const at = part.indexOf("=");
+    if (at > 0) fields[part.slice(0, at).trim().toLowerCase()] = part.slice(at + 1).trim();
+  }
+  const list = (text = "") => text.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+  const clock = (t: string) => t.padStart(5, "0");
   const span = (text: string) => {
-    const match = /^\s*(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*$/.exec(text);
-    return match ? { key: match[1].toLowerCase(), start: match[2].padStart(5, "0"), end: match[3].padStart(5, "0") } : null;
+    const match = /^(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/.exec(text);
+    return match ? { key: match[1].toLowerCase(), start: clock(match[2]), end: clock(match[3]) } : null;
   };
-  const hours = /^\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*$/.exec(out.rotationHours);
+  const rot = /^(\d+)\s*on\s*(\d+)\s*off\s*(days|weeks|months)\s*from\s*(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/i
+    .exec(fields.rotation ?? "");
+  const kind = (SCHEDULE_KINDS as readonly string[]).includes(fields.kind ?? "") ? fields.kind as ScheduleAction["kind"] : "weekly";
   return {
-    type: out.type, scheduleRef: out.scheduleRef, name: out.name, area: out.area, kind: out.kind,
-    week: out.week.map(span).filter((w) => w !== null && (WEEKDAY_CODES as readonly string[]).includes(w.key))
+    type: type as ScheduleAction["type"],
+    scheduleRef: fields.ref ?? "",
+    name: (fields.name ?? "").slice(0, 80),
+    area: fields.area === "school" ? "school" : "work",
+    kind,
+    week: list(fields.week).map(span).filter((w) => w !== null && (WEEKDAY_CODES as readonly string[]).includes(w.key))
       .map((w) => ({ day: w!.key as (typeof WEEKDAY_CODES)[number], start: w!.start, end: w!.end })),
-    shifts: out.shifts.map(span).filter((w) => w !== null).map((w) => ({ date: w!.key, start: w!.start, end: w!.end })),
-    offDays: out.offDays,
-    rotation: {
-      on: out.rotationOn, off: out.rotationOff, unit: out.rotationUnit, startDay: out.rotationStartDay,
-      start: hours ? hours[1].padStart(5, "0") : "", end: hours ? hours[2].padStart(5, "0") : "",
-    },
+    shifts: list(fields.shifts).map(span).filter((w) => w !== null).map((w) => ({ date: w!.key, start: w!.start, end: w!.end })),
+    offDays: list(fields.off),
+    rotation: rot
+      ? { on: Number(rot[1]), off: Number(rot[2]), unit: rot[3].toLowerCase() as "days" | "weeks" | "months", startDay: rot[4], start: clock(rot[5]), end: clock(rot[6]) }
+      : { on: 0, off: 0, unit: "days", startDay: "", start: "", end: "" },
   };
 }
 
@@ -605,12 +590,14 @@ repeats (things that happen again and again)
 Work & school schedules ("Their work & school hours" in the message)
 - Their hours, never plans: they don't go in actions. Each has its hours for the next two weeks.
 - Time words: "after work", "after school", "on my lunch", "before my shift", "on my day off" mean the hours from those schedules on that day ("after work" on a day they work 9–5 → 5:30 PM or "evening"; "on my next day off" → the next day with no hours). If they have no schedule for it, guess sensibly (after work → evening) and don't ask.
-- When they tell you their hours ("I work mon-fri 9 to 5", "my shifts this week are tue wed sat 7a-7p", "I'm off on the 24th", "I do 3 months on, 3 off") or share a screenshot of a work or school schedule, add scheduleActions:
-  - create: a new schedule. kind weekly (same every week; fill week), changing (different every week; fill shifts with each dated shift), or rotation (on/off stretches; fill the rotation fields, rotationStartDay = the first day of a stretch on they mentioned, or today if they're on now). Name it what they call it ("Hospital", "Work", "Classes"); area school for classes, else work.
-  - update: change an existing one (scheduleRef). Copy name, area and kind; fill only what changes (week to replace the weekly hours, the rotation fields to replace the rotation); leave the rest empty.
-  - shifts: dated shifts and days off for an existing one (scheduleRef), e.g. this week's shifts from a screenshot, "I picked up a shift Saturday 7 to 3", "I'm off Friday". If they have no schedule yet, use create with kind changing instead.
-  - Formats: week entries "mon 09:00-17:00" (one per day; an end before the start runs past midnight), shifts "2026-12-12 07:00-19:00", offDays "2026-12-24", rotationHours "07:00-19:00".
-  - Unused parts: week [], shifts [], offDays [], rotationOn 0, rotationOff 0, rotationUnit "days", rotationStartDay "", rotationHours "".
+- When they tell you their hours ("I work mon-fri 9 to 5", "my shifts this week are tue wed sat 7a-7p", "I'm off on the 24th", "I do 3 months on, 3 off") or share a screenshot of a work or school schedule, add scheduleActions: one line per change, a type then "key=value" parts separated by " | ".
+  - create: a new schedule. name= what they call it (Hospital, Work, Classes); area= work or school (classes); kind= weekly (same every week; give week=), changing (different every week; give shifts=), or rotation (on/off stretches; give rotation=).
+    "create | name=Work | area=work | kind=weekly | week=mon 09:00-17:00, tue 09:00-17:00, wed 09:00-17:00, thu 09:00-17:00, fri 09:00-13:00"
+    "create | name=Hospital | area=work | kind=changing | shifts=2026-12-12 07:00-19:00, 2026-12-14 19:00-07:00"
+    "create | name=Rig | area=work | kind=rotation | rotation=3 on 3 off months from 2026-12-01 06:00-18:00" (from = the first day of a stretch on they mentioned, or today if they're on now; units days, weeks or months)
+  - update: change an existing one: ref= its ref, plus only what changes (week= replaces the weekly hours, rotation= the rotation, name= a new name). "update | ref=s1 | week=mon 08:00-16:00, tue 08:00-16:00"
+  - shifts: dated shifts and days off for an existing one, e.g. this week's shifts from a screenshot, "I picked up a shift Saturday 7 to 3", "I'm off Friday". "shifts | ref=s1 | shifts=2026-12-12 07:00-15:00 | off=2026-12-24, 2026-12-25". If they have no schedule yet, use create with kind=changing instead.
+  - Times are 24-hour HH:MM; an end before the start runs past midnight. Dates YYYY-MM-DD.
 - Only when they clearly told you hours. Read screenshots carefully: only their own shifts, real dates.
 - Mention it warmly in summary ("Got your shifts for this week 🏥"). Don't also remember hours as a memory.
 - A plan that lands during their work or school hours is still fine to add; never refuse or question it (the app gives them a heads-up).
@@ -734,7 +721,8 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     discover: cleanDiscover(output.discover, cleaned),
     ...cleanMemories(output.remember, output.forget, body.memories ?? []),
     habitChecks: cleanHabitChecks(output.habitChecks, body.habits ?? [], body.now.slice(0, 10)),
-    scheduleActions: cleanScheduleActions(output.scheduleActions.map(unflattenSchedule), body.schedules ?? []),
+    scheduleActions: cleanScheduleActions(
+      output.scheduleActions.map(parseScheduleLine).filter((a): a is ScheduleAction => a !== null), body.schedules ?? []),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),

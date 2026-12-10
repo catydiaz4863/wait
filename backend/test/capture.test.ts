@@ -12,7 +12,7 @@ import {
   cleanHabitChecks,
   cleanScheduleActions,
   describeSchedule,
-  unflattenSchedule,
+  parseScheduleLine,
   type ScheduleAction,
   type KnownSchedule,
   cleanListActions,
@@ -310,14 +310,21 @@ group("work and school schedules", () => {
 });
 
 group("schedule output from the model", () => {
-  it("reads the flat format into hours the phone can use", () => {
-    const action = unflattenSchedule({
-      type: "create", scheduleRef: "", name: "Hospital", area: "work", kind: "changing",
-      week: ["mon 9:00-17:00", "funday 09:00-17:00"], shifts: ["2026-12-12 19:00-07:00", "soon"], offDays: [],
-      rotationOn: 0, rotationOff: 0, rotationUnit: "days", rotationStartDay: "", rotationHours: "",
-    });
-    expect(action.week).toEqual([{ day: "mon", start: "09:00", end: "17:00" }]);
-    expect(action.shifts).toEqual([{ date: "2026-12-12", start: "19:00", end: "07:00" }]);
-    expect(action.rotation.on).toBe(0);
+  it("reads one line per change into hours the phone can use", () => {
+    const made = parseScheduleLine("create | name=Hospital | area=work | kind=changing | shifts=2026-12-12 19:00-07:00, soon | week=mon 9:00-17:00, funday 09:00-17:00");
+    expect(made?.name).toBe("Hospital");
+    expect(made?.kind).toBe("changing");
+    expect(made?.shifts).toEqual([{ date: "2026-12-12", start: "19:00", end: "07:00" }]);
+    expect(made?.week).toEqual([{ day: "mon", start: "09:00", end: "17:00" }]);
+    expect(made?.rotation.on).toBe(0);
+  });
+
+  it("reads rotations, days off and refs, and skips nonsense", () => {
+    const rotation = parseScheduleLine("create | name=Rig | kind=rotation | rotation=3 on 3 off months from 2026-12-01 6:00-18:00");
+    expect(rotation?.rotation).toEqual({ on: 3, off: 3, unit: "months", startDay: "2026-12-01", start: "06:00", end: "18:00" });
+    const off = parseScheduleLine("shifts | ref=s1 | off=2026-12-24, 2026-12-25");
+    expect(off?.scheduleRef).toBe("s1");
+    expect(off?.offDays).toEqual(["2026-12-24", "2026-12-25"]);
+    expect(parseScheduleLine("hello there")).toBeNull();
   });
 });
