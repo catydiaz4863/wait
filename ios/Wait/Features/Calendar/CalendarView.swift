@@ -364,6 +364,46 @@ private final class ScrollTracker {
     var y: CGFloat = 0
 }
 
+/// What the day columns need, worked out once instead of for every column on every
+/// scroll step: my items with repeats laid out ahead (expensive), and each day's
+/// layout. Starts over whenever my items or my day's hours change.
+private final class DayCache {
+    private var items: [Item] = []
+    private var dayStart = -1
+    private var loaded = false
+    private(set) var source: [Item] = []
+    private var days: [Date: CalendarLayout.Day] = [:]
+    /// How I plan, read once per update (work bands depend on it).
+    var planning: SetupAnswers.Planning = .inBetween
+
+    func refresh(_ store: ItemStore, dayStart: Int) {
+        let items = store.items
+        guard !loaded || items != self.items || dayStart != self.dayStart else { return }
+        loaded = true
+        self.items = items
+        self.dayStart = dayStart
+        source = store.calendarItems()
+        days = [:]
+    }
+
+    func layout(_ day: Date, calendar: Calendar) -> CalendarLayout.Day {
+        if let cached = days[day] { return cached }
+        let laidOut = CalendarLayout.layout(source, on: day, calendar: calendar, untimedAt: dayStart)
+        days[day] = laidOut
+        return laidOut
+    }
+
+    /// About a year each way from today, made once a day.
+    private static var allDays: (today: Date, days: [Date])?
+
+    static func allDays(around today: Date, calendar: Calendar) -> [Date] {
+        if let cached = allDays, cached.today == today { return cached.days }
+        let days = (-370...370).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        allDays = (today, days)
+        return days
+    }
+}
+
 /// Keeps a view at the top of the timeline while the hours scroll under it.
 private struct Pinned: ViewModifier {
     let tracker: ScrollTracker
@@ -398,6 +438,10 @@ private struct DayColumnsView: View {
     /// The up-down scroll, read and set exactly (iOS 18).
     @State private var vertical = ScrollPosition(edge: .top)
     @State private var tracker = ScrollTracker()
+    @State private var cache = DayCache()
+    /// Sideways scrolling in progress: the header waits until it settles.
+    @State private var scrolling = false
+    @AppStorage(Areas.enabledKey) private var areasOn = false
     /// About a year each way from today, built once.
     @State private var allDays: [Date]
 
@@ -412,10 +456,8 @@ private struct DayColumnsView: View {
         self.open = open
         self.new = new
         _visible = State(initialValue: firstDay.wrappedValue)
-        let today = Calendar.current.startOfDay(for: now)
-        _allDays = State(initialValue: (-370...370).compactMap {
-            Calendar.current.date(byAdding: .day, value: $0, to: today)
-        })
+        _allDays = State(initialValue: DayCache.allDays(
+            around: Calendar.current.startOfDay(for: now), calendar: .current))
     }
 
     private var compact: Bool { count > 3 }
@@ -434,8 +476,10 @@ private struct DayColumnsView: View {
     var body: some View {
         GeometryReader { geometry in
             let columnWidth = max((geometry.size.width - gutter) / CGFloat(count), 24)
-            let showsAllDay = hasAllDay
             let dayStart = store.dayHours().start
+            let _ = cache.refresh(store, dayStart: dayStart)
+            let _ = { cache.planning = SetupAnswers.current().planning }()
+            let showsAllDay = hasAllDay
             let headerHeight: CGFloat = showsAllDay ? 92 : 52
             let viewport = geometry.size.height
             let fitHeight = max((viewport - headerHeight - 1) / 24, 8)
@@ -455,6 +499,10 @@ private struct DayColumnsView: View {
                     }
                     .scrollTargetBehavior(.viewAligned)
                     .scrollPosition(id: $visible, anchor: .leading)
+                    .onScrollPhaseChange { _, phase in
+                        scrolling = phase != .idle
+                        if phase == .idle, let day = visible, day != firstDay { firstDay = day }
+                    }
                     .scrollDisabled(pinch != nil)
                 }
             }
@@ -524,7 +572,7 @@ private struct DayColumnsView: View {
             }
         }
         .onChange(of: visible) { _, day in
-            if let day, day != firstDay { firstDay = day }
+            if !scrolling, let day, day != firstDay { firstDay = day }
         }
         .onChange(of: firstDay) { _, day in
             if visible != day { withAnimation(.snappy) { visible = day } }
@@ -536,7 +584,7 @@ private struct DayColumnsView: View {
     private var hasAllDay: Bool {
         let from = calendar.date(byAdding: .day, value: -14, to: firstDay) ?? firstDay
         let to = calendar.date(byAdding: .day, value: count + 14, to: firstDay) ?? firstDay
-        return store.calendarItems().contains { item in
+        return cache.source.contains { item in
             guard item.status != .dropped, item.timePrecision == .range,
                   let span = item.daySpan(in: calendar) else { return false }
             return span.last >= from && span.first <= to
@@ -588,7 +636,7 @@ private struct DayColumnsView: View {
     private func column(
         _ day: Date, width: CGFloat, headerHeight: CGFloat, showsAllDay: Bool, dayStart: Int
     ) -> some View {
-        let laidOut = CalendarLayout.layout(store.calendarItems(), on: day, calendar: calendar, untimedAt: dayStart)
+        let laidOut = cache.layout(day, calendar: calendar)
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: headerHeight)
@@ -686,7 +734,7 @@ private struct DayColumnsView: View {
 
             ForEach(day.blocks) { block in
                 let columnWidth = width / CGFloat(block.columns)
-                BlockView(block: block, compact: compact, hourHeight: hourHeight)
+                BlockView(block: block, compact: compact, areasOn: areasOn, hourHeight: hourHeight)
                     .frame(width: max(columnWidth - 2, 8),
                            height: max(CGFloat(block.end - block.start) / 60 * hourHeight - 1, 12))
                     .offset(x: columnWidth * CGFloat(block.column) + 1,
@@ -711,7 +759,7 @@ private struct DayColumnsView: View {
     /// planners, a faint one in between, nothing for messy ones.
     @ViewBuilder
     private func workBands(_ day: Date, width: CGFloat) -> some View {
-        let planning = SetupAnswers.current().planning
+        let planning = cache.planning
         if planning != .messy, !store.schedules.isEmpty,
            let next = calendar.date(byAdding: .day, value: 1, to: day) {
             let strong = planning == .byTheHour
@@ -791,9 +839,9 @@ private struct DayColumnsView: View {
 private struct BlockView: View {
     let block: CalendarLayout.Block
     let compact: Bool
+    /// School & work on (read once by the columns, not by every block).
+    let areasOn: Bool
     var hourHeight: CGFloat = 52
-
-    @AppStorage(Areas.enabledKey) private var areasOn = false
 
     /// How tall it is on screen, in points.
     private var height: CGFloat { CGFloat(block.end - block.start) / 60 * hourHeight }
