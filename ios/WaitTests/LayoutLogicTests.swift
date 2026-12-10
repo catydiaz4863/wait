@@ -44,12 +44,12 @@ final class LayoutLogicTests: XCTestCase {
         gym.partOfDay = .evening
         let laundry = Item.on(9, "Laundry")
         var rent = Item.on(7, "Pay rent")
-        rent.importance = .must  // carried over: a to-do, not a schedule slot
+        rent.importance = .must  // missed: never carried into today (Home's Missed card has it)
 
         let agenda = Agenda.build(from: [laundry, gym, brunch, rent], now: TestClock.now, calendar: calendar)
 
         XCTAssertEqual(agenda.todaySchedule.map(\.title), ["Brunch", "Gym"])
-        XCTAssertEqual(agenda.todayTodos.map(\.title), ["Pay rent", "Laundry"])
+        XCTAssertEqual(agenda.todayTodos.map(\.title), ["Laundry"])
     }
 
     func testUpcomingPlansGoBeyondTheWeek() {

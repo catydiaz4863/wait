@@ -77,16 +77,25 @@ final class ItemStoreTests: XCTestCase {
 
     func testMaintenanceSavesAndLogs() throws {
         let local = ItemStore(database: database, calendar: TestClock.calendar)
-        local.add(.on(7, "Go to the mall"))
+        let mall = Item.on(7, "Go to the mall")
+        var rent = Item.on(1, "Pay rent")
+        rent.importance = .must
+        rent.repeatRule = RepeatRule(unit: .month)
+        local.add(mall)
+        local.add(rent)
 
         local.runMaintenance(now: TestClock.now)
 
-        XCTAssertEqual(local.items.first?.timePrecision, TimePrecision.none)
-        XCTAssertNotNil(local.items.first?.nextCheckAt)
+        // A missed day stays as it was: on its day, not done, nothing logged.
+        let keptMall = local.items.first { $0.id == mall.id }
+        XCTAssertEqual(keptMall?.timePrecision, .day)
+        XCTAssertNil(keptMall?.nextCheckAt)
+        // A repeating must that was let go moves on to the next one, and that's saved and logged.
+        XCTAssertEqual(local.items.first { $0.id == rent.id }?.startAt, TestClock.date(2027, 1, 1))
         let kinds = try database.dbQueue.read { db in
             try ItemEvent.fetchAll(db, sql: "SELECT * FROM itemEvent ORDER BY rowid").map(\.kind)
         }
-        XCTAssertEqual(kinds, [.created, .rescheduled])
+        XCTAssertEqual(kinds, [.created, .created, .rescheduled])
     }
 
     func testSnoozeMovesATimedToDoFifteenMinutesOut() {

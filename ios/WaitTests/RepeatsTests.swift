@@ -180,7 +180,8 @@ final class RepeatsTests: XCTestCase {
         store.add([trash, rent])
         store.runMaintenance(now: now)
         XCTAssertEqual(store.items.first { $0.id == trash.id }?.startAt, TestClock.day(14))
-        XCTAssertEqual(store.items.first { $0.id == rent.id }?.startAt, TestClock.day(1))  // a must waits for me
+        // A must waits while Missed shows it (3 days), then the next one comes.
+        XCTAssertEqual(store.items.first { $0.id == rent.id }?.startAt, TestClock.date(2027, 1, 1))
     }
 
     // MARK: From the chat
