@@ -12,6 +12,7 @@ import {
   cleanHabitChecks,
   cleanScheduleActions,
   describeSchedule,
+  unflattenSchedule,
   type ScheduleAction,
   type KnownSchedule,
   cleanListActions,
@@ -305,5 +306,18 @@ group("work and school schedules", () => {
     expect(kept[0].week).toEqual([{ day: "mon", start: "09:00", end: "17:00" }]);
     expect(kept[1].rotation.on).toBe(3);
     expect(kept[2].offDays).toEqual(["2026-12-24"]);
+  });
+});
+
+group("schedule output from the model", () => {
+  it("reads the flat format into hours the phone can use", () => {
+    const action = unflattenSchedule({
+      type: "create", scheduleRef: "", name: "Hospital", area: "work", kind: "changing",
+      week: ["mon 9:00-17:00", "funday 09:00-17:00"], shifts: ["2026-12-12 19:00-07:00", "soon"], offDays: [],
+      rotationOn: 0, rotationOff: 0, rotationUnit: "days", rotationStartDay: "", rotationHours: "",
+    });
+    expect(action.week).toEqual([{ day: "mon", start: "09:00", end: "17:00" }]);
+    expect(action.shifts).toEqual([{ date: "2026-12-12", start: "19:00", end: "07:00" }]);
+    expect(action.rotation.on).toBe(0);
   });
 });

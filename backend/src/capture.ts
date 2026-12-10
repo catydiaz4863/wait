@@ -216,56 +216,21 @@ const OUTPUT_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["type", "scheduleRef", "name", "area", "kind", "week", "rotation", "shifts", "offDays"],
+        required: ["type", "scheduleRef", "name", "area", "kind", "week", "shifts", "offDays", "rotationOn", "rotationOff", "rotationUnit", "rotationStartDay", "rotationHours"],
         properties: {
           type: { type: "string", enum: SCHEDULE_ACTION_TYPES },
           scheduleRef: { type: "string", description: "The schedule's ref (s1) for update/shifts; empty for create" },
-          name: { type: "string", description: "\"Work\", \"Hospital\", \"Classes\"; empty to keep it" },
+          name: { type: "string", description: "Work, Hospital, Classes; empty to keep it" },
           area: { type: "string", enum: ["work", "school"] },
           kind: { type: "string", enum: SCHEDULE_KINDS },
-          week: {
-            type: "array",
-            description: "Weekly hours, one per day (same every week); empty to keep them",
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["day", "start", "end"],
-              properties: {
-                day: { type: "string", enum: WEEKDAY_CODES },
-                start: { type: "string", description: "HH:MM" },
-                end: { type: "string", description: "HH:MM (before start = past midnight)" },
-              },
-            },
-          },
-          rotation: {
-            type: "object",
-            additionalProperties: false,
-            required: ["on", "off", "unit", "startDay", "start", "end"],
-            description: "For rotation only; on 0 otherwise",
-            properties: {
-              on: { type: "integer" },
-              off: { type: "integer" },
-              unit: { type: "string", enum: ROTATION_UNITS },
-              startDay: { type: "string", description: "First day of a stretch on, YYYY-MM-DD" },
-              start: { type: "string", description: "HH:MM" },
-              end: { type: "string", description: "HH:MM" },
-            },
-          },
-          shifts: {
-            type: "array",
-            description: "Dated hours (changing schedules, or one-off changes)",
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["date", "start", "end"],
-              properties: {
-                date: { type: "string", description: "YYYY-MM-DD" },
-                start: { type: "string", description: "HH:MM" },
-                end: { type: "string", description: "HH:MM" },
-              },
-            },
-          },
+          week: { type: "array", items: { type: "string" }, description: "Weekly hours, one per day: \"mon 09:00-17:00\"" },
+          shifts: { type: "array", items: { type: "string" }, description: "Dated hours: \"2026-12-12 07:00-19:00\"" },
           offDays: { type: "array", items: { type: "string" }, description: "Dates off from the usual, YYYY-MM-DD" },
+          rotationOn: { type: "integer", description: "Rotation only: how many on (0 if not a rotation)" },
+          rotationOff: { type: "integer" },
+          rotationUnit: { type: "string", enum: ROTATION_UNITS },
+          rotationStartDay: { type: "string", description: "First day of a stretch on, YYYY-MM-DD" },
+          rotationHours: { type: "string", description: "\"07:00-19:00\"" },
         },
       },
     },
@@ -337,7 +302,7 @@ const CaptureOutput = z.object({
   remember: z.array(z.object({ text: z.string().max(300), category: z.enum(MEMORY_CATEGORIES) })).max(10).default([]),
   forget: z.array(z.string()).max(20).default([]),
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
-  scheduleActions: z.array(z.lazy(() => ScheduleAction)).max(10).default([]),
+  scheduleActions: z.array(z.lazy(() => ScheduleOutput)).max(10).default([]),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -428,6 +393,44 @@ const ScheduleAction = z.object({
   offDays: z.array(z.string()).max(62),
 });
 export type ScheduleAction = z.infer<typeof ScheduleAction>;
+
+/** What the model writes: flat, so the output format stays simple. Cleaned into ScheduleAction. */
+const ScheduleOutput = z.object({
+  type: z.enum(SCHEDULE_ACTION_TYPES),
+  scheduleRef: z.string(),
+  name: z.string().max(80),
+  area: z.enum(["work", "school"]),
+  kind: z.enum(SCHEDULE_KINDS),
+  week: z.array(z.string().max(40)).max(14),
+  shifts: z.array(z.string().max(40)).max(62),
+  offDays: z.array(z.string()).max(62),
+  rotationOn: z.number().int(),
+  rotationOff: z.number().int(),
+  rotationUnit: z.enum(ROTATION_UNITS),
+  rotationStartDay: z.string(),
+  rotationHours: z.string(),
+});
+export type ScheduleOutput = z.infer<typeof ScheduleOutput>;
+
+/** "mon 09:00-17:00" → { day, start, end }; "2026-12-12 07:00-19:00" → { date, start, end }. */
+export function unflattenSchedule(out: ScheduleOutput): ScheduleAction {
+  const span = (text: string) => {
+    const match = /^\s*(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*$/.exec(text);
+    return match ? { key: match[1].toLowerCase(), start: match[2].padStart(5, "0"), end: match[3].padStart(5, "0") } : null;
+  };
+  const hours = /^\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*$/.exec(out.rotationHours);
+  return {
+    type: out.type, scheduleRef: out.scheduleRef, name: out.name, area: out.area, kind: out.kind,
+    week: out.week.map(span).filter((w) => w !== null && (WEEKDAY_CODES as readonly string[]).includes(w.key))
+      .map((w) => ({ day: w!.key as (typeof WEEKDAY_CODES)[number], start: w!.start, end: w!.end })),
+    shifts: out.shifts.map(span).filter((w) => w !== null).map((w) => ({ date: w!.key, start: w!.start, end: w!.end })),
+    offDays: out.offDays,
+    rotation: {
+      on: out.rotationOn, off: out.rotationOff, unit: out.rotationUnit, startDay: out.rotationStartDay,
+      start: hours ? hours[1].padStart(5, "0") : "", end: hours ? hours[2].padStart(5, "0") : "",
+    },
+  };
+}
 
 export type HabitCheck = { type: (typeof HABIT_CHECK_TYPES)[number]; habitRef: string; date: string };
 
@@ -603,10 +606,11 @@ Work & school schedules ("Their work & school hours" in the message)
 - Their hours, never plans: they don't go in actions. Each has its hours for the next two weeks.
 - Time words: "after work", "after school", "on my lunch", "before my shift", "on my day off" mean the hours from those schedules on that day ("after work" on a day they work 9–5 → 5:30 PM or "evening"; "on my next day off" → the next day with no hours). If they have no schedule for it, guess sensibly (after work → evening) and don't ask.
 - When they tell you their hours ("I work mon-fri 9 to 5", "my shifts this week are tue wed sat 7a-7p", "I'm off on the 24th", "I do 3 months on, 3 off") or share a screenshot of a work or school schedule, add scheduleActions:
-  - create: a new schedule. kind weekly (same every week; fill week), changing (different every week; fill shifts with each dated shift), or rotation (on/off stretches; fill rotation, startDay = the first day of a stretch on they mentioned, or today if they're on now). Name it what they call it ("Hospital", "Work", "Classes"); area school for classes, else work.
-  - update: change an existing one (scheduleRef). Copy name, area and kind; fill only what changes (week to replace the weekly hours, rotation to replace the rotation); leave the rest empty.
+  - create: a new schedule. kind weekly (same every week; fill week), changing (different every week; fill shifts with each dated shift), or rotation (on/off stretches; fill the rotation fields, rotationStartDay = the first day of a stretch on they mentioned, or today if they're on now). Name it what they call it ("Hospital", "Work", "Classes"); area school for classes, else work.
+  - update: change an existing one (scheduleRef). Copy name, area and kind; fill only what changes (week to replace the weekly hours, the rotation fields to replace the rotation); leave the rest empty.
   - shifts: dated shifts and days off for an existing one (scheduleRef), e.g. this week's shifts from a screenshot, "I picked up a shift Saturday 7 to 3", "I'm off Friday". If they have no schedule yet, use create with kind changing instead.
-  - Unused parts: week [], shifts [], offDays [], rotation with on 0 (unit "days", startDay "", start "", end "").
+  - Formats: week entries "mon 09:00-17:00" (one per day; an end before the start runs past midnight), shifts "2026-12-12 07:00-19:00", offDays "2026-12-24", rotationHours "07:00-19:00".
+  - Unused parts: week [], shifts [], offDays [], rotationOn 0, rotationOff 0, rotationUnit "days", rotationStartDay "", rotationHours "".
 - Only when they clearly told you hours. Read screenshots carefully: only their own shifts, real dates.
 - Mention it warmly in summary ("Got your shifts for this week 🏥"). Don't also remember hours as a memory.
 - A plan that lands during their work or school hours is still fine to add; never refuse or question it (the app gives them a heads-up).
@@ -689,7 +693,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
       return Response.json({ error: "ai_key_invalid" }, { status: 503 });
     }
     if (error instanceof Anthropic.APIError) {
-      console.error("wait. capture: API error", error.status);
+      console.error("wait. capture: API error", error.status, error.message);
       return Response.json({ error: "ai_error" }, { status: 502 });
     }
     throw error;
@@ -730,7 +734,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     discover: cleanDiscover(output.discover, cleaned),
     ...cleanMemories(output.remember, output.forget, body.memories ?? []),
     habitChecks: cleanHabitChecks(output.habitChecks, body.habits ?? [], body.now.slice(0, 10)),
-    scheduleActions: cleanScheduleActions(output.scheduleActions, body.schedules ?? []),
+    scheduleActions: cleanScheduleActions(output.scheduleActions.map(unflattenSchedule), body.schedules ?? []),
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
