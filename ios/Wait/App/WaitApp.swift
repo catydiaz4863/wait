@@ -20,11 +20,7 @@ private struct ThemedRoot: View {
             .environment(ItemStore.shared)
             .environment(SyncService.shared)
             .preferredColorScheme(theme.mode.scheme)
-            .onAppear {
-                Chrome.apply()
-                // A theme picked before icons followed it: catch the icon up once.
-                AppIcon.match(theme.choice)
-            }
+            .onAppear { Chrome.apply() }
             .onChange(of: theme.light) { Chrome.apply() }
     }
 }

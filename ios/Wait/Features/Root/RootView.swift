@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var router = AppRouter.shared
     @State private var account = Account.shared
     @AppStorage(SetupAnswers.doneKey) private var setupDone = false
+    @AppStorage(FirstLookView.seenKey) private var firstLookSeen = false
     /// The swipe-through, the first time.
     @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
 
@@ -25,6 +26,12 @@ struct RootView: View {
                 SetupView()
             } else {
                 tabs
+                    .overlay {
+                        if !firstLookSeen && !showsOnboarding {
+                            FirstLookView()
+                                .onAppear { tab = .home }
+                        }
+                    }
             }
         }
         .fullScreenCover(isPresented: $showsOnboarding) {

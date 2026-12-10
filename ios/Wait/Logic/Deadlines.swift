@@ -156,7 +156,7 @@ enum Areas {
     static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
 }
 
-/// "All · General · School · Work" on Home: one tap to see only school things, without
+/// "All · Personal · School · Work" on Home: one tap to see only school things, without
 /// a separate mode. Personal is everything not tagged school or work.
 enum AreaFilter {
     static let storageKey = "areaFilter"

@@ -325,7 +325,6 @@ final class ThemeSettings {
         didSet {
             defaults.set(choice.rawValue, forKey: Self.nameKey)
             rebuild()
-            AppIcon.match(choice)
         }
     }
     var contrast: Theme.Contrast {
@@ -390,18 +389,24 @@ extension UIColor {
     }
 }
 
-/// The home screen icon follows the theme. iOS always says "You have changed the
-/// icon for wait." when it changes; nothing can skip that.
+/// The home screen icon, in any theme's colors, picked on its own in Settings (not with
+/// the theme: iOS always says "You have changed the icon for wait." and nothing can skip
+/// that, so browsing themes would pop it up every tap).
 enum AppIcon {
-    static func match(_ theme: Theme.Name) {
-        Task { @MainActor in
-            let app = UIApplication.shared
-            guard app.supportsAlternateIcons, app.alternateIconName != theme.iconName else { return }
-            do {
-                try await app.setAlternateIconName(theme.iconName)
-            } catch {
-                print("wait.: couldn't change the app icon: \(error)")
-            }
+    @MainActor
+    static var current: Theme.Name {
+        let name = UIApplication.shared.alternateIconName
+        return Theme.Name.allCases.first { $0.iconName == name } ?? .roseMatcha
+    }
+
+    @MainActor
+    static func set(_ theme: Theme.Name) async {
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons, app.alternateIconName != theme.iconName else { return }
+        do {
+            try await app.setAlternateIconName(theme.iconName)
+        } catch {
+            print("wait.: couldn't change the app icon: \(error)")
         }
     }
 }

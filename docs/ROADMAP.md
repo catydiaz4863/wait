@@ -117,7 +117,7 @@ Built in three slices, each installed on the phone before the next:
 ## Next up · From testing (notes, not started)
 Found while Angel tested the first TestFlight build. Build these as one batch: the schedule feeds the rest.
 
-1. **"General" → "Personal", plus "All".** General reads as "everything". Area filters become All / Personal / Work / School.
+1. ✅ **"General" → "Personal", plus "All".** General reads as "everything". Area filters become All / Personal / Work / School.
 2. **Schedules for school and work (optional).** In setup, after picking School or Work: "Set up schedule now" or "Later" (then in Profile). Three kinds:
    - **Set:** e.g. Mon–Fri 9–5, weekends off.
    - **Changes week to week:** shifts, several jobs; add hours as they come, e.g. by telling the chat "I work Tue 2–10, Thu 9–5 this week".
@@ -136,8 +136,8 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
    Nothing is ever a hard block, even by the hour. Structured people get structure; messy people never get scolded.
 
 ### UI notes from testing
-7. **Palettes without the icon pop-up.** iOS always shows an alert when an app changes its icon (it can't be turned off), so picking palettes in the swipe-through popped one up every tap. Palettes stop changing the icon; the icon gets its own picker in Settings. Browse palettes freely, no pop-ups.
-8. **A short first look after setup.** Landing on Home with no guidance feels like "well, here's the app." Four quick pointers over the real screen: this is where you talk to wait., this is your day, here are your lists/habits, here's You. Done.
+7. ✅ **Palettes without the icon pop-up.** iOS always shows an alert when an app changes its icon (it can't be turned off), so picking palettes in the swipe-through popped one up every tap. Palettes stop changing the icon; the icon gets its own picker in Settings. Browse palettes freely, no pop-ups.
+8. ✅ **A short first look after setup.** Landing on Home with no guidance feels like "well, here's the app." Four quick pointers over the real screen: this is where you talk to wait., this is your day, here are your lists/habits, here's You. Done.
 9. **The assistant is always there.** The chat bar sits at the bottom of every tab, not just Home. Opened from a list, it opens half-height over that list (like the evening debrief), so you can see the list while you talk, and it knows which list you're on. The full chat stays too. The point: the app's center is an assistant you talk, type or snap a photo to.
 10. **"When am I free?"** Ask for options: "when can I do groceries without hitting work or the gym?" It suggests times from your schedule and plans instead of making you pick blind. When a reminder has no day, it offers choices ("Saturday morning or Sunday after work?").
 11. **It decides what kind of thing it is.** Event (fixed time), to-do (sometime) or habit (keep count), from how you said it. Habits never go on the calendar by default; but "gym 5–6 today, dinner right after" puts just that one session on the calendar for today. Everything optional, nothing on for everyone.

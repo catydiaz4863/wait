@@ -15,6 +15,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 ThemeSection()
+                AppIconSection()
                 Section {
                     Toggle("Ask before I move something again", isOn: $asksBeforeMovingAgain)
                 } header: {

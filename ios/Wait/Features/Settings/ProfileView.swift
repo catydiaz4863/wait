@@ -76,7 +76,7 @@ struct ProfileView: View {
                     }
                 } footer: {
                     Text(areasOn
-                         ? "Things can be General, School or Work. Home gets chips to see just one, and the editor gets a picker."
+                         ? "Things can be Personal, School or Work. Home gets chips to see just one, and the editor gets a picker."
                          : "For when school or work should stay apart from everything else. Off, there's nothing extra to think about.")
                 }
 

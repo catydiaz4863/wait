@@ -34,8 +34,34 @@ struct ThemeSection: View {
         } header: {
             Text("Appearance")
         } footer: {
-            Text("The app icon changes to match your theme (iPhone will say so). Auto follows your phone's light or dark setting. High contrast keeps your theme's colors, with stronger text, edges and selected states.")
+            Text("Auto follows your phone's light or dark setting. High contrast keeps your theme's colors, with stronger text, edges and selected states.")
         }
+    }
+}
+
+/// The home screen icon, in any theme's colors. Separate from the theme because iPhone
+/// pops up "You have changed the icon" every time it changes.
+struct AppIconSection: View {
+    @State private var current = Theme.Name.roseMatcha
+
+    var body: some View {
+        Section {
+            VStack(spacing: 10) {
+                ForEach(Theme.Name.allCases) { name in
+                    ThemeOption(name: name, isSelected: current == name) {
+                        current = name
+                        Haptics.light()
+                        Task { await AppIcon.set(name) }
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+        } header: {
+            Text("App icon")
+        } footer: {
+            Text("The icon on your home screen. iPhone will say it changed.")
+        }
+        .onAppear { current = AppIcon.current }
     }
 }
 

@@ -29,7 +29,7 @@ struct Item: Identifiable, Equatable, Codable {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .personal: return "General"
+            case .personal: return "Personal"
             case .school: return "School"
             case .work: return "Work"
             }

@@ -46,7 +46,7 @@ struct OnboardingView: View {
                 card(5, "Wake-ups", "Big morning? An alarm that rings on silent, then a quick chat that makes sure you're really up.") {
                     WakeUpPicture()
                 }
-                card(6, "Make it yours", "Pick your colors (the icon changes too). More in Profile: wake-ups, your places, and School & work if you want them.") {
+                card(6, "Make it yours", "Pick your colors. The app icon can match too, in Settings. More in Profile: wake-ups, your places, and School & work if you want them.") {
                     themePicker
                 }
             }
