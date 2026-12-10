@@ -156,6 +156,7 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
 12. **Light/dark switch doesn't stick.** Switching Appearance to Light, then back to Dark, doesn't change back; colors stop updating live (parts go white, others change), and only look right after leaving Settings.
 13. **Chat's Done and New chat buttons get lost.** Make them obvious.
 14. **A reminder with no time went to Someday.** "Remind me to …" with no when should get one follow-up ("When do you want to do this?"), never Someday unless the person says someday/whenever.
+15. **Switching Month / Week / 3 Day is choppy.** Scrolling inside each view is smooth; the switch between them jumps and looks mixed up. Likely: each switch rebuilds the timeline from scratch (it scrolls to the hour and day after it appears). Fix: one timeline shared by Week and 3 Day that just changes column width, a soft crossfade to and from Month, and the scroll position set before it shows.
 
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
