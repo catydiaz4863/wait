@@ -133,6 +133,16 @@ enum Theme {
             }
         }
 
+        /// A small copy of that icon, to show in Settings (app icons can't be shown directly).
+        var iconPreview: String {
+            switch self {
+            case .roseMatcha: return "IconPreview-Rose"
+            case .oliveHoney: return "IconPreview-Olive"
+            case .blueberryMilk: return "IconPreview-Blueberry"
+            case .paperClay: return "IconPreview-Paper"
+            }
+        }
+
         var spec: Spec {
             switch self {
             case .roseMatcha:

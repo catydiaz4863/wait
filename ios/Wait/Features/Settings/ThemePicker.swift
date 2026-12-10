@@ -46,16 +46,33 @@ struct AppIconSection: View {
 
     var body: some View {
         Section {
-            VStack(spacing: 10) {
+            HStack(spacing: 0) {
                 ForEach(Theme.Name.allCases) { name in
-                    ThemeOption(name: name, isSelected: current == name) {
+                    Button {
                         current = name
                         Haptics.light()
                         Task { await AppIcon.set(name) }
+                    } label: {
+                        Image(name.iconPreview)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 58, height: 58)
+                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .strokeBorder(Theme.border, lineWidth: 0.5))
+                            .padding(4)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(current == name ? Theme.primary : .clear, lineWidth: 2.5))
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(name.label)
+                    .accessibilityAddTraits(current == name ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
         } header: {
             Text("App icon")
         } footer: {
