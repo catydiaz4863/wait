@@ -825,7 +825,7 @@ private struct BlockView: View {
     /// Lines the title gets: as many as fit (narrow Week columns need them).
     private var titleLines: Int { max(1, min(Int((height - 4) / (compact ? 12 : 15)), compact ? 4 : 3)) }
 
-    var body: some View {
+    private var content: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 if let area {
@@ -858,27 +858,45 @@ private struct BlockView: View {
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, compact ? 3 : 5)
-        .padding(.vertical, height < 20 ? 0 : 2)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .clipped()
-        .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay {
-            if isSoft {
-                // No real time yet: dashed, so it doesn't look like a fixed slot.
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-            }
+    }
+
+    private var label: String {
+        var text = item.title
+        if let area { text += ", " + area.title }
+        if isDone { text += ", done" }
+        return text
+    }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 6, style: .continuous) }
+
+    @ViewBuilder
+    private var dashes: some View {
+        if isSoft {
+            // No real time yet: dashed, so it doesn't look like a fixed slot.
+            shape.strokeBorder(accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
         }
-        .overlay(alignment: .leading) {
-            if !isPlan && !isSoft {
-                RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3)
-            }
+    }
+
+    @ViewBuilder
+    private var stripe: some View {
+        if !isPlan && !isSoft {
+            RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3)
         }
-        .foregroundStyle(ink)
-        .opacity(isDone ? 0.5 : 1)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(item.title + (area.map { ", " + $0.title } ?? "") + (isDone ? ", done" : ""))
+    }
+
+    var body: some View {
+        content
+            .padding(.horizontal, compact ? 3 : 5)
+            .padding(.vertical, height < 20 ? 0 : 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+            .background(fill, in: shape)
+            .overlay { dashes }
+            .overlay(alignment: .leading) { stripe }
+            .foregroundStyle(ink)
+            .opacity(isDone ? 0.5 : 1)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(label)
     }
 }
