@@ -53,19 +53,20 @@ struct CalendarView: View {
             VStack(spacing: 0) {
                 header
 
-                switch mode {
-                case .month:
-                    MonthModeView(
-                        now: now, grid: $grid, selected: $selected,
-                        open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newOn($0) })
-                case .week:
-                    DayColumnsView(
-                        count: 7, firstDay: $selected, now: now,
-                        open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newAt($0) })
-                case .threeDay:
-                    DayColumnsView(
-                        count: 3, firstDay: $selected, now: now,
-                        open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newAt($0) })
+                // Week and 3 Day are one timeline that only changes its column width, so
+                // switching between them keeps the scroll; Month crossfades in and out.
+                ZStack {
+                    if mode == .month {
+                        MonthModeView(
+                            now: now, grid: $grid, selected: $selected,
+                            open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newOn($0) })
+                            .transition(.opacity)
+                    } else {
+                        DayColumnsView(
+                            count: mode == .week ? 7 : 3, firstDay: $selected, now: now,
+                            open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newAt($0) })
+                            .transition(.opacity)
+                    }
                 }
             }
             .background(Theme.background)
@@ -115,13 +116,19 @@ struct CalendarView: View {
             .buttonStyle(.plain)
             .foregroundStyle(Theme.primary)
 
-            Picker("View", selection: Binding(get: { mode.rawValue }, set: { modeRaw = $0 })) {
+            Picker("View", selection: Binding(get: { mode.rawValue }, set: { raw in
+                guard let new = Mode(rawValue: raw), new != mode else { return }
+                // The day and the view change together, in one smooth step.
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    switched(from: mode, to: new)
+                    modeRaw = raw
+                }
+            })) {
                 ForEach(Mode.allCases) { mode in
                     Text(mode.label).tag(mode.rawValue)
                 }
             }
             .pickerStyle(.segmented)
-            .onChange(of: mode) { old, new in switched(from: old, to: new) }
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
@@ -441,6 +448,8 @@ private struct DayColumnsView: View {
     @State private var cache = DayCache()
     /// Sideways scrolling in progress: the header waits until it settles.
     @State private var scrolling = false
+    /// Hidden for the moment it takes to scroll to the right hour, so it never jumps.
+    @State private var positioned = false
     @AppStorage(Areas.enabledKey) private var areasOn = false
     /// About a year each way from today, built once.
     @State private var allDays: [Date]
@@ -513,6 +522,7 @@ private struct DayColumnsView: View {
             } action: { _, scrolled in
                 tracker.y = -scrolled
             }
+            .opacity(positioned ? 1 : 0)
             .onAppear {
                 hourHeight = fitsDay ? fitHeight : min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
                 if fitsDay {
@@ -520,6 +530,9 @@ private struct DayColumnsView: View {
                 } else {
                     let hour = CGFloat(max(calendar.component(.hour, from: now) - 1, 0))
                     vertical.scrollTo(y: hour * hourHeight)
+                }
+                DispatchQueue.main.async {
+                    withAnimation(.easeOut(duration: 0.15)) { positioned = true }
                 }
             }
             .onChange(of: fitHeight) { _, height in

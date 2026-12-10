@@ -798,11 +798,12 @@ struct ComingUpRow: View {
 
     var body: some View {
         let date = HomeFocus.date(item)
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(date.map { ItemFormat.shortDay($0, now: now) } ?? "")
-                .frame(width: 74, alignment: .leading)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+        HStack(alignment: .center, spacing: 12) {
+            if let date {
+                DateTile(date: date, showsWeekday: true)
+            } else {
+                Color.clear.frame(width: 52, height: 1)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .foregroundStyle(Theme.text)

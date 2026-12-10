@@ -27,6 +27,16 @@ struct SetupView: View {
     }
     @State private var isAddingHours = false
 
+    /// Work and/or school, as picked on the plate.
+    private var hoursAreas: [Item.Area] {
+        [.work, .school].filter { $0 == .work ? answers.plate.contains(.work) : answers.plate.contains(.school) }
+    }
+
+    /// The picked areas that don't have hours yet.
+    private var missingHours: [Item.Area] {
+        hoursAreas.filter { area in !store.schedules.contains { $0.area == area } }
+    }
+
     private var count: Int { steps.count }
 
     var body: some View {
@@ -79,7 +89,8 @@ struct SetupView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .sheet(item: $addsHours, onDismiss: {
-            if !store.schedules.isEmpty, step < count - 1 { step += 1 }
+            // Move on once every area I picked has its hours (work and school both, if both).
+            if !store.schedules.isEmpty, missingHours.isEmpty, step < count - 1 { step += 1 }
         }) { schedule in
             ScheduleEditorView(schedule: schedule)
         }
@@ -104,20 +115,26 @@ struct SetupView: View {
                 }
             }
         case .hours:
-            let area: Item.Area = answers.plate.contains(.work) ? .work : .school
-            title("Add your \(area == .work ? "work" : "school") hours?",
-                  "Optional. wait. plans around them, knows what \"after \(area == .work ? "work" : "school")\" means, and gives you a heads-up when something lands on them. Same every week, changing shifts or a rotation all work.")
-            if store.schedules.isEmpty {
-                Choice(label: "Set up now", detail: "Takes a few taps. Or tell wait. later, or send a screenshot.", isOn: false) {
+            let areas = hoursAreas
+            let missing = missingHours
+            let words = areas.map { $0 == .work ? "work" : "school" }.joined(separator: " and ")
+            title("Add your \(words) hours?",
+                  "Optional. wait. plans around them, knows what \"after \(areas.first == .school ? "school" : "work")\" means, and gives you a heads-up when something lands on them. Same every week, changing shifts or a rotation all work.")
+            ForEach(store.schedules) { schedule in
+                Choice(label: "Added: \(schedule.name)", isOn: true) {
+                    addsHours = schedule
+                }
+            }
+            ForEach(missing, id: \.self) { area in
+                Choice(label: missing.count > 1 ? "Set up \(area == .work ? "work" : "school") hours" : "Set up now",
+                       detail: "Takes a few taps. Or tell wait. later, or send a screenshot.", isOn: false) {
                     isAddingHours = true
-                    addsHours = Schedule(name: area == .work ? "Work" : "School", area: area)
+                    addsHours = Schedule(name: area.title, area: area)
                 }
-                Choice(label: "Later", detail: "Any time in You → Work & school hours.", isOn: false) {
+            }
+            if !missing.isEmpty {
+                Choice(label: store.schedules.isEmpty ? "Later" : "That's it", detail: store.schedules.isEmpty ? "Any time in You → Work & school hours." : nil, isOn: false) {
                     step += 1
-                }
-            } else {
-                Choice(label: "Added: \(store.schedules.map(\.name).joined(separator: ", "))", isOn: true) {
-                    addsHours = store.schedules.first
                 }
             }
         case .starters:

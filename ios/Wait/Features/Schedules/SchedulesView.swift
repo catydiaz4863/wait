@@ -26,7 +26,7 @@ struct SchedulesView: View {
                     for index in offsets { store.deleteSchedule(store.schedules[index]) }
                 }
                 Button {
-                    editing = Schedule(name: store.schedules.isEmpty ? "Work" : "")
+                    editing = Schedule(name: "Work")
                 } label: {
                     Label("Add a schedule", systemImage: "plus")
                 }
@@ -53,6 +53,10 @@ struct ScheduleEditorView: View {
     @State private var newShiftDay = Date()
     @State private var newShiftStart = 9 * 60
     @State private var newShiftEnd = 17 * 60
+    /// "Complicated? Just tell wait.": the chat, right over this editor.
+    @State private var showsChat = false
+    @State private var showsChanges = false
+    @State private var schedulesBefore = 0
     private let isNew: Bool
 
     init(schedule: Schedule) {
@@ -69,16 +73,43 @@ struct ScheduleEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name (Work, Hospital, Classes…)", text: $schedule.name)
+                    Button { showsChat = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                                .font(.title3)
+                                .foregroundStyle(Theme.onPrimary)
+                                .frame(width: 40, height: 40)
+                                .background(Theme.primary, in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Complicated? Just tell wait.")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Theme.text)
+                                Text("Say \"I work Mon–Fri 9 to 5\" or send a screenshot of your schedule.")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Section {
                     Picker("It's for", selection: $schedule.area) {
                         Text("Work").tag(Item.Area.work)
                         Text("School").tag(Item.Area.school)
                     }
                     .pickerStyle(.segmented)
-                }
-
-                Section {
-                    Picker("Kind", selection: $schedule.kind) {
+                    .onChange(of: schedule.area) { old, new in
+                        // The name follows Work / School until I've typed my own.
+                        let name = schedule.name.trimmingCharacters(in: .whitespaces)
+                        if name.isEmpty || name == old.title { schedule.name = new.title }
+                    }
+                    TextField("Name (Work, Hospital, Classes…)", text: $schedule.name)
+                    Picker("Your hours are", selection: $schedule.kind) {
                         ForEach(Schedule.Kind.allCases) { Text($0.label).tag($0) }
                     }
                     .onChange(of: schedule.kind) { _, kind in
@@ -93,14 +124,22 @@ struct ScheduleEditorView: View {
                 switch schedule.kind {
                 case .weekly: weekly
                 case .rotation: rotation
-                case .changing: EmptyView()
+                case .changing: shifts
                 }
-                shifts
 
-                Section {
-                    Text("Or skip all this: tell wait. \"I work Mon–Fri 9 to 5\", or hold the wait. button and send a screenshot of your schedule.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
+                // One-off changes stay out of the way until wanted.
+                if schedule.kind != .changing {
+                    if showsChanges || !schedule.shifts.isEmpty || !schedule.offDays.isEmpty {
+                        shifts
+                    } else {
+                        Section {
+                            Button {
+                                withAnimation { showsChanges = true }
+                            } label: {
+                                Label("A different shift or a day off", systemImage: "calendar.badge.plus")
+                            }
+                        }
+                    }
                 }
 
                 if !isNew {
@@ -114,8 +153,17 @@ struct ScheduleEditorView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle(isNew ? "New schedule" : schedule.name)
+            .navigationTitle(isNew ? "New \(schedule.area == .school ? "school" : "work") schedule" : schedule.name)
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showsChat, onDismiss: {
+                // Told wait. instead: it saved the schedule, so this editor is done.
+                if store.schedules.count > schedulesBefore { dismiss() }
+            }) {
+                CaptureView(start: .typing)
+            }
+            .onChange(of: showsChat) { _, shows in
+                if shows { schedulesBefore = store.schedules.count }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

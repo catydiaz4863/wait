@@ -150,9 +150,10 @@ struct DueTag: View {
     }
 }
 
-/// "DEC / 12" tile for plans.
+/// "DEC / 12" tile for plans; with the weekday, "DEC / 16 / WED", so a date reads as a day.
 struct DateTile: View {
     let date: Date
+    var showsWeekday = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -163,8 +164,13 @@ struct DateTile: View {
                 .font(.title2.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(Theme.text)
+            if showsWeekday {
+                Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
         }
-        .frame(width: 52, height: 56)
+        .frame(width: 52, height: showsWeekday ? 66 : 56)
         .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.outline))
         .accessibilityElement(children: .combine)
