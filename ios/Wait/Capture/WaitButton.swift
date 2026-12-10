@@ -86,6 +86,7 @@ struct WaitButton: View {
                     }
                     if started {
                         Haptics.start()  // listening now
+                        HoldHint.noteUsed()
                     } else {
                         holding = false
                         pressed = false

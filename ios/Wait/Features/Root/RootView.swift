@@ -19,6 +19,10 @@ struct RootView: View {
     @AppStorage(FirstLookView.seenKey) private var firstLookSeen = false
     /// The swipe-through, the first time.
     @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
+    /// The "hold to talk" hint is up.
+    @State private var holdHint: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// First the swipe-through, then signing in, then the four questions, then the app.
     var body: some View {
@@ -79,6 +83,14 @@ struct RootView: View {
                 .tourTarget(.waitButton)
                 .padding(.bottom, Self.buttonLift)
         }
+        .overlay(alignment: .bottom) {
+            if let holdHint {
+                HoldHintBubble(text: holdHint)
+                    .padding(.bottom, Self.buttonLift + 76)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .task(id: idleKey) { await waitThenHint() }
         .overlay(alignment: .top) {
             if store.isTesting {
                 Text("TEST MODE")
@@ -144,6 +156,25 @@ struct RootView: View {
 }
 
 extension RootView {
+    /// Anything here starts the 30 seconds over: changing tabs, a sheet, leaving the app.
+    private var idleKey: String {
+        "\(tab)-\(router.capture != nil)-\(router.showsDebrief)-\(router.showsWakeChat)-"
+            + "\(router.wakeSetupItemId ?? "")-\(firstLookSeen)-\(showsOnboarding)-\(scenePhase == .active)"
+    }
+
+    private func waitThenHint() async {
+        holdHint = nil
+        guard tab == .home, scenePhase == .active, firstLookSeen, !showsOnboarding,
+              router.capture == nil, !router.showsDebrief, !router.showsWakeChat,
+              router.wakeSetupItemId == nil,
+              HoldHint.canShow(now: Date()) else { return }
+        do { try await Task.sleep(for: HoldHint.idle) } catch { return }
+        HoldHint.noteShown(now: Date())
+        withAnimation(.easeOut(duration: 0.6)) { holdHint = HoldHint.text(now: Date()) }
+        do { try await Task.sleep(for: HoldHint.visible) } catch { return }
+        withAnimation(.easeIn(duration: 0.8)) { holdHint = nil }
+    }
+
     /// Where the wait. button sits above the bottom edge: the middle of the tab bar.
     static var buttonLift: CGFloat {
         if #available(iOS 26, *) { return 4 }

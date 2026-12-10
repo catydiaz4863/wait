@@ -34,6 +34,10 @@ struct ReplyBubble: View {
     @State private var switched: [String: Date] = [:]
     /// "When do you want me to remind you?": what I tapped for each ("Someday" or a time).
     @State private var answered: [String: String] = [:]
+    /// "📍 Tag Target?": My places, and the editor it opens.
+    @State private var myPlaces = MyPlaces.load()
+    @State private var editingPlace: MyPlaceEditor.Target?
+    @State private var tagged: Set<String> = []
 
     /// "🏋️ Gym logged for today · 2 of 3 this week"
     private func habitLine(_ change: HabitChange) -> String {
@@ -203,6 +207,22 @@ struct ReplyBubble: View {
                     whenPicker
                 }
 
+                if !undone, let offer = tagOffer {
+                    Button {
+                        Offers.answer(offer.id)
+                        tagged.insert(offer.id)
+                        editingPlace = offer.suggestion.map { .new($0) } ?? .named(offer.name)
+                    } label: {
+                        Label("Tag \(offer.name) so I can remind you there?", systemImage: "mappin.and.ellipse")
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Theme.surfaceSecondary, in: Capsule())
+                            .foregroundStyle(Theme.text)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 if !result.isEmpty {
                     HStack {
                         Spacer()
@@ -222,6 +242,8 @@ struct ReplyBubble: View {
             }
             .opacity(undone ? 0.55 : 1)
         }
+        // Out here, not on the button: the button goes away once tapped.
+        .myPlacesEditor($editingPlace, places: $myPlaces)
     }
 
     /// "When am I free?": up to three times; tapping one adds it there.
@@ -365,6 +387,12 @@ struct ReplyBubble: View {
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())),
               !times.contains(where: { calendar.isDate($0, inSameDayAs: tomorrow) }) else { return nil }
         return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow)
+    }
+
+    /// A place this reply's plans are at that isn't in My places yet (once per place, ever).
+    private var tagOffer: PlaceOffer? {
+        PlaceOffer.forItems(result.created + result.changes.map(\.after), places: myPlaces)
+            .first { !tagged.contains($0.id) && !Offers.answered($0.id) }
     }
 
     /// Moves a picked-time to-do to another of its free times, keeping its length.

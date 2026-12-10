@@ -17,6 +17,11 @@ struct HomeView: View {
     @State private var showsAllToday = false
     /// Which of wait.'s suggestions shows (one at a time).
     @State private var suggestionIndex = 0
+    /// My places, for "Tag HEB?" (saved by the editor below).
+    @State private var myPlaces = MyPlaces.load()
+    @State private var editingPlace: MyPlaceEditor.Target?
+    /// Offers answered this session, so the card goes away at once.
+    @State private var answeredOffers: Set<String> = []
     /// "Something else" on Do this now.
     @State private var skippedFocus: Set<String> = []
     /// Messy planners: "This week: …" opened.
@@ -108,6 +113,10 @@ struct HomeView: View {
         }
         .sheet(item: $addsHours) { schedule in
             ScheduleEditorView(schedule: schedule)
+        }
+        .myPlacesEditor($editingPlace, places: $myPlaces)
+        .onChange(of: showsProfile) { _, shows in
+            if !shows { myPlaces = MyPlaces.load() }  // tagged or removed one in You
         }
         .sheet(isPresented: $showsProfile) {
             ProfileView()
@@ -661,6 +670,7 @@ struct HomeView: View {
         case insight(Patterns.Insight)
         case visit(PlanLinks.Visit)
         case hours
+        case tagPlace(PlaceOffer)
 
         var id: String {
             switch self {
@@ -669,6 +679,7 @@ struct HomeView: View {
             case .insight(let insight): return "insight-" + insight.id
             case .visit(let visit): return "visit-" + visit.id
             case .hours: return "hours"
+            case .tagPlace(let offer): return offer.id
             }
         }
     }
@@ -686,6 +697,12 @@ struct HomeView: View {
             list.append(.visit(visit))
         }
         if areasOn && !hoursCardSeen && store.schedules.isEmpty { list.append(.hours) }
+        if let offer = PlaceOffer.next(
+            habits: store.habits, lists: store.lists, items: store.items, places: myPlaces,
+            now: now, calendar: .current,
+            isAvailable: { !answeredOffers.contains($0) && Offers.available($0, now: now) }) {
+            list.append(.tagPlace(offer))
+        }
         return list
     }
 
@@ -730,7 +747,46 @@ struct HomeView: View {
         case .insight(let insight): insightSection(insight)
         case .visit(let visit): visitSection(visit)
         case .hours: hoursSection
+        case .tagPlace(let offer): tagPlaceSection(offer)
         }
+    }
+
+    /// "Tag HEB so your list pops up when you're there?" Once; location is asked only after Yes.
+    private func tagPlaceSection(_ offer: PlaceOffer) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "mappin.and.ellipse")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.onComplementary)
+                Text(offer.line)
+                    .font(.body.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 20) {
+                Button {
+                    answer(offer)
+                    editingPlace = offer.suggestion.map { .new($0) } ?? .named(offer.name)
+                } label: {
+                    Text("Yes, tag it")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.vertical, 6)
+                        .foregroundStyle(Theme.onComplementary)
+                }
+                Button { answer(offer) } label: {
+                    Text("Not now")
+                        .font(.subheadline)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .buttonStyle(.borderless)
+        }
+        .onAppear { Offers.noteShown(offer.id, now: now) }
+    }
+
+    private func answer(_ offer: PlaceOffer) {
+        Offers.answer(offer.id)
+        answeredOffers.insert(offer.id)
     }
 
     // MARK: - Coming up

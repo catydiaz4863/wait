@@ -38,4 +38,12 @@ enum MyPlaces {
         let kept = Array(places.prefix(MyPlace.limit))
         defaults.set(try? JSONEncoder().encode(kept), forKey: storageKey)
     }
+
+    /// A place already tagged at this spot (within about 150 m) or with this name.
+    static func tagged(near place: Place?, named name: String, in places: [MyPlace]) -> MyPlace? {
+        var probe = Item(title: "")
+        probe.place = place
+        probe.location = name
+        return places.first { Visits.isAt($0, item: probe) }
+    }
 }

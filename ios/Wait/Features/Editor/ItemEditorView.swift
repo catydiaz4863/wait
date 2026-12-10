@@ -42,6 +42,9 @@ struct ItemEditorView: View {
     @State private var note: String
     @State private var location: String
     @State private var place: Place?
+    /// "Remind me when I'm here": tags the place on save.
+    @State private var remindHere = false
+    @State private var myPlaces = MyPlaces.load()
     /// Names, comma-separated while editing: "Maya, Leo".
     @State private var peopleText: String
     @State private var repeatOption: RepeatOption
@@ -274,13 +277,18 @@ struct ItemEditorView: View {
                     if let place {
                         PlaceMapPreview(place: place, height: 140)
                             .listRowInsets(EdgeInsets())
+                        if canTagHere(place) {
+                            Toggle("Remind me when I'm here", isOn: $remindHere)
+                        }
                     }
                     TextField("With who? (optional)", text: $peopleText)
                         .textInputAutocapitalization(.words)
                 } header: {
                     Text("Where & who")
                 } footer: {
-                    Text("Separate names with commas.")
+                    Text(remindHere && place.map(canTagHere) == true
+                         ? "When you get there, wait. reminds you. It never checks it off for you."
+                         : "Separate names with commas.")
                 }
 
                 Section("Note") {
@@ -385,6 +393,13 @@ struct ItemEditorView: View {
         if !touched.contains(.firmness) { firmness = guess.firmness ?? .flexible }
     }
 
+    /// The place isn't tagged yet, and there's room to tag it.
+    private func canTagHere(_ spot: Place) -> Bool {
+        let name = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && myPlaces.count < MyPlace.limit
+            && MyPlaces.tagged(near: spot, named: name, in: myPlaces) == nil
+    }
+
     private func save() {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -413,6 +428,9 @@ struct ItemEditorView: View {
         let trimmedLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
         item.location = trimmedLocation.isEmpty ? nil : trimmedLocation
         item.place = trimmedLocation.isEmpty ? nil : place
+        if remindHere, let spot = item.place, canTagHere(spot) {
+            MyPlaces.tag(MyPlace(name: trimmedLocation, place: spot), in: &myPlaces)
+        }
         item.people = CaptureMapper.cleanPeople(peopleText.split(separator: ",").map(String.init))
 
         item.repeatRule = repeatRule(start: item.startAt)

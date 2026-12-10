@@ -85,19 +85,30 @@ extension View {
     func myPlacesEditor(_ editing: Binding<MyPlaceEditor.Target?>, places: Binding<[MyPlace]>) -> some View {
         sheet(item: editing) { target in
             MyPlaceEditor(target: target) { saved in
-                if let index = places.wrappedValue.firstIndex(where: { $0.id == saved.id }) {
-                    places.wrappedValue[index] = saved
-                } else {
-                    places.wrappedValue.append(saved)
-                }
-                MyPlaces.save(places.wrappedValue)
-                PlaceWatcher.shared.refresh()
+                MyPlaces.tag(saved, in: &places.wrappedValue)
             } onDelete: { gone in
                 places.wrappedValue.removeAll { $0.id == gone.id }
                 MyPlaces.save(places.wrappedValue)
                 PlaceWatcher.shared.refresh()
             }
         }
+    }
+}
+
+extension MyPlaces {
+    /// Saves a tagged place, turns My places on and, only now, asks iOS for location.
+    static func tag(_ saved: MyPlace, in places: inout [MyPlace]) {
+        if let index = places.firstIndex(where: { $0.id == saved.id }) {
+            places[index] = saved
+        } else {
+            places.append(saved)
+        }
+        save(places)
+        if LocationLevel.current != .myPlaces {
+            UserDefaults.standard.set(LocationLevel.myPlaces.rawValue, forKey: LocationLevel.storageKey)
+        }
+        if !PlaceWatcher.shared.hasAlways { PlaceWatcher.shared.requestAlways() }
+        PlaceWatcher.shared.refresh()
     }
 }
 
