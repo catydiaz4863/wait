@@ -110,7 +110,7 @@ Built in three slices, each installed on the phone before the next:
 - ✅ **Accounts:** Sign in with Apple after the swipe-through, then four one-tap questions (how you plan, what's on your plate, lists to start with, your day) that set reminders, quiet hours, Areas and starter lists. Each person has their own data and a $2/day AI limit; test tools only for the owner on TestFlight.
 - Join the Apple Developer Program ($99/yr)
 - Push notifications from the Worker (APNs), so check-ins can reflect fresh data even if the app hasn't run
-- Install via TestFlight / long-lived build (no more 7-day reinstalls)
+- ✅ Install via TestFlight / long-lived build (no more 7-day reinstalls)
 - Two weeks of dogfooding; tune intervals, copy, and timing
 
 **Done when:** I've used it daily for two weeks and want to keep using it.
@@ -135,7 +135,7 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
    | Something overlaps | Clear heads-up: "That's your gym time, move it?" | Soft heads-up | Nothing |
    | Work / school hours | Blocks; overlaps flagged | A gentle note | Only to understand "after work" |
 
-   Work and school hours: built (calendar bands for by the hour, faint for in between, hidden for messy). Habits on the schedule: not yet.
+   Work and school hours: built (calendar bands for by the hour, faint for in between, hidden for messy). Habits on the schedule: opt-in per habit ("Show on my calendar"), the same for everyone so far; the by-planning-style differences and the "That's your gym time" heads-up are not yet.
 
    Nothing is ever a hard block, even by the hour. Structured people get structure; messy people never get scolded.
 
@@ -144,7 +144,7 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
 8. ✅ **A short first look after setup.** Landing on Home with no guidance feels like "well, here's the app." Four quick pointers over the real screen: this is where you talk to wait., this is your day, here are your lists/habits, here's You. Done.
 9. ✅ **The assistant is always there.** A round wait. button in the middle of the tab bar, on every tab: tap for the chat (type, talk, photo), hold to just talk with the words showing live. (Tried a chat bar on every screen first; the button is cleaner.) Opened from a list, it opens half-height over that list (like the evening debrief), so you can see the list while you talk, and it knows which list you're on. The full chat stays too. The point: the app's center is an assistant you talk, type or snap a photo to.
 10. ✅ **"When am I free?"** Ask for options: "when can I do groceries without hitting work or the gym?" It suggests times from your schedule and plans instead of making you pick blind. When a reminder has no day, it offers choices ("Saturday morning or Sunday after work?"). Built: three tappable times in the chat; when wait. places a to-do itself, two other times to switch to with one tap.
-11. **It decides what kind of thing it is.** Event (fixed time), to-do (sometime) or habit (keep count), from how you said it. Habits never go on the calendar by default; but "gym 5–6 today, dinner right after" puts just that one session on the calendar for today. Everything optional, nothing on for everyone.
+11. ✅ **It decides what kind of thing it is.** Event (fixed time), to-do (sometime) or habit (keep count), from how you said it. Habits never go on the calendar by default; but "gym 5–6 today, dinner right after" puts just that one session on the calendar for today. Everything optional, nothing on for everyone.
 
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
