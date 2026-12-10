@@ -19,8 +19,16 @@ private struct ThemedRoot: View {
         RootView()
             .environment(ItemStore.shared)
             .environment(SyncService.shared)
-            .preferredColorScheme(theme.mode.scheme)
-            .onAppear { Chrome.apply() }
+            .onAppear {
+                Chrome.applyMode(theme.mode)
+                Chrome.apply()
+                // On launch the window can attach just after the first appear.
+                DispatchQueue.main.async { Chrome.applyMode(theme.mode) }
+            }
+            .onChange(of: theme.mode) {
+                Chrome.applyMode(theme.mode)
+                Chrome.apply()
+            }
             .onChange(of: theme.light) { Chrome.apply() }
     }
 }

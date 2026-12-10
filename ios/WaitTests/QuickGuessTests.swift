@@ -31,6 +31,10 @@ final class QuickGuessTests: XCTestCase {
         XCTAssertEqual(QuickGuess.guessImportance("maybe go buy clothes"), .nice)
         XCTAssertEqual(QuickGuess.guessImportance("rent is due friday"), .must)
         XCTAssertNil(QuickGuess.guessImportance("clean the closet"))
+        // Asking to be reminded means it matters; only "someday" makes it a maybe.
+        XCTAssertEqual(QuickGuess.guessImportance("remind me to call the pharmacy"), .must)
+        XCTAssertEqual(QuickGuess.guessImportance("recuérdame pagar el cable"), .must)
+        XCTAssertEqual(QuickGuess.guessImportance("remind me someday to learn piano"), .nice)
     }
 
     func testWordBoundaries() {

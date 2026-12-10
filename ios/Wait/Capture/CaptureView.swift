@@ -381,12 +381,19 @@ struct CaptureView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("New chat") {
+            // Easy to spot: an icon and a word in the theme color, not faint toolbar text.
+            Button {
                 chat.clear()
                 draft = ""
                 pending.removeAll()
+            } label: {
+                Label("New chat", systemImage: "square.and.pencil")
+                    .labelStyle(.titleAndIcon)
+                    .font(.subheadline.weight(.semibold))
             }
+            .tint(Theme.primary)
             .disabled(isBusy || chat.messages.isEmpty)
+            .accessibilityHint("Starts over with an empty chat")
         }
         ToolbarItem(placement: .principal) {
             Text("wait.")
@@ -394,11 +401,20 @@ struct CaptureView: View {
                 .foregroundStyle(Theme.primary)
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button("Done") {
+            // A filled pill so "close the chat" can't get lost.
+            Button {
                 recorder.cancel()
                 dismiss()
+            } label: {
+                Text("Done")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.onPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(Theme.primary, in: Capsule())
             }
-            .fontWeight(.semibold)
+            .buttonStyle(.plain)
+            .opacity(stage == .hearing || stage == .thinking ? 0.4 : 1)
             .disabled(stage == .hearing || stage == .thinking)
         }
     }

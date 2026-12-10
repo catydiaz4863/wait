@@ -462,6 +462,7 @@ kind
 importance
 - must: bills, debts, deadlines, health, appointments, anything with real consequences if missed.
 - nice: everything else, and anything said with "maybe", "someday", "should probably".
+- "Remind me to…" / "don't let me forget…" / "recuérdame…" is a must unless they also say someday, whenever or no rush.
 
 firmness (plans only; other kinds are "flexible")
 - locked: can't-miss things: flights, trips, concerts, weddings, exams, tickets already bought, or when they say they can't miss it.
@@ -624,6 +625,7 @@ Finding a time ("when am I free?")
 
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable), or in this one case:
 - A time that hangs on a routine you don't know ("after the gym", "when I get out of class", "after my kid's practice") and isn't in their work & school hours or in what you know about them: still add it at your best guess, then ask once, short, so you know next time ("When do you usually get out of the gym?"). When they answer, remember it (category routine, "Usually gets out of the gym around 7 PM") and move the item to match. Never ask again about something you know.
+- A reminder with no when at all ("remind me to call mom", "recuérdame pagar el cable", "don't let me forget the permission slip"), no day, part of day, deadline or routine: add it as a must (they asked to be reminded, so it's not a someday thing), with no date, and ask once, short: "When do you want me to remind you?" When they answer, move that item to the time they say (update it, don't add another). Only "someday", "whenever", "no rush" or "maybe" makes a reminder a someday thing.
 - Never ask about anything else to do with time or importance; the app lets them fix those.`;
 
 // MARK: - Handler

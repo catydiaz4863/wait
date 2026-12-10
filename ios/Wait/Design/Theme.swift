@@ -520,6 +520,23 @@ enum Chrome {
         }
     }
 
+    /// Light / Dark / Auto, set on the windows themselves. SwiftUI's preferredColorScheme
+    /// doesn't reliably switch back (Light → Dark, or to Auto) and skips open sheets like
+    /// Settings, so parts of the screen kept the old look. The window's style reaches
+    /// every screen and sheet at once.
+    static func applyMode(_ mode: Theme.Mode) {
+        let style: UIUserInterfaceStyle = switch mode {
+        case .light: .light
+        case .dark: .dark
+        case .phone: .unspecified
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows where window.overrideUserInterfaceStyle != style {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
+
     private static func tabBars(in view: UIView) -> [UITabBar] {
         if let bar = view as? UITabBar { return [bar] }
         return view.subviews.flatMap(tabBars)

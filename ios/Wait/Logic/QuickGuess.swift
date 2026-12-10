@@ -215,7 +215,8 @@ struct QuickGuess: Equatable {
             return .nice
         }
         if lower.contains("$") || hasAny(lower, ["rent", "bill", "bills", "pay", "due", "deadline", "owe", "appointment", "appt",
-                          "doctor", "dentist", "flight", "taxes", "renew", "submit", "urgent", "asap", "must"]) {
+                          "doctor", "dentist", "flight", "taxes", "renew", "submit", "urgent", "asap", "must",
+                          "remind me", "don't forget", "dont forget", "don't let me forget", "recuérdame", "recuerdame"]) {
             return .must
         }
         return nil
