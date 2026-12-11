@@ -1,12 +1,13 @@
 import ActivityKit
 import Foundation
+import UserNotifications
 
 /// Which big cards (Live Activities) should be on the lock screen right now. Pure, so
 /// it's tested; `LiveCards` below starts and ends the real ones.
 ///
 /// A card is for anything whose row in Notification style is "Big card":
-/// - a plan or must-do with a time, from 8 hours before (iOS's limit for a card) until
-///   30 min after it starts, unless I already answered it ("On my way");
+/// - a plan or must-do with a time, from its first heads-up (at least 30 min before)
+///   until 30 min after it starts, unless I already answered it ("On my way");
 /// - the evening check-in, for 3 hours from its time.
 /// At most two item cards at once, soonest first, so the lock screen isn't a wall.
 enum LiveCardPlan {
@@ -39,7 +40,8 @@ enum LiveCardPlan {
             .filter { item in
                 guard item.status == .open || item.status == .waiting,
                       item.timePrecision == .exact, let start = item.startAt,
-                      start > now.addingTimeInterval(-after), start <= now.addingTimeInterval(before),
+                      start > now.addingTimeInterval(-after),
+                      showAt(item, start: start, rules: rules, calendar: calendar) <= now,
                       !KeepRemindingAnswers.isAnswered(item, in: answered) else { return false }
                 return settings.level(for: NotificationGroup.of(item)) == .big
             }
@@ -57,6 +59,12 @@ enum LiveCardPlan {
             cards.append(card)
         }
         return cards
+    }
+
+    /// When a card shows: with the first heads-up, at least 30 min before.
+    static func showAt(_ item: Item, start: Date, rules: NotificationRules, calendar: Calendar) -> Date {
+        let minutes = Reminders.choice(for: item, planning: rules.planning, calendar: calendar).minutesBefore
+        return start.addingTimeInterval(-TimeInterval(min(max(minutes.max() ?? 0, 30) * 60, Int(before))))
     }
 
     static func itemCard(_ item: Item, accent: Int) -> Card {
@@ -102,10 +110,8 @@ enum LiveCardPlan {
             }
             .map { item in
                 let start = item.startAt!
-                let minutes = Reminders.choice(for: item, planning: rules.planning, calendar: calendar).minutesBefore
-                let lead = TimeInterval(max(minutes.max() ?? 0, 30) * 60)
                 return Scheduled(card: itemCard(item, accent: accent),
-                                 fireAt: max(start.addingTimeInterval(-lead), now))
+                                 fireAt: max(showAt(item, start: start, rules: rules, calendar: calendar), now))
             }
 
         if settings.level(for: .sweep) == .big,
@@ -204,6 +210,26 @@ final class LiveCards {
         upload(later)
     }
 
+    /// "Snooze": the card stays, and it buzzes again in 10 minutes.
+    static let snoozeFor: TimeInterval = 10 * 60
+
+    private static func snooze(itemID: String) async {
+        guard let item = ItemStore.shared.items.first(where: { $0.id == itemID }) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = item.title
+        let time = item.startAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? ""
+        content.body = item.startAt.map { $0 <= Date() ? "Now · \(time)" : "Snoozed · \(time)" } ?? "Snoozed"
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.categoryIdentifier = item.kind == .plan ? NotificationCategory.reminder.rawValue : NotificationCategory.due.rawValue
+        content.userInfo = ["source": "item", "itemID": item.id]
+        // Not "wait.": re-planning notifications leaves it alone.
+        let request = UNNotificationRequest(
+            identifier: "card.snooze.\(item.id)", content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: snoozeFor, repeats: false))
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
     // MARK: - The server's copy
 
     struct Upload: Encodable, Equatable {
@@ -263,6 +289,10 @@ final class LiveCards {
     /// A button on a card was tapped: do what the notification button does, then the
     /// card goes away (the evening one, and any whose item changed).
     static func handle(itemID: String, action: String) async {
+        if action == WaitCardButtons.snooze {
+            await snooze(itemID: itemID)
+            return
+        }
         await MainActor.run {
             if itemID.isEmpty {
                 for activity in Activity<WaitCardAttributes>.activities where activity.attributes.kind == .evening {

@@ -100,6 +100,11 @@ struct NotificationSettings: Codable, Equatable {
     /// Rows I changed in Customize.
     var changes: [NotificationGroup: NotificationLevel] = [:]
 
+    /// The rows set to Big card.
+    var bigGroups: Set<NotificationGroup> {
+        Set(NotificationGroup.allCases.filter { level(for: $0) == .big })
+    }
+
     func level(for group: NotificationGroup) -> NotificationLevel {
         changes[group] ?? style.level(for: group)
     }

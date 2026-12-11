@@ -60,7 +60,7 @@ describe("big cards", () => {
     expect(sent[0].payload.aps["attributes-type"]).toBe("WaitCardAttributes");
     expect(sent[0].payload.aps["content-state"].title).toBe("Dentist");
     expect(sent[0].payload.aps.alert.title).toBe("Dentist");
-    expect(sent[0].payload.aps.sound).toBeUndefined();
+    expect(sent[0].payload.aps.alert.sound).toBe("default");
 
     await sendDueCards(env, 1060, send);
     expect(sent).toHaveLength(1);

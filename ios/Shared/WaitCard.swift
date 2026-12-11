@@ -64,4 +64,6 @@ enum WaitCardButtons {
     static let done = "WAIT_DONE"
     static let tomorrow = "WAIT_TOMORROW"
     static let carry = "WAIT_CARRY"
+    /// Only on cards: buzz again in 10 minutes.
+    static let snooze = "WAIT_CARD_SNOOZE"
 }

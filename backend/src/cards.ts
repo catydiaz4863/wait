@@ -91,7 +91,7 @@ export function parseCard(raw: unknown): Card | null {
   };
 }
 
-/** What Apple gets to start one card. The alert has no sound: the reminder already rang. */
+/** What Apple gets to start one card. It buzzes, like a notification. */
 export function startPayload(card: Card, now: number) {
   return {
     aps: {
@@ -102,7 +102,7 @@ export function startPayload(card: Card, now: number) {
       "content-state": card.state,
       "stale-date": card.staleAt,
       "dismissal-date": card.endAt,
-      alert: { title: card.state.title, body: card.state.subtitle || card.state.title },
+      alert: { title: card.state.title, body: card.state.subtitle || card.state.title, sound: "default" },
     },
   };
 }

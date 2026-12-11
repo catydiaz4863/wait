@@ -31,7 +31,8 @@ final class LiveCardTests: XCTestCase {
     func testLoudGivesPlansACard() {
         var dentist = timed("Dentist", hour: 14)
         dentist.location = "Smile Dental"
-        let shown = cards([dentist], style(.loud))
+        XCTAssertTrue(cards([dentist], style(.loud)).isEmpty, "10 AM: too early")
+        let shown = cards([dentist], style(.loud), at: at(13, 30))  // with the 30-min heads-up
         XCTAssertEqual(shown.count, 1)
         XCTAssertEqual(shown[0].attributes.kind, .plan)
         XCTAssertEqual(shown[0].state.title, "Dentist")
@@ -41,38 +42,43 @@ final class LiveCardTests: XCTestCase {
     }
 
     func testDemureNeverDoes() {
-        XCTAssertTrue(cards([timed("Dentist", hour: 14)], style(.demure)).isEmpty)
+        XCTAssertTrue(cards([timed("Dentist", hour: 14)], style(.demure), at: at(13, 45)).isEmpty)
     }
 
     func testDynamicOnlyForMustDos() {
         var rent = timed("Pay rent", hour: 12, kind: .task)
         rent.importance = .must
         let lunch = timed("Lunch", hour: 12)
-        let shown = cards([rent, lunch], style(.dynamic))
+        let shown = cards([rent, lunch], style(.dynamic), at: at(11, 45))
         XCTAssertEqual(shown.map(\.state.title), ["Pay rent"])
         XCTAssertEqual(shown[0].attributes.kind, .todo)
     }
 
-    func testOnlyWithinEightHoursAndUntilHalfAnHourAfter() {
-        let later = timed("Late dinner", hour: 19)  // 9 hours away
-        let tomorrow = timed("Brunch", hour: 11, day: 10)
+    func testFromTheFirstHeadsUpUntilHalfAnHourAfter() {
+        let later = timed("Dinner", hour: 19)
+        let soon = timed("Call", hour: 10, minute: 20)       // heads-up at 9:50
+        var early = timed("Dentist", hour: 10, minute: 50)  // my own: an hour before
+        early.reminders = ReminderChoice(nightBefore: false, minutesBefore: [60])
         let started = timed("Standup", hour: 9, minute: 45)  // 15 min ago: still showing "Now"
-        let over = timed("Gym", hour: 9)  // an hour ago
-        XCTAssertEqual(cards([later, tomorrow, started, over], style(.loud)).map(\.state.title), ["Standup"])
+        let over = timed("Gym", hour: 9)                     // an hour ago
+        XCTAssertEqual(Set(cards([later, soon, early, started, over], style(.loud)).map(\.state.title)),
+                       ["Standup", "Call"], "two at most, soonest first")
+        XCTAssertEqual(cards([later, early], style(.loud)).map(\.state.title), ["Dentist"])
     }
 
     func testAtMostTwoSoonestFirst() {
-        let items = [timed("C", hour: 15), timed("A", hour: 11), timed("B", hour: 13)]
-        XCTAssertEqual(cards(items, style(.loud)).map(\.state.title), ["A", "B"])
+        let items = [timed("C", hour: 15, minute: 20), timed("A", hour: 15), timed("B", hour: 15, minute: 10)]
+        XCTAssertEqual(cards(items, style(.loud), at: at(14, 55)).map(\.state.title), ["A", "B"])
     }
 
     func testAnsweredOrDoneGoesAway() {
         let dentist = timed("Dentist", hour: 14)
-        XCTAssertTrue(cards([dentist], style(.loud), answered: [dentist.id: at(14)]).isEmpty, "On my way")
+        let t = at(13, 45)
+        XCTAssertTrue(cards([dentist], style(.loud), at: t, answered: [dentist.id: at(14)]).isEmpty, "On my way")
         var done = dentist
         done.status = .done
-        XCTAssertTrue(cards([done], style(.loud)).isEmpty)
-        XCTAssertFalse(cards([dentist], style(.loud), answered: [dentist.id: at(14, day: 8)]).isEmpty,
+        XCTAssertTrue(cards([done], style(.loud), at: t).isEmpty)
+        XCTAssertFalse(cards([dentist], style(.loud), at: t, answered: [dentist.id: at(14, day: 8)]).isEmpty,
                        "an answer for another day doesn't count")
     }
 
@@ -82,7 +88,7 @@ final class LiveCardTests: XCTestCase {
         errand.timePrecision = .partOfDay
         errand.partOfDay = .afternoon
         errand.startAt = at(14)
-        XCTAssertTrue(cards([errand], style(.loud)).isEmpty)
+        XCTAssertTrue(cards([errand], style(.loud), at: at(13, 45)).isEmpty)
     }
 
     func testEveningCardOnlyAfterItsTime() {
@@ -109,10 +115,12 @@ final class LiveCardTests: XCTestCase {
 
     func testSameKeyForTheSameStart() {
         let dentist = timed("Dentist", hour: 14)
-        XCTAssertEqual(cards([dentist], style(.loud))[0].key, cards([dentist], style(.loud), at: at(11))[0].key)
+        XCTAssertEqual(cards([dentist], style(.loud), at: at(13, 40))[0].key,
+                       cards([dentist], style(.loud), at: at(13, 50))[0].key)
         var moved = dentist
-        moved.startAt = at(15)
-        XCTAssertNotEqual(cards([dentist], style(.loud))[0].key, cards([moved], style(.loud))[0].key)
+        moved.startAt = at(14, 10)
+        XCTAssertNotEqual(cards([dentist], style(.loud), at: at(13, 50))[0].key,
+                          cards([moved], style(.loud), at: at(13, 50))[0].key)
     }
 
     // MARK: - For the server, while the app is closed
@@ -147,5 +155,21 @@ final class LiveCardTests: XCTestCase {
     func testNeverBeforeNow() {
         let soon = timed("Call", hour: 10, minute: 10)
         XCTAssertEqual(upcoming([soon], style(.loud)).first?.fireAt, now)
+    }
+
+    // MARK: - A buzz when it starts
+
+    func testBigCardThingsBuzzAtTheStart() {
+        let dinner = timed("Dinner", hour: 19)
+        var rules = NotificationRules()
+        let quiet = NotificationPlanner.plan(items: [dinner], now: now, rules: rules, calendar: calendar)
+            .filter { $0.itemID == dinner.id && $0.kind == .reminder }
+        XCTAssertEqual(quiet.map(\.fireDate), [at(18, 30)])
+
+        rules.startPing = style(.loud).bigGroups
+        let loud = NotificationPlanner.plan(items: [dinner], now: now, rules: rules, calendar: calendar)
+            .filter { $0.itemID == dinner.id && $0.kind == .reminder }
+        XCTAssertEqual(loud.map(\.fireDate), [at(18, 30), at(19)])
+        XCTAssertTrue(loud[1].body.hasPrefix("Now · "))
     }
 }

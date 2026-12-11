@@ -24,7 +24,14 @@ struct NotificationRules {
     var maxPending = 60
 
     /// Yours, from the setup questions.
-    static var standard: NotificationRules { SetupAnswers.current().notificationRules }
+    /// Things that get a big card also buzz right when they start ("Now · 2:00 PM").
+    var startPing: Set<NotificationGroup> = []
+
+    static var standard: NotificationRules {
+        var rules = SetupAnswers.current().notificationRules
+        rules.startPing = NotificationSettings.current().bigGroups
+        return rules
+    }
 
     func isQuiet(_ date: Date, calendar: Calendar) -> Bool {
         let time = calendar.dateComponents([.hour, .minute], from: date)
@@ -136,7 +143,9 @@ enum NotificationPlanner {
             let lock = item.firmness == .locked ? " · 🔒 can't miss" : ""
 
             // Heads-ups before, and a ping at the time (a to-do's "It's time").
-            for minutes in Set(choice.minutesBefore).sorted(by: >) {
+            var times = Set(choice.minutesBefore)
+            if rules.startPing.contains(NotificationGroup.of(item)) { times.insert(0) }
+            for minutes in times.sorted(by: >) {
                 let at = start.addingTimeInterval(-TimeInterval(minutes * 60))
                 if minutes == 0 && item.kind != .plan {
                     planned.append(PlannedNotification(

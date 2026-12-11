@@ -155,7 +155,7 @@ struct CardView: View {
     }
 }
 
-/// On my way / Tomorrow on a plan, Done / Tomorrow on a must-do,
+/// On my way / Snooze / Tomorrow on a plan, Done / Snooze / Tomorrow on a must-do,
 /// Talk about it / Carry it all in the evening.
 struct CardButtons: View {
     let attributes: WaitCardAttributes
@@ -166,9 +166,11 @@ struct CardButtons: View {
             switch attributes.kind {
             case .plan:
                 button("On my way", WaitCardButtons.onMyWay, solid: true)
+                button("Snooze", WaitCardButtons.snooze)
                 button("Tomorrow", WaitCardButtons.tomorrow)
             case .todo:
                 button("Done ✓", WaitCardButtons.done, solid: true)
+                button("Snooze", WaitCardButtons.snooze)
                 button("Tomorrow", WaitCardButtons.tomorrow)
             case .evening:
                 Link(destination: URL(string: "waitplanner://debrief")!) {
