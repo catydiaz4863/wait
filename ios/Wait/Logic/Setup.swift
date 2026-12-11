@@ -11,9 +11,17 @@ struct SetupAnswers: Equatable, Codable {
 
         var label: String {
             switch self {
-            case .byTheHour: "🗓 By the hour"
-            case .inBetween: "⚖️ In between"
-            case .messy: "🌊 Messy"
+            case .byTheHour: "By the hour"
+            case .inBetween: "In between"
+            case .messy: "Messy"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .byTheHour: "calendar"
+            case .inBetween: "scalemass"
+            case .messy: "water.waves"
             }
         }
 
@@ -51,9 +59,17 @@ struct SetupAnswers: Equatable, Codable {
 
         var label: String {
             switch self {
-            case .life: "🏠 Life"
-            case .school: "🎓 School"
-            case .work: "💼 Work"
+            case .life: "Life"
+            case .school: "School"
+            case .work: "Work"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .life: "house"
+            case .school: "graduationcap"
+            case .work: "briefcase"
             }
         }
     }
@@ -65,12 +81,12 @@ struct SetupAnswers: Equatable, Codable {
 
         var label: String {
             switch self {
-            case .groceries: "🛒 Groceries"
-            case .gifts: "🎁 Gift ideas"
-            case .watch: "🎬 Movies & shows"
-            case .restaurants: "🍜 Restaurants to try"
-            case .trips: "✈️ Trips & packing"
-            case .books: "📚 Books"
+            case .groceries: "Groceries"
+            case .gifts: "Gift ideas"
+            case .watch: "Movies & shows"
+            case .restaurants: "Restaurants to try"
+            case .trips: "Trips & packing"
+            case .books: "Books"
             }
         }
 
@@ -93,9 +109,17 @@ struct SetupAnswers: Equatable, Codable {
 
         var label: String {
             switch self {
-            case .early: "🐓 Early bird"
-            case .regular: "☀️ Regular"
-            case .nightOwl: "🦉 Night owl"
+            case .early: "Early bird"
+            case .regular: "Regular"
+            case .nightOwl: "Night owl"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .early: "sunrise"
+            case .regular: "sun.max"
+            case .nightOwl: "moon"
             }
         }
 

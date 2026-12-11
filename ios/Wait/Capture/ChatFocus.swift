@@ -68,7 +68,7 @@ struct FocusBubble: View {
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(ask.skipping.isEmpty
-                         ? "Nothing needs you right now. Resting counts too ✨"
+                         ? "Nothing needs you right now. Resting counts too"
                          : "That's everything that fits right now.")
                     if !ask.skipping.isEmpty {
                         chip("Start over") { change(FocusAsk(energy: ask.energy, time: ask.time)) }

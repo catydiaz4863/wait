@@ -912,7 +912,7 @@ private struct BlockView: View {
                     .lineLimit(1)
             }
             if height >= 64, !compact, let place = item.location {
-                Text("📍 " + place)
+                Text(place)
                     .font(.system(size: 10))
                     .opacity(0.85)
                     .lineLimit(1)

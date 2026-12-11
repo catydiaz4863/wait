@@ -18,7 +18,7 @@ struct TodosView: View {
             List {
                 if someday.isEmpty {
                     Section {
-                        Text("Nothing in Someday ✨")
+                        Text("Nothing in Someday")
                             .foregroundStyle(Theme.secondaryText)
                             .listRowBackground(Theme.surface)
                     }

@@ -133,8 +133,8 @@ struct HabitsView: View {
     /// "⭐ 1 made into a habit · 🌳 2 part of your routine"
     static func stagesLine(_ summary: Habits.Summary) -> String? {
         var parts: [String] = []
-        if summary.madeHabits > 0 { parts.append("⭐ \(summary.madeHabits) made into a habit") }
-        if summary.routines > 0 { parts.append("🌳 \(summary.routines) part of your routine") }
+        if summary.madeHabits > 0 { parts.append("\(summary.madeHabits) made into a habit") }
+        if summary.routines > 0 { parts.append("\(summary.routines) part of your routine") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -181,7 +181,7 @@ private struct HabitRow: View {
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
-                Text("\(progress.stage.emoji) \(progress.stage.title)")
+                Label(progress.stage.title, systemImage: progress.stage.symbol)
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
             }

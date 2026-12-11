@@ -220,6 +220,6 @@ struct SectionTitle: View {
 enum DoneLabel {
     static func text(today count: Int, week: Int) -> String {
         let today = count == 1 ? "1 done today" : "\(count) done today"
-        return week > count ? "\(today) · \(week) this week ✨" : "\(today) ✨"
+        return week > count ? "\(today) · \(week) this week" : today
     }
 }

@@ -788,7 +788,7 @@ private struct ItemCard: View {
         }
         var parts: [String] = []
         if let time = ItemFormat.timeLabel(for: item, now: now, showsDay: true) { parts.append(time) }
-        if let place = item.location { parts.append("📍 \(place)") }
+        if let place = item.location { parts.append("\(place)") }
         if let people = item.people, !people.isEmpty { parts.append("with \(people.joined(separator: ", "))") }
         if let who = item.waitingOn { parts.append("waiting on \(who)") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

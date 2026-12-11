@@ -93,11 +93,11 @@ enum PlanLinks {
     static func lines(for item: Item, lists: [ItemList], entries: [ListEntry]) -> [String] {
         guard item.status == .open || item.status == .waiting else { return [] }
         var out = errands(for: item, lists: lists, entries: entries).map { errands in
-            "🛒 While you're there: " + summary(errands.entries)
+            "While you're there: " + summary(errands.entries)
         }
         if let packing = packing(for: item, lists: lists, entries: entries) {
             let count = packing.entries.count
-            out.append("🧳 Pack: \(count == 1 ? "1 thing" : "\(count) things") on \(packing.list.name)")
+            out.append("Pack: \(count == 1 ? "1 thing" : "\(count) things") on \(packing.list.name)")
         }
         return out
     }

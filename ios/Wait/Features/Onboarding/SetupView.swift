@@ -102,14 +102,14 @@ struct SetupView: View {
         case .planning:
             title("How do you plan?", "No wrong answer. Messy is welcome here.")
             ForEach(SetupAnswers.Planning.allCases) { option in
-                Choice(label: option.label, detail: option.detail, isOn: answers.planning == option) {
+                Choice(label: option.label, symbol: option.symbol, detail: option.detail, isOn: answers.planning == option) {
                     answers.planning = option
                 }
             }
         case .plate:
             title("What's on your plate?", "Pick all that apply. School or work gets its own space, so it stays apart.")
             ForEach(SetupAnswers.Plate.allCases) { option in
-                Choice(label: option.label, isOn: answers.plate.contains(option), many: true) {
+                Choice(label: option.label, symbol: option.symbol, isOn: answers.plate.contains(option), many: true) {
                     toggle(option, in: \.plate)
                     if answers.plate.isEmpty { answers.plate = [.life] }
                 }
@@ -140,14 +140,14 @@ struct SetupView: View {
         case .starters:
             title("What do you want to keep track of?", "Each one becomes a list. Skip it if none, you can always just mention things later.")
             ForEach(SetupAnswers.Starter.allCases) { option in
-                Choice(label: option.label, isOn: answers.starters.contains(option), many: true) {
+                Choice(label: option.label, symbol: option.list.icon, isOn: answers.starters.contains(option), many: true) {
                     toggle(option, in: \.starters)
                 }
             }
         case .day:
             title("Your day?", "So the morning rundown, the evening check-in and the quiet hours land at the right time.")
             ForEach(SetupAnswers.Day.allCases) { option in
-                Choice(label: option.label, detail: option.detail, isOn: answers.day == option) {
+                Choice(label: option.label, symbol: option.symbol, detail: option.detail, isOn: answers.day == option) {
                     answers.day = option
                 }
             }
@@ -184,6 +184,7 @@ struct SetupView: View {
 /// One answer: a big tappable row.
 private struct Choice: View {
     let label: String
+    var symbol: String?
     var detail: String?
     let isOn: Bool
     var many = false
@@ -192,6 +193,12 @@ private struct Choice: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.title3)
+                        .foregroundStyle(Theme.primary)
+                        .frame(width: 28)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(label)
                         .font(.body.weight(.semibold))

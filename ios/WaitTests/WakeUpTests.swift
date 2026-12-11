@@ -192,10 +192,10 @@ final class WakeUpTests: XCTestCase {
     func testStepsGetAWordInTheNextQuestion() {
         XCTAssertNil(WakeUps.stepNote(total: nil, before: nil, step: 3), "no step counting")
         XCTAssertNil(WakeUps.stepNote(total: 0, before: nil, step: 1), "too early to nag")
-        XCTAssertEqual(WakeUps.stepNote(total: 0, before: 0, step: 2), "You haven't taken a single step. Get up! 😤")
-        XCTAssertEqual(WakeUps.stepNote(total: 12, before: 0, step: 3), "Only 12 steps so far. Get up! 😤")
-        XCTAssertEqual(WakeUps.stepNote(total: 240, before: 90, step: 3), "You're moving, nice 👟 240 steps so far.")
-        XCTAssertEqual(WakeUps.stepNote(total: 250, before: 240, step: 4), "You stopped moving 👀 Up you get.")
+        XCTAssertEqual(WakeUps.stepNote(total: 0, before: 0, step: 2), "You haven't taken a single step. Get up!")
+        XCTAssertEqual(WakeUps.stepNote(total: 12, before: 0, step: 3), "Only 12 steps so far. Get up!")
+        XCTAssertEqual(WakeUps.stepNote(total: 240, before: 90, step: 3), "You're moving, nice. 240 steps so far.")
+        XCTAssertEqual(WakeUps.stepNote(total: 250, before: 240, step: 4), "You stopped moving. Up you get.")
     }
 
     func testNextQuestionCarriesTheStepNote() {
@@ -260,7 +260,7 @@ final class WakeUpTests: XCTestCase {
         wake.startedAt = at(10, 7, 31)
         _ = WakeUps.reply("running late!!", to: &wake, now: at(10, 7, 40), calendar: calendar)
         XCTAssertEqual(WakeUps.level(of: wake), .tap)
-        XCTAssertEqual(wake.messages.last?.text, "Still going? 👍")
+        XCTAssertEqual(wake.messages.last?.text, "Still going?")
     }
 
     // MARK: - My choices

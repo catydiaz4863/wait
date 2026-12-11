@@ -199,7 +199,7 @@ private struct ChatPicture: View {
     var body: some View {
         VStack(spacing: 10) {
             Bubble(text: "dentist friday at 3 and need eggs", fromMe: true)
-            Bubble(text: "Added the dentist Friday at 3 PM 🦷 and eggs to Groceries 🥚")
+            Bubble(text: "Added the dentist Friday at 3 PM and eggs to Groceries")
             HStack(spacing: 14) {
                 ForEach(["keyboard", "mic.fill", "camera.fill"], id: \.self) { icon in
                     Image(systemName: icon)
@@ -259,7 +259,7 @@ private struct HabitsPicture: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Bubble(text: "I want to read more", fromMe: true)
-            Bubble(text: "Made Read a habit, 4× a week 📚")
+            Bubble(text: "Made Read a habit, 4× a week")
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Text("🏋️ Gym 2/3")
@@ -390,8 +390,9 @@ private struct ListsPicture: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
-                Text("🛒")
+                Image(systemName: "cart")
                     .font(.title2)
+                    .foregroundStyle(Theme.primary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("At Costco")
                         .font(.subheadline.weight(.semibold))
@@ -405,7 +406,7 @@ private struct ListsPicture: View {
             .padding(14)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             HStack(spacing: 8) {
-                ForEach(["🍜 To try", "🎁 Gift ideas", "🧳 Packing"], id: \.self) { list in
+                ForEach(["To try", "Gift ideas", "Packing"], id: \.self) { list in
                     Text(list)
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
@@ -427,9 +428,9 @@ private struct WakeUpPicture: View {
                 .padding(.vertical, 10)
                 .background(Theme.primarySoft, in: Capsule())
                 .foregroundStyle(Theme.onPrimarySoft)
-            Bubble(text: "Good morning ☀️ Doctor at 8:30. You up?")
-            Bubble(text: "I'm up 👀", fromMe: true)
-            Bubble(text: "You're moving, nice 👟 What are you wearing today?")
+            Bubble(text: "Good morning! Doctor at 8:30. You up?")
+            Bubble(text: "I'm up", fromMe: true)
+            Bubble(text: "You're moving, nice. What are you wearing today?")
         }
     }
 }

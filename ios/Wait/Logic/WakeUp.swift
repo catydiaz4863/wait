@@ -70,10 +70,10 @@ enum WakeLevel: Equatable {
 }
 
 enum WakeUps {
-    static let imUp = "I'm up 👀"
-    static let fiveMore = "5 more min 😩"
+    static let imUp = "I'm up"
+    static let fiveMore = "5 more min"
 
-    static let stillGoing = "👍 Still going"
+    static let stillGoing = "Still going"
 
     /// Alarms set ahead at once: enough to keep ringing for half an hour.
     static let ringCount = 10
@@ -145,7 +145,7 @@ enum WakeUps {
         if step > 0 {
             switch wake.status {
             case .rushing:
-                return "Still going? 👍"
+                return "Still going?"
             case .gettingReady:
                 let ready = ["What look are we going for today?", "Hair up or down?",
                              "What's playing while you get ready?", "Almost done? What's left?"]
@@ -165,7 +165,7 @@ enum WakeUps {
             "Tell me something you're looking forward to this week.",
         ]
         switch step {
-        case 0: return "Good morning ☀️ \(wake.title) at \(time). You up?"
+        case 0: return "Good morning! \(wake.title) at \(time). You up?"
         case 1: return "Eyes open? Sit up for me."
         case 2: return "How'd you sleep?"
         case 3: return "Coffee, tea or water first?"
@@ -182,22 +182,22 @@ enum WakeUps {
     /// not the same thing over and over.
     static func check(_ text: String, level: WakeLevel, earlier: [String]) -> Check {
         let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !answer.isEmpty else { return .tryAgain("Say something 🙂") }
+        guard !answer.isEmpty else { return .tryAgain("Say something") }
         switch level {
         case .tap:
             return .ok
         case .word:
             let letters = answer.filter(\.isLetter).count
-            if letters < 2 { return .tryAgain("Use your words 🙂 A word or two.") }
+            if letters < 2 { return .tryAgain("Use your words. A word or two.") }
         case .sentence:
             let words = answer.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).filter { $0.count >= 2 }
             if words.count < 2 || answer.filter(\.isLetter).count < 8 {
-                return .tryAgain("A real answer this time, a few words 🙂")
+                return .tryAgain("A real answer this time, a few words")
             }
         }
         let key = normalized(answer)
         if level != .tap, earlier.contains(where: { normalized($0) == key }) {
-            return .tryAgain("You said that already 😏 Something new.")
+            return .tryAgain("You said that already. Something new.")
         }
         return .ok
     }
@@ -263,7 +263,7 @@ enum WakeUps {
         if now >= endsAt && wake.step >= wake.requiredSteps {
             wake.finishedAt = now
             wake.nextPromptAt = nil
-            wake.messages.append(.init(fromMe: false, text: "You're up. Go get 'em ✨", at: now))
+            wake.messages.append(.init(fromMe: false, text: "You're up. Go get 'em", at: now))
             return .finished
         }
 
@@ -272,7 +272,7 @@ enum WakeUps {
             : interval(afterStep: wake.step, steps: steps, strictness: wake.pushiness)
         let next = now.addingTimeInterval(wait)
         wake.nextPromptAt = next
-        let ask = snoozed ? "Okay, \(Int(wait / 60)) minutes 😌 Still with me?" : question(step: wake.step, wake: wake, calendar: calendar)
+        let ask = snoozed ? "Okay, \(Int(wait / 60)) minutes. Still with me?" : question(step: wake.step, wake: wake, calendar: calendar)
         let note = stepNote(total: steps, before: wake.stepsAt, step: wake.step,
                             quiet: wake.status?.stillOnPurpose ?? false)
         if let steps { wake.stepsAt = steps }
@@ -292,13 +292,13 @@ enum WakeUps {
     static func stepNote(total: Int?, before: Int?, step: Int, quiet: Bool = false) -> String? {
         guard let total else { return nil }
         let moved = total - (before ?? 0)
-        if moved >= 100 { return "You're moving, nice 👟 \(total) steps so far." }
+        if moved >= 100 { return "You're moving, nice. \(total) steps so far." }
         // Sitting at the vanity or in the shower on purpose: no nagging.
         if quiet { return nil }
         if step >= 2 && total < 20 {
-            return total == 0 ? "You haven't taken a single step. Get up! 😤" : "Only \(total) steps so far. Get up! 😤"
+            return total == 0 ? "You haven't taken a single step. Get up!" : "Only \(total) steps so far. Get up!"
         }
-        if step >= 3 && moved < 20 { return "You stopped moving 👀 Up you get." }
+        if step >= 3 && moved < 20 { return "You stopped moving. Up you get." }
         return nil
     }
 

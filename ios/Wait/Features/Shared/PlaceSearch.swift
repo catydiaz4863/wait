@@ -451,7 +451,7 @@ private struct PlaceSearchSheet: View {
 
     private var notFound: some View {
         VStack(spacing: 14) {
-            Text("📍").font(.largeTitle)
+            Image(systemName: "mappin.and.ellipse").font(.largeTitle).foregroundStyle(Theme.primary)
             Text("No place called \u{201C}\(typed)\u{201D}")
                 .font(.headline)
                 .multilineTextAlignment(.center)

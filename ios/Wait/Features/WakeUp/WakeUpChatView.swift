@@ -106,7 +106,7 @@ struct WakeUpChatView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Text("Bye ☀️")
+                    Text("Bye")
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)

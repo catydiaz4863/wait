@@ -641,7 +641,7 @@ struct ItemEditorView: View {
         switch firmness {
         case .tentative: return "Maybe"
         case .flexible: return "Flexible"
-        case .locked: return "🔒 Can't miss"
+        case .locked: return "Can't miss"
         }
     }
 }

@@ -13,9 +13,9 @@ enum WakeStrictness: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .strict: return "🔥 In my ear"
-        case .regular: return "⭐ Regular"
-        case .light: return "🌤 Light push"
+        case .strict: return "In my ear"
+        case .regular: return "Regular"
+        case .light: return "Light push"
         }
     }
 
@@ -77,14 +77,14 @@ enum WakeStatus: String, Codable, CaseIterable {
     /// Chips in the chat, as they're sent.
     var chip: String {
         switch self {
-        case .teeth: return "🪥 Brushing my teeth"
-        case .gettingReady: return "💄 Doing my hair/makeup"
-        case .shower: return "🚿 In the shower"
-        case .dressing: return "👕 Getting dressed"
-        case .breakfast: return "🍳 Eating breakfast"
-        case .rushing: return "🏃 Rushing"
-        case .leaving: return "🚗 Leaving now"
-        case .atDesk: return "💻 At my desk"
+        case .teeth: return "Brushing my teeth"
+        case .gettingReady: return "Doing my hair/makeup"
+        case .shower: return "In the shower"
+        case .dressing: return "Getting dressed"
+        case .breakfast: return "Eating breakfast"
+        case .rushing: return "Rushing"
+        case .leaving: return "Leaving now"
+        case .atDesk: return "At my desk"
         }
     }
 
@@ -135,16 +135,16 @@ enum WakeStatus: String, Codable, CaseIterable {
     /// What wait. says right away.
     func acknowledgment(firstShower: Bool) -> String {
         switch self {
-        case .teeth: return "Minty fresh 🪥"
-        case .gettingReady: return "Ooh, getting cute 💄 I won't bug you about steps."
+        case .teeth: return "Minty fresh"
+        case .gettingReady: return "Ooh, getting cute. I won't bug you about steps."
         case .shower: return firstShower
-            ? "Enjoy the shower 🚿 I'll check back in 10."
-            : "Another shower? 👀 Nice try. Same check-ins as before."
-        case .dressing: return "Outfit time ✨"
-        case .breakfast: return "Good, eat something 🍳"
-        case .rushing: return "Got it, I'll keep it quick 🏃 Just tap."
-        case .leaving: return "You're out the door 🚗 Go get 'em ✨"
-        case .atDesk: return "At your desk, love that 💻 Have a good one ✨"
+            ? "Enjoy the shower. I'll check back in 10."
+            : "Another shower? Nice try. Same check-ins as before."
+        case .dressing: return "Outfit time"
+        case .breakfast: return "Good, eat something"
+        case .rushing: return "Got it, I'll keep it quick. Just tap."
+        case .leaving: return "You're out the door. Go get 'em!"
+        case .atDesk: return "At your desk, love that. Have a good one!"
         }
     }
 
