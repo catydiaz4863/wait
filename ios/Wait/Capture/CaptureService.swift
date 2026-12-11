@@ -172,7 +172,7 @@ enum CaptureService {
 
         var errorDescription: String? {
             switch self {
-            case .notConnected: return "Connect your backend in You → Backup & your data to use this."
+            case .notConnected: return "Connect your backend in Settings → Backup & your data to use this."
             case .budgetReached: return "Today's AI budget is used up. Add it yourself for now."
             case .aiNotConfigured: return "The backend has no Claude key yet (ANTHROPIC_API_KEY)."
             case .failed(let reason): return "Couldn't understand it right now (\(reason))."

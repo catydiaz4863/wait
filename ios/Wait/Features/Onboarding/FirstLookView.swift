@@ -27,7 +27,7 @@ struct FirstLookView: View {
         Pointer(tab: .calendar, target: .calendarHeader, title: "Your week, at a glance", text: "Pinch to fit the whole day."),
         Pointer(tab: .lists, target: nil, title: "Lists for everything", text: "Groceries pop up at the store."),
         Pointer(tab: .habits, target: nil, title: "Habits, by the week", text: "No streaks to lose."),
-        Pointer(tab: .home, target: .you, title: "You", text: "Settings, places and how you plan."),
+        Pointer(tab: .home, target: .you, title: "Settings", text: "Places, looks and how you plan."),
     ]
 
     var body: some View {

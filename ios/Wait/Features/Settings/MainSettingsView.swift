@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// You: the one place for everything, behind the person icon on Home. Account on top,
-/// then about you, places, look & sound, nudges, help, and the rarely-needed stuff.
-struct ProfileView: View {
+/// Settings, behind the gear on Home: about you, places, look & sound, nudges, help, and
+/// the account at the bottom. (Me and my people are behind the person icon: YouView.)
+struct SettingsView: View {
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
     @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
@@ -24,23 +24,6 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: 12) {
-                        Image(systemName: "person.fill")
-                            .font(.title3)
-                            .foregroundStyle(Theme.primary)
-                            .frame(width: 48, height: 48)
-                            .background(Theme.primarySoft, in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(account.isRequired ? "Signed in with Apple" : "On this phone")
-                                .font(.body.weight(.semibold))
-                            SyncStatusText()
-                                .font(.footnote)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-
                 Section("About you") {
                     NavigationLink {
                         MemoryView()
@@ -70,22 +53,6 @@ struct ProfileView: View {
                     }
                     .onChange(of: areasOn) { _, on in
                         if !on { areaFilter = "" }
-                    }
-                }
-
-                if account.isRequired {
-                    Section {
-                        NavigationLink {
-                            FriendsView()
-                        } label: {
-                            LabeledContent {
-                                Text(Friends.shared.friends.isEmpty ? "" : "\(Friends.shared.friends.count)")
-                            } label: {
-                                Label("Friends", systemImage: "person.2")
-                            }
-                        }
-                    } footer: {
-                        Text("Share a plan or a list with someone, one at a time. Nothing else is shared.")
                     }
                 }
 
@@ -143,17 +110,8 @@ struct ProfileView: View {
                     }
                 }
 
-                Section("More") {
-                    NavigationLink {
-                        BackupSettingsView()
-                    } label: {
-                        LabeledContent {
-                            SyncStatusText(short: true)
-                        } label: {
-                            Label("Backup & your data", systemImage: "icloud")
-                        }
-                    }
-                    if account.showsTestTools {
+                if account.showsTestTools {
+                    Section("More") {
                         NavigationLink {
                             TestModeSettingsView()
                         } label: {
@@ -169,6 +127,34 @@ struct ProfileView: View {
                             Label("Developer", systemImage: "hammer")
                         }
                     }
+                }
+
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person.crop.circle")
+                            .font(.title3)
+                            .foregroundStyle(Theme.primary)
+                            .frame(width: 40, height: 40)
+                            .background(Theme.primarySoft, in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.isRequired ? "Signed in with Apple" : "On this phone")
+                                .font(.body.weight(.semibold))
+                            SyncStatusText()
+                                .font(.footnote)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    NavigationLink {
+                        BackupSettingsView()
+                    } label: {
+                        LabeledContent {
+                            SyncStatusText(short: true)
+                        } label: {
+                            Label("Backup & your data", systemImage: "icloud")
+                        }
+                    }
+                } header: {
+                    Text("Account")
                 }
 
                 if account.isRequired {
@@ -188,7 +174,7 @@ struct ProfileView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle("You")
+            .navigationTitle("Settings")
             .fullScreenCover(isPresented: $showsTutorial) { OnboardingView() }
             .fullScreenCover(isPresented: $showsSetup) { SetupView(changing: true).environment(store) }
             .confirmationDialog("Sign out?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
@@ -237,7 +223,7 @@ struct ProfileView: View {
     }
 }
 
-/// You → Appearance: light or dark, the themes, contrast and the app icon, on their own
+/// Settings → Appearance: light or dark, the themes, contrast and the app icon, on their own
 /// page so they don't take over the main screen.
 struct AppearanceView: View {
     var body: some View {

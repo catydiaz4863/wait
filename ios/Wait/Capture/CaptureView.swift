@@ -300,7 +300,7 @@ struct CaptureView: View {
                 Banner(systemImage: "lock.fill", text: "Private: stays on your phone. You'll fill in the details.")
             } else if sync.config == nil {
                 Banner(systemImage: "icloud.slash",
-                       text: "Connect your backend in You → Backup & your data so wait. can sort things for you.")
+                       text: "Connect your backend in Settings → Backup & your data so wait. can sort things for you.")
             }
             if recorder.state == .denied {
                 Banner(systemImage: "mic.slash", text: "Mic access is off: Settings app → wait. → Microphone.")

@@ -178,6 +178,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        // A friend changed something, sent a request or invited me: show it now.
+        if notification.request.content.userInfo["source"] as? String == "friends" {
+            Task { @MainActor in await LiveRefresh.now() }
+        }
         completionHandler([.banner, .list, .sound])
     }
 

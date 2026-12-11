@@ -188,6 +188,12 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
      - **Scheduled nudges:** 1 week before, 1 day before, or other options; as many as I want to set up.
      - **Right-now nudges:** at most 3 for the whole life of the event, so no one gets spammed. The scheduled nudges don't count toward the 3.
      - Nudges should stay very limited, never annoying.
+   - **Round 2 (from testing build 5):**
+     - Adding someone by code sends a **friend request** (with a notification); they accept or tap "Not now". A request card shows on Home, and a red badge sits on the person icon.
+     - **You and Settings are apart.** The gear on Home opens Settings (pure settings, account at the bottom). The person icon opens You: my initial and name (from Apple when it gives one, otherwise asked once; editable), my friend code on top with Share code and Add a friend, then requests, sent requests and friends.
+     - **Live while open:** friends' changes, invites and requests show up within ~20 seconds without closing the app, at once when a push arrives, and on pull to refresh on Home.
+     - **Editor:** "Where & who" is now **Location** and **People**. People is a chip field: typing "An" suggests Angel from my friends, and picking him invites him when I save. Anyone else ("Sam") is just a name.
+     - No emojis in notifications; the app's line icons everywhere.
 
 27. **Bring in my Google or Apple calendar.** Someone switching from another planner shouldn't have to retype everything.
    - Use the iPhone's own calendar access (Apple's EventKit). It already includes Google, Outlook and iCloud calendars if they're added in iPhone Settings → Calendar → Accounts, so there's no Google sign-in and no server work. The events are read on the phone and saved like any other item.
@@ -196,6 +202,7 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
    - Bring in upcoming events (e.g. from today on), not years of old ones. Skip anything already brought in, so running it twice doesn't make doubles.
    - Repeating events stay repeating; all-day events become day items.
    - Later: keep watching the calendar so new events there show up in wait. too (one-way), and the "add to Google Calendar" export below.
+   - Later: **calendar sync by email.** Each person gets a private calendar address (like a subscribe link) to add to Google or Apple Calendar, or invites sent by email land in wait. Needs a careful look at privacy first: what's stored, for how long, and how to turn it off.
 
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets

@@ -136,6 +136,10 @@ struct RootView: View {
                 _ = await NotificationManager.shared.requestPermission()
             }
         }
+        // Friends' changes, invites and requests, while the app is open.
+        .task(id: scenePhase == .active) {
+            if scenePhase == .active { await LiveRefresh.whileOpen() }
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
@@ -144,7 +148,7 @@ struct RootView: View {
                 if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
                 // Keeps the 7-day window of briefs and sweeps rolling forward.
                 NotificationScheduler.shared.reschedule(items: store.items)
-                Task { await SyncService.shared.sync() }
+                Task { await LiveRefresh.now() }
             case .background:
                 SyncService.shared.syncBeforeSuspending()
             default:

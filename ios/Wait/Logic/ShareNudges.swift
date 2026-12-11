@@ -47,7 +47,7 @@ enum ShareNudges {
                     planned.append(PlannedNotification(
                         id: "\(NotificationPlanner.idPrefix)nudge.\(share.id).\(nudge.from).\(minutes)",
                         kind: .reminder, fireDate: fire,
-                        title: "👋 From \(nudge.fromName ?? "a friend")",
+                        title: "From \(nudge.fromName ?? "a friend")",
                         body: "Don't forget: \(item.title)\(when)",
                         itemID: item.id))
                 }

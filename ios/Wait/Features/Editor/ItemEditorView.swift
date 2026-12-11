@@ -46,7 +46,10 @@ struct ItemEditorView: View {
     @State private var remindHere = false
     @State private var myPlaces = MyPlaces.load()
     /// Names, comma-separated while editing: "Maya, Leo".
-    @State private var peopleText: String
+    @State private var people: [String]
+    /// Friends picked in People: invited when I save.
+    @State private var invitees: [Friends.Friend] = []
+    @State private var inviteProblem: String?
     @State private var repeatOption: RepeatOption
     /// Weekly: which days (1 = Sunday … 7 = Saturday). Empty: the day it's on.
     @State private var repeatDays: Set<Int>
@@ -105,7 +108,7 @@ struct ItemEditorView: View {
         _note = State(initialValue: item?.note ?? "")
         _location = State(initialValue: item?.location ?? "")
         _place = State(initialValue: item?.place)
-        _peopleText = State(initialValue: (item?.people ?? []).joined(separator: ", "))
+        _people = State(initialValue: item?.people ?? [])
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
         // New while Home shows only school (or work): it's probably for that.
@@ -132,7 +135,7 @@ struct ItemEditorView: View {
         note = item.note ?? ""
         location = item.location ?? ""
         place = item.place
-        peopleText = (item.people ?? []).joined(separator: ", ")
+        people = item.people ?? []
         repeatOption = RepeatOption.from(item.repeatRule, start: item.startAt)
         repeatDays = Set(item.repeatRule?.weekdays ?? [])
         area = item.area ?? .personal
@@ -281,14 +284,24 @@ struct ItemEditorView: View {
                             Toggle("Remind me when I'm here", isOn: $remindHere)
                         }
                     }
-                    TextField("With who? (optional)", text: $peopleText)
-                        .textInputAutocapitalization(.words)
                 } header: {
-                    Text("Where & who")
+                    Label("Location", systemImage: "mappin.and.ellipse")
                 } footer: {
-                    Text(remindHere && place.map(canTagHere) == true
-                         ? "When you get there, wait. reminds you. It never checks it off for you."
-                         : "Separate names with commas.")
+                    if remindHere && place.map(canTagHere) == true {
+                        Text("When you get there, wait. reminds you. It never checks it off for you.")
+                    }
+                }
+
+                Section {
+                    PeopleField(names: $people, invitees: $invitees, members: sharedMembers, canInvite: canInvite)
+                } header: {
+                    Label("People", systemImage: "person.2")
+                } footer: {
+                    if !invitees.isEmpty {
+                        Text("They get an invite when you save. Only this plan is shared.")
+                    } else if !canInvite && Friends.shared.isAvailable && !Friends.shared.friends.isEmpty {
+                        Text("To invite a friend, give it a day and no repeat.")
+                    }
                 }
 
                 Section("Note") {
@@ -349,6 +362,15 @@ struct ItemEditorView: View {
             ) { ask in
                 Button(isNew ? "Add it anyway" : "Keep it then") { proceed(ask.item) }
                 Button("Pick another time", role: .cancel) {}
+            }
+            .alert("Hmm", isPresented: Binding(get: { inviteProblem != nil }, set: { if !$0 { inviteProblem = nil } })) {
+                Button("OK", role: .cancel) {
+                    // It's saved either way: invite again from its details.
+                    invitees = []
+                    finish()
+                }
+            } message: {
+                Text(inviteProblem ?? "")
             }
         }
         .tint(Theme.primary)
@@ -435,7 +457,7 @@ struct ItemEditorView: View {
         if remindHere, let spot = item.place, canTagHere(spot) {
             MyPlaces.tag(MyPlace(name: trimmedLocation, place: spot), in: &myPlaces)
         }
-        item.people = CaptureMapper.cleanPeople(peopleText.split(separator: ",").map(String.init))
+        item.people = CaptureMapper.cleanPeople(people)
 
         item.repeatRule = repeatRule(start: item.startAt)
         if item.repeatRule != nil && item.startAt == nil {
@@ -486,6 +508,37 @@ struct ItemEditorView: View {
             store.update(item)
         }
         Haptics.light()
+        if !invitees.isEmpty {
+            let ids = invitees.map(\.id)
+            Task {
+                do {
+                    try await Friends.shared.share(item, with: ids)
+                    invitees = []
+                    finish()
+                } catch {
+                    inviteProblem = "Saved, but the invite didn't go out: \(error.localizedDescription)"
+                }
+            }
+            return
+        }
+        finish()
+    }
+
+    /// Who's already on this plan, besides me.
+    private var sharedMembers: [Share.Member] {
+        guard case .edit(let item) = target else { return [] }
+        return store.share(for: item.id)?.others ?? []
+    }
+
+    /// Friends can be invited to a dated plan or to-do that doesn't repeat.
+    private var canInvite: Bool {
+        guard Friends.shared.isAvailable, when.kind != .none, repeatOption == .never else { return false }
+        if kind == .task && hasDue { return false }
+        if case .edit(let item) = target { return item.status == .open && item.sessionFor == nil }
+        return true
+    }
+
+    private func finish() {
         // Saved changes show in the details; a new one is done.
         if isNew { dismiss() } else { showsDetails = true }
     }

@@ -96,7 +96,10 @@ final class Account {
         request.httpMethod = "POST"
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["identityToken": identityToken, "nonce": nonce])
+        var payload = ["identityToken": identityToken, "nonce": nonce]
+        // Apple shares the name only the very first time: it becomes the name friends see.
+        if let given = credential.fullName?.givenName, !given.isEmpty { payload["name"] = given }
+        request.httpBody = try JSONEncoder().encode(payload)
 
         let (body, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0

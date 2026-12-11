@@ -19,6 +19,10 @@ final class Friends {
     /// "K7M-4QX". Nil until loaded.
     private(set) var myCode: String?
     private(set) var friends: [Friend] = []
+    /// People who asked to be my friend.
+    private(set) var requests: [Friend] = []
+    /// People I asked, still waiting.
+    private(set) var sent: [Friend] = []
     private(set) var isLoading = false
 
     private let sync: SyncService
@@ -59,6 +63,8 @@ final class Friends {
         struct Me: Decodable { let name: String?; let code: String }
         let me: Me
         let friends: [Friend]
+        let requests: [Friend]?
+        let sent: [Friend]?
     }
 
     func load() async {
@@ -70,6 +76,8 @@ final class Friends {
         myName = response.me.name
         myCode = response.me.code
         friends = response.friends
+        requests = response.requests ?? []
+        sent = response.sent ?? []
     }
 
     func setName(_ name: String) async throws {
@@ -78,15 +86,28 @@ final class Friends {
         myName = name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    @discardableResult
-    func add(code text: String) async throws -> Friend {
-        struct Added: Decodable { let friend: Friend }
+    enum Added {
+        /// They got a request; friends once they accept.
+        case requested(Friend)
+        /// They'd asked me already, or we were friends: friends now.
+        case friends(Friend)
+    }
+
+    /// Asks someone by their code.
+    func add(code text: String) async throws -> Added {
+        struct Response: Decodable { let friend: Friend?; let requested: Friend? }
         let (data, code) = try await send("v1/friends/add", body: ["code": text])
         switch code {
         case 200:
-            let friend = try JSONDecoder().decode(Added.self, from: data).friend
-            if !friends.contains(where: { $0.id == friend.id }) { friends.append(friend) }
-            return friend
+            let response = try JSONDecoder().decode(Response.self, from: data)
+            if let friend = response.friend {
+                if !friends.contains(where: { $0.id == friend.id }) { friends.append(friend) }
+                requests.removeAll { $0.id == friend.id }
+                return .friends(friend)
+            }
+            guard let asked = response.requested else { throw FriendError.server(code) }
+            if !sent.contains(where: { $0.id == asked.id }) { sent.append(asked) }
+            return .requested(asked)
         case 404: throw FriendError.notFound
         case 400: throw FriendError.ownCode
         case 429: throw FriendError.tooMany
@@ -94,10 +115,38 @@ final class Friends {
         }
     }
 
+    func accept(_ request: Friend) async throws {
+        struct Response: Decodable { let friend: Friend }
+        let (data, code) = try await send("v1/friends/accept", body: ["id": request.id])
+        requests.removeAll { $0.id == request.id }
+        guard code == 200 else { throw code == 404 ? FriendError.notFound : FriendError.server(code) }
+        let friend = (try? JSONDecoder().decode(Response.self, from: data).friend) ?? request
+        if !friends.contains(where: { $0.id == friend.id }) { friends.append(friend) }
+    }
+
+    /// "Not now": their request goes away. They aren't told.
+    func decline(_ request: Friend) async throws {
+        let (_, code) = try await send("v1/friends/decline", body: ["id": request.id])
+        guard code == 200 else { throw FriendError.server(code) }
+        requests.removeAll { $0.id == request.id }
+    }
+
+    /// Unfriends, or takes back a request I sent.
     func remove(_ friend: Friend) async throws {
         let (_, code) = try await send("v1/friends/remove", body: ["id": friend.id])
         guard code == 200 else { throw FriendError.server(code) }
         friends.removeAll { $0.id == friend.id }
+        sent.removeAll { $0.id == friend.id }
+    }
+
+    /// Friends whose name starts with (or has a word starting with) what I typed.
+    func matching(_ text: String) -> [Friend] {
+        let typed = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !typed.isEmpty else { return [] }
+        return friends.filter { friend in
+            guard let name = friend.name?.lowercased() else { return false }
+            return name.hasPrefix(typed) || name.split(separator: " ").contains { $0.hasPrefix(typed) }
+        }
     }
 
     // MARK: - Sharing

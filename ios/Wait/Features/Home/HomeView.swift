@@ -36,7 +36,9 @@ struct HomeView: View {
     @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
     /// School & work tags on (Profile). Off: no chips, nothing filtered.
     @AppStorage(Areas.enabledKey) private var areasOn = false
-    @State private var showsProfile = false
+    @State private var showsSettings = false
+    @State private var showsYou = false
+    @State private var friends = Friends.shared
     /// "Add your work hours?" shown once (for people who had areas on before schedules).
     @AppStorage("hoursCardSeen") private var hoursCardSeen = false
     @State private var addsHours: Schedule?
@@ -55,7 +57,8 @@ struct HomeView: View {
             List {
                 header(agenda)
 
-                // A friend asked me to something: answer right here.
+                // Someone wants to be friends, or asked me to something: answer right here.
+                FriendRequestsSection()
                 InvitesSection()
 
                 // At night, talking the day through comes first.
@@ -109,6 +112,7 @@ struct HomeView: View {
             .background(Theme.background)
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
+            .refreshable { await LiveRefresh.now() }
         }
         .task(id: store.items) { refreshInsight() }
         .onChange(of: now) { refreshInsight() }
@@ -125,13 +129,17 @@ struct HomeView: View {
             ScheduleEditorView(schedule: schedule)
         }
         .myPlacesEditor($editingPlace, places: $myPlaces)
-        .onChange(of: showsProfile) { _, shows in
-            if !shows { myPlaces = MyPlaces.load() }  // tagged or removed one in You
+        .onChange(of: showsSettings) { _, shows in
+            if !shows { myPlaces = MyPlaces.load() }  // tagged or removed one in Settings
         }
-        .sheet(isPresented: $showsProfile) {
-            ProfileView()
+        .sheet(isPresented: $showsSettings) {
+            SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+        .sheet(isPresented: $showsYou) {
+            YouView()
+                .environment(store)
         }
     }
 
@@ -412,9 +420,9 @@ struct HomeView: View {
                         .foregroundStyle(Theme.primary)
                     Spacer()
                     Button {
-                        showsProfile = true
+                        showsSettings = true
                     } label: {
-                        Image(systemName: "person.fill")
+                        Image(systemName: "gearshape")
                             .font(.body)
                             .foregroundStyle(Theme.text)
                             .frame(width: 44, height: 44)
@@ -423,7 +431,29 @@ struct HomeView: View {
                     }
                     .buttonStyle(.borderless)
                     .tourTarget(.you)
-                    .accessibilityLabel("You and settings")
+                    .accessibilityLabel("Settings")
+                    Button {
+                        showsYou = true
+                    } label: {
+                        Image(systemName: "person.fill")
+                            .font(.body)
+                            .foregroundStyle(Theme.text)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.surfaceSecondary, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.outline))
+                            .overlay(alignment: .topTrailing) {
+                                if !friends.requests.isEmpty {
+                                    Text("\(friends.requests.count)")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .frame(minWidth: 18, minHeight: 18)
+                                        .background(Color.red, in: Capsule())
+                                        .offset(x: 3, y: -3)
+                                }
+                            }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(friends.requests.isEmpty ? "You and friends" : "You and friends, \(friends.requests.count) requests")
                 }
                 // Today, at a glance: a big date tile, then the greeting. The date is said once.
                 HStack(alignment: .center, spacing: 14) {

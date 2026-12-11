@@ -49,7 +49,7 @@ struct OnboardingView: View {
                 card(6, "Lists & places", "Your list pops up at the store.") {
                     ListsPicture()
                 }
-                card(7, "Make it yours", "Pick your colors. Change it any time in You.") {
+                card(7, "Make it yours", "Pick your colors. Change it any time in Settings.") {
                     themePicker
                 }
             }

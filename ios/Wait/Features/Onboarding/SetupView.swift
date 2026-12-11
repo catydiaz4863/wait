@@ -133,7 +133,7 @@ struct SetupView: View {
                 }
             }
             if !missing.isEmpty {
-                Choice(label: store.schedules.isEmpty ? "Later" : "That's it", detail: store.schedules.isEmpty ? "Any time in You → Work & school hours." : nil, isOn: false) {
+                Choice(label: store.schedules.isEmpty ? "Later" : "That's it", detail: store.schedules.isEmpty ? "Any time in Settings → Work & school hours." : nil, isOn: false) {
                     step += 1
                 }
             }

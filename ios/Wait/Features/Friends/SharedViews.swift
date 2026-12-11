@@ -334,6 +334,72 @@ struct InvitesSection: View {
     }
 }
 
+/// "Angel wants to be friends": Accept or Not now, right on Home.
+struct FriendRequestsSection: View {
+    @State private var friends = Friends.shared
+    @State private var busy: String?
+    @State private var problem: String?
+
+    var body: some View {
+        if !friends.requests.isEmpty {
+            Section {
+                ForEach(friends.requests) { request in
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) {
+                            Avatar(name: request.displayName, id: request.id)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(request.displayName)
+                                    .font(.body.weight(.semibold))
+                                Text("Wants to be friends")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            button("Accept", prominent: true, request) { try await friends.accept(request) }
+                            button("Not now", prominent: false, request) { try await friends.decline(request) }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(Theme.surface)
+                }
+            } header: {
+                SectionTitle(friends.requests.count == 1 ? "A friend request" : "Friend requests")
+            }
+            .alert("Hmm", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(problem ?? "")
+            }
+        }
+    }
+
+    private func button(_ title: String, prominent: Bool, _ request: Friends.Friend,
+                        work: @escaping () async throws -> Void) -> some View {
+        Button {
+            busy = request.id
+            Task {
+                do {
+                    try await work()
+                    if prominent { Haptics.success() }
+                } catch {
+                    problem = error.localizedDescription
+                }
+                busy = nil
+            }
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(prominent ? Theme.primary : Theme.primarySoft, in: Capsule())
+                .foregroundStyle(prominent ? Theme.onPrimary : Theme.onPrimarySoft)
+        }
+        .buttonStyle(.borderless)
+        .disabled(busy == request.id)
+    }
+}
+
 /// A list's sharing: who's on it, invite more, or leave it. From the list's toolbar.
 struct ListShareSheet: View {
     let list: ItemList
