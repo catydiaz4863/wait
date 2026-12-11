@@ -86,6 +86,7 @@ final class PlaceWatcher: NSObject {
             content.threadIdentifier = "visit"
             var info: [String: Any] = ["source": "visit", "placeId": place.id]
             if let habitId = nudge.habitId {
+                NotificationSettings.apply(NotificationSettings.current().level(for: .habit), to: content)
                 info["habitId"] = habitId
                 content.categoryIdentifier = NotificationCategory.atHabit.rawValue
             }

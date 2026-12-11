@@ -93,11 +93,20 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        NotificationStyleView()
+                    } label: {
+                        LabeledContent {
+                            Text(NotificationSettings.current().style.title)
+                        } label: {
+                            Label("Notification style", systemImage: "bell.badge")
+                        }
+                    }
                     Toggle(isOn: $asksBeforeMovingAgain) {
                         Label("Ask before I move something again", systemImage: "arrow.uturn.right")
                     }
                 } header: {
-                    Text("Nudges")
+                    Text("Notifications")
                 } footer: {
                     Text("From the third time you move something yourself, wait. asks: move it, drop it, or leave it.")
                 }

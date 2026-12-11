@@ -21,6 +21,7 @@ enum CheckInAction: String {
     case fiveMore = "WAIT_FIVE_MORE"
     case wakeReply = "WAIT_WAKE_REPLY"
     case missed = "WAIT_MISSED"
+    case onMyWay = "WAIT_ON_MY_WAY"
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -70,7 +71,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             identifier: CheckInAction.tomorrow.rawValue, title: "Move to tomorrow", options: [])
         let cantMakeIt = UNNotificationAction(
             identifier: CheckInAction.drop.rawValue, title: "Can't make it", options: [.destructive])
-        let reminder = Self.category(.reminder, [moveToTomorrow, cantMakeIt])
+        // "On my way": answered, so "keep reminding me" stops.
+        let reminder = Self.category(.reminder, [Self.action(.onMyWay, "On my way"), moveToTomorrow, cantMakeIt])
 
         // A to-do at its time.
         let due = Self.category(.due, [done, Self.action(.snooze, "⏰ 15 min"), tomorrow])
@@ -277,6 +279,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             store.snooze(item)
         case CheckInAction.missed.rawValue:
             store.missed(item)
+        case CheckInAction.onMyWay.rawValue:
+            KeepRemindingAnswers.answer(item)
         case CheckInAction.wakeMe.rawValue:
             // Opens the app: set it with the usual time, and show it so I can change it.
             MainActor.assumeIsolated { AppRouter.shared.wakeSetupItemId = item.id }

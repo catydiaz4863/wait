@@ -51,6 +51,8 @@ targets:
         # Push notifications from friends (invites, changes, nudges). Xcode switches this
         # to production for TestFlight and the App Store.
         aps-environment: development
+        # "Big card" notifications get through Focus (Settings → Notifications).
+        com.apple.developer.usernotifications.time-sensitive: true
     info:
       path: Wait/Info.plist
       properties:

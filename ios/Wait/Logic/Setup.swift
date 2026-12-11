@@ -150,11 +150,7 @@ struct SetupAnswers: Equatable, Codable {
             (rules.quietStartHour, rules.quietStartMinute) = (0, 30)
             (rules.quietEndHour, rules.quietEndMinute) = (9, 30)
         }
-        switch planning {
-        case .byTheHour: rules.reminderLead = 60 * 60
-        case .inBetween: break
-        case .messy: rules.reminderLead = 30 * 60  // one heads-up, close to the time
-        }
+        rules.planning = planning
         return rules
     }
 

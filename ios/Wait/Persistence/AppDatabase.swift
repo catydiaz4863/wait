@@ -270,6 +270,14 @@ final class AppDatabase {
             }
         }
 
+        // Per-item reminders and "keep reminding me" (see Logic/Reminders.swift).
+        migrator.registerMigration("v18-reminders") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "reminders", .text)  // JSON
+                t.add(column: "keepReminding", .integer)
+            }
+        }
+
         return migrator
     }
 }

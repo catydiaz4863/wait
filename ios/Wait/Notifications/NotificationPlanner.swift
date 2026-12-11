@@ -13,8 +13,8 @@ struct NotificationRules {
     var quietEndMinute = 30
     /// How long "⏰ 15 min" pushes a timed to-do.
     var snooze: TimeInterval = 15 * 60
-    /// Heads-up before a plan with an exact time.
-    var reminderLead: TimeInterval = 60 * 60
+    /// How I plan: picks which reminders things get (see Reminders).
+    var planning: SetupAnswers.Planning = .inBetween
     /// "Did it happen?" this long after an exact start (when there's no end time).
     var checkInAfterStart: TimeInterval = 60 * 60
     /// …or this long after the end time, if there is one.
@@ -74,7 +74,7 @@ enum NotificationCategory: String {
 
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, due, reminder, checkIn, resurface, shift
+        case brief, sweep, due, reminder, checkIn, resurface, shift, keep
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -85,6 +85,8 @@ struct PlannedNotification: Equatable {
     let body: String
     let itemID: String?
     var category: NotificationCategory?
+    /// Which Customize row sets how loud it is; nil = always normal.
+    var group: NotificationGroup?
 }
 
 /// Decides every notification for the coming days from the current items.
@@ -101,7 +103,8 @@ enum NotificationPlanner {
         entries: [ListEntry] = [],
         memories: [Memory] = [],
         wakeUps: Set<String> = [],
-        schedules: [Schedule] = []
+        schedules: [Schedule] = [],
+        answered: [String: Date] = [:]
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -115,7 +118,7 @@ enum NotificationPlanner {
                 planned.append(brief)
             }
             if let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: day),
-               let sweep = sweep(items: items, at: sweepAt, calendar: calendar) {
+               let sweep = sweep(items: items, at: sweepAt, planning: rules.planning, calendar: calendar) {
                 planned.append(sweep)
             }
         }
@@ -129,54 +132,74 @@ enum NotificationPlanner {
             let errands = PlanLinks.errands(for: item, lists: lists, entries: entries)
                 .map { "\nWhile you're there: " + PlanLinks.summary($0.entries) }
                 .joined()
+            let choice = Reminders.choice(for: item, planning: rules.planning, calendar: calendar)
+            let lock = item.firmness == .locked ? " · 🔒 can't miss" : ""
 
-            // A to-do with a time ("dishes in an hour"): a ping right at that time. An
-            // important one (an appointment, a bill, a call I can't miss) also gets the
-            // heads-up before, like a plan, so the ping isn't the first I hear of it.
-            guard item.kind == .plan else {
-                if item.importance == .must, start.addingTimeInterval(-rules.reminderLead) > now {
+            // Heads-ups before, and a ping at the time (a to-do's "It's time").
+            for minutes in Set(choice.minutesBefore).sorted(by: >) {
+                let at = start.addingTimeInterval(-TimeInterval(minutes * 60))
+                if minutes == 0 && item.kind != .plan {
                     planned.append(PlannedNotification(
-                        id: "\(idPrefix)remind.\(item.id)",
-                        kind: .reminder,
-                        fireDate: start.addingTimeInterval(-rules.reminderLead),
+                        id: "\(idPrefix)due.\(item.id)",
+                        kind: .due,
+                        fireDate: at,
                         title: item.title,
-                        body: "\(Self.leadText(rules.reminderLead)) · \(time)" + errands,
+                        body: "It's time · \(time)" + errands,
+                        itemID: item.id,
+                        category: .due))
+                } else {
+                    planned.append(PlannedNotification(
+                        id: "\(idPrefix)remind.\(item.id).\(minutes)",
+                        kind: .reminder,
+                        fireDate: at,
+                        title: item.title,
+                        body: (minutes == 0 ? "Now · \(time)" : "\(Self.leadText(TimeInterval(minutes * 60))) · \(time)")
+                            + (item.kind == .plan ? lock : "") + errands,
                         itemID: item.id,
                         category: .reminder))
                 }
-                planned.append(PlannedNotification(
-                    id: "\(idPrefix)due.\(item.id)",
-                    kind: .due,
-                    fireDate: start,
-                    title: item.title,
-                    body: "It's time · \(time)" + errands,
-                    itemID: item.id,
-                    category: .due))
-                continue
             }
 
-            // A plan: heads-up before, "did it happen?" after.
+            // "Keep reminding me": again and again until I answer.
+            if let every = item.keepReminding, !KeepRemindingAnswers.isAnswered(item, in: answered) {
+                let times = Reminders.keepTimes(
+                    for: item, every: every, choice: choice, now: now, rules: rules, calendar: calendar)
+                let again = every == 60 ? "in an hour" : "in \(every) min"
+                for (index, at) in times.enumerated() {
+                    let body: String
+                    if item.kind == .plan {
+                        let left = Int((start.timeIntervalSince(at) / 60).rounded())
+                        body = left <= 0 ? "Now · \(time)" : "\(Self.leadText(TimeInterval(left * 60))) · \(time)"
+                    } else {
+                        body = "Still open. I'll ask again \(again)."
+                    }
+                    planned.append(PlannedNotification(
+                        id: "\(idPrefix)keep.\(item.id).\(index)",
+                        kind: .keep,
+                        fireDate: at,
+                        title: item.title,
+                        body: body,
+                        itemID: item.id,
+                        category: item.kind == .plan ? .reminder : .due))
+                }
+            }
 
-            planned.append(PlannedNotification(
-                id: "\(idPrefix)remind.\(item.id)",
-                kind: .reminder,
-                fireDate: start.addingTimeInterval(-rules.reminderLead),
-                title: item.title,
-                body: "\(Self.leadText(rules.reminderLead)) · \(time)" + (item.firmness == .locked ? " · 🔒 can't miss" : "") + errands,
-                itemID: item.id,
-                category: .reminder))
+            guard item.kind == .plan else { continue }
 
-            let checkInAt = item.endAt.map { $0.addingTimeInterval(rules.checkInAfterEnd) }
-                ?? start.addingTimeInterval(rules.checkInAfterStart)
+            // "Did it happen?" after (not for loose planners), or "Did you make it?" after a wake-up.
             let hadWakeUp = wakeUps.contains(item.id)
-            planned.append(PlannedNotification(
-                id: "\(idPrefix)checkin.\(item.id)",
-                kind: .checkIn,
-                fireDate: checkInAt,
-                title: item.title,
-                body: hadWakeUp ? "Did you make it?" : "Did it happen?",
-                itemID: item.id,
-                category: hadWakeUp ? .madeIt : .checkIn))
+            if hadWakeUp || Reminders.asksAfter(planning: rules.planning) {
+                let checkInAt = item.endAt.map { $0.addingTimeInterval(rules.checkInAfterEnd) }
+                    ?? start.addingTimeInterval(rules.checkInAfterStart)
+                planned.append(PlannedNotification(
+                    id: "\(idPrefix)checkin.\(item.id)",
+                    kind: .checkIn,
+                    fireDate: checkInAt,
+                    title: item.title,
+                    body: hadWakeUp ? "Did you make it?" : "Did it happen?",
+                    itemID: item.id,
+                    category: hadWakeUp ? .madeIt : .checkIn))
+            }
 
             // The night before an important morning plan: "Want me to wake you?"
             if !hadWakeUp, WakeUps.isCandidate(item, calendar: calendar),
@@ -257,6 +280,18 @@ enum NotificationPlanner {
             guard let next = item.nextCheckAt,
                   let resurface = resurfacing(item, at: next, calendar: calendar) else { continue }
             planned.append(resurface)
+        }
+
+        // How loud each one is follows its row in Customize.
+        let groups = Dictionary(items.map { ($0.id, NotificationGroup.of($0)) }, uniquingKeysWith: { first, _ in first })
+        for index in planned.indices {
+            switch planned[index].kind {
+            case .brief: planned[index].group = .brief
+            case .sweep: planned[index].group = .sweep
+            case .due, .reminder, .keep, .checkIn:
+                planned[index].group = planned[index].itemID.flatMap { groups[$0] }
+            case .resurface, .shift: break
+            }
         }
 
         return Array(
@@ -380,17 +415,22 @@ enum NotificationPlanner {
             category: category)
     }
 
-    /// What got done, what's left, and any can't-miss plans tomorrow.
-    static func sweep(items: [Item], at date: Date, calendar: Calendar = .current) -> PlannedNotification? {
+    /// What got done, what's left, and what's tomorrow (the things whose reminders
+    /// include the night before: all plans by the hour, early or important ones in
+    /// between, can't-miss ones when loose). Still sent on an empty day when tomorrow
+    /// has something.
+    static func sweep(
+        items: [Item], at date: Date, planning: SetupAnswers.Planning = .inBetween, calendar: Calendar = .current
+    ) -> PlannedNotification? {
         let agenda = Agenda.build(from: items, now: date, calendar: calendar)
         let done = agenda.doneToday.count
         let left = agenda.today
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date))
-        let tomorrowLocked = agenda.upcoming
+        let tomorrowItems = agenda.upcoming
             .first { group in tomorrow.map { calendar.isDate(group.day, inSameDayAs: $0) } ?? false }?
-            .items.filter { $0.firmness == .locked } ?? []
+            .items.filter { Reminders.choice(for: $0, planning: planning, calendar: calendar).nightBefore } ?? []
 
-        guard done > 0 || !left.isEmpty || !tomorrowLocked.isEmpty else { return nil }
+        guard done > 0 || !left.isEmpty || !tomorrowItems.isEmpty else { return nil }
 
         var lines: [String] = []
         if left.isEmpty {
@@ -400,19 +440,29 @@ enum NotificationPlanner {
             let more = left.count > 3 ? " +\(left.count - 3) more" : ""
             lines.append("Still open: \(names)\(more)")
         }
-        if !tomorrowLocked.isEmpty {
-            let plans = tomorrowLocked.map { line(for: $0, at: date, calendar: calendar) }.joined(separator: ", ")
-            lines.append("Tomorrow: \(plans)")
+        if !tomorrowItems.isEmpty {
+            let plans = tomorrowItems.prefix(4).map { item in
+                let early = item.startAt.map { Reminders.isEarly($0, item: item, calendar: calendar) } ?? false
+                return line(for: item, at: date, calendar: calendar) + (early ? " (early start)" : "")
+            }.joined(separator: ", ")
+            let more = tomorrowItems.count > 4 ? " +\(tomorrowItems.count - 4) more" : ""
+            lines.append("Tomorrow: \(plans)\(more)")
         }
         if agenda.doneThisWeek > done {
             lines.append("\(agenda.doneThisWeek) done in the last 7 days")
         }
 
+        let title: String
+        if done > 0 {
+            title = done == 1 ? "1 thing done today ✨" : "\(done) things done today ✨"
+        } else {
+            title = left.isEmpty ? "Tomorrow" : "How'd today go?"
+        }
         return PlannedNotification(
             id: "\(idPrefix)sweep.\(dayKey(date, calendar: calendar))",
             kind: .sweep,
             fireDate: date,
-            title: done == 0 ? "How'd today go?" : (done == 1 ? "1 thing done today ✨" : "\(done) things done today ✨"),
+            title: title,
             body: lines.joined(separator: "\n"),
             itemID: nil,
             category: left.isEmpty ? .sweepTalk : .sweep)

@@ -22,7 +22,7 @@ final class SetupTests: XCTestCase {
         let rules = answers.notificationRules
         XCTAssertEqual(rules.briefHour, 8)
         XCTAssertEqual(rules.quietStartHour, 22)
-        XCTAssertEqual(rules.reminderLead, 60 * 60)
+        XCTAssertEqual(rules.planning, .inBetween)
         XCTAssertEqual(answers.resurfaceRules.niceIntervals, [7, 14, 14])
         XCTAssertEqual(answers.day.debriefHour, 18)
         XCTAssertFalse(answers.areasOn)
@@ -45,7 +45,8 @@ final class SetupTests: XCTestCase {
         let hourly = SetupAnswers(planning: .byTheHour)
         XCTAssertGreaterThan(messy.resurfaceRules.niceIntervals[0], hourly.resurfaceRules.niceIntervals[0])
         XCTAssertGreaterThan(messy.resurfaceRules.mustEvery, hourly.resurfaceRules.mustEvery)
-        XCTAssertLessThan(messy.notificationRules.reminderLead, hourly.notificationRules.reminderLead)
+        XCTAssertEqual(messy.notificationRules.planning, .messy)
+        XCTAssertEqual(hourly.notificationRules.planning, .byTheHour)
     }
 
     func testSchoolOrWorkTurnsOnAreasAndSaves() {

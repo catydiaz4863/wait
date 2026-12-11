@@ -17,7 +17,8 @@ final class NotificationScheduler {
         }
         let planned = NotificationPlanner.plan(
             items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories,
-            wakeUps: WakeUpCenter.itemIds(), schedules: store.schedules)
+            wakeUps: WakeUpCenter.itemIds(), schedules: store.schedules,
+            answered: KeepRemindingAnswers.answered())
         // Plus nudges friends set for me, within iOS's limit on pending notifications.
         let nudges = ShareNudges.planned(shares: store.shares, items: items, now: now)
         let plan = nudges.isEmpty ? planned
@@ -73,7 +74,7 @@ final class NotificationScheduler {
                 .lazy
                 .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
                 .first
-        case .due, .reminder, .checkIn, .shift: preview = nil
+        case .due, .reminder, .checkIn, .shift, .keep: preview = nil
         }
         let planned = preview ?? PlannedNotification(
             id: "", kind: kind, fireDate: now,
@@ -107,6 +108,9 @@ final class NotificationScheduler {
         content.body = planned.body
         content.sound = .default
         content.threadIdentifier = planned.kind.rawValue
+        if let group = planned.group {
+            NotificationSettings.apply(NotificationSettings.current().level(for: group), to: content)
+        }
 
         if let category = planned.category {
             content.categoryIdentifier = category.rawValue

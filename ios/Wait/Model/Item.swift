@@ -86,6 +86,12 @@ struct Item: Identifiable, Equatable, Codable {
     var area: Area?
     /// A work session booked for this deadline item's id ("Work on: Bio homework").
     var sessionFor: String?
+    /// The reminders I picked for this one; nil = whatever my planning style gives
+    /// (see Logic/Reminders.swift). Mine only: never shared with friends.
+    var reminders: ReminderChoice?
+    /// "Keep reminding me": every this many minutes (15, 30 or 60) until I answer.
+    /// Nil = off.
+    var keepReminding: Int?
 
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
@@ -98,6 +104,13 @@ struct Item: Identifiable, Equatable, Codable {
 // Sync state lives in a `needsSync` column only: it is never part of the
 // struct, so it never travels to the server. See ItemStore+Sync.
 extension Item: FetchableRecord, PersistableRecord {}
+
+/// Which reminders one item gets: the night before (in the evening check-in) and
+/// heads-ups this many minutes before (0 = at the time).
+struct ReminderChoice: Codable, Equatable, Hashable {
+    var nightBefore: Bool
+    var minutesBefore: [Int]
+}
 
 /// How precise an item's time is. Plans are often vague on purpose.
 enum TimePrecision: String, Codable {

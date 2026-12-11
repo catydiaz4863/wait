@@ -109,6 +109,12 @@ struct ItemDetailView: View {
                 divider
             }
             infoRow("calendar", whenText, detail: whenDetail)
+            if isOpen, item.timePrecision != .none {
+                divider
+                infoRow("bell", Reminders.summary(
+                    Reminders.choice(for: item, planning: SetupAnswers.current().planning), keep: item.keepReminding),
+                        detail: item.reminders == nil ? "From how you plan · Edit to change" : "Picked for this one")
+            }
             if let rule = item.repeatRule {
                 divider
                 infoRow("repeat", Repeats.describe(rule, start: item.startAt, calendar: .current),

@@ -47,7 +47,7 @@ final class NotificationPlannerTests: XCTestCase {
 
         XCTAssertEqual(notes.map(\.kind), [.reminder, .checkIn])
         XCTAssertEqual(notes.map(\.fireDate), [
-            TestClock.date(2026, 12, 10, 10),
+            TestClock.date(2026, 12, 10, 10, 30),  // in between: 30 min before
             TestClock.date(2026, 12, 10, 12),
         ])
         XCTAssertEqual(notes.last?.body, "Did it happen?")
@@ -68,8 +68,8 @@ final class NotificationPlannerTests: XCTestCase {
         let notes = plan([dentist]).filter { $0.itemID == dentist.id }
 
         XCTAssertEqual(notes.map(\.kind), [.reminder, .due])
-        XCTAssertEqual(notes.first?.fireDate, TestClock.date(2026, 12, 10, 13))
-        XCTAssertTrue(notes.first?.body.hasPrefix("In 1 hour · ") ?? false)
+        XCTAssertEqual(notes.first?.fireDate, TestClock.date(2026, 12, 10, 13, 30))
+        XCTAssertTrue(notes.first?.body.hasPrefix("In 30 min · ") ?? false)
     }
 
     func testHeadsUpSaysTheRealLead() {

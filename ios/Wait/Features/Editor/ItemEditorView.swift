@@ -47,6 +47,9 @@ struct ItemEditorView: View {
     @State private var myPlaces = MyPlaces.load()
     /// Names, comma-separated while editing: "Maya, Leo".
     @State private var people: [String]
+    /// Reminders I picked for this one; nil = from how I plan.
+    @State private var reminderChoice: ReminderChoice?
+    @State private var keepReminding: Int?
     /// Friends picked in People: invited when I save.
     @State private var invitees: [Friends.Friend] = []
     @State private var inviteProblem: String?
@@ -109,6 +112,8 @@ struct ItemEditorView: View {
         _location = State(initialValue: item?.location ?? "")
         _place = State(initialValue: item?.place)
         _people = State(initialValue: item?.people ?? [])
+        _reminderChoice = State(initialValue: item?.reminders)
+        _keepReminding = State(initialValue: item?.keepReminding)
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
         // New while Home shows only school (or work): it's probably for that.
@@ -136,6 +141,8 @@ struct ItemEditorView: View {
         location = item.location ?? ""
         place = item.place
         people = item.people ?? []
+        reminderChoice = item.reminders
+        keepReminding = item.keepReminding
         repeatOption = RepeatOption.from(item.repeatRule, start: item.startAt)
         repeatDays = Set(item.repeatRule?.weekdays ?? [])
         area = item.area ?? .personal
@@ -273,6 +280,10 @@ struct ItemEditorView: View {
                              ? "It shows in Due soon. Open it to book work sessions before it's due."
                              : "For things you turn in: homework, a work project. Not for the gym or chores.")
                     }
+                }
+
+                if when.kind != .none {
+                    remindersSection
                 }
 
                 Section {
@@ -458,6 +469,10 @@ struct ItemEditorView: View {
             MyPlaces.tag(MyPlace(name: trimmedLocation, place: spot), in: &myPlaces)
         }
         item.people = CaptureMapper.cleanPeople(people)
+        // Only what differs from my style is kept, so changing my style later still applies.
+        let styleChoice = Reminders.defaults(for: item, planning: SetupAnswers.current().planning)
+        item.reminders = reminderChoice.flatMap { $0 == styleChoice ? nil : $0 }
+        item.keepReminding = item.timePrecision == .exact ? keepReminding : nil
 
         item.repeatRule = repeatRule(start: item.startAt)
         if item.repeatRule != nil && item.startAt == nil {
@@ -581,6 +596,112 @@ struct ItemEditorView: View {
     // MARK: - Repeat
 
     /// The day it's on as the form stands, for "Every month on the 9th".
+    // MARK: - Reminders
+
+    /// The item as the form has it now, for working out reminders.
+    private var draftItem: Item {
+        var draft = Item(title: title)
+        if case .edit(let existing) = target { draft = existing }
+        draft.kind = kind
+        draft.importance = importance
+        draft.firmness = kind == .plan ? firmness : .flexible
+        when.apply(to: &draft, now: Date(), calendar: .current)
+        return draft
+    }
+
+    private var planning: SetupAnswers.Planning { SetupAnswers.current().planning }
+
+    /// The night before, heads-ups (for an exact time), and "keep reminding me".
+    private var remindersSection: some View {
+        let draft = draftItem
+        let shown = reminderChoice ?? Reminders.defaults(for: draft, planning: planning)
+        let timed = draft.timePrecision == .exact && draft.startAt != nil
+        return Group {
+            Section {
+                reminderRow("The night before", "In your evening check-in", on: shown.nightBefore) {
+                    var choice = shown
+                    choice.nightBefore.toggle()
+                    reminderChoice = choice
+                }
+                if timed, let start = draft.startAt {
+                    ForEach(Reminders.options, id: \.self) { minutes in
+                        let at = start.addingTimeInterval(-TimeInterval(minutes * 60))
+                        reminderRow(Reminders.label(minutes), at.formatted(date: .omitted, time: .shortened),
+                                    on: shown.minutesBefore.contains(minutes)) {
+                            var choice = shown
+                            if let index = choice.minutesBefore.firstIndex(of: minutes) {
+                                choice.minutesBefore.remove(at: index)
+                            } else {
+                                choice.minutesBefore.append(minutes)
+                            }
+                            reminderChoice = choice
+                        }
+                    }
+                }
+            } header: {
+                Label("Reminders", systemImage: "bell")
+            } footer: {
+                if reminderChoice == nil || reminderChoice == Reminders.defaults(for: draft, planning: planning) {
+                    Text("Ticked ones come from how you plan (\(planning.shortLabel)). Change them for just this one.")
+                } else {
+                    Button("Back to how I plan (\(planning.shortLabel))") { reminderChoice = nil }
+                        .font(.footnote.weight(.semibold))
+                }
+            }
+
+            if timed {
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { keepReminding != nil },
+                        set: { keepReminding = $0 ? (keepReminding ?? 30) : nil }
+                    )) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Keep reminding me").font(.body.weight(.semibold))
+                                Text("Until you answer. Quiet overnight.")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                        } icon: {
+                            Image(systemName: "repeat")
+                        }
+                    }
+                    if let every = keepReminding {
+                        ChipPicker(options: Reminders.keepOptions, selection: Binding(
+                            get: { every }, set: { keepReminding = $0 }
+                        ), label: { $0 == 60 ? "1 hour" : "\($0) min" })
+                        Text(Reminders.keepSummary(for: draft, every: every, choice: shown))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.primary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func reminderRow(_ title: String, _ detail: String, on: Bool, toggle: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            toggle()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Theme.text)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer()
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     private var draftStart: Date? {
         var draft = Item(title: "")
         when.apply(to: &draft, now: Date(), calendar: .current)
