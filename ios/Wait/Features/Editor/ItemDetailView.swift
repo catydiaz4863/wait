@@ -269,13 +269,27 @@ struct ItemDetailView: View {
             isPresented: $confirmsDrop, titleVisibility: .visible
         ) {
             Button(item.kind == .plan ? "Yes, take it off" : "Drop it", role: .destructive) {
-                store.drop(item)
+                if let share = store.share(for: item.id), share.isGoing, !share.others.isEmpty {
+                    // Shared: tell everyone on it, the same as "I can't make it anymore".
+                    let share = share
+                    let dropped = item
+                    Task {
+                        // Offline: at least off my plans; I can still leave it from its details later.
+                        do { try await Friends.shared.answer(share, going: false) } catch { store.drop(dropped) }
+                    }
+                } else {
+                    store.drop(item)
+                }
                 Haptics.success()
                 dismiss()
             }
             Button("Keep it", role: .cancel) {}
         } message: {
-            Text("It comes off your plans and its reminders stop.")
+            if let share = store.share(for: item.id), share.isGoing, !share.others.isEmpty {
+                Text("\(share.others.map(\.displayName).joined(separator: ", ")) will see you can't make it. It stays on their plans.")
+            } else {
+                Text("It comes off your plans and its reminders stop.")
+            }
         }
     }
 
