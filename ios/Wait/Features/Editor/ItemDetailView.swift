@@ -13,6 +13,7 @@ struct ItemDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var item: Item { store.items.first { $0.id == itemId } ?? fallback }
+    @State private var confirmsDrop = false
     private var isOpen: Bool { item.status == .open || item.status == .waiting }
 
     /// How tall it all is, so the sheet can fit it (see ItemEditorView).
@@ -34,7 +35,7 @@ struct ItemDetailView: View {
                 .padding(.bottom, 16)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     // + the bar on top and the buttons at the bottom.
-                    onHeight(height + 210)
+                    onHeight(height + 170)
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -43,12 +44,8 @@ struct ItemDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("Close")
+                    Button("Close") { dismiss() }
+                        .fontWeight(.semibold)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Edit", action: onEdit)
@@ -234,47 +231,82 @@ struct ItemDetailView: View {
         }
     }
 
-    /// Done on its own big button; Tomorrow and Drop under it.
+    /// What to do with it, in one row of small buttons, so none of them reads as "close
+    /// this page" (that's Close, top left). A plan that hasn't started can't be done yet;
+    /// dropping a plan asks first.
     @ViewBuilder
     private var actions: some View {
-        VStack(spacing: 10) {
+        HStack(spacing: 8) {
             if isOpen {
-                action("Done", "checkmark", prominent: true) { store.complete(item) }
-                HStack(spacing: 10) {
-                    if item.timePrecision != .none {
-                        action("Tomorrow", "arrow.turn.up.right") { store.pushToTomorrow(item) }
-                    }
-                    action(item.repeatRule != nil ? "Skip this one" : "Drop it",
-                           item.repeatRule != nil ? "forward.end" : "xmark") {
-                        store.drop(item)
+                if !isUpcomingPlan {
+                    action("Mark done", "checkmark.circle", tinted: true) { store.complete(item) }
+                }
+                if item.timePrecision != .none {
+                    action(item.kind == .plan ? "Move to tomorrow" : "Tomorrow", "arrow.turn.up.right") {
+                        store.pushToTomorrow(item)
                     }
                 }
+                if item.repeatRule != nil {
+                    action("Skip this one", "forward.end") { store.drop(item) }
+                } else {
+                    Button {
+                        confirmsDrop = true
+                    } label: {
+                        actionLabel(item.kind == .plan ? "Can't make it" : "Drop it", "minus.circle", tinted: false)
+                    }
+                    .buttonStyle(.plain)
+                }
             } else {
-                action("Bring it back", "arrow.uturn.backward", prominent: true) { store.reopen(item) }
+                action("Bring it back", "arrow.uturn.backward", tinted: true) { store.reopen(item) }
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
+        .padding(.top, 10)
         .padding(.bottom, 8)
         .background(Theme.background)
+        .confirmationDialog(
+            item.kind == .plan ? "Can't make \(item.title)?" : "Drop \(item.title)?",
+            isPresented: $confirmsDrop, titleVisibility: .visible
+        ) {
+            Button(item.kind == .plan ? "Yes, take it off" : "Drop it", role: .destructive) {
+                store.drop(item)
+                Haptics.success()
+                dismiss()
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: {
+            Text("It comes off your plans and its reminders stop.")
+        }
     }
 
-    private func action(_ title: String, _ icon: String, prominent: Bool = false,
+    /// A plan with a time that hasn't started: nothing to mark done yet.
+    private var isUpcomingPlan: Bool {
+        guard item.kind == .plan, item.timePrecision != .none, let start = item.startAt else { return false }
+        return start > Date()
+    }
+
+    private func action(_ title: String, _ icon: String, tinted: Bool = false,
                         _ perform: @escaping () -> Void) -> some View {
         Button {
             perform()
             Haptics.success()
             dismiss()
         } label: {
-            Label(title, systemImage: icon)
-                .font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(prominent ? Theme.primary : Theme.surfaceSecondary,
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .foregroundStyle(prominent ? Theme.onPrimary : Theme.text)
+            actionLabel(title, icon, tinted: tinted)
         }
         .buttonStyle(.plain)
+    }
+
+    private func actionLabel(_ title: String, _ icon: String, tinted: Bool) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(tinted ? Theme.primarySoft : Theme.surfaceSecondary,
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .foregroundStyle(tinted ? Theme.onPrimarySoft : Theme.text)
     }
 
     /// "Today · in 3 hours", "Tomorrow", "In 5 days", "2 days ago".
