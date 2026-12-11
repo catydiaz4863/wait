@@ -92,7 +92,7 @@ export async function verifyAppleToken(
 // MARK: - Routes
 
 export async function signInWithApple(request: Request, env: AuthEnv, keys: KeySource = appleKeys): Promise<Response> {
-  let body: { identityToken?: unknown; nonce?: unknown };
+  let body: { identityToken?: unknown; nonce?: unknown; name?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -132,6 +132,13 @@ export async function signInWithApple(request: Request, env: AuthEnv, keys: KeyS
     await env.DB.batch(statements);
   }
 
+  // Apple shares the person's name only on their very first sign-in: keep it as the
+  // name friends see, unless they've picked one.
+  const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim().slice(0, 30) : "";
+  if (name) {
+    await env.DB.prepare("UPDATE account SET name = ?1 WHERE id = ?2 AND name IS NULL").bind(name, accountId).run();
+  }
+
   const token = randomToken();
   await env.DB.prepare("INSERT INTO account_session (token_hash, account_id, created_at) VALUES (?1, ?2, ?3)")
     .bind(await sha256Hex(token), accountId, now).run();
@@ -159,6 +166,7 @@ export async function deleteAccount(caller: Caller, env: AuthEnv): Promise<Respo
     // Friends and sharing: off everything shared; what others still share stays theirs.
     env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 OR friend_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM friend_try WHERE account_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM friend_request WHERE from_id = ?1 OR to_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM share_nudge WHERE from_id = ?1 OR to_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM share_member WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM share_row WHERE group_id NOT IN (SELECT group_id FROM share_member WHERE status = 'going')").bind(),

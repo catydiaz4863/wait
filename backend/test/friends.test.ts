@@ -66,9 +66,15 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function befriend(a: string, b: string) {
+async function request(a: string, b: string) {
   const code = (await call(b, "GET", "/v1/friends")).body.me.code;
   return call(a, "POST", "/v1/friends/add", { code: code.toLowerCase().replace("-", " ") });
+}
+
+async function befriend(a: string, b: string) {
+  const asked = await request(a, b);
+  if (asked.status !== 200) return asked;
+  return call(b, "POST", "/v1/friends/accept", { id: a });
 }
 
 describe("friend codes", () => {
@@ -81,10 +87,21 @@ describe("friend codes", () => {
     expect(normalizeCode("K7M")).toBeNull();
   });
 
-  it("adds both ways and shares nothing else", async () => {
-    const added = await befriend("cat", "angel");
-    expect(added.body.friend).toEqual({ id: "angel", name: "Angel" });
-    expect((await call("angel", "GET", "/v1/friends")).body.friends).toEqual([{ id: "cat", name: "Cat" }]);
+  it("is a request until they accept, and then both ways", async () => {
+    const asked = await request("cat", "angel");
+    expect(asked.body).toEqual({ requested: { id: "angel", name: "Angel" } });
+    expect(pushedTo("angel")).toEqual([{ title: "Friend request", body: "Cat wants to be friends" }]);
+    expect((await call("angel", "GET", "/v1/friends")).body).toMatchObject({
+      friends: [], requests: [{ id: "cat", name: "Cat" }], sent: [],
+    });
+    expect((await call("cat", "GET", "/v1/friends")).body).toMatchObject({ friends: [], sent: [{ id: "angel", name: "Angel" }] });
+    // Not friends yet: nothing can be shared.
+    expect((await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] })).status).toBe(403);
+
+    expect((await call("angel", "POST", "/v1/friends/accept", { id: "cat" })).body).toEqual({ friend: { id: "cat", name: "Cat" } });
+    expect(pushedTo("cat")).toEqual([{ title: "New friend", body: "Angel accepted your friend request" }]);
+    expect((await call("angel", "GET", "/v1/friends")).body).toMatchObject({ friends: [{ id: "cat", name: "Cat" }], requests: [] });
+    expect((await call("cat", "GET", "/v1/friends")).body).toMatchObject({ friends: [{ id: "angel", name: "Angel" }], sent: [] });
     // Cat's own plans never reach Angel.
     await call("cat", "POST", "/v1/sync", {
       since: 0, items: [{ id: "therapy", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, item: { id: "therapy" } }],
@@ -93,6 +110,22 @@ describe("friend codes", () => {
     const pulled = (await sync("angel", 0)).body;
     expect(pulled.items).toEqual([]);
     expect(pulled.shares).toEqual({ groups: [], rows: [] });
+  });
+
+  it("Not now removes it quietly; both typing codes is a yes; a request can be taken back", async () => {
+    await request("cat", "angel");
+    await call("angel", "POST", "/v1/friends/decline", { id: "cat" });
+    expect((await call("angel", "GET", "/v1/friends")).body.requests).toEqual([]);
+    expect(pushedTo("cat")).toEqual([]);
+    expect((await call("angel", "POST", "/v1/friends/accept", { id: "cat" })).status).toBe(404);
+
+    await request("cat", "angel");
+    expect((await request("angel", "cat")).body).toEqual({ friend: { id: "cat", name: "Cat" } });
+    expect((await call("cat", "GET", "/v1/friends")).body.friends).toEqual([{ id: "angel", name: "Angel" }]);
+
+    await request("stranger", "cat");
+    await call("stranger", "POST", "/v1/friends/remove", { id: "cat" });
+    expect((await call("cat", "GET", "/v1/friends")).body.requests).toEqual([]);
   });
 
   it("can't be guessed: wrong codes count, and stop after the daily limit", async () => {
@@ -118,7 +151,7 @@ describe("a shared event", () => {
       kind: "event", id: "date-night", rows: [event()], invite: ["angel"], summary: "Date night · Sat 5 PM",
     });
     expect(shared.body).toEqual({ ok: true, invited: ["angel"] });
-    expect(pushedTo("angel")).toEqual([{ title: "Cat invited you", body: "Date night · Sat 5 PM" }]);
+    expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat invited you", body: "Date night · Sat 5 PM" });
 
     // Angel sees the invite: the event, and who's on it.
     let pull = (await sync("angel", 0)).body;
@@ -131,12 +164,12 @@ describe("a shared event", () => {
     await sync("angel", pull.cursor, [event({ title: "Hacked" }) as any].map((r) => ({ ...r, updatedAt: "2026-12-11T11:00:00.000Z" })));
 
     expect((await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: true })).status).toBe(200);
-    expect(pushedTo("cat")).toEqual([{ title: "Angel is in ✓", body: "Date night" }]);
+    expect(pushedTo("cat").at(-1)).toEqual({ title: "Angel is in", body: "Date night" });
 
     // Angel moves it to 6; Cat sees the change and gets told.
     const moved = { ...event({ startAt: "2026-12-13T00:00:00.000Z" }), updatedAt: "2026-12-11T12:00:00.000Z", announce: "Now Sat 6:00 PM (was 5:00 PM)" };
     await sync("angel", pull.cursor, [moved]);
-    expect(pushedTo("cat")[1]).toEqual({ title: "Date night changed", body: "Now Sat 6:00 PM (was 5:00 PM) · by Angel" });
+    expect(pushedTo("cat").at(-1)).toEqual({ title: "Date night changed", body: "Now Sat 6:00 PM (was 5:00 PM) · by Angel" });
     pull = (await sync("cat", 0)).body;
     expect(pull.shares.rows).toEqual([
       { kind: "event", id: "date-night", groupId: "date-night", deleted: false, data: expect.objectContaining({ title: "Date night", startAt: "2026-12-13T00:00:00.000Z" }) },
@@ -214,7 +247,7 @@ describe("a shared event", () => {
       lefts.push(r.body.left);
     }
     expect(lefts).toEqual([2, 1, 0, 0]);
-    expect(pushedTo("angel").filter((p) => p.title === "👋 Cat nudged you")).toHaveLength(3);
+    expect(pushedTo("angel").filter((p) => p.title === "Cat nudged you")).toHaveLength(3);
 
     const angel = (await sync("angel", 0)).body.shares.groups[0];
     expect(angel.nudgesForMe).toEqual([{ from: "cat", fromName: "Cat", minutesBefore: [10080, 1440] }]);

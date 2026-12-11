@@ -1,12 +1,17 @@
 // Friends. People add each other with a friend code; no phone numbers or contacts.
 // Being friends shares nothing by itself: see shares.ts.
 //
-//   GET  /v1/friends          → {me: {name, code}, friends: [{id, name}]}   (auth)
+//   GET  /v1/friends          → {me: {name, code}, friends, requests, sent} (auth)
 //   POST /v1/friends/name     {name} → the name friends see                 (auth)
-//   POST /v1/friends/add      {code} → {friend: {id, name}}                 (auth)
-//   POST /v1/friends/remove   {id}                                          (auth)
+//   POST /v1/friends/add      {code} → {requested: {id, name}} or {friend}  (auth)
+//   POST /v1/friends/accept   {id}   → {friend: {id, name}}                 (auth)
+//   POST /v1/friends/decline  {id}   → their request goes away, quietly     (auth)
+//   POST /v1/friends/remove   {id}   → unfriend, or take back my request    (auth)
+//
+// A code sends a request; they're friends once the other person accepts. If both
+// typed each other's code, that counts as accepting.
 
-import type { PushEnv } from "./push";
+import { sendPush, type PushEnv, type PushSender } from "./push";
 
 export interface FriendsEnv extends PushEnv {
   DB: D1Database;
@@ -18,6 +23,8 @@ const CODE_LENGTH = 6;
 /** Codes one account can try per day, so codes can't be guessed. */
 export const DAILY_TRIES = 15;
 const MAX_FRIENDS = 200;
+/** Requests one person can have waiting on others. */
+const MAX_PENDING = 30;
 
 export function makeCode(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
   // 31 letters: reject bytes past the last full multiple so every letter is equally likely.
@@ -84,9 +91,17 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
     if ((result.meta?.changes ?? 0) > 0) code = fresh;
   }
   if (!code) return Response.json({ error: "server_error" }, { status: 500 });
+  const requests = await env.DB.prepare(
+    `SELECT a.id, a.name FROM friend_request r JOIN account a ON a.id = r.from_id WHERE r.to_id = ?1 ORDER BY r.created_at`,
+  ).bind(accountId).all<{ id: string; name: string | null }>();
+  const sent = await env.DB.prepare(
+    `SELECT a.id, a.name FROM friend_request r JOIN account a ON a.id = r.to_id WHERE r.from_id = ?1 ORDER BY r.created_at`,
+  ).bind(accountId).all<{ id: string; name: string | null }>();
   return Response.json({
     me: { name: me.name, code: displayCode(code) },
     friends: await friendsOf(env, accountId),
+    requests: requests.results,
+    sent: sent.results,
   });
 }
 
@@ -97,7 +112,9 @@ export async function setName(request: Request, env: FriendsEnv, accountId: stri
   return Response.json({ ok: true, name });
 }
 
-export async function addFriend(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
+export async function addFriend(
+  request: Request, env: FriendsEnv, accountId: string, push: PushSender = sendPush, now = new Date(),
+): Promise<Response> {
   const code = normalizeCode(((await readJson(request)) as { code?: unknown })?.code);
   if (!code) return Response.json({ error: "not_found" }, { status: 404 });
 
@@ -118,26 +135,73 @@ export async function addFriend(request: Request, env: FriendsEnv, accountId: st
     .bind(code).first<{ id: string; name: string | null }>();
   if (!other) return Response.json({ error: "not_found" }, { status: 404 });
   if (other.id === accountId) return Response.json({ error: "own_code" }, { status: 400 });
+  if (await areFriends(env, accountId, other.id)) return Response.json({ friend: other });
+
+  // They already asked me: typing their code is a yes.
+  const theyAsked = await env.DB.prepare("SELECT 1 AS yes FROM friend_request WHERE from_id = ?1 AND to_id = ?2")
+    .bind(other.id, accountId).first<number>("yes");
+  if (theyAsked !== null) return befriend(env, accountId, other, push, now);
+
+  const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM friend_request WHERE from_id = ?1")
+    .bind(accountId).first<number>("n");
+  if ((pending ?? 0) >= MAX_PENDING) return Response.json({ error: "too_many_requests" }, { status: 429 });
+  const result = await env.DB.prepare(
+    "INSERT INTO friend_request (from_id, to_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
+  ).bind(accountId, other.id, now.toISOString()).run();
+  if ((result.meta?.changes ?? 0) > 0) {
+    await push(env, [other.id], { title: "Friend request", body: `${await nameOf(env, accountId)} wants to be friends` });
+  }
+  return Response.json({ requested: other });
+}
+
+/** Yes to someone's request. */
+export async function acceptFriend(
+  request: Request, env: FriendsEnv, accountId: string, push: PushSender = sendPush, now = new Date(),
+): Promise<Response> {
+  const id = ((await readJson(request)) as { id?: unknown })?.id;
+  if (typeof id !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
+  const other = await env.DB.prepare(
+    `SELECT a.id, a.name FROM friend_request r JOIN account a ON a.id = r.from_id WHERE r.from_id = ?1 AND r.to_id = ?2`,
+  ).bind(id, accountId).first<{ id: string; name: string | null }>();
+  if (!other) return Response.json({ error: "no_request" }, { status: 404 });
+  return befriend(env, accountId, other, push, now);
+}
+
+/** "Not now": their request goes away. They aren't told. */
+export async function declineFriend(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
+  const id = ((await readJson(request)) as { id?: unknown })?.id;
+  if (typeof id !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
+  await env.DB.prepare("DELETE FROM friend_request WHERE from_id = ?1 AND to_id = ?2").bind(id, accountId).run();
+  return Response.json({ ok: true });
+}
+
+async function befriend(
+  env: FriendsEnv, accountId: string, other: { id: string; name: string | null }, push: PushSender, now: Date,
+): Promise<Response> {
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM friend WHERE account_id = ?1").bind(accountId).first<number>("n");
   if ((count ?? 0) >= MAX_FRIENDS) return Response.json({ error: "too_many_friends" }, { status: 400 });
-
   const at = now.toISOString();
   await env.DB.batch([
     env.DB.prepare("INSERT INTO friend (account_id, friend_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING")
       .bind(accountId, other.id, at),
     env.DB.prepare("INSERT INTO friend (account_id, friend_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING")
       .bind(other.id, accountId, at),
+    env.DB.prepare("DELETE FROM friend_request WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
+      .bind(accountId, other.id),
   ]);
-  return Response.json({ friend: { id: other.id, name: other.name } });
+  await push(env, [other.id], { title: "New friend", body: `${await nameOf(env, accountId)} accepted your friend request` });
+  return Response.json({ friend: other });
 }
 
-/** Unfriends both ways. Things already shared stay shared; nothing new can be. */
+/** Unfriends both ways (or takes back a request). Things already shared stay shared; nothing new can be. */
 export async function removeFriend(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
   const id = ((await readJson(request)) as { id?: unknown })?.id;
   if (typeof id !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
   await env.DB.batch([
     env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(accountId, id),
     env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(id, accountId),
+    env.DB.prepare("DELETE FROM friend_request WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
+      .bind(accountId, id),
   ]);
   return Response.json({ ok: true });
 }

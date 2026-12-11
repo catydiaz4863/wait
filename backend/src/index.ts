@@ -18,7 +18,7 @@
 
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
-import { addFriend, listFriends, removeFriend, setName, type FriendsEnv } from "./friends";
+import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { savePushToken } from "./push";
 import {
@@ -136,6 +136,8 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "GET /v1/friends": (_request, env, id) => listFriends(env, id),
   "POST /v1/friends/name": setName,
   "POST /v1/friends/add": (request, env, id) => addFriend(request, env, id),
+  "POST /v1/friends/accept": (request, env, id) => acceptFriend(request, env, id),
+  "POST /v1/friends/decline": declineFriend,
   "POST /v1/friends/remove": removeFriend,
   "POST /v1/shares": (request, env, id) => createShare(request, env, id),
   "POST /v1/shares/invite": (request, env, id) => inviteToShare(request, env, id),

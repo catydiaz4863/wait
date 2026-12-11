@@ -343,7 +343,7 @@ export async function answerShare(
     const name = await nameOf(env, accountId);
     const title = titleOf(await mainRow(env, groupId)) ?? "your plan";
     await push(env, others, {
-      title: body.going ? `${name} is in ✓` : `${name} can't make it`,
+      title: body.going ? `${name} is in` : `${name} can't make it`,
       body: title,
       groupId,
     });
@@ -379,7 +379,7 @@ export async function nudgeNow(
   const name = await nameOf(env, accountId);
   const title = titleOf(await mainRow(env, groupId)) ?? "your plan";
   const text = typeof body?.text === "string" && body.text.trim() ? clip(body.text, 140) : `Don't forget: ${title}`;
-  await push(env, [to], { title: `👋 ${name} nudged you`, body: text, groupId });
+  await push(env, [to], { title: `${name} nudged you`, body: text, groupId });
   return Response.json({ ok: true, left: Math.max(0, NUDGES_NOW - sent) });
 }
 
