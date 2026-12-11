@@ -140,12 +140,20 @@ final class Friends {
     }
 
     /// Friends whose name starts with (or has a word starting with) what I typed.
-    func matching(_ text: String) -> [Friend] {
-        let typed = text.trimmingCharacters(in: .whitespaces).lowercased()
+    func matching(_ text: String) -> [Friend] { Self.matching(text, in: friends) }
+
+    /// Accents and case don't matter: "an" finds Ángel. A friend with no name yet
+    /// shows as "A friend", so typing "friend" still finds them.
+    nonisolated static func matching(_ text: String, in friends: [Friend]) -> [Friend] {
+        func fold(_ string: String) -> String {
+            string.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        let typed = fold(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !typed.isEmpty else { return [] }
         return friends.filter { friend in
-            guard let name = friend.name?.lowercased() else { return false }
-            return name.hasPrefix(typed) || name.split(separator: " ").contains { $0.hasPrefix(typed) }
+            let name = fold(friend.displayName)
+            return name.hasPrefix(typed)
+                || name.split(whereSeparator: { $0 == " " || $0 == "-" }).contains { $0.hasPrefix(typed) }
         }
     }
 

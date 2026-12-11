@@ -18,10 +18,13 @@ struct PeopleField: View {
 
     private var trimmed: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Friends who fit what I typed. While the field is empty and I'm in it, my friends
+    /// (a few), so I don't have to remember how a name is spelled.
     private var suggestions: [Friends.Friend] {
-        guard canInvite else { return [] }
+        guard friends.isAvailable else { return [] }
         let taken = Set(invitees.map(\.id) + members.map(\.id))
-        return friends.matching(trimmed).filter { !taken.contains($0.id) }.prefix(4).map { $0 }
+        let found = trimmed.isEmpty ? (focused ? friends.friends : []) : friends.matching(trimmed)
+        return Array(found.filter { !taken.contains($0.id) }.prefix(4))
     }
 
     var body: some View {
@@ -41,13 +44,15 @@ struct PeopleField: View {
             }
             .padding(.vertical, 4)
         }
-        TextField(canInvite && !friends.friends.isEmpty ? "Add a name or a friend" : "Add a name",
+        TextField(friends.isAvailable && !friends.friends.isEmpty ? "Add a name or a friend" : "Add a name",
                   text: $typed)
             .textInputAutocapitalization(.words)
             .autocorrectionDisabled()
             .submitLabel(.done)
             .focused($focused)
             .onSubmit(addName)
+            // Friends may not be loaded yet if You was never opened since launch.
+            .task { if friends.isAvailable && friends.friends.isEmpty { await friends.load() } }
         ForEach(suggestions) { friend in
             Button {
                 Haptics.tap()
@@ -58,11 +63,12 @@ struct PeopleField: View {
                     Avatar(name: friend.displayName, id: friend.id, size: 28)
                     Text(friend.displayName).foregroundStyle(Theme.text)
                     Spacer()
-                    Text("Friend · invite")
+                    Text(canInvite ? "Friend · invite" : "Give it a day to invite")
                         .font(.footnote)
-                        .foregroundStyle(Theme.primary)
+                        .foregroundStyle(canInvite ? Theme.primary : Theme.secondaryText)
                 }
             }
+            .disabled(!canInvite)
         }
         if !trimmed.isEmpty {
             Button(action: addName) {

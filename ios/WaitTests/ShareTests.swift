@@ -158,3 +158,23 @@ final class ShareTests: XCTestCase {
         XCTAssertTrue(text?.contains("(was Sat, Dec 12") == true, text ?? "nil")
     }
 }
+
+final class FriendMatchingTests: XCTestCase {
+    private let friends = [
+        Friends.Friend(id: "a", name: "Ángel Ruiz"),
+        Friends.Friend(id: "b", name: "Sam"),
+        Friends.Friend(id: "c", name: nil),
+    ]
+
+    func testAccentsAndCaseDontMatter() {
+        XCTAssertEqual(Friends.matching("an", in: friends).map(\.id), ["a"])
+        XCTAssertEqual(Friends.matching("ÁN", in: friends).map(\.id), ["a"])
+        XCTAssertEqual(Friends.matching("ruiz", in: friends).map(\.id), ["a"])
+    }
+
+    func testNamelessFriendIsFoundAsAFriend() {
+        XCTAssertEqual(Friends.matching("friend", in: friends).map(\.id), ["c"])
+        XCTAssertTrue(Friends.matching("  ", in: friends).isEmpty)
+        XCTAssertTrue(Friends.matching("zz", in: friends).isEmpty)
+    }
+}
