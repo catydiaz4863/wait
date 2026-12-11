@@ -245,25 +245,25 @@ struct ItemDetailView: View {
         HStack(spacing: 8) {
             if isOpen {
                 if !isUpcomingPlan {
-                    action("Mark done", "checkmark.circle", tinted: true) { store.complete(item) }
+                    action("Done", "checkmark.circle", tinted: true) { store.complete(item) }
                 }
                 if item.timePrecision != .none {
-                    action(item.kind == .plan ? "Move to tomorrow" : "Tomorrow", "arrow.turn.up.right") {
+                    action("Tomorrow", "arrow.turn.up.right") {
                         store.pushToTomorrow(item)
                     }
                 }
                 if item.repeatRule != nil {
-                    action("Skip this one", "forward.end") { store.drop(item) }
+                    action("Skip", "forward.end") { store.drop(item) }
                 } else {
                     Button {
                         confirmsDrop = true
                     } label: {
-                        actionLabel(item.kind == .plan ? "Can't make it" : "Drop it", "minus.circle", tinted: false)
+                        actionLabel(item.kind == .plan ? "Can't go" : "Drop it", "minus.circle", tinted: false)
                     }
                     .buttonStyle(.plain)
                 }
             } else {
-                action("Bring it back", "arrow.uturn.backward", tinted: true) { store.reopen(item) }
+                action("Bring back", "arrow.uturn.backward", tinted: true) { store.reopen(item) }
             }
         }
         .padding(.horizontal, 20)
@@ -318,12 +318,17 @@ struct ItemDetailView: View {
     }
 
     private func actionLabel(_ title: String, _ icon: String, tinted: Bool) -> some View {
-        Label(title, systemImage: icon)
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+        // Icon over a short word, so three fit side by side without cutting off.
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
+            .padding(.vertical, 10)
             .background(tinted ? Theme.primarySoft : Theme.surfaceSecondary,
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .foregroundStyle(tinted ? Theme.onPrimarySoft : Theme.text)
