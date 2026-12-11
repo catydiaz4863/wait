@@ -62,6 +62,22 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(notes.first?.category, .due)
     }
 
+    func testImportantTimedToDoGetsAHeadsUpToo() {
+        var dentist = exact("Dentist", day: 10, hour: 14, kind: .task)
+        dentist.importance = .must
+        let notes = plan([dentist]).filter { $0.itemID == dentist.id }
+
+        XCTAssertEqual(notes.map(\.kind), [.reminder, .due])
+        XCTAssertEqual(notes.first?.fireDate, TestClock.date(2026, 12, 10, 13))
+        XCTAssertTrue(notes.first?.body.hasPrefix("In 1 hour · ") ?? false)
+    }
+
+    func testHeadsUpSaysTheRealLead() {
+        XCTAssertEqual(NotificationPlanner.leadText(30 * 60), "In 30 min")
+        XCTAssertEqual(NotificationPlanner.leadText(60 * 60), "In 1 hour")
+        XCTAssertEqual(NotificationPlanner.leadText(2 * 60 * 60), "In 2 hours")
+    }
+
     func testTimedToDoRingsEvenInQuietHours() {
         let pills = exact("Take pills", day: 9, hour: 23, kind: .task)
         let notes = plan([pills]).filter { $0.itemID == pills.id }

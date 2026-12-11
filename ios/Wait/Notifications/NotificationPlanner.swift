@@ -130,8 +130,20 @@ enum NotificationPlanner {
                 .map { "\nWhile you're there: " + PlanLinks.summary($0.entries) }
                 .joined()
 
-            // A to-do with a time ("dishes in an hour"): one ping, right at that time.
+            // A to-do with a time ("dishes in an hour"): a ping right at that time. An
+            // important one (an appointment, a bill, a call I can't miss) also gets the
+            // heads-up before, like a plan, so the ping isn't the first I hear of it.
             guard item.kind == .plan else {
+                if item.importance == .must, start.addingTimeInterval(-rules.reminderLead) > now {
+                    planned.append(PlannedNotification(
+                        id: "\(idPrefix)remind.\(item.id)",
+                        kind: .reminder,
+                        fireDate: start.addingTimeInterval(-rules.reminderLead),
+                        title: item.title,
+                        body: "\(Self.leadText(rules.reminderLead)) · \(time)" + errands,
+                        itemID: item.id,
+                        category: .reminder))
+                }
                 planned.append(PlannedNotification(
                     id: "\(idPrefix)due.\(item.id)",
                     kind: .due,
@@ -150,7 +162,7 @@ enum NotificationPlanner {
                 kind: .reminder,
                 fireDate: start.addingTimeInterval(-rules.reminderLead),
                 title: item.title,
-                body: "In 1 hour · \(time)" + (item.firmness == .locked ? " · can't miss" : "") + errands,
+                body: "\(Self.leadText(rules.reminderLead)) · \(time)" + (item.firmness == .locked ? " · can't miss" : "") + errands,
                 itemID: item.id,
                 category: .reminder))
 
@@ -256,6 +268,13 @@ enum NotificationPlanner {
                 }
                 .sorted { $0.fireDate < $1.fireDate }
                 .prefix(rules.maxPending))
+    }
+
+    /// "In 1 hour", "In 30 min".
+    static func leadText(_ lead: TimeInterval) -> String {
+        let minutes = Int(lead / 60)
+        if minutes % 60 == 0 { return minutes == 60 ? "In 1 hour" : "In \(minutes / 60) hours" }
+        return "In \(minutes) min"
     }
 
     // MARK: - Work days
