@@ -15,9 +15,13 @@ final class NotificationScheduler {
             completion?()
             return
         }
-        let plan = NotificationPlanner.plan(
+        let planned = NotificationPlanner.plan(
             items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories,
             wakeUps: WakeUpCenter.itemIds(), schedules: store.schedules)
+        // Plus nudges friends set for me, within iOS's limit on pending notifications.
+        let nudges = ShareNudges.planned(shares: store.shares, items: items, now: now)
+        let plan = nudges.isEmpty ? planned
+            : Array((planned + nudges).sorted { $0.fireDate < $1.fireDate }.prefix(NotificationRules.standard.maxPending))
         let plannedIDs = Set(plan.map(\.id))
         let openItemIDs = Set(items.filter { $0.status == .open || $0.status == .waiting }.map(\.id))
         let prefix = NotificationPlanner.idPrefix

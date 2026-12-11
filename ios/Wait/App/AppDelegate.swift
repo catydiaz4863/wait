@@ -30,6 +30,30 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         NotificationScheduler.shared.reschedule(items: store.items)
         Task { @MainActor in await WakeUpCenter.shared.apply() }
         Task { await SyncService.shared.sync() }
+        // Pushes from friends (invites, changes, nudges). Doesn't ask anything: it only
+        // gets this phone's address; showing them uses the notification permission.
+        application.registerForRemoteNotifications()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { @MainActor in await Friends.shared.registerPush(token: deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        print("wait.: no push notifications: \(error.localizedDescription)")
+    }
+
+    /// A friend changed something or nudged: sync now, so it's already here when I look.
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        guard userInfo["source"] as? String == "friends" else { return completionHandler(.noData) }
+        Task { @MainActor in
+            await SyncService.shared.sync()
+            completionHandler(.newData)
+        }
     }
 }

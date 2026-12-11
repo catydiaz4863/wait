@@ -27,6 +27,8 @@ final class ItemStore {
     private(set) var habitChecks: [HabitCheck] = []
     /// Work and school hours (deleted ones left out). See ItemStore+Schedules.
     private(set) var schedules: [Schedule] = []
+    /// Events and lists shared with friends: who's on them, invites, nudges. See ItemStore+Shares.
+    private(set) var shares: [Share] = []
 
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
@@ -51,7 +53,7 @@ final class ItemStore {
 
     func reload() {
         do {
-            (items, lists, entries, memories, habits, habitChecks, schedules) = try database.dbQueue.read { db in
+            (items, lists, entries, memories, habits, habitChecks, schedules, shares) = try database.dbQueue.read { db in
                 (
                     try Item.filter(Column("deletedAt") == nil).fetchAll(db),
                     try ItemList.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
@@ -59,7 +61,8 @@ final class ItemStore {
                     try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                     try Habit.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                     try HabitCheck.filter(Column("deletedAt") == nil).order(Column("day")).fetchAll(db),
-                    try Schedule.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
+                    try Schedule.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                    try Share.fetchAll(db)
                 )
             }
         } catch {

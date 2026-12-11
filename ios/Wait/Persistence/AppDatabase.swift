@@ -254,6 +254,22 @@ final class AppDatabase {
             }
         }
 
+        // Events and lists shared with friends (see Share). Not synced as rows of their
+        // own: the server sends them with every sync.
+        migrator.registerMigration("v17-shares") { db in
+            try db.create(table: "share") { t in
+                t.primaryKey("id", .text)
+                t.column("kind", .text).notNull()
+                t.column("createdBy", .text).notNull()
+                t.column("myStatus", .text).notNull()
+                t.column("members", .text).notNull()       // JSON
+                t.column("nudgesForMe", .text).notNull()   // JSON
+                t.column("myNudges", .text).notNull()      // JSON
+                t.column("event", .text)                   // JSON
+                t.column("listName", .text)
+            }
+        }
+
         return migrator
     }
 }

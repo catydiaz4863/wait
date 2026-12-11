@@ -11,6 +11,16 @@ struct PendingChanges {
     var habits: [Habit] = []
     var habitChecks: [HabitCheck] = []
     var schedules: [Schedule] = []
+    /// Shared with friends: these go up as shared rows (see ItemStore+Shares), not to my backup.
+    var sharedItems: [Item] = []
+    var sharedLists: [ItemList] = []
+    var sharedEntries: [ListEntry] = []
+    /// Each shared event as last synced, to tell friends what changed ("Now 6:00 PM").
+    var knownEvents: [String: SharedEvent] = [:]
+
+    /// The backend takes at most 500 shared rows in one sync.
+    static let sharedLimit = 400
+    var sharedCount: Int { sharedItems.count + sharedLists.count + sharedEntries.count }
 
     /// The backend takes at most this many records (lists, entries, memories, habits,
     /// check-ins) in one sync; see MAX_ITEMS_PER_SYNC in backend/src/index.ts.
@@ -19,9 +29,11 @@ struct PendingChanges {
     var recordCount: Int {
         lists.count + entries.count + memories.count + habits.count + habitChecks.count + schedules.count
     }
-    var isEmpty: Bool { items.isEmpty && events.isEmpty && recordCount == 0 }
+    var isEmpty: Bool { items.isEmpty && events.isEmpty && recordCount == 0 && sharedCount == 0 }
     /// Hit a batch limit: there may be more to send.
-    var wasFull: Bool { items.count >= 500 || events.count >= 2000 || recordCount >= Self.recordLimit }
+    var wasFull: Bool {
+        items.count >= 500 || events.count >= 2000 || recordCount >= Self.recordLimit || sharedCount >= Self.sharedLimit
+    }
 }
 
 /// The store's side of sync. Rows carry a `needsSync` flag (database column only):
@@ -33,19 +45,39 @@ extension ItemStore {
             return try database.dbQueue.read { db -> PendingChanges in
                 var pending = PendingChanges(
                     items: try Item.fetchAll(
-                        db, sql: "SELECT * FROM item WHERE needsSync = 1 LIMIT ?", arguments: [itemLimit]),
+                        db, sql: "SELECT * FROM item WHERE needsSync = 1 AND id NOT IN (SELECT id FROM share) LIMIT ?",
+                        arguments: [itemLimit]),
                     events: try ItemEvent.fetchAll(
                         db, sql: "SELECT * FROM itemEvent WHERE needsSync = 1 ORDER BY rowid LIMIT ?",
                         arguments: [eventLimit]))
                 // Records share one budget, so a sync never sends more than the backend takes.
-                pending.lists = try Self.unsynced(ItemList.self, room: PendingChanges.recordLimit, db)
-                pending.entries = try Self.unsynced(ListEntry.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+                pending.lists = try Self.unsynced(
+                    ItemList.self, room: PendingChanges.recordLimit, db, where: "id NOT IN (SELECT id FROM share)")
+                pending.entries = try Self.unsynced(
+                    ListEntry.self, room: PendingChanges.recordLimit - pending.recordCount, db,
+                    where: "listId NOT IN (SELECT id FROM share)")
                 pending.memories = try Self.unsynced(Memory.self, room: PendingChanges.recordLimit - pending.recordCount, db)
                 pending.habits = try Self.unsynced(Habit.self, room: PendingChanges.recordLimit - pending.recordCount, db)
                 pending.habitChecks = try Self.unsynced(
                     HabitCheck.self, room: PendingChanges.recordLimit - pending.recordCount, db)
                 pending.schedules = try Self.unsynced(
                     Schedule.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+
+                // Shared things I'm going to: changes go to everyone on them.
+                let goingEvents = "SELECT id FROM share WHERE myStatus = 'going' AND kind = 'event'"
+                let goingLists = "SELECT id FROM share WHERE myStatus = 'going' AND kind = 'list'"
+                pending.sharedItems = try Self.unsynced(
+                    Item.self, room: PendingChanges.sharedLimit, db, where: "id IN (\(goingEvents))")
+                pending.sharedLists = try Self.unsynced(
+                    ItemList.self, room: PendingChanges.sharedLimit - pending.sharedCount, db, where: "id IN (\(goingLists))")
+                pending.sharedEntries = try Self.unsynced(
+                    ListEntry.self, room: PendingChanges.sharedLimit - pending.sharedCount, db,
+                    where: "listId IN (\(goingLists))")
+                if !pending.sharedItems.isEmpty {
+                    for share in try Share.fetchAll(db, keys: pending.sharedItems.map(\.id)) {
+                        pending.knownEvents[share.id] = share.event
+                    }
+                }
                 return pending
             }
         } catch {
@@ -56,11 +88,12 @@ extension ItemStore {
 
     /// Up to `room` rows of one record kind that the server doesn't have yet.
     private static func unsynced<Record: FetchableRecord & TableRecord>(
-        _ type: Record.Type, room: Int, _ db: Database
+        _ type: Record.Type, room: Int, _ db: Database, where condition: String = "1"
     ) throws -> [Record] {
         guard room > 0 else { return [] }
         return try Record.fetchAll(
-            db, sql: "SELECT * FROM \(Record.databaseTableName) WHERE needsSync = 1 LIMIT ?", arguments: [room])
+            db, sql: "SELECT * FROM \(Record.databaseTableName) WHERE needsSync = 1 AND \(condition) LIMIT ?",
+            arguments: [room])
     }
 
     var hasPendingChanges: Bool {
@@ -87,7 +120,7 @@ extension ItemStore {
     func markSynced(_ pending: PendingChanges) {
         do {
             try database.dbQueue.write { db in
-                for item in pending.items {
+                for item in pending.items + pending.sharedItems {
                     try db.execute(
                         sql: "UPDATE item SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [item.id, item.updatedAt])
@@ -95,12 +128,12 @@ extension ItemStore {
                 for event in pending.events {
                     try db.execute(sql: "UPDATE itemEvent SET needsSync = 0 WHERE id = ?", arguments: [event.id])
                 }
-                for list in pending.lists {
+                for list in pending.lists + pending.sharedLists {
                     try db.execute(
                         sql: "UPDATE itemList SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [list.id, list.updatedAt])
                 }
-                for entry in pending.entries {
+                for entry in pending.entries + pending.sharedEntries {
                     try db.execute(
                         sql: "UPDATE listEntry SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [entry.id, entry.updatedAt])

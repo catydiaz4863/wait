@@ -217,6 +217,9 @@ final class SyncService {
                 items: response.items, events: response.events, lists: response.lists, entries: response.entries,
                 memories: response.memories, habits: response.habits, habitChecks: response.habitChecks,
                 schedules: response.schedules)
+            if let shares = response.shares {
+                store.applyShares(groups: shares.groups, rows: shares.rows)
+            }
             store.markSynced(pending)
             cursor = response.cursor
 

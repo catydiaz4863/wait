@@ -9,6 +9,101 @@ enum SyncWire {
         let items: [ItemPush]
         let events: [EventPush]
         let records: [RecordPush]
+        /// Changes to events and lists shared with friends (backend/src/shares.ts).
+        let shares: [SharePush]
+    }
+
+    /// A change to something shared: the event's shared fields, a list, or an entry.
+    struct SharePush: Encodable {
+        let kind: String
+        let id: String
+        let groupId: String
+        let updatedAt: String
+        let deletedAt: String?
+        let data: any Encodable
+        /// Told to the others: "Now Sat, Dec 13 · 6:00 PM (was 5:00 PM)".
+        let announce: String?
+
+        private enum CodingKeys: String, CodingKey { case kind, id, groupId, updatedAt, deletedAt, data, announce }
+
+        init(kind: String, id: String, groupId: String, updatedAt: Date, deletedAt: Date?, data: any Encodable,
+             announce: String? = nil) {
+            self.kind = kind
+            self.id = id
+            self.groupId = groupId
+            self.updatedAt = SyncWire.string(from: updatedAt)
+            self.deletedAt = deletedAt.map { SyncWire.string(from: $0) }
+            self.data = data
+            self.announce = announce
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(id, forKey: .id)
+            try c.encode(groupId, forKey: .groupId)
+            try c.encode(updatedAt, forKey: .updatedAt)
+            try c.encode(deletedAt, forKey: .deletedAt)
+            try c.encode(data, forKey: .data)
+            try c.encodeIfPresent(announce, forKey: .announce)
+        }
+
+        static func event(_ item: Item, known: SharedEvent?) -> SharePush {
+            let shared = SharedEvent(item)
+            let announce = item.deletedAt == nil ? known.flatMap { shared.change(from: $0) } : nil
+            return SharePush(kind: "event", id: item.id, groupId: item.id, updatedAt: item.updatedAt,
+                             deletedAt: item.deletedAt, data: shared, announce: announce)
+        }
+
+        static func list(_ list: ItemList) -> SharePush {
+            SharePush(kind: "list", id: list.id, groupId: list.id, updatedAt: list.updatedAt,
+                      deletedAt: list.deletedAt, data: SharedList(list))
+        }
+
+        static func entry(_ entry: ListEntry) -> SharePush {
+            SharePush(kind: "listEntry", id: entry.id, groupId: entry.listId, updatedAt: entry.updatedAt,
+                      deletedAt: entry.deletedAt, data: entry)
+        }
+    }
+
+    /// What's new with shared things: who's on them, and the rows I can see.
+    struct SharesPull: Decodable {
+        let groups: [RemoteGroup]
+        let rows: [RemoteShareRow]
+    }
+
+    struct RemoteGroup: Decodable {
+        let id: String
+        let kind: String
+        let createdBy: String
+        let cancelled: Bool
+        let myStatus: String
+        let members: [Share.Member]
+        let nudgesForMe: [Share.NudgeForMe]
+        let myNudges: [Share.MyNudge]
+    }
+
+    /// A shared row. Kinds this version doesn't know are skipped.
+    struct RemoteShareRow: Decodable {
+        let id: String
+        let groupId: String
+        let deleted: Bool
+        let event: SharedEvent?
+        let list: SharedList?
+        let entry: ListEntry?
+
+        private enum CodingKeys: String, CodingKey { case kind, id, groupId, deleted, data }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let kind = try c.decode(String.self, forKey: .kind)
+            id = try c.decode(String.self, forKey: .id)
+            groupId = try c.decode(String.self, forKey: .groupId)
+            deleted = try c.decodeIfPresent(Bool.self, forKey: .deleted) ?? false
+            event = kind == "event" ? try? c.decode(SharedEvent.self, forKey: .data) : nil
+            list = kind == "list" ? try? c.decode(SharedList.self, forKey: .data) : nil
+            entry = kind == "listEntry" ? try? c.decode(ListEntry.self, forKey: .data) : nil
+        }
     }
 
     /// A list, list entry, memory, habit or habit check, as the backend's generic `record`.
@@ -81,6 +176,8 @@ enum SyncWire {
         let events: [ItemEvent]
         /// Missing from a backend older than lists.
         let records: [RemoteRecord]?
+        /// Missing from a backend older than friends.
+        let shares: SharesPull?
 
         var lists: [ItemList] { records?.compactMap(\.list) ?? [] }
         var entries: [ListEntry] { records?.compactMap(\.entry) ?? [] }
@@ -113,7 +210,10 @@ enum SyncWire {
                 RecordPush(kind: "habitCheck", id: check.id, updatedAt: check.updatedAt, deletedAt: check.deletedAt, data: check)
             } + pending.schedules.map { schedule in
                 RecordPush(kind: "schedule", id: schedule.id, updatedAt: schedule.updatedAt, deletedAt: schedule.deletedAt, data: schedule)
-            })
+            },
+            shares: pending.sharedItems.map { SharePush.event($0, known: pending.knownEvents[$0.id]) }
+                + pending.sharedLists.map { SharePush.list($0) }
+                + pending.sharedEntries.map { SharePush.entry($0) })
     }
 
     // MARK: - Dates

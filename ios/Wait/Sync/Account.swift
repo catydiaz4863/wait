@@ -2,6 +2,7 @@ import AuthenticationServices
 import CryptoKit
 import Foundation
 import Observation
+import UIKit
 
 /// Who's using the app. When the backend is built in (Config/Backend.xcconfig), everyone
 /// signs in with Apple and the backend gives this phone its own key; their plans, lists
@@ -111,6 +112,8 @@ final class Account {
         Keychain.set(result.accountId, for: Self.accountKey)
         Keychain.set(isOwner ? "1" : nil, for: Self.ownerKey)
         sync.signedIn(token: result.token)
+        // Now that there's an account, friends' pushes can find this phone.
+        UIApplication.shared.registerForRemoteNotifications()
     }
 
     // MARK: - Signing out
