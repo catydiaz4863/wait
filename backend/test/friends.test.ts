@@ -247,7 +247,7 @@ describe("a shared event", () => {
       lefts.push(r.body.left);
     }
     expect(lefts).toEqual([2, 1, 0, 0]);
-    expect(pushedTo("angel").filter((p) => p.title === "Cat nudged you")).toHaveLength(3);
+    expect(pushedTo("angel").filter((p) => p.title === "👋 Cat nudged you")).toHaveLength(3);
 
     const angel = (await sync("angel", 0)).body.shares.groups[0];
     expect(angel.nudgesForMe).toEqual([{ from: "cat", fromName: "Cat", minutesBefore: [10080, 1440] }]);

@@ -150,7 +150,7 @@ private struct ThemePreview: View {
                     Text("Coffee with Maya")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.text)
-                    Text("While you're there: oat milk")
+                    Text("🛒 While you're there: oat milk")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.onComplementary)
                 }
@@ -166,7 +166,7 @@ private struct ThemePreview: View {
                 RoundedRectangle(cornerRadius: 2).fill(Theme.primarySoft).frame(width: 3, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Dentist").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                    Text("Main St · Must").font(.caption).foregroundStyle(Theme.secondaryText)
+                    Text("📍 Main St · Must").font(.caption).foregroundStyle(Theme.secondaryText)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.urgent)

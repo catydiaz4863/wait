@@ -73,7 +73,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let reminder = Self.category(.reminder, [moveToTomorrow, cantMakeIt])
 
         // A to-do at its time.
-        let due = Self.category(.due, [done, Self.action(.snooze, "15 min"), tomorrow])
+        let due = Self.category(.due, [done, Self.action(.snooze, "⏰ 15 min"), tomorrow])
 
         // Spaced check-ins for undated and leftover things.
         let resurface = Self.category(.resurface, [
@@ -90,7 +90,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         ])
         // Opens the app on the evening debrief (the only button here that does).
         let talk = UNNotificationAction(
-            identifier: CheckInAction.talk.rawValue, title: "Talk about it", options: [.foreground])
+            identifier: CheckInAction.talk.rawValue, title: "🎙 Talk about it", options: [.foreground])
         let sweep = Self.category(.sweep, [
             talk,
             Self.action(.carry, "Carry it all"),
@@ -104,7 +104,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
         // Wake-ups. "Wake me up" opens the app, so it can ask to set alarms the first time.
         let wakeOffer = Self.category(.wakeOffer, [
-            UNNotificationAction(identifier: CheckInAction.wakeMe.rawValue, title: "Wake me up", options: [.foreground]),
+            UNNotificationAction(identifier: CheckInAction.wakeMe.rawValue, title: "Wake me up ⏰", options: [.foreground]),
             Self.action(.noThanks, "No thanks"),
         ])
         let wakeTap = Self.category(.wakeTap, [

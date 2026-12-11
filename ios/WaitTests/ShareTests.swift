@@ -132,7 +132,7 @@ final class ShareTests: XCTestCase {
             shares: store.shares, items: store.items, now: TestClock.date(2026, 12, 1, 9), rules: rules,
             calendar: TestClock.calendar)
         XCTAssertEqual(planned.map(\.fireDate), [TestClock.date(2026, 12, 5, 17), TestClock.date(2026, 12, 11, 17)])
-        XCTAssertEqual(planned.first?.title, "From Angel")
+        XCTAssertEqual(planned.first?.title, "👋 From Angel")
         XCTAssertTrue(planned.first?.body.hasPrefix("Don't forget: Date night") == true)
 
         // Past ones, and done plans, don't ring.

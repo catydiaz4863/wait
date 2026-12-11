@@ -141,7 +141,7 @@ struct CaptureView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 12) {
             WaitBubble {
-                Text("Hey! What's on your mind? Type it, say it, or send a photo. English, Spanish, Spanglish.")
+                Text("Hey 👋 What's on your mind? Type it, say it, or send a photo. English, Spanish, Spanglish.")
                     .font(.body)
             }
             VStack(alignment: .leading, spacing: 8) {

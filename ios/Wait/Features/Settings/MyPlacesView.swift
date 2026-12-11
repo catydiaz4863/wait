@@ -218,7 +218,7 @@ struct MyPlaceEditor: View {
                 Section {
                 } footer: {
                     Text("Shopping here? Add this store to a list (Lists → the list → Stores), and a few minutes in you'll get "
-                         + "\"At Target · eggs, milk…\". Nothing when the list is empty.")
+                         + "\"🛒 At Target · eggs, milk…\". Nothing when the list is empty.")
                 }
 
                 if let existing {

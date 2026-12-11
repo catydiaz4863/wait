@@ -376,7 +376,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(result.changes.isEmpty
                      ? "Couldn't find free time this week. Try moving something."
-                     : "Put \(result.changes.count) on your schedule")
+                     : "Put \(result.changes.count) on your schedule ✨")
                     .font(.body.weight(.semibold))
                 ForEach(result.changes) { change in
                     HStack {
@@ -558,7 +558,7 @@ struct HomeView: View {
             if let end = item.endAt { time += " – " + end.formatted(date: .omitted, time: .shortened) }
             parts.append(time)
         }
-        if let place = item.location { parts.append(place) }
+        if let place = item.location { parts.append("📍 " + place) }
         return parts.joined(separator: " · ")
     }
 
@@ -645,7 +645,7 @@ struct HomeView: View {
 
         return Section {
             if agenda.today.isEmpty {
-                Text("Nothing on today")
+                Text("Nothing on today ✨")
                     .foregroundStyle(Theme.secondaryText)
                     .listRowBackground(Theme.surface)
             }

@@ -93,10 +93,8 @@ struct HabitDetailView: View {
 
             Section {
                 HStack(spacing: 12) {
-                    Image(systemName: progress.stage.symbol)
+                    Text(progress.stage.emoji)
                         .font(.largeTitle)
-                        .foregroundStyle(Theme.primary)
-                        .frame(width: 48)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(progress.stage.title)
                             .font(.headline)
@@ -117,7 +115,7 @@ struct HabitDetailView: View {
             } header: {
                 SectionTitle("How it's going")
             } footer: {
-                Text("Just starting, building, getting there, part of your routine, a habit. It grows with every good week, and a slow week only dips it a little. "
+                Text("🌱 → 🌿 → 🪴 → 🌳 → ⭐. It grows with every good week, and a slow week only dips it a little. "
                      + "Nothing ever starts over.")
             }
 

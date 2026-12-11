@@ -80,7 +80,7 @@ struct ItemDetailView: View {
         var tags = [Self.kindLabel(item.kind)]
         if item.kind == .plan {
             switch item.firmness {
-            case .locked: tags.append("Can't miss")
+            case .locked: tags.append("🔒 Can't miss")
             case .tentative: tags.append("Maybe")
             case .flexible: break
             }

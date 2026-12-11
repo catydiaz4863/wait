@@ -121,7 +121,7 @@ final class NotificationPlannerTests: XCTestCase {
         let sweep = plan([finished, leftover]).first { $0.kind == .sweep }
 
         XCTAssertEqual(sweep?.fireDate, TestClock.date(2026, 12, 9, 20))
-        XCTAssertEqual(sweep?.title, "1 thing done today")
+        XCTAssertEqual(sweep?.title, "1 thing done today ✨")
         XCTAssertEqual(sweep?.body, "Still open: Pay rent")
     }
 
@@ -133,7 +133,7 @@ final class NotificationPlannerTests: XCTestCase {
         let sweep = plan([concert]).first { $0.fireDate == TestClock.date(2026, 12, 9, 20) }
 
         XCTAssertEqual(sweep?.kind, .sweep)
-        XCTAssertTrue(sweep?.body.contains("Tomorrow: Concert") ?? false)
+        XCTAssertTrue(sweep?.body.contains("Tomorrow: 🔒 Concert") ?? false)
     }
 
     func testSweepOffersButtonsOnlyWhenThereAreLeftovers() {

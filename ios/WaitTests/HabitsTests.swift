@@ -111,7 +111,7 @@ final class HabitsTests: XCTestCase {
     func testMessagesAreAlwaysKind() {
         XCTAssertEqual(Habits.message(thisWeek: 3, target: 3, lastWeek: 1, best: 3),
                        "Done for this week. Anything more is a bonus.")
-        XCTAssertEqual(Habits.message(thisWeek: 7, target: 7, lastWeek: 5, best: 6), "Every day this week")
+        XCTAssertEqual(Habits.message(thisWeek: 7, target: 7, lastWeek: 5, best: 6), "Every day this week 🌟")
         XCTAssertEqual(Habits.message(thisWeek: 5, target: 7, lastWeek: 3, best: 4), "Your best week yet.")
         XCTAssertEqual(Habits.message(thisWeek: 4, target: 7, lastWeek: 2, best: 6), "2 more days than last week.")
         XCTAssertEqual(Habits.message(thisWeek: 1, target: 3, lastWeek: 0, best: 0), "1 more day than last week.")
@@ -126,7 +126,7 @@ final class HabitsTests: XCTestCase {
         XCTAssertEqual(summary, Habits.Summary(thisWeek: 3, onTrack: 1, habits: 2, allTime: 18, routines: 1,
                                                madeHabits: 0))
         XCTAssertEqual(Habits.summary([]).allTime, 0)
-        XCTAssertEqual(HabitsView.stagesLine(summary), "1 part of your routine")
+        XCTAssertEqual(HabitsView.stagesLine(summary), "🌳 1 part of your routine")
         XCTAssertNil(HabitsView.stagesLine(Habits.summary([plants])))
     }
 

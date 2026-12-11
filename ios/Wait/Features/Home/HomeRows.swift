@@ -111,7 +111,7 @@ struct PlanRowView: View {
 
     private var subtitle: String {
         let when = item.startAt.map { ItemFormat.relativeDay($0, now: now) }
-        return [ItemFormat.timeOfDay(for: item), when, item.location.map { "\($0)" }]
+        return [ItemFormat.timeOfDay(for: item), when, item.location.map { "📍 \($0)" }]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }

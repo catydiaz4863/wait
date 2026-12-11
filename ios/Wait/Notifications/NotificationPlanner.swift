@@ -162,7 +162,7 @@ enum NotificationPlanner {
                 kind: .reminder,
                 fireDate: start.addingTimeInterval(-rules.reminderLead),
                 title: item.title,
-                body: "\(Self.leadText(rules.reminderLead)) · \(time)" + (item.firmness == .locked ? " · can't miss" : "") + errands,
+                body: "\(Self.leadText(rules.reminderLead)) · \(time)" + (item.firmness == .locked ? " · 🔒 can't miss" : "") + errands,
                 itemID: item.id,
                 category: .reminder))
 
@@ -412,21 +412,22 @@ enum NotificationPlanner {
             id: "\(idPrefix)sweep.\(dayKey(date, calendar: calendar))",
             kind: .sweep,
             fireDate: date,
-            title: done == 0 ? "How'd today go?" : (done == 1 ? "1 thing done today" : "\(done) things done today"),
+            title: done == 0 ? "How'd today go?" : (done == 1 ? "1 thing done today ✨" : "\(done) things done today ✨"),
             body: lines.joined(separator: "\n"),
             itemID: nil,
             category: left.isEmpty ? .sweepTalk : .sweep)
     }
 
-    /// One line per item: "11:00 AM · Brunch with Maya", "Concert", "Pay rent · since Tue".
+    /// One line per item: "11:00 AM · Brunch with Maya", "🔒 Concert", "Pay rent · since Tue".
     static func line(for item: Item, at date: Date, calendar: Calendar) -> String {
+        let lock = item.firmness == .locked ? "🔒 " : ""
         if item.isOverdue(now: date, calendar: calendar), let start = item.startAt {
-            return "\(item.title) · since \(ItemFormat.shortDay(start, now: date, calendar: calendar))"
+            return "\(lock)\(item.title) · since \(ItemFormat.shortDay(start, now: date, calendar: calendar))"
         }
         if let time = ItemFormat.timeLabel(for: item, now: date, showsDay: false, calendar: calendar), !time.isEmpty {
-            return "\(time) · \(item.title)"
+            return "\(time) · \(lock)\(item.title)"
         }
-        return item.title
+        return "\(lock)\(item.title)"
     }
 
     private static func dayKey(_ date: Date, calendar: Calendar) -> String {

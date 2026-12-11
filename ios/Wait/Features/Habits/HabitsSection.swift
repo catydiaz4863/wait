@@ -79,7 +79,7 @@ struct HabitsSection: View {
     private var footer: some View {
         if let celebrating {
             Button { opened = celebrating; self.celebrating = nil } label: {
-                footerLine("\(celebrating.name) is a habit now. You did that.")
+                footerLine("⭐ \(celebrating.name) is a habit now. You did that.")
             }
             .buttonStyle(.plain)
         } else if let id = lastLogged, let habit = store.habits.first(where: { $0.id == id }) {

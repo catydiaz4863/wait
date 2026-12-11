@@ -282,7 +282,7 @@ struct DebriefView: View {
             Button {
                 dismiss()
             } label: {
-                Text("Good night")
+                Text("Good night 🌙")
                     .font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)

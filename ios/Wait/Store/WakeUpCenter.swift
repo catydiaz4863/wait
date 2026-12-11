@@ -114,7 +114,7 @@ final class WakeUpCenter {
             // Answered from the lock screen: ask again right there.
             notify(id: "\(Self.promptPrefix)retry", title: wake.title, body: why, level: WakeUps.level(of: wake), in: 1)
         } else if case .finished = outcome, UIApplication.shared.applicationState != .active {
-            notify(id: "\(Self.promptPrefix)bye", title: wake.title, body: "You're up. Go get 'em", level: nil, in: 1)
+            notify(id: "\(Self.promptPrefix)bye", title: wake.title, body: "You're up. Go get 'em ✨", level: nil, in: 1)
         }
         return outcome
     }

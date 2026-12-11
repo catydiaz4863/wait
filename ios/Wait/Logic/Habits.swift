@@ -29,14 +29,13 @@ enum Habits {
             allCases.last { strength >= $0.from } ?? .starting
         }
 
-        /// A line icon that grows: sprout, leaf, leaves, tree, star.
-        var symbol: String {
+        var emoji: String {
             switch self {
-            case .starting: return "leaf"
-            case .building: return "leaf.fill"
-            case .gettingThere: return "camera.macro"
-            case .routine: return "tree"
-            case .habit: return "star.fill"
+            case .starting: return "🌱"
+            case .building: return "🌿"
+            case .gettingThere: return "🪴"
+            case .routine: return "🌳"
+            case .habit: return "⭐"
             }
         }
 
@@ -147,7 +146,7 @@ enum Habits {
     /// Always something kind: a win, a comparison that went up, or what's left.
     static func message(thisWeek: Int, target: Int, lastWeek: Int?, best: Int?) -> String {
         if thisWeek >= target {
-            return target >= 7 ? "Every day this week" : "Done for this week. Anything more is a bonus."
+            return target >= 7 ? "Every day this week 🌟" : "Done for this week. Anything more is a bonus."
         }
         if let best, best > 0, thisWeek > best { return "Your best week yet." }
         if let lastWeek, thisWeek > lastWeek {
