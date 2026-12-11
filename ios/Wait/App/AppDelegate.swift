@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // The notification delegate must be set before launch finishes,
         // or actions tapped while the app was closed are never delivered.
         NotificationManager.shared.configure()
+        // Buttons on the big lock-screen cards do what the notification buttons do.
+        WaitCardButtons.handler = { itemID, action in await LiveCards.handle(itemID: itemID, action: action) }
         // My places: must exist at launch so iOS can deliver "arrived at the gym"
         // even when it relaunched wait. in the background for it.
         PlaceWatcher.shared.refresh()

@@ -30,5 +30,9 @@ private struct ThemedRoot: View {
                 Chrome.apply()
             }
             .onChange(of: theme.light) { Chrome.apply() }
+            // waitplanner://debrief: "Talk about it" on the evening big card.
+            .onOpenURL { url in
+                if url.host == "debrief" { AppRouter.shared.showsDebrief = true }
+            }
     }
 }

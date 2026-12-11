@@ -253,14 +253,20 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         itemID: String,
         completion: @escaping () -> Void
     ) {
+        let note = (response as? UNTextInputNotificationResponse)?.userText
+        apply(action: response.actionIdentifier, itemID: itemID, note: note, completion: completion)
+    }
+
+    /// A button on a notification or a big card, for one item. Then re-plans notifications.
+    func apply(action: String, itemID: String, note: String? = nil, completion: (() -> Void)? = nil) {
         let store = ItemStore.shared
         store.runMaintenance()
         guard let item = store.items.first(where: { $0.id == itemID }) else {
-            completion()
+            completion?()
             return
         }
 
-        switch response.actionIdentifier {
+        switch action {
         case CheckInAction.done.rawValue:
             store.complete(item)
         case CheckInAction.tomorrow.rawValue:
@@ -268,9 +274,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         case CheckInAction.drop.rawValue:
             store.drop(item)
         case CheckInAction.note.rawValue:
-            if let text = (response as? UNTextInputNotificationResponse)?.userText {
-                store.addNote(item, text)
-            }
+            if let note { store.addNote(item, note) }
         case CheckInAction.notNow.rawValue:
             store.notNow(item)
         case CheckInAction.keep.rawValue:
@@ -293,7 +297,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
 
         NotificationScheduler.shared.reschedule(items: store.items) {
-            completion()
+            completion?()
         }
     }
 

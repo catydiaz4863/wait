@@ -1,0 +1,200 @@
+import ActivityKit
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+@main
+struct WaitLiveBundle: WidgetBundle {
+    var body: some Widget {
+        WaitCardWidget()
+    }
+}
+
+/// The big cards (see Shared/WaitCard.swift): on the lock screen, and in the Dynamic
+/// Island while the phone is unlocked.
+struct WaitCardWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: WaitCardAttributes.self) { context in
+            CardView(attributes: context.attributes, state: context.state, isStale: context.isStale)
+                .padding(16)
+                .activityBackgroundTint(Color(red: 0.12, green: 0.08, blue: 0.09).opacity(0.85))
+                .activitySystemActionForegroundColor(.white)
+                .widgetURL(CardStyle.link(for: context.attributes))
+        } dynamicIsland: { context in
+            let accent = CardStyle.accent(context.attributes)
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    CardIcon(kind: context.attributes.kind, accent: accent, size: 36)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Countdown(state: context.state, isStale: context.isStale)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.state.title).font(.headline).lineLimit(1)
+                        Text(context.state.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    CardButtons(attributes: context.attributes, accent: accent)
+                }
+            } compactLeading: {
+                Image(systemName: CardStyle.symbol(context.attributes.kind))
+                    .foregroundStyle(accent)
+            } compactTrailing: {
+                Countdown(state: context.state, isStale: context.isStale)
+                    .font(.caption.weight(.semibold))
+                    .frame(maxWidth: 52)
+            } minimal: {
+                Image(systemName: CardStyle.symbol(context.attributes.kind))
+                    .foregroundStyle(accent)
+            }
+            .widgetURL(CardStyle.link(for: context.attributes))
+            .keylineTint(accent)
+        }
+    }
+}
+
+enum CardStyle {
+    static func accent(_ attributes: WaitCardAttributes) -> Color {
+        let hex = attributes.accent
+        return Color(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255)
+    }
+
+    static func symbol(_ kind: WaitCardAttributes.Kind) -> String {
+        switch kind {
+        case .plan: return "calendar"
+        case .todo: return "checkmark.circle"
+        case .evening: return "moon.stars"
+        }
+    }
+
+    /// The evening card opens "Talk about it"; the others open the app.
+    static func link(for attributes: WaitCardAttributes) -> URL? {
+        attributes.kind == .evening ? URL(string: "waitplanner://debrief") : URL(string: "waitplanner://open")
+    }
+}
+
+struct CardIcon: View {
+    let kind: WaitCardAttributes.Kind
+    let accent: Color
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image(systemName: CardStyle.symbol(kind))
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(accent))
+    }
+}
+
+/// "6:59" ticking down to the start, then "Now". Ticks by itself: no updates needed.
+struct Countdown: View {
+    let state: WaitCardAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        if state.startsAt == 0 {
+            EmptyView()
+        } else if isStale || state.start <= Date() {
+            Text("Now")
+        } else {
+            Text(timerInterval: Date()...state.start, countsDown: true, showsHours: true)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+struct CardView: View {
+    let attributes: WaitCardAttributes
+    let state: WaitCardAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        let accent = CardStyle.accent(attributes)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                CardIcon(kind: attributes.kind, accent: accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(state.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                Countdown(state: state, isStale: isStale)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: 90, alignment: .trailing)
+            }
+            if !state.lines.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("TOMORROW")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.7))
+                    ForEach(state.lines.prefix(3), id: \.self) { line in
+                        Text(line).font(.subheadline).foregroundStyle(.white).lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.08)))
+            }
+            CardButtons(attributes: attributes, accent: accent)
+        }
+    }
+}
+
+/// On my way / Tomorrow on a plan, Done / Tomorrow on a must-do,
+/// Talk about it / Carry it all in the evening.
+struct CardButtons: View {
+    let attributes: WaitCardAttributes
+    let accent: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            switch attributes.kind {
+            case .plan:
+                button("On my way", WaitCardButtons.onMyWay, solid: true)
+                button("Tomorrow", WaitCardButtons.tomorrow)
+            case .todo:
+                button("Done ✓", WaitCardButtons.done, solid: true)
+                button("Tomorrow", WaitCardButtons.tomorrow)
+            case .evening:
+                Link(destination: URL(string: "waitplanner://debrief")!) {
+                    label("🎙 Talk about it", solid: true)
+                }
+                button("Carry it all", WaitCardButtons.carry)
+            }
+        }
+    }
+
+    private func button(_ title: String, _ action: String, solid: Bool = false) -> some View {
+        Button(intent: WaitCardButton(itemID: attributes.itemID, action: action)) {
+            label(title, solid: solid)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func label(_ title: String, solid: Bool) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background(Capsule().fill(solid ? accent : .white.opacity(0.14)))
+    }
+}

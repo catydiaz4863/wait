@@ -37,8 +37,11 @@ targets:
     platform: iOS
     sources:
       - path: Wait
+      - path: Shared
     dependencies:
       - package: GRDB
+      # The big cards on the lock screen (Live Activities).
+      - target: WaitLive
     # Pulls in Config/Backend.xcconfig (your backend, not in git) when it's there.
     configFiles:
       Debug: Config/App.xcconfig
@@ -61,6 +64,12 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # A friend's change or nudge arrives as a push that also syncs in the background.
         UIBackgroundModes: [remote-notification]
+        # Big cards on the lock screen and in the Dynamic Island (Settings → Notification style).
+        NSSupportsLiveActivities: true
+        # waitplanner://debrief from the evening big card.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.waitplanner.wait
+            CFBundleURLSchemes: [waitplanner]
         NSAlarmKitUsageDescription: "Only for wake-ups you ask for: an alarm before an important morning plan that rings even on silent."
         NSSpeechRecognitionUsageDescription: "While you hold the wait. button, your words show up as you talk. It happens on your phone."
         NSMotionUsageDescription: "During a wake-up, your steps tell wait. you're up and moving, so it checks in less often. Steps stay on your phone."
@@ -86,6 +95,30 @@ targets:
         # Icons in each theme's colors, picked in Settings (Theme.swift, AppIcon; tools/themes/icons.py).
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-MidnightBrass AppIcon-AutumnEmber AppIcon-Blueberry AppIcon-Olive AppIcon-DarkTropic AppIcon-SugarTide AppIcon-PeonyCream AppIcon-Paper AppIcon-Obsidian"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  # The big cards' look (Shared/WaitCard.swift has what's on them).
+  WaitLive:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WaitLive
+      - path: Shared
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    info:
+      path: WaitLive/Info.plist
+      properties:
+        CFBundleDisplayName: "wait."
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waitplanner.wait.live
+        PRODUCT_NAME: WaitLive
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
 
   WaitTests:
     type: bundle.unit-test
