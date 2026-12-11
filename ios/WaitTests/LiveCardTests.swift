@@ -114,4 +114,38 @@ final class LiveCardTests: XCTestCase {
         moved.startAt = at(15)
         XCTAssertNotEqual(cards([dentist], style(.loud))[0].key, cards([moved], style(.loud))[0].key)
     }
+
+    // MARK: - For the server, while the app is closed
+
+    private func upcoming(_ items: [Item], _ settings: NotificationSettings, at date: Date? = nil) -> [LiveCardPlan.Scheduled] {
+        LiveCardPlan.upcoming(items: items, settings: settings, rules: NotificationRules(), now: date ?? now,
+                              calendar: calendar)
+    }
+
+    func testServerGetsTheNextDayWithTheFirstHeadsUp() {
+        let dinner = timed("Dinner", hour: 19)           // In between: 30 min heads-up
+        var dentist = timed("Dentist", hour: 9, day: 10)  // tomorrow morning
+        dentist.reminders = ReminderChoice(nightBefore: true, minutesBefore: [60, 10])
+        let nextWeek = timed("Trip", hour: 9, day: 15)
+        let later = upcoming([dinner, dentist, nextWeek], style(.loud))
+        let items = later.filter { $0.card.attributes.kind != .evening }
+        XCTAssertEqual(items.map(\.card.state.title), ["Dinner", "Dentist"])
+        XCTAssertEqual(items.map(\.fireAt), [at(18, 30), at(8, day: 10)])
+    }
+
+    func testServerGetsTonightsCheckInInLoud() {
+        var laundry = Item(title: "Laundry")
+        laundry.timePrecision = .day
+        laundry.startAt = at(0)
+        let evening = upcoming([laundry], style(.loud)).filter { $0.card.attributes.kind == .evening }
+        XCTAssertEqual(evening.map(\.fireAt), [at(20)])
+        XCTAssertTrue(upcoming([laundry], style(.loud), at: at(21)).filter { $0.card.attributes.kind == .evening }.isEmpty,
+                      "already past: the app shows that one itself")
+        XCTAssertTrue(upcoming([laundry], style(.dynamic)).isEmpty)
+    }
+
+    func testNeverBeforeNow() {
+        let soon = timed("Call", hour: 10, minute: 10)
+        XCTAssertEqual(upcoming([soon], style(.loud)).first?.fireAt, now)
+    }
 }

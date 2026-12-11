@@ -325,6 +325,13 @@ final class Friends {
 
     private struct PushToken: Encodable { let token: String; let sandbox: Bool }
 
+    /// The next day's big cards, so the server can start them while the app is closed
+    /// (see LiveCards). False when it didn't go through.
+    func uploadCards(_ upload: LiveCards.Upload) async -> Bool {
+        guard isAvailable else { return false }
+        return (try? await send("v1/cards", encodable: upload))?.1 == 200
+    }
+
     // MARK: - Helpers
 
     /// "Date night · Sat, Dec 13 · 5:00 PM", for the invite.

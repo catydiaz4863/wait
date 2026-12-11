@@ -12,6 +12,7 @@
 //   POST /v1/places/search, /v1/places/details → Google place search (auth; see places.ts)
 //   /v1/friends…, /v1/shares… → friends, shared events and lists, nudges (auth; see friends.ts, shares.ts)
 //   POST /v1/push/token → where to send this phone push notifications (auth; see push.ts)
+//   POST /v1/cards      → the next day's big lock-screen cards (auth; see cards.ts)
 //
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
@@ -21,6 +22,7 @@ import { capture, type CaptureEnv } from "./capture";
 import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { savePushToken } from "./push";
+import { saveCards, sendDueCards } from "./cards";
 import {
   announce, answerShare, createShare, inviteToShare, nudgeNow, parseShareRows, pullShares, setScheduledNudges,
   shareStatements, type ShareRowPush,
@@ -128,6 +130,11 @@ export default {
 
     return new Response("Not found", { status: 404 });
   },
+
+  // Every minute (the cron in wrangler.jsonc): big cards whose time came.
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(sendDueCards(env).catch((error) => console.error("wait. cards cron failed", error)));
+  },
 } satisfies ExportedHandler<Env>;
 
 type Route = (request: Request, env: Env, accountId: string) => Promise<Response>;
@@ -145,6 +152,7 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/shares/nudge": (request, env, id) => nudgeNow(request, env, id),
   "POST /v1/shares/nudges": setScheduledNudges,
   "POST /v1/push/token": savePushToken,
+  "POST /v1/cards": saveCards,
 };
 
 // MARK: - Sync

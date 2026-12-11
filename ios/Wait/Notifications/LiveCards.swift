@@ -45,20 +45,7 @@ enum LiveCardPlan {
             }
             .sorted { $0.startAt! < $1.startAt! }
             .prefix(maxItemCards)
-            .map { item in
-                let start = item.startAt!
-                let time = start.formatted(date: .omitted, time: .shortened)
-                let place = item.place?.name ?? item.location
-                let subtitle = [time, place].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
-                return Card(
-                    key: "\(item.id).\(Int(start.timeIntervalSince1970))",
-                    attributes: WaitCardAttributes(
-                        itemID: item.id, kind: item.kind == .plan ? .plan : .todo, accent: accent),
-                    state: .init(title: item.title, subtitle: subtitle,
-                                 startsAt: start.timeIntervalSince1970, lines: []),
-                    staleAt: start,
-                    endAt: start.addingTimeInterval(after))
-            }
+            .map { itemCard($0, accent: accent) }
 
         if settings.level(for: .sweep) == .big,
            let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: now),
@@ -70,6 +57,66 @@ enum LiveCardPlan {
             cards.append(card)
         }
         return cards
+    }
+
+    static func itemCard(_ item: Item, accent: Int) -> Card {
+        let start = item.startAt ?? Date()
+        let time = start.formatted(date: .omitted, time: .shortened)
+        let place = item.place?.name ?? item.location
+        let subtitle = [time, place].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+        return Card(
+            key: "\(item.id).\(Int(start.timeIntervalSince1970))",
+            attributes: WaitCardAttributes(itemID: item.id, kind: item.kind == .plan ? .plan : .todo, accent: accent),
+            state: .init(title: item.title, subtitle: subtitle, startsAt: start.timeIntervalSince1970, lines: []),
+            staleAt: start,
+            endAt: start.addingTimeInterval(after))
+    }
+
+    /// A card for the server to start later, while the app is closed.
+    struct Scheduled: Equatable {
+        var card: Card
+        var fireAt: Date
+    }
+
+    static let aheadFor: TimeInterval = 24 * 3600
+    static let maxScheduled = 12
+
+    /// The next day's cards and when each shows: with the first heads-up (at least
+    /// 30 min before), and the evening check-in at its time.
+    static func upcoming(
+        items: [Item],
+        settings: NotificationSettings,
+        rules: NotificationRules,
+        now: Date,
+        answered: [String: Date] = [:],
+        accent: Int = 0,
+        calendar: Calendar = .current
+    ) -> [Scheduled] {
+        var scheduled: [Scheduled] = items
+            .filter { item in
+                guard item.status == .open || item.status == .waiting,
+                      item.timePrecision == .exact, let start = item.startAt,
+                      start > now, start <= now.addingTimeInterval(aheadFor),
+                      !KeepRemindingAnswers.isAnswered(item, in: answered) else { return false }
+                return settings.level(for: NotificationGroup.of(item)) == .big
+            }
+            .map { item in
+                let start = item.startAt!
+                let minutes = Reminders.choice(for: item, planning: rules.planning, calendar: calendar).minutesBefore
+                let lead = TimeInterval(max(minutes.max() ?? 0, 30) * 60)
+                return Scheduled(card: itemCard(item, accent: accent),
+                                 fireAt: max(start.addingTimeInterval(-lead), now))
+            }
+
+        if settings.level(for: .sweep) == .big,
+           let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: now),
+           now < sweepAt,
+           var card = evening(items: items, at: sweepAt, planning: rules.planning, accent: accent, calendar: calendar) {
+            card.staleAt = sweepAt.addingTimeInterval(eveningFor)
+            card.endAt = card.staleAt
+            scheduled.append(Scheduled(card: card, fireAt: sweepAt))
+        }
+        return Array(scheduled.sorted { $0.fireAt < $1.fireAt }.prefix(maxScheduled))
     }
 
     /// The evening check-in as a card: what got done, what's still open, tomorrow.
@@ -119,6 +166,8 @@ final class LiveCards {
         for activity in running {
             let match = wanted.first { $0.attributes.itemID == activity.attributes.itemID && $0.attributes.kind == activity.attributes.kind }
             if let match {
+                // Started by the server while I was away: it counts as shown.
+                shown[match.key] = match.endAt.timeIntervalSince1970
                 if match.state != activity.content.state {
                     Task { await activity.update(ActivityContent(state: match.state, staleDate: match.staleAt)) }
                 }
@@ -143,6 +192,72 @@ final class LiveCards {
             }
         }
         UserDefaults.standard.set(shown, forKey: shownKey)
+
+        // The rest of the next day goes to the server, which starts each card at its
+        // time while the app is closed.
+        let later = ActivityAuthorizationInfo().areActivitiesEnabled
+            ? LiveCardPlan.upcoming(
+                items: items, settings: .current(), rules: .standard, now: now,
+                answered: KeepRemindingAnswers.answered(), accent: Int(ThemeSettings.shared.light.primary))
+                .filter { shown[$0.card.key] == nil }
+            : []
+        upload(later)
+    }
+
+    // MARK: - The server's copy
+
+    struct Upload: Encodable, Equatable {
+        struct Card: Encodable, Equatable {
+            let key: String
+            let fireAt: Double
+            let staleAt: Double
+            let endAt: Double
+            let attributes: WaitCardAttributes
+            let state: WaitCardAttributes.ContentState
+        }
+        let token: String?
+        let sandbox: Bool
+        let cards: [Card]
+    }
+
+    /// Apple's address for starting cards on this phone.
+    private var startToken: String?
+    private var lastUpload: Upload?
+    private var watching = false
+
+    /// At launch: get the address and send it with the cards.
+    func watchStartToken() {
+        guard !watching else { return }
+        watching = true
+        Task {
+            for await data in Activity<WaitCardAttributes>.pushToStartTokenUpdates {
+                startToken = data.map { String(format: "%02x", $0) }.joined()
+                refresh(items: ItemStore.shared.items)
+            }
+        }
+    }
+
+    private func upload(_ scheduled: [LiveCardPlan.Scheduled]) {
+        #if DEBUG
+        let sandbox = true
+        #else
+        let sandbox = false
+        #endif
+        let upload = Upload(
+            token: startToken,
+            sandbox: sandbox,
+            cards: scheduled.map {
+                Upload.Card(key: $0.card.key, fireAt: $0.fireAt.timeIntervalSince1970,
+                            staleAt: $0.card.staleAt.timeIntervalSince1970,
+                            endAt: $0.card.endAt.timeIntervalSince1970,
+                            attributes: $0.card.attributes, state: $0.card.state)
+            })
+        // Nothing new, or nothing ever: no need to ask the server.
+        guard upload != lastUpload, startToken != nil || !upload.cards.isEmpty else { return }
+        lastUpload = upload
+        Task {
+            if !(await Friends.shared.uploadCards(upload)) { lastUpload = nil }
+        }
     }
 
     /// A button on a card was tapped: do what the notification button does, then the

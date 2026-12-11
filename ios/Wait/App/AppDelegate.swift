@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         NotificationManager.shared.configure()
         // Buttons on the big lock-screen cards do what the notification buttons do.
         WaitCardButtons.handler = { itemID, action in await LiveCards.handle(itemID: itemID, action: action) }
+        Task { @MainActor in LiveCards.shared.watchStartToken() }
         // My places: must exist at launch so iOS can deliver "arrived at the gym"
         // even when it relaunched wait. in the background for it.
         PlaceWatcher.shared.refresh()

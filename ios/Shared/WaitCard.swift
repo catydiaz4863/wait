@@ -6,7 +6,7 @@ import Foundation
 /// must-do counting down, or the evening check-in. Built into the app and the WaitLive
 /// extension. The app starts them while it's open; the server can start them by push.
 /// The server sends these fields as JSON, so keep names and types simple.
-struct WaitCardAttributes: ActivityAttributes {
+struct WaitCardAttributes: ActivityAttributes, Hashable {
     enum Kind: String, Codable, Hashable {
         case plan, todo, evening
     }
