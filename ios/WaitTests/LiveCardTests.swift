@@ -32,7 +32,8 @@ final class LiveCardTests: XCTestCase {
         var dentist = timed("Dentist", hour: 14)
         dentist.location = "Smile Dental"
         XCTAssertTrue(cards([dentist], style(.loud)).isEmpty, "10 AM: too early")
-        let shown = cards([dentist], style(.loud), at: at(13, 30))  // with the 30-min heads-up
+        XCTAssertTrue(cards([dentist], style(.loud), at: at(12, 55)).isEmpty, "not yet")
+        let shown = cards([dentist], style(.loud), at: at(13))  // an hour before
         XCTAssertEqual(shown.count, 1)
         XCTAssertEqual(shown[0].attributes.kind, .plan)
         XCTAssertEqual(shown[0].state.title, "Dentist")
@@ -54,11 +55,10 @@ final class LiveCardTests: XCTestCase {
         XCTAssertEqual(shown[0].attributes.kind, .todo)
     }
 
-    func testFromTheFirstHeadsUpUntilHalfAnHourAfter() {
+    func testFromAnHourBeforeUntilHalfAnHourAfter() {
         let later = timed("Dinner", hour: 19)
-        let soon = timed("Call", hour: 10, minute: 20)       // heads-up at 9:50
-        var early = timed("Dentist", hour: 10, minute: 50)  // my own: an hour before
-        early.reminders = ReminderChoice(nightBefore: false, minutesBefore: [60])
+        let soon = timed("Call", hour: 10, minute: 20)
+        let early = timed("Dentist", hour: 10, minute: 50)
         let started = timed("Standup", hour: 9, minute: 45)  // 15 min ago: still showing "Now"
         let over = timed("Gym", hour: 9)                     // an hour ago
         XCTAssertEqual(Set(cards([later, soon, early, started, over], style(.loud)).map(\.state.title)),
@@ -130,15 +130,14 @@ final class LiveCardTests: XCTestCase {
                               calendar: calendar)
     }
 
-    func testServerGetsTheNextDayWithTheFirstHeadsUp() {
-        let dinner = timed("Dinner", hour: 19)           // In between: 30 min heads-up
-        var dentist = timed("Dentist", hour: 9, day: 10)  // tomorrow morning
-        dentist.reminders = ReminderChoice(nightBefore: true, minutesBefore: [60, 10])
+    func testServerGetsTheNextDayAnHourBefore() {
+        let dinner = timed("Dinner", hour: 19)
+        let dentist = timed("Dentist", hour: 9, day: 10)  // tomorrow morning
         let nextWeek = timed("Trip", hour: 9, day: 15)
         let later = upcoming([dinner, dentist, nextWeek], style(.loud))
         let items = later.filter { $0.card.attributes.kind != .evening }
         XCTAssertEqual(items.map(\.card.state.title), ["Dinner", "Dentist"])
-        XCTAssertEqual(items.map(\.fireAt), [at(18, 30), at(8, day: 10)])
+        XCTAssertEqual(items.map(\.fireAt), [at(18), at(8, day: 10)])
     }
 
     func testServerGetsTonightsCheckInInLoud() {

@@ -6,8 +6,8 @@ import UserNotifications
 /// it's tested; `LiveCards` below starts and ends the real ones.
 ///
 /// A card is for anything whose row in Notification style is "Big card":
-/// - a plan or must-do with a time, from its first heads-up (at least 30 min before)
-///   until 30 min after it starts, unless I already answered it ("On my way");
+/// - a plan or must-do with a time, from 1 hour before until 30 min after it starts,
+///   unless I already answered it ("On my way");
 /// - the evening check-in, for 3 hours from its time.
 /// At most two item cards at once, soonest first, so the lock screen isn't a wall.
 enum LiveCardPlan {
@@ -22,7 +22,6 @@ enum LiveCardPlan {
         var endAt: Date
     }
 
-    static let before: TimeInterval = 8 * 3600
     static let after: TimeInterval = 30 * 60
     static let eveningFor: TimeInterval = 3 * 3600
     static let maxItemCards = 2
@@ -61,10 +60,11 @@ enum LiveCardPlan {
         return cards
     }
 
-    /// When a card shows: with the first heads-up, at least 30 min before.
+    /// When a card shows: an hour before, not all day.
+    static let showFor: TimeInterval = 60 * 60
+
     static func showAt(_ item: Item, start: Date, rules: NotificationRules, calendar: Calendar) -> Date {
-        let minutes = Reminders.choice(for: item, planning: rules.planning, calendar: calendar).minutesBefore
-        return start.addingTimeInterval(-TimeInterval(min(max(minutes.max() ?? 0, 30) * 60, Int(before))))
+        start.addingTimeInterval(-showFor)
     }
 
     static func itemCard(_ item: Item, accent: Int) -> Card {
@@ -89,8 +89,8 @@ enum LiveCardPlan {
     static let aheadFor: TimeInterval = 24 * 3600
     static let maxScheduled = 12
 
-    /// The next day's cards and when each shows: with the first heads-up (at least
-    /// 30 min before), and the evening check-in at its time.
+    /// The next day's cards and when each shows: an hour before, and the evening
+    /// check-in at its time.
     static func upcoming(
         items: [Item],
         settings: NotificationSettings,
