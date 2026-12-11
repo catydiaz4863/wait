@@ -27,7 +27,7 @@ struct WaitCardWidget: Widget {
                     CardIcon(kind: context.attributes.kind, accent: accent, size: 36)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Countdown(state: context.state, isStale: context.isStale)
+                    StartTime(state: context.state, isStale: context.isStale)
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.white)
                 }
@@ -45,9 +45,9 @@ struct WaitCardWidget: Widget {
                 Image(systemName: CardStyle.symbol(context.attributes.kind))
                     .foregroundStyle(accent)
             } compactTrailing: {
-                Countdown(state: context.state, isStale: context.isStale)
+                StartTime(state: context.state, isStale: context.isStale)
                     .font(.caption.weight(.semibold))
-                    .frame(maxWidth: 52)
+                    .frame(maxWidth: 64)
             } minimal: {
                 Image(systemName: CardStyle.symbol(context.attributes.kind))
                     .foregroundStyle(accent)
@@ -95,8 +95,8 @@ struct CardIcon: View {
     }
 }
 
-/// "6:59" ticking down to the start, then "Now". Ticks by itself: no updates needed.
-struct Countdown: View {
+/// When it starts ("7:00 PM"), and "Now" once it has. Stays still: no countdown.
+struct StartTime: View {
     let state: WaitCardAttributes.ContentState
     let isStale: Bool
 
@@ -106,8 +106,7 @@ struct Countdown: View {
         } else if isStale || state.start <= Date() {
             Text("Now")
         } else {
-            Text(timerInterval: Date()...state.start, countsDown: true, showsHours: true)
-                .monospacedDigit()
+            Text(state.start, style: .time)
                 .multilineTextAlignment(.trailing)
         }
     }
@@ -134,10 +133,11 @@ struct CardView: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 4)
-                Countdown(state: state, isStale: isStale)
-                    .font(.title2.weight(.bold))
+                StartTime(state: state, isStale: isStale)
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
-                    .frame(maxWidth: 90, alignment: .trailing)
+                    .lineLimit(1)
+                    .fixedSize()
             }
             if !state.lines.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {

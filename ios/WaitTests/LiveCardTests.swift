@@ -35,7 +35,7 @@ final class LiveCardTests: XCTestCase {
         XCTAssertEqual(shown.count, 1)
         XCTAssertEqual(shown[0].attributes.kind, .plan)
         XCTAssertEqual(shown[0].state.title, "Dentist")
-        XCTAssertTrue(shown[0].state.subtitle.hasSuffix("· Smile Dental"))
+        XCTAssertEqual(shown[0].state.subtitle, "Smile Dental")
         XCTAssertEqual(shown[0].state.start, at(14))
         XCTAssertEqual(shown[0].endAt, at(14, 30))
     }

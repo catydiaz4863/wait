@@ -61,9 +61,9 @@ enum LiveCardPlan {
 
     static func itemCard(_ item: Item, accent: Int) -> Card {
         let start = item.startAt ?? Date()
-        let time = start.formatted(date: .omitted, time: .shortened)
-        let place = item.place?.name ?? item.location
-        let subtitle = [time, place].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+        // The time is on the right of the card, so this is where (or what kind of thing).
+        let place = (item.place?.name ?? item.location).flatMap { $0.isEmpty ? nil : $0 }
+        let subtitle = place ?? (item.kind == .plan ? "Plan" : "Must-do")
         return Card(
             key: "\(item.id).\(Int(start.timeIntervalSince1970))",
             attributes: WaitCardAttributes(itemID: item.id, kind: item.kind == .plan ? .plan : .todo, accent: accent),
