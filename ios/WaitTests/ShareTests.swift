@@ -172,6 +172,30 @@ final class FriendMatchingTests: XCTestCase {
         XCTAssertEqual(Friends.matching("ruiz", in: friends).map(\.id), ["a"])
     }
 
+    func testNameInAPlanFindsTheFriend() {
+        XCTAssertEqual(Friends.friend(named: "Angel", in: friends)?.id, "a")
+        XCTAssertEqual(Friends.friend(named: "angel ruiz", in: friends)?.id, "a")
+        XCTAssertEqual(Friends.friend(named: " sam ", in: friends)?.id, "b")
+        XCTAssertNil(Friends.friend(named: "An", in: friends))
+        XCTAssertNil(Friends.friend(named: "Maya", in: friends))
+    }
+
+    func testTwoFriendsWithTheSameNameInviteNobody() {
+        let two = friends + [Friends.Friend(id: "d", name: "Angel Diaz")]
+        XCTAssertNil(Friends.friend(named: "Angel", in: two))
+        XCTAssertEqual(Friends.friend(named: "Angel Diaz", in: two)?.id, "d")
+    }
+
+    func testOnlyOpenDatedOneOffsCanBeShared() {
+        var item = Item(title: "Movie night")
+        XCTAssertFalse(Friends.canShare(item))
+        item.startAt = Date()
+        item.timePrecision = .exact
+        XCTAssertTrue(Friends.canShare(item))
+        item.repeatRule = RepeatRule(unit: .week)
+        XCTAssertFalse(Friends.canShare(item))
+    }
+
     func testNamelessFriendIsFoundAsAFriend() {
         XCTAssertEqual(Friends.matching("friend", in: friends).map(\.id), ["c"])
         XCTAssertTrue(Friends.matching("  ", in: friends).isEmpty)

@@ -557,6 +557,10 @@ struct ReplyBubble: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(undone)
+                    // "with Angel" and Angel is my friend: invite him to it.
+                    if !undone, row.change?.kind != .completed, row.change?.kind != .dropped {
+                        ChatFriendInvites(item: current(row.item))
+                    }
                 }
             }
         }

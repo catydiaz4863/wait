@@ -157,6 +157,32 @@ final class Friends {
         }
     }
 
+    /// The friend a name in a plan means ("Angel" or "angel ruiz" for Ángel Ruiz): the
+    /// whole name or its first word, accents and case aside. Nil when none or more than
+    /// one friend fits, so a namesake is never invited by mistake.
+    func friend(named name: String) -> Friend? { Self.friend(named: name, in: friends) }
+
+    nonisolated static func friend(named name: String, in friends: [Friend]) -> Friend? {
+        func fold(_ string: String) -> String {
+            string.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let typed = fold(name)
+        guard !typed.isEmpty else { return nil }
+        let fits = friends.filter { friend in
+            guard let full = friend.name.map(fold), !full.isEmpty else { return false }
+            return full == typed || full.split(separator: " ").first.map(String.init) == typed
+        }
+        return fits.count == 1 ? fits[0] : nil
+    }
+
+    /// What can be shared: a dated plan or to-do of my own, not a repeating one, a work
+    /// session or something with a deadline, and still open.
+    nonisolated static func canShare(_ item: Item) -> Bool {
+        item.timePrecision != .none && item.repeatRule == nil && item.sessionFor == nil
+            && item.dueAt == nil && item.status == .open
+    }
+
     // MARK: - Sharing
 
     private struct ShareRequest: Encodable {

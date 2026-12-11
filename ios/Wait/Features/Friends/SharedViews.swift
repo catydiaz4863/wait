@@ -15,8 +15,7 @@ struct SharedEventBlock: View {
 
     /// A dated plan or to-do of my own, not a repeating one or a work session.
     private var canShare: Bool {
-        friends.isAvailable && item.timePrecision != .none && item.repeatRule == nil && item.sessionFor == nil
-            && item.dueAt == nil && item.status == .open
+        friends.isAvailable && Friends.canShare(item)
     }
 
     private var isUpcoming: Bool {
@@ -331,6 +330,84 @@ struct InvitesSection: View {
         }
         .buttonStyle(.borderless)
         .disabled(busy == share.id)
+    }
+}
+
+/// Under a plan the chat added "with Angel": when Angel is my friend, one tap invites
+/// him, so it's the same plan on his phone instead of just his name on mine.
+struct ChatFriendInvites: View {
+    let item: Item
+
+    @State private var friends = Friends.shared
+    @State private var busy: String?
+    @State private var invited: [Friends.Friend] = []
+    @State private var problem: String?
+
+    private var candidates: [Friends.Friend] {
+        guard friends.isAvailable, Friends.canShare(item) else { return [] }
+        let taken = Set((ItemStore.shared.share(for: item.id)?.members.map(\.id) ?? []) + invited.map(\.id))
+        var seen = Set<String>()
+        return (item.people ?? []).compactMap { friends.friend(named: $0) }
+            .filter { !taken.contains($0.id) && seen.insert($0.id).inserted }
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(candidates) { friend in
+                HStack(spacing: 10) {
+                    Avatar(name: friend.displayName, id: friend.id, size: 28)
+                    Text("\(friend.displayName) is your friend")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.text)
+                    Spacer(minLength: 4)
+                    Button {
+                        invite(friend)
+                    } label: {
+                        Text("Invite")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(busy != nil)
+                }
+            }
+            ForEach(invited) { friend in
+                HStack(spacing: 10) {
+                    Avatar(name: friend.displayName, id: friend.id, size: 28)
+                    Text("Invited \(friend.displayName). It shows up on their phone.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                    Spacer(minLength: 4)
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.primary)
+                }
+            }
+            if let problem {
+                Text(problem)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.error)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func invite(_ friend: Friends.Friend) {
+        busy = friend.id
+        problem = nil
+        Task {
+            do {
+                try await friends.share(ItemStore.shared.items.first { $0.id == item.id } ?? item, with: [friend.id])
+                invited.append(friend)
+                Haptics.success()
+            } catch {
+                problem = error.localizedDescription
+            }
+            busy = nil
+        }
     }
 }
 

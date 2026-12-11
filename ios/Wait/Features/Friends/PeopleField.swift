@@ -27,8 +27,19 @@ struct PeopleField: View {
         return Array(found.filter { !taken.contains($0.id) }.prefix(4))
     }
 
+    /// Names that aren't a friend already on it (the chat may have added "Angel" as a
+    /// name before he was invited).
+    private var plainNames: [String] {
+        let onIt = Set((members.map(\.displayName) + invitees.map(\.displayName))
+            .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) })
+        return names.filter { name in
+            let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            return !onIt.contains(folded) && !onIt.contains { $0.split(separator: " ").first.map(String.init) == folded }
+        }
+    }
+
     var body: some View {
-        if !members.isEmpty || !invitees.isEmpty || !names.isEmpty {
+        if !members.isEmpty || !invitees.isEmpty || !plainNames.isEmpty {
             FlowLayout(spacing: 6) {
                 ForEach(members) { member in
                     chip(member.displayName, id: member.id, note: member.isInvited ? "invited" : nil, remove: nil)
@@ -38,7 +49,7 @@ struct PeopleField: View {
                         invitees.removeAll { $0.id == friend.id }
                     }
                 }
-                ForEach(names, id: \.self) { name in
+                ForEach(plainNames, id: \.self) { name in
                     chip(name, id: nil, note: nil) { names.removeAll { $0 == name } }
                 }
             }
