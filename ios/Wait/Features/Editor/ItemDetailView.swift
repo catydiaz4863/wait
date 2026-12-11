@@ -25,6 +25,7 @@ struct ItemDetailView: View {
                     header
                     infoCard
                     WakeUpRow(item: item)
+                    SharedEventBlock(item: item)
                     sessionsBlock
                     noteBlock
                 }

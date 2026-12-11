@@ -306,9 +306,13 @@ struct ItemEditorView: View {
 
                 if case .edit(let item) = target {
                     Section {
-                        Button("Delete", role: .destructive) {
+                        Button(store.isShared(item.id) ? "Cancel it for everyone" : "Delete", role: .destructive) {
                             store.delete(item)
                             dismiss()
+                        }
+                    } footer: {
+                        if store.isShared(item.id) {
+                            Text("It's shared: everyone on it sees it cancelled. To just leave it, use “I can't make it anymore” in its details.")
                         }
                     }
                 }

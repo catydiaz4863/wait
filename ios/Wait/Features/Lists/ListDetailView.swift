@@ -18,6 +18,7 @@ struct ListDetailView: View {
     @State private var discovering = false
     @State private var search = PlaceSearch.shared
     @State private var editingStores = false
+    @State private var sharing = false
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
 
     var body: some View {
@@ -134,6 +135,16 @@ struct ListDetailView: View {
                     .accessibilityLabel("Find new places nearby")
                 }
             }
+            if Friends.shared.isAvailable {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        sharing = true
+                    } label: {
+                        Image(systemName: store.isShared(list.id) ? "person.2.fill" : "person.badge.plus")
+                    }
+                    .accessibilityLabel(store.isShared(list.id) ? "Shared with friends" : "Share with a friend")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -168,6 +179,14 @@ struct ListDetailView: View {
                 store.delete(list)
                 dismiss()
             }
+        } message: {
+            if store.isShared(list.id) {
+                Text("It's shared: this deletes it for everyone on it.")
+            }
+        }
+        .sheet(isPresented: $sharing) {
+            ListShareSheet(list: list)
+                .environment(store)
         }
         .task(id: listId) {
             // Places picked before wait. knew kinds (café, bar…) get theirs.

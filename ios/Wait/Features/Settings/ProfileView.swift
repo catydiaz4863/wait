@@ -73,6 +73,22 @@ struct ProfileView: View {
                     }
                 }
 
+                if account.isRequired {
+                    Section {
+                        NavigationLink {
+                            FriendsView()
+                        } label: {
+                            LabeledContent {
+                                Text(Friends.shared.friends.isEmpty ? "" : "\(Friends.shared.friends.count)")
+                            } label: {
+                                Label("Friends", systemImage: "person.2")
+                            }
+                        }
+                    } footer: {
+                        Text("Share a plan or a list with someone, one at a time. Nothing else is shared.")
+                    }
+                }
+
                 Section("Places & wake-ups") {
                     NavigationLink {
                         LocationSettingsView()

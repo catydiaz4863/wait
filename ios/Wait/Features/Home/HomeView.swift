@@ -55,6 +55,9 @@ struct HomeView: View {
             List {
                 header(agenda)
 
+                // A friend asked me to something: answer right here.
+                InvitesSection()
+
                 // At night, talking the day through comes first.
                 if Debrief.offers(now: now, handled: debriefDay) {
                     debriefSection

@@ -43,6 +43,12 @@ struct ScheduleRowView: View {
                 .font(.body.weight(.semibold))
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // Shared: a small face for whoever else is on it.
+            if let share = ItemStore.shared.share(for: item.id), share.isGoing,
+               let other = share.others.first(where: { !$0.hasDeclined }) {
+                Avatar(name: other.displayName, id: other.id, size: 24)
+                    .accessibilityLabel("With \(other.displayName)")
+            }
             if waitsForAnswer, let onDone {
                 Button(action: onDone) {
                     Image(systemName: "checkmark")

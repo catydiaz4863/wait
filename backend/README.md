@@ -145,6 +145,32 @@ WAIT_URL=https://wait-backend.<you>.workers.dev WAIT_TOKEN=<your token> node eva
 
 It prints each engine's transcript side by side (and how many words each got wrong, if there's a `.txt`). To switch the server's default engine, set the Worker variable `VOICE_ENGINE` to `nova`.
 
+## Friends and push notifications
+
+Friends add each other with a friend code (no phone numbers or contacts). Being
+friends shares nothing; one plan or list is shared at a time (`src/friends.ts`,
+`src/shares.ts`, migration `0006_friends.sql`).
+
+Invites, changes ("Date night moved") and nudges arrive as push notifications once
+Apple's push key is set. Without it everything still works; the other phone just
+sees it the next time it opens.
+
+1. developer.apple.com → Certificates, Identifiers & Profiles → **Keys** → **+**.
+   Name it "wait. push", tick **Apple Push Notifications service (APNs)**, Continue,
+   Register, then **Download** the `.p8` file (you can only download it once) and note
+   the **Key ID**. Your **Team ID** is at the top right of the page.
+2. Set the three secrets (each command asks you to paste the value; never put them in
+   the repo or a chat):
+
+   ```
+   npx wrangler secret put APNS_KEY_ID
+   npx wrangler secret put APNS_TEAM_ID
+   npx wrangler secret put APNS_KEY < ~/Downloads/AuthKey_XXXXXXXXXX.p8
+   ```
+
+Builds run from Xcode get pushes through Apple's test servers, TestFlight through the
+real ones; the phone says which when it registers.
+
 ## Local testing
 
 ```bash

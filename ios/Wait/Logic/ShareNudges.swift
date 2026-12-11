@@ -3,9 +3,16 @@ import Foundation
 /// Scheduled nudges a friend set for me ("1 day before" a shared plan). The friend's
 /// phone can't ring mine later, so this phone sets them as its own reminders.
 enum ShareNudges {
+    struct Choice: Identifiable {
+        let minutes: Int
+        let label: String
+        var id: Int { minutes }
+    }
+
     /// The choices offered when setting one: 1 week, 1 day, 2 hours before.
-    static let choices: [(minutes: Int, label: String)] = [
-        (10_080, "1 week before"), (1_440, "1 day before"), (120, "2 hours before"),
+    static let choices: [Choice] = [
+        Choice(minutes: 10_080, label: "1 week before"), Choice(minutes: 1_440, label: "1 day before"),
+        Choice(minutes: 120, label: "2 hours before"),
     ]
 
     static func label(_ minutes: Int) -> String {

@@ -132,7 +132,8 @@ final class Friends {
         }
         let entries = store.entries.filter { $0.listId == list.id }
         let request = ShareRequest(
-            kind: "list", id: list.id, rows: [.list(list)] + entries.prefix(400).map { .entry($0) },
+            kind: "list", id: list.id,
+            rows: [SyncWire.SharePush.list(list)] + entries.prefix(400).map { SyncWire.SharePush.entry($0) },
             invite: friendIds, summary: "A list: \(list.name)")
         try await create(request, share: Share(
             id: list.id, kind: .list, createdBy: "", myStatus: "going", members: [], nudgesForMe: [], myNudges: [],

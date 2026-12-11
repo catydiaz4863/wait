@@ -177,7 +177,7 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
 
 25. ✅ **Today stays today; missed things don't nag.** Something whose day passed and that I never said happened never piles into Today. The day after, Home shows one folded line, "You may have missed 2 things" (✓ it happened, Today to do it today, swipe or Let it go), and the evening debrief lists them under "From before". Musts show for 3 days, everything else only the day after; then they're let go quietly: still not done, still on their day in the calendar, no notifications or asks. A repeating must (rent) moves on to the next one once it's let go. On Home, today's rows are just the time and the name; one whose time passed shows a small ✓ until I answer.
 
-26. **Friends: shared events, shared lists, nudges.** People who use wait. can add each other as friends (e.g. me and Angel).
+26. ✅ **Friends: shared events, shared lists, nudges.** People who use wait. can add each other as friends (e.g. me and Angel).
    - **Adding a friend: a friend code.** Each person has a short code to share; no phone numbers or contacts are stored.
    - **Private by default.** Being friends shows nothing: not my schedule, events, lists, habits or anything else. Only what I share with someone, one thing at a time, shows up for them.
    - **Shared events, like a Google Calendar invite.** I add Angel to an event ("date night") and it shows on his calendar too. It's one event, not a copy: if either of us changes it (5 PM → 6 PM, or a new day), the other sees the change.
