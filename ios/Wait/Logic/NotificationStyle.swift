@@ -27,8 +27,8 @@ enum NotificationStyle: String, Codable, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .demure: return "Plain notifications, nothing stays. For people who hate pings."
-        case .dynamic: return "Must-dos stand out. The rest stays small."
-        case .loud: return "Plans, must-dos and the evening check-in all stand out."
+        case .dynamic: return "Must-dos get a big countdown card on your lock screen. The rest stays small."
+        case .loud: return "Plans, must-dos and the evening check-in get big cards on your lock screen."
         }
     }
 

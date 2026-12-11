@@ -171,6 +171,17 @@ sees it the next time it opens.
 Builds run from Xcode get pushes through Apple's test servers, TestFlight through the
 real ones; the phone says which when it registers.
 
+### Big cards while the app is closed
+
+The big lock-screen cards (Live Activities) start from the app while it's open. To
+start them while it's closed, the server checks every minute for cards whose time
+came (src/cards.ts). Add this to your `wrangler.jsonc`, next to `"observability"`,
+then `npm run deploy`:
+
+```jsonc
+"triggers": { "crons": ["* * * * *"] },
+```
+
 ## Local testing
 
 ```bash
