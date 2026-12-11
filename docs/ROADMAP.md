@@ -189,6 +189,14 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
      - **Right-now nudges:** at most 3 for the whole life of the event, so no one gets spammed. The scheduled nudges don't count toward the 3.
      - Nudges should stay very limited, never annoying.
 
+27. **Bring in my Google or Apple calendar.** Someone switching from another planner shouldn't have to retype everything.
+   - Use the iPhone's own calendar access (Apple's EventKit). It already includes Google, Outlook and iCloud calendars if they're added in iPhone Settings → Calendar → Accounts, so there's no Google sign-in and no server work. The events are read on the phone and saved like any other item.
+   - Ask for calendar access only when the person taps "Bring in my calendar" (in setup and in You), never before.
+   - The person picks which calendars to bring in (e.g. Personal yes, the shared family calendar no), and sees how many events will come in before they're added.
+   - Bring in upcoming events (e.g. from today on), not years of old ones. Skip anything already brought in, so running it twice doesn't make doubles.
+   - Repeating events stay repeating; all-day events become day items.
+   - Later: keep watching the calendar so new events there show up in wait. too (one-way), and the "add to Google Calendar" export below.
+
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
 - Share extension (share a screenshot straight to wait.)
