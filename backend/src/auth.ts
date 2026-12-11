@@ -156,6 +156,16 @@ export async function deleteAccount(caller: Caller, env: AuthEnv): Promise<Respo
     env.DB.prepare("DELETE FROM record WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account_spend WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM place_use WHERE account_id = ?1").bind(id),
+    // Friends and sharing: off everything shared; what others still share stays theirs.
+    env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 OR friend_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM friend_try WHERE account_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM share_nudge WHERE from_id = ?1 OR to_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM share_member WHERE account_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM share_row WHERE group_id NOT IN (SELECT group_id FROM share_member WHERE status = 'going')").bind(),
+    env.DB.prepare("DELETE FROM share_member WHERE group_id NOT IN (SELECT group_id FROM share_member WHERE status = 'going')").bind(),
+    env.DB.prepare("DELETE FROM share_nudge WHERE group_id NOT IN (SELECT id FROM share_group WHERE id IN (SELECT group_id FROM share_member))").bind(),
+    env.DB.prepare("DELETE FROM share_group WHERE id NOT IN (SELECT group_id FROM share_member)").bind(),
+    env.DB.prepare("DELETE FROM push_token WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account_session WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account WHERE id = ?1").bind(id),
   ]);

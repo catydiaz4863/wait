@@ -1,0 +1,151 @@
+// Friends. People add each other with a friend code; no phone numbers or contacts.
+// Being friends shares nothing by itself: see shares.ts.
+//
+//   GET  /v1/friends          → {me: {name, code}, friends: [{id, name}]}   (auth)
+//   POST /v1/friends/name     {name} → the name friends see                 (auth)
+//   POST /v1/friends/add      {code} → {friend: {id, name}}                 (auth)
+//   POST /v1/friends/remove   {id}                                          (auth)
+
+import type { PushEnv } from "./push";
+
+export interface FriendsEnv extends PushEnv {
+  DB: D1Database;
+}
+
+/** No 0/O, 1/I/L: easy to read out loud and type. */
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CODE_LENGTH = 6;
+/** Codes one account can try per day, so codes can't be guessed. */
+export const DAILY_TRIES = 15;
+const MAX_FRIENDS = 200;
+
+export function makeCode(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  // 31 letters: reject bytes past the last full multiple so every letter is equally likely.
+  const out: string[] = [];
+  while (out.length < CODE_LENGTH) {
+    for (const byte of random(CODE_LENGTH * 2)) {
+      if (byte < 248 && out.length < CODE_LENGTH) out.push(ALPHABET[byte % ALPHABET.length]);
+    }
+  }
+  return out.join("");
+}
+
+/** "k7m-4qx", "K7M 4QX" → "K7M4QX"; nil if it can't be a code. */
+export function normalizeCode(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const code = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length !== CODE_LENGTH) return null;
+  return [...code].every((char) => ALPHABET.includes(char)) ? code : null;
+}
+
+/** Shown as "K7M-4QX". */
+export function displayCode(code: string): string {
+  return `${code.slice(0, 3)}-${code.slice(3)}`;
+}
+
+export function cleanName(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const name = text.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
+  return name.length >= 1 && name.length <= 30 ? name : null;
+}
+
+export async function friendsOf(env: FriendsEnv, accountId: string): Promise<{ id: string; name: string | null }[]> {
+  const rows = await env.DB.prepare(
+    `SELECT a.id, a.name FROM friend f JOIN account a ON a.id = f.friend_id
+     WHERE f.account_id = ?1 ORDER BY f.created_at`,
+  ).bind(accountId).all<{ id: string; name: string | null }>();
+  return rows.results;
+}
+
+export async function areFriends(env: FriendsEnv, a: string, b: string): Promise<boolean> {
+  const row = await env.DB.prepare("SELECT 1 AS yes FROM friend WHERE account_id = ?1 AND friend_id = ?2")
+    .bind(a, b).first<number>("yes");
+  return row !== null;
+}
+
+export async function nameOf(env: FriendsEnv, accountId: string): Promise<string> {
+  const name = await env.DB.prepare("SELECT name FROM account WHERE id = ?1").bind(accountId).first<string | null>("name");
+  return name ?? "A friend";
+}
+
+// MARK: - Routes
+
+export async function listFriends(env: FriendsEnv, accountId: string): Promise<Response> {
+  const me = await env.DB.prepare("SELECT name, friend_code FROM account WHERE id = ?1")
+    .bind(accountId).first<{ name: string | null; friend_code: string | null }>();
+  if (!me) return Response.json({ error: "no_account" }, { status: 400 });
+  let code = me.friend_code;
+  for (let attempt = 0; !code && attempt < 5; attempt++) {
+    const fresh = makeCode();
+    // Another account could have it already: the unique index says no, and we try another.
+    const result = await env.DB.prepare(
+      "UPDATE account SET friend_code = ?1 WHERE id = ?2 AND friend_code IS NULL AND NOT EXISTS (SELECT 1 FROM account WHERE friend_code = ?1)",
+    ).bind(fresh, accountId).run();
+    if ((result.meta?.changes ?? 0) > 0) code = fresh;
+  }
+  if (!code) return Response.json({ error: "server_error" }, { status: 500 });
+  return Response.json({
+    me: { name: me.name, code: displayCode(code) },
+    friends: await friendsOf(env, accountId),
+  });
+}
+
+export async function setName(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
+  const name = cleanName(((await readJson(request)) as { name?: unknown })?.name);
+  if (!name) return Response.json({ error: "bad_request" }, { status: 400 });
+  await env.DB.prepare("UPDATE account SET name = ?1 WHERE id = ?2").bind(name, accountId).run();
+  return Response.json({ ok: true, name });
+}
+
+export async function addFriend(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
+  const code = normalizeCode(((await readJson(request)) as { code?: unknown })?.code);
+  if (!code) return Response.json({ error: "not_found" }, { status: 404 });
+
+  // Count the try first, so wrong guesses are limited too. Only today's row is kept.
+  const day = now.toISOString().slice(0, 10);
+  const tries = await env.DB.prepare("SELECT tries FROM friend_try WHERE account_id = ?1 AND day = ?2")
+    .bind(accountId, day).first<number>("tries");
+  if ((tries ?? 0) >= DAILY_TRIES) return Response.json({ error: "too_many" }, { status: 429 });
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM friend_try WHERE account_id = ?1 AND day <> ?2").bind(accountId, day),
+    env.DB.prepare(
+      `INSERT INTO friend_try (account_id, day, tries) VALUES (?1, ?2, 1)
+       ON CONFLICT (account_id, day) DO UPDATE SET tries = tries + 1`,
+    ).bind(accountId, day),
+  ]);
+
+  const other = await env.DB.prepare("SELECT id, name FROM account WHERE friend_code = ?1")
+    .bind(code).first<{ id: string; name: string | null }>();
+  if (!other) return Response.json({ error: "not_found" }, { status: 404 });
+  if (other.id === accountId) return Response.json({ error: "own_code" }, { status: 400 });
+  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM friend WHERE account_id = ?1").bind(accountId).first<number>("n");
+  if ((count ?? 0) >= MAX_FRIENDS) return Response.json({ error: "too_many_friends" }, { status: 400 });
+
+  const at = now.toISOString();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO friend (account_id, friend_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING")
+      .bind(accountId, other.id, at),
+    env.DB.prepare("INSERT INTO friend (account_id, friend_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING")
+      .bind(other.id, accountId, at),
+  ]);
+  return Response.json({ friend: { id: other.id, name: other.name } });
+}
+
+/** Unfriends both ways. Things already shared stay shared; nothing new can be. */
+export async function removeFriend(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
+  const id = ((await readJson(request)) as { id?: unknown })?.id;
+  if (typeof id !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(accountId, id),
+    env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(id, accountId),
+  ]);
+  return Response.json({ ok: true });
+}
+
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}

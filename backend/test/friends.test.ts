@@ -1,0 +1,270 @@
+// Friends and sharing, end to end against real SQL (test/d1.ts): friend codes,
+// sharing one event, both editing it, saying no and re-inviting, nudges, pushes.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "../src/index";
+import { sha256Hex } from "../src/auth";
+import { cleanMinutes, NUDGES_NOW } from "../src/shares";
+import { displayCode, makeCode, normalizeCode } from "../src/friends";
+import { apnsPayload } from "../src/push";
+import { makeD1 } from "./d1";
+
+let env: Env;
+let pushes: { host: string; token: string; body: any }[];
+
+async function pem(): Promise<string> {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"])) as CryptoKeyPair;
+  const der = new Uint8Array((await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer);
+  let binary = "";
+  for (const byte of der) binary += String.fromCharCode(byte);
+  return `-----BEGIN PRIVATE KEY-----\n${btoa(binary)}\n-----END PRIVATE KEY-----`;
+}
+
+async function account(id: string, name: string | null): Promise<string> {
+  await env.DB.prepare("INSERT INTO account (id, apple_sub, created_at, name) VALUES (?1, ?2, ?3, ?4)")
+    .bind(id, `sub-${id}`, new Date().toISOString(), name).run();
+  const token = `token-${id}`;
+  await env.DB.prepare("INSERT INTO account_session (token_hash, account_id, created_at) VALUES (?1, ?2, ?3)")
+    .bind(await sha256Hex(token), id, new Date().toISOString()).run();
+  // Each has a phone that gets pushes.
+  await call(id, "POST", "/v1/push/token", { token: id.padEnd(64, "0").replace(/[^0-9a-f]/g, "a"), sandbox: false });
+  return id;
+}
+
+async function call(who: string, method: string, path: string, body?: unknown) {
+  const response = await worker.fetch(new Request(`https://wait.test${path}`, {
+    method,
+    headers: { Authorization: `Bearer token-${who}`, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), env);
+  return { status: response.status, body: (await response.json()) as any };
+}
+
+const sync = (who: string, since: number, shares: unknown[] = []) =>
+  call(who, "POST", "/v1/sync", { since, items: [], events: [], records: [], shares });
+
+const event = (overrides: Record<string, unknown> = {}) => ({
+  kind: "event", id: "date-night", groupId: "date-night", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null,
+  data: { id: "date-night", title: "Date night", timePrecision: "exact", startAt: "2026-12-12T23:00:00.000Z", ...overrides },
+});
+
+const tokenOf = (id: string) => id.padEnd(64, "0").replace(/[^0-9a-f]/g, "a");
+const pushedTo = (id: string) => pushes.filter((p) => p.token === tokenOf(id)).map((p) => p.body.aps.alert);
+
+beforeEach(async () => {
+  env = { DB: makeD1(), APNS_KEY: await pem(), APNS_KEY_ID: "KEY1234567", APNS_TEAM_ID: "TEAM123456" } as Env;
+  pushes = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const { host, pathname } = new URL(url);
+    pushes.push({ host, token: pathname.split("/").pop()!, body: JSON.parse(String(init.body)) });
+    expect(String((init.headers as Record<string, string>).authorization)).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
+    return new Response(null, { status: 200 });
+  });
+  await account("cat", "Cat");
+  await account("angel", "Angel");
+  await account("stranger", "Stranger");
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+async function befriend(a: string, b: string) {
+  const code = (await call(b, "GET", "/v1/friends")).body.me.code;
+  return call(a, "POST", "/v1/friends/add", { code: code.toLowerCase().replace("-", " ") });
+}
+
+describe("friend codes", () => {
+  it("are 6 easy letters, shown as ABC-DEF, and typed any way", () => {
+    const code = makeCode();
+    expect(code).toMatch(/^[A-HJKMNP-Z2-9]{6}$/);
+    expect(displayCode("K7M4QX")).toBe("K7M-4QX");
+    expect(normalizeCode(" k7m-4qx ")).toBe("K7M4QX");
+    expect(normalizeCode("K7M4Q0")).toBeNull(); // 0 is never in a code
+    expect(normalizeCode("K7M")).toBeNull();
+  });
+
+  it("adds both ways and shares nothing else", async () => {
+    const added = await befriend("cat", "angel");
+    expect(added.body.friend).toEqual({ id: "angel", name: "Angel" });
+    expect((await call("angel", "GET", "/v1/friends")).body.friends).toEqual([{ id: "cat", name: "Cat" }]);
+    // Cat's own plans never reach Angel.
+    await call("cat", "POST", "/v1/sync", {
+      since: 0, items: [{ id: "therapy", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, item: { id: "therapy" } }],
+      events: [], records: [],
+    });
+    const pulled = (await sync("angel", 0)).body;
+    expect(pulled.items).toEqual([]);
+    expect(pulled.shares).toEqual({ groups: [], rows: [] });
+  });
+
+  it("can't be guessed: wrong codes count, and stop after the daily limit", async () => {
+    expect((await call("cat", "POST", "/v1/friends/add", { code: "AAAAAA" })).status).toBe(404);
+    expect((await call("cat", "POST", "/v1/friends/add", { code: (await call("cat", "GET", "/v1/friends")).body.me.code })).status).toBe(400);
+    for (let i = 0; i < 13; i++) await call("cat", "POST", "/v1/friends/add", { code: "AAAAAA" });
+    expect((await befriend("cat", "angel")).status).toBe(429);
+  });
+
+  it("keeps a name to 30 plain characters", async () => {
+    expect((await call("cat", "POST", "/v1/friends/name", { name: "  Cat\n D " })).body.name).toBe("Cat D");
+    expect((await call("cat", "POST", "/v1/friends/name", { name: "x".repeat(31) })).status).toBe(400);
+  });
+});
+
+describe("a shared event", () => {
+  beforeEach(async () => {
+    await befriend("cat", "angel");
+  });
+
+  it("is one event: invite, going, either edits, both see it", async () => {
+    const shared = await call("cat", "POST", "/v1/shares", {
+      kind: "event", id: "date-night", rows: [event()], invite: ["angel"], summary: "Date night · Sat 5 PM",
+    });
+    expect(shared.body).toEqual({ ok: true, invited: ["angel"] });
+    expect(pushedTo("angel")).toEqual([{ title: "Cat invited you", body: "Date night · Sat 5 PM" }]);
+
+    // Angel sees the invite: the event, and who's on it.
+    let pull = (await sync("angel", 0)).body;
+    expect(pull.shares.groups[0]).toMatchObject({
+      id: "date-night", kind: "event", myStatus: "invited", cancelled: false,
+      members: [{ id: "cat", name: "Cat", status: "going", me: false }, { id: "angel", name: "Angel", status: "invited", me: true }],
+    });
+    expect(pull.shares.rows.map((r: any) => r.data.title)).toEqual(["Date night"]);
+    // Not going yet: can't change it.
+    await sync("angel", pull.cursor, [event({ title: "Hacked" }) as any].map((r) => ({ ...r, updatedAt: "2026-12-11T11:00:00.000Z" })));
+
+    expect((await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: true })).status).toBe(200);
+    expect(pushedTo("cat")).toEqual([{ title: "Angel is in ✓", body: "Date night" }]);
+
+    // Angel moves it to 6; Cat sees the change and gets told.
+    const moved = { ...event({ startAt: "2026-12-13T00:00:00.000Z" }), updatedAt: "2026-12-11T12:00:00.000Z", announce: "Now Sat 6:00 PM (was 5:00 PM)" };
+    await sync("angel", pull.cursor, [moved]);
+    expect(pushedTo("cat")[1]).toEqual({ title: "Date night changed", body: "Now Sat 6:00 PM (was 5:00 PM) · by Angel" });
+    pull = (await sync("cat", 0)).body;
+    expect(pull.shares.rows).toEqual([
+      { kind: "event", id: "date-night", groupId: "date-night", deleted: false, data: expect.objectContaining({ title: "Date night", startAt: "2026-12-13T00:00:00.000Z" }) },
+    ]);
+    // An older edit doesn't win.
+    await sync("cat", pull.cursor, [{ ...event({ title: "Old" }), updatedAt: "2026-12-11T11:30:00.000Z" }]);
+    expect((await sync("angel", 0)).body.shares.rows[0].data.title).toBe("Date night");
+  });
+
+  it("moves out of the private backup when shared", async () => {
+    await call("cat", "POST", "/v1/sync", {
+      since: 0, items: [{ id: "date-night", updatedAt: "2026-12-11T09:00:00.000Z", deletedAt: null, item: { id: "date-night", status: "open" } }],
+      events: [], records: [],
+    });
+    await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: [] });
+    expect((await sync("cat", 0)).body.items).toEqual([]);
+  });
+
+  it("can't include strangers or someone else's thing", async () => {
+    expect((await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["stranger"] })).status).toBe(403);
+    await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: [] });
+    // The stranger can't take over the id, invite themselves or nudge.
+    await befriend("stranger", "angel");
+    expect((await call("stranger", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] })).status).toBe(403);
+    expect((await call("stranger", "POST", "/v1/shares/answer", { groupId: "date-night", going: true })).status).toBe(403);
+    expect((await call("stranger", "POST", "/v1/shares/nudge", { groupId: "date-night", to: "cat" })).status).toBe(403);
+    await sync("stranger", 0, [{ ...event({ title: "Mine now" }), updatedAt: "2026-12-11T12:00:00.000Z" }]);
+    expect((await sync("cat", 0)).body.shares.rows[0].data.title).toBe("Date night");
+  });
+
+  it("after a no: stays on mine, gone from theirs, and I can ask again (up to 3 times)", async () => {
+    await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] });
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: false });
+    expect(pushedTo("cat").at(-1)).toEqual({ title: "Angel can't make it", body: "Date night" });
+    let pull = (await sync("angel", 0)).body;
+    expect(pull.shares.groups[0].myStatus).toBe("declined");
+    expect(pull.shares.rows).toEqual([]);
+    expect((await sync("cat", 0)).body.shares.groups[0].members[1]).toMatchObject({ id: "angel", status: "declined" });
+
+    expect((await call("cat", "POST", "/v1/shares/invite", { groupId: "date-night", friendId: "angel", summary: "Let's try again?" })).status).toBe(200);
+    expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat invited you", body: "Let's try again?" });
+    pull = (await sync("angel", pull.cursor)).body;
+    expect(pull.shares.groups[0].myStatus).toBe("invited");
+    expect(pull.shares.rows).toHaveLength(1);
+
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: false });
+    expect((await call("cat", "POST", "/v1/shares/invite", { groupId: "date-night", friendId: "angel" })).status).toBe(200);
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: false });
+    expect((await call("cat", "POST", "/v1/shares/invite", { groupId: "date-night", friendId: "angel" })).status).toBe(429);
+  });
+
+  it("cancelled by either: gone for everyone", async () => {
+    await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] });
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: true });
+    const before = (await sync("cat", 0)).body.cursor;
+    await sync("angel", 0, [{ ...event(), updatedAt: "2026-12-11T13:00:00.000Z", deletedAt: "2026-12-11T13:00:00.000Z" }]);
+    expect(pushedTo("cat").at(-1)).toEqual({ title: "Date night was cancelled", body: "Angel cancelled it." });
+    const pull = (await sync("cat", before)).body;
+    expect(pull.shares.groups[0].cancelled).toBe(true);
+    expect(pull.shares.rows[0].deleted).toBe(true);
+    // Nothing more can be done with it.
+    expect((await call("cat", "POST", "/v1/shares/invite", { groupId: "date-night", friendId: "angel" })).status).toBe(403);
+  });
+
+  it("nudges: 3 right now, scheduled ones don't count, and only going people", async () => {
+    await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] });
+    expect((await call("cat", "POST", "/v1/shares/nudge", { groupId: "date-night", to: "angel" })).status).toBe(403);
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: true });
+
+    expect((await call("cat", "POST", "/v1/shares/nudges", { groupId: "date-night", to: "angel", minutesBefore: [1440, 10080] })).body)
+      .toEqual({ ok: true, minutesBefore: [10080, 1440] });
+    const lefts = [];
+    for (let i = 0; i < NUDGES_NOW + 1; i++) {
+      const r = await call("cat", "POST", "/v1/shares/nudge", { groupId: "date-night", to: "angel", text: "Don't forget: Date night tomorrow at 5" });
+      lefts.push(r.body.left);
+    }
+    expect(lefts).toEqual([2, 1, 0, 0]);
+    expect(pushedTo("angel").filter((p) => p.title === "👋 Cat nudged you")).toHaveLength(3);
+
+    const angel = (await sync("angel", 0)).body.shares.groups[0];
+    expect(angel.nudgesForMe).toEqual([{ from: "cat", fromName: "Cat", minutesBefore: [10080, 1440] }]);
+    const cat = (await sync("cat", 0)).body.shares.groups[0];
+    expect(cat.myNudges).toEqual([{ to: "angel", sent: 3, minutesBefore: [10080, 1440] }]);
+  });
+
+  it("deleting an account takes it off everything", async () => {
+    await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] });
+    await call("cat", "DELETE", "/v1/account");
+    const count = async (table: string) => env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<number>("n");
+    expect(await count("share_group")).toBe(0);
+    expect(await count("share_row")).toBe(0);
+    expect(await count("share_member")).toBe(0);
+    expect(await count("friend")).toBe(0);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM push_token WHERE account_id = 'cat'").first<number>("n")).toBe(0);
+  });
+});
+
+describe("a shared list", () => {
+  it("entries reach only people going", async () => {
+    await befriend("cat", "angel");
+    const list = { kind: "list", id: "groceries", groupId: "groceries", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id: "groceries", name: "Groceries" } };
+    const eggs = { kind: "listEntry", id: "eggs", groupId: "groceries", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id: "eggs", listId: "groceries", text: "Eggs" } };
+    await call("cat", "POST", "/v1/shares", { kind: "list", id: "groceries", rows: [list, eggs], invite: ["angel"] });
+    expect((await sync("angel", 0)).body.shares.rows.map((r: any) => r.id)).toEqual(["groceries"]);
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "groceries", going: true });
+    const pull = (await sync("angel", 0)).body;
+    expect(pull.shares.rows.map((r: any) => r.id).sort()).toEqual(["eggs", "groceries"]);
+    // Angel adds tortillas; Cat gets it.
+    await sync("angel", pull.cursor, [{ ...eggs, id: "tortillas", data: { id: "tortillas", listId: "groceries", text: "Tortillas" } }]);
+    expect((await sync("cat", 0)).body.shares.rows.map((r: any) => r.id).sort()).toEqual(["eggs", "groceries", "tortillas"]);
+    // Nudges are only for events.
+    expect((await call("cat", "POST", "/v1/shares/nudge", { groupId: "groceries", to: "angel" })).status).toBe(403);
+  });
+});
+
+describe("helpers", () => {
+  it("scheduled nudges: 5 minutes to 30 days, at most 4, longest first", () => {
+    expect(cleanMinutes([60, 10080])).toEqual([10080, 60]);
+    expect(cleanMinutes([1])).toBeNull();
+    expect(cleanMinutes([60, 60])).toBeNull();
+    expect(cleanMinutes([5, 10, 15, 20, 25])).toBeNull();
+    expect(cleanMinutes("1440")).toBeNull();
+  });
+
+  it("a push syncs the phone in the background and stays short", () => {
+    const payload = apnsPayload({ title: "Cat invited you", body: "x".repeat(300), groupId: "g" });
+    expect(payload.aps["content-available"]).toBe(1);
+    expect(payload.aps.alert.body.length).toBe(180);
+    expect(payload).toMatchObject({ source: "friends", groupId: "g" });
+  });
+});

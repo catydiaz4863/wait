@@ -10,16 +10,24 @@
 //   POST /v1/capture  → what I typed → clean items, via Claude  (auth; see capture.ts)
 //   POST /v1/transcribe → a voice note → text, via Workers AI   (auth; see transcribe.ts)
 //   POST /v1/places/search, /v1/places/details → Google place search (auth; see places.ts)
+//   /v1/friends…, /v1/shares… → friends, shared events and lists, nudges (auth; see friends.ts, shares.ts)
+//   POST /v1/push/token → where to send this phone push notifications (auth; see push.ts)
 //
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
 
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
+import { addFriend, listFriends, removeFriend, setName, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
+import { savePushToken } from "./push";
+import {
+  announce, answerShare, createShare, inviteToShare, nudgeNow, parseShareRows, pullShares, setScheduledNudges,
+  shareStatements, type ShareRowPush,
+} from "./shares";
 import { transcribe, type TranscribeEnv } from "./transcribe";
 
-export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv, PlacesEnv {
+export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv {
   DB: D1Database;
 }
 
@@ -50,6 +58,8 @@ type SyncRequest = {
   items: ItemPush[];
   events: EventPush[];
   records: RecordPush[];
+  /** Changes to shared events and lists (see shares.ts). */
+  shares: ShareRowPush[];
 };
 
 const RECORD_KINDS = new Set(["list", "listEntry", "memory", "habit", "habitCheck", "schedule"]);
@@ -106,6 +116,10 @@ export default {
         if (url.pathname === "/v1/places/details" && request.method === "POST") {
           return await placeDetails(request, env, caller.accountId);
         }
+        const friendRoute = FRIEND_ROUTES[`${request.method} ${url.pathname}`];
+        if (friendRoute) {
+          return await friendRoute(request, env, caller.accountId);
+        }
       } catch (error) {
         console.error("wait. backend error", error);
         return Response.json({ error: "server_error" }, { status: 500 });
@@ -115,6 +129,21 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
+
+type Route = (request: Request, env: Env, accountId: string) => Promise<Response>;
+
+const FRIEND_ROUTES: Record<string, Route> = {
+  "GET /v1/friends": (_request, env, id) => listFriends(env, id),
+  "POST /v1/friends/name": setName,
+  "POST /v1/friends/add": (request, env, id) => addFriend(request, env, id),
+  "POST /v1/friends/remove": removeFriend,
+  "POST /v1/shares": (request, env, id) => createShare(request, env, id),
+  "POST /v1/shares/invite": (request, env, id) => inviteToShare(request, env, id),
+  "POST /v1/shares/answer": (request, env, id) => answerShare(request, env, id),
+  "POST /v1/shares/nudge": (request, env, id) => nudgeNow(request, env, id),
+  "POST /v1/shares/nudges": setScheduledNudges,
+  "POST /v1/push/token": savePushToken,
+};
 
 // MARK: - Sync
 
@@ -130,7 +159,8 @@ async function sync(request: Request, env: Env, caller: Caller): Promise<Respons
   const current = (await env.DB.prepare("SELECT value FROM meta WHERE key = 'rev'").first<number>("value")) ?? 0;
   let cursor = current;
 
-  if (body.items.length > 0 || body.events.length > 0 || body.records.length > 0) {
+  let landed: ShareRowPush[] = [];
+  if (body.items.length > 0 || body.events.length > 0 || body.records.length > 0 || body.shares.length > 0) {
     const rev = current + 1;
     const statements: D1PreparedStatement[] = [];
 
@@ -166,15 +196,22 @@ async function sync(request: Request, env: Env, caller: Caller): Promise<Respons
         ).bind(push.kind, push.id, JSON.stringify(push.data), push.updatedAt, push.deletedAt, rev, owner),
       );
     }
+    const shared = shareStatements(env, owner, body.shares, rev);
+    const sharedAt = statements.length;
+    statements.push(...shared.statements);
     statements.push(
       env.DB.prepare(
         "INSERT INTO meta (key, value) VALUES ('rev', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
       ).bind(rev),
     );
 
-    await env.DB.batch(statements); // one transaction
+    const results = await env.DB.batch(statements); // one transaction
     cursor = rev;
+    landed = shared.announcements
+      .filter((a) => (results[sharedAt + a.index]?.meta?.changes ?? 0) > 0)
+      .map((a) => a.row);
   }
+  if (landed.length > 0) await announce(env, owner, landed);
 
   const items = await env.DB.prepare("SELECT data FROM item WHERE account_id = ?1 AND rev > ?2 ORDER BY rev")
     .bind(owner, body.since).all<{ data: string }>();
@@ -189,6 +226,7 @@ async function sync(request: Request, env: Env, caller: Caller): Promise<Respons
     items: items.results.map((row) => JSON.parse(row.data)),
     events: events.results.map((row) => JSON.parse(row.data)),
     records: records.results.map((row) => ({ kind: row.kind, data: JSON.parse(row.data) })),
+    shares: await pullShares(env, owner, body.since),
   });
 }
 
@@ -230,7 +268,10 @@ function parseSyncRequest(raw: unknown): SyncRequest {
     }
     record.deletedAt ??= null;
   }
-  return { since, items: items as ItemPush[], events: events as EventPush[], records: records as RecordPush[] };
+  return {
+    since, items: items as ItemPush[], events: events as EventPush[], records: records as RecordPush[],
+    shares: parseShareRows(body.shares),
+  };
 }
 
 // MARK: - Export
@@ -248,6 +289,7 @@ async function exportAll(env: Env, caller: Caller): Promise<Response> {
     items: items.results.map((row) => JSON.parse(row.data)),
     events: events.results.map((row) => JSON.parse(row.data)),
     records: records.results.map((row) => ({ kind: row.kind, data: JSON.parse(row.data) })),
+    shares: await pullShares(env, owner, 0),
   });
 }
 
