@@ -10,8 +10,8 @@ struct WaitLiveBundle: WidgetBundle {
     }
 }
 
-/// The big cards (see Shared/WaitCard.swift): on the lock screen, and in the Dynamic
-/// Island while the phone is unlocked.
+/// The big cards (see Shared/WaitCard.swift), on the lock screen. The Dynamic Island
+/// stays empty; holding it still shows the card.
 struct WaitCardWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WaitCardAttributes.self) { context in
@@ -42,15 +42,12 @@ struct WaitCardWidget: Widget {
                     CardButtons(attributes: context.attributes, accent: accent)
                 }
             } compactLeading: {
-                Image(systemName: CardStyle.symbol(context.attributes.kind))
-                    .foregroundStyle(accent)
+                // Nothing in the island: the card lives on the lock screen.
+                EmptyView()
             } compactTrailing: {
-                StartTime(state: context.state, isStale: context.isStale)
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: 64)
+                EmptyView()
             } minimal: {
-                Image(systemName: CardStyle.symbol(context.attributes.kind))
-                    .foregroundStyle(accent)
+                EmptyView()
             }
             .widgetURL(CardStyle.link(for: context.attributes))
             .keylineTint(accent)
