@@ -151,7 +151,7 @@ struct FriendsView: View {
                     .onSubmit(add)
                 Button("Add", action: add)
                     .fontWeight(.semibold)
-                    .disabled(busy || code.filter(\.isLetterOrNumber).count < 6)
+                    .disabled(busy || code.filter { $0.isLetter || $0.isNumber }.count < 6)
             }
         } header: {
             Text("Add a friend")
