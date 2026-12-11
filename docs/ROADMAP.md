@@ -204,6 +204,19 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
    - Later: keep watching the calendar so new events there show up in wait. too (one-way), and the "add to Google Calendar" export below.
    - Later: **calendar sync by email.** Each person gets a private calendar address (like a subscribe link) to add to Google or Apple Calendar, or invites sent by email land in wait. Needs a careful look at privacy first: what's stored, for how long, and how to turn it off.
 
+28. **Reminders you can see, and ones that stay** (mockup: section 8 of the design board). From a friend's feedback: she lives in Apple Reminders for her vitamins because the reminder stays there until she does it.
+   - **Heads-ups for anything with a time**, to-dos too (an appointment at 2 shouldn't ping at 2). How many depends on how you plan:
+     - By the hour: tomorrow's whole plan the night before, 1 hour and 10 min before, "Did it happen?" after.
+     - In between: early or can't-miss plans the night before, 30 min before, "Did it happen?" after.
+     - Loose: only can't-miss plans the night before, 30 min before can't-miss plans and appointments, everything else waits for the morning and evening check-ins.
+   - **Tomorrow in the evening check-in**: "Tomorrow: Dentist 8:30 AM (early start) · Date night 7 PM". It still comes when tomorrow has something and today had nothing.
+   - **"Keep reminding me"** on any item, whatever the style: every 15 min, 30 min or hour until Done, quiet overnight, works with daily repeats (vitamins). A lock-screen card (Live Activity) that stays until Done (iOS keeps it up to ~8 hours). Can't-miss ones can be Time Sensitive to get through Focus.
+   - **Make it obvious**: a Reminders section in the editor (ticked from your style, changeable for one item), the same line in the item's details, and "I'll remind you at 1:30" when adding by voice. "How you plan" spells out what each style means.
+   - Plain words instead of emojis in every notification (🔒, ✨, ⏰, 🎙, 👀, 😩).
+
+29. **Share my busy times** (later). A private calendar link someone adds to their booking tool (Square, Calendly, Google Calendar), so their wait. plans block bookings as just "Busy": no titles, no details. For people who run a small business (e.g. a friend who books Botox clients) without wait. becoming a booking app.
+   - Decided against a full business side (bookings, client pages, a second mode): it's a different product, clients won't install an app to book, and client lists for medical services are health data we shouldn't hold. Revisit only if many people ask.
+
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
 - Share extension (share a screenshot straight to wait.)
