@@ -102,6 +102,11 @@ struct SettingsView: View {
                             Label("Notification style", systemImage: "bell.badge")
                         }
                     }
+                    NavigationLink {
+                        NotificationTestView()
+                    } label: {
+                        Label("Test notifications", systemImage: "bell.and.waves.left.and.right")
+                    }
                     Toggle(isOn: $asksBeforeMovingAgain) {
                         Label("Ask before I move something again", systemImage: "arrow.uturn.right")
                     }
