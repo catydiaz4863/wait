@@ -27,6 +27,8 @@ struct CaptureView: View {
     @State private var recorder = VoiceRecorder()
     @State private var appeared = false
     @State private var pickerItems: [PhotosPickerItem] = []
+    /// Chat tip buttons I've tapped: they go away.
+    @State private var tappedTips: Set<String> = []
     @State private var showsPhotos = false
     @State private var showsCamera = false
     @State private var editorTarget: ItemEditorView.Target?
@@ -216,49 +218,86 @@ struct CaptureView: View {
         return Array(list.prefix(3))
     }
 
+    /// Dashed buttons that fit what I just said ("⏰ Wake me up for Flight?"). Tapping one
+    /// puts the words in the box; nothing sends until I do.
+    @ViewBuilder
+    private func tipButtons(for result: CaptureResult) -> some View {
+        let tips = Tips.chatTips(created: result.created, wakeUps: result.wakeUps,
+                                 used: TipLog.load().used, calendar: .current)
+            .filter { !tappedTips.contains($0.id) }
+        if !tips.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(tips) { tip in
+                    Button {
+                        Haptics.tap()
+                        tappedTips.insert(tip.id)
+                        draft = tip.text
+                        focused = true
+                    } label: {
+                        Text(tip.label)
+                            .font(.subheadline.weight(.semibold))
+                            .multilineTextAlignment(.leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .overlay(Capsule().strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                            .foregroundStyle(Theme.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Puts this in the message box")
+                }
+            }
+            .transition(.opacity)
+        }
+    }
+
     @ViewBuilder
     private func row(_ message: ChatMessage) -> some View {
         switch message.kind {
         case .mine(let text, let images):
             MyBubble(text: text, images: images)
         case .reply(let result, let undone):
-            ReplyBubble(
-                result: result, undone: undone,
-                current: { item in store.items.first { $0.id == item.id } ?? item },
-                open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) },
-                location: { id in store.items.first { $0.id == id }?.location },
-                errands: { item in
-                    let lists = store.lists, entries = store.entries
-                    return PlanLinks.errands(for: item, lists: lists, entries: entries)
-                        + [PlanLinks.packing(for: item, lists: lists, entries: entries)].compactMap { $0 }
-                },
-                choose: { suggestion in
-                    store.choose(suggestion)
-                    Haptics.success()
-                },
-                undo: {
-                    store.undoCapture(result)
-                    chat.markUndone(message.id)
-                    Haptics.light()
-                },
-                openLink: { chatLink = $0 },
-                isLatest: chat.lastReplyId == message.id && !isBusy,
-                add: {
-                    var accepted = result
-                    accepted.proposal = false
-                    accepted.choices = []
-                    // Something I edited since it was proposed keeps my edit.
-                    accepted.changes = accepted.changes.filter { change in
-                        store.items.first { $0.id == change.after.id }?.updatedAt == change.before.updatedAt
-                    }
-                    store.applyCapture(accepted)
-                    chat.accept(message.id)
-                    Haptics.success()
-                },
-                say: { text in
-                    guard !isBusy else { return }
-                    Task { await send(PendingSend(text: text, images: [])) }
-                })
+            VStack(alignment: .leading, spacing: 8) {
+                ReplyBubble(
+                    result: result, undone: undone,
+                    current: { item in store.items.first { $0.id == item.id } ?? item },
+                    open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) },
+                    location: { id in store.items.first { $0.id == id }?.location },
+                    errands: { item in
+                        let lists = store.lists, entries = store.entries
+                        return PlanLinks.errands(for: item, lists: lists, entries: entries)
+                            + [PlanLinks.packing(for: item, lists: lists, entries: entries)].compactMap { $0 }
+                    },
+                    choose: { suggestion in
+                        store.choose(suggestion)
+                        Haptics.success()
+                    },
+                    undo: {
+                        store.undoCapture(result)
+                        chat.markUndone(message.id)
+                        Haptics.light()
+                    },
+                    openLink: { chatLink = $0 },
+                    isLatest: chat.lastReplyId == message.id && !isBusy,
+                    add: {
+                        var accepted = result
+                        accepted.proposal = false
+                        accepted.choices = []
+                        // Something I edited since it was proposed keeps my edit.
+                        accepted.changes = accepted.changes.filter { change in
+                            store.items.first { $0.id == change.after.id }?.updatedAt == change.before.updatedAt
+                        }
+                        store.applyCapture(accepted)
+                        chat.accept(message.id)
+                        Haptics.success()
+                    },
+                    say: { text in
+                        guard !isBusy else { return }
+                        Task { await send(PendingSend(text: text, images: [])) }
+                    })
+                if chat.lastReplyId == message.id && !isBusy && !undone && !result.proposal {
+                    tipButtons(for: result)
+                }
+            }
         case .failed(let text, let retry):
             WaitBubble {
                 VStack(alignment: .leading, spacing: 10) {

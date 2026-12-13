@@ -28,6 +28,8 @@ struct CalendarView: View {
     /// a day of the week in Week.
     @State private var selected: Date
     @State private var editorTarget: ItemEditorView.Target?
+    /// "Got a work schedule? 📸": once, with no hours set up yet.
+    @AppStorage("calendarScheduleTipSeen") private var scheduleTipSeen = false
 
     private let calendar = Calendar.current
 
@@ -53,6 +55,13 @@ struct CalendarView: View {
             VStack(spacing: 0) {
                 header
 
+                if showsScheduleTip {
+                    scheduleTip
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                        .transition(.opacity)
+                }
+
                 // Week and 3 Day are one timeline that only changes its column width, so
                 // switching between them keeps the scroll; Month crossfades in and out.
                 ZStack {
@@ -77,6 +86,32 @@ struct CalendarView: View {
             ItemEditorView(target: target)
                 .environment(store)
         }
+    }
+
+    // MARK: Tip
+
+    /// Not on my first day, not once I have hours, and gone after either button.
+    private var showsScheduleTip: Bool {
+        guard !scheduleTipSeen, store.schedules.isEmpty,
+              let first = TipLog.load().firstSeen else { return false }
+        return !calendar.isDate(first, inSameDayAs: now)
+    }
+
+    private var scheduleTip: some View {
+        TipCard(
+            tip: HomeTip(
+                feature: .snap,
+                title: "Got a work schedule? 📸",
+                body: "Send a screenshot of it and I'll put your shifts on here.",
+                yes: "Send one", action: .photos),
+            onYes: {
+                withAnimation { scheduleTipSeen = true }
+                AppRouter.shared.capture = CaptureRequest(start: .photos, screen: .calendar)
+            },
+            onNo: { withAnimation { scheduleTipSeen = true } })
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: Header
@@ -440,6 +475,10 @@ private struct DayColumnsView: View {
     @AppStorage("calendarFitsDay") private var fitsDay = false
     /// "Pinch to fit your whole day", until I've pinched once.
     @AppStorage("calendarPinchHintSeen") private var pinchHintSeen = false
+    /// "Tap an empty spot to add something", until I've done it once.
+    @AppStorage("calendarTapHintSeen") private var tapHintSeen = false
+    /// Hints fade on their own after a few seconds, and come back next time till I've done the thing.
+    @State private var hintFaded = false
     @State private var hourHeight: CGFloat = 52
     @State private var pinch: Pinch?
     @State private var visible: Date?
@@ -568,9 +607,13 @@ private struct DayColumnsView: View {
             )
         }
         .overlay(alignment: .bottom) {
-            if !pinchHintSeen {
-                Button { withAnimation { pinchHintSeen = true } } label: {
-                    Label("Pinch to fit your whole day, or spread it out", systemImage: "arrow.up.and.down")
+            if let hint, !hintFaded {
+                Button {
+                    withAnimation {
+                        if pinchHintSeen { tapHintSeen = true } else { pinchHintSeen = true }
+                    }
+                } label: {
+                    Label(hint.text, systemImage: hint.symbol)
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
@@ -585,12 +628,23 @@ private struct DayColumnsView: View {
                 .transition(.opacity)
             }
         }
+        .task {
+            try? await Task.sleep(for: .seconds(6))
+            withAnimation(.easeOut(duration: 0.8)) { hintFaded = true }
+        }
         .onChange(of: visible) { _, day in
             if !scrolling, let day, day != firstDay { firstDay = day }
         }
         .onChange(of: firstDay) { _, day in
             if visible != day { withAnimation(.snappy) { visible = day } }
         }
+    }
+
+    /// One hint at a time: pinching first, then tapping to add.
+    private var hint: (text: String, symbol: String)? {
+        if !pinchHintSeen { return ("Pinch to fit your whole day, or spread it out", "arrow.up.and.down") }
+        if !tapHintSeen { return ("Tap an empty spot to add something", "hand.tap") }
+        return nil
     }
 
     /// Any trips or multi-day things around what's on screen (keeps the strip
@@ -746,6 +800,7 @@ private struct DayColumnsView: View {
                 .onTapGesture { location in
                     let minutes = Int(location.y / hourHeight * 60) / 30 * 30
                     if let moment = calendar.date(byAdding: .minute, value: min(minutes, 23 * 60 + 30), to: day.date) {
+                        tapHintSeen = true
                         new(moment)
                     }
                 }
