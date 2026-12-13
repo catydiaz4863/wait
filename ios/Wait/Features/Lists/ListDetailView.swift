@@ -63,13 +63,9 @@ struct ListDetailView: View {
                     }
                     .listRowBackground(Theme.surface)
                 }
-            }
-
-            if list.kind == .shopping {
-                Section {
-                    Button { editingStores = true } label: { storesRow(list) }
-                        .buttonStyle(.plain)
-                        .listRowBackground(Theme.surface)
+            } header: {
+                if list.kind == .shopping {
+                    storesLine(list)
                 }
             }
 
@@ -210,27 +206,28 @@ struct ListDetailView: View {
         }
     }
 
-    /// "🛒 Fresh-Mart · Costco" or "Add the stores you shop at".
-    private func storesRow(_ list: ItemList) -> some View {
+    /// A small line under the title, not a box, so stores never look like items:
+    /// "📍 Pops up at H-E-B and Target", or "📍 Add a store". Tap to edit.
+    private func storesLine(_ list: ItemList) -> some View {
         let stores = list.stores ?? []
-        return HStack(spacing: 12) {
-            Image(systemName: "storefront")
-                .foregroundStyle(Theme.primary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(stores.isEmpty ? "Where do you shop for this?" : stores.joined(separator: " · "))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(2)
-                Text(stores.isEmpty ? "Add stores, and wait. shows this list when you're at one."
-                                    : "At any of these, wait. shows you this list.")
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.secondaryText)
+        return Button { editingStores = true } label: {
+            Text(stores.isEmpty ? "📍 Add a store" : "📍 Pops up at \(Self.joined(stores))")
+                .font(.footnote)
+                .foregroundStyle(stores.isEmpty ? Theme.primary : Theme.secondaryText)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .textCase(nil)
+        .accessibilityHint("Choose the stores where this list shows up")
+    }
+
+    /// "H-E-B", "H-E-B and Target", "H-E-B, Target and Costco".
+    static func joined(_ names: [String]) -> String {
+        guard names.count > 1 else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " and " + names.last!
     }
 
     private func row(_ entry: ListEntry, showsStore: Bool) -> some View {

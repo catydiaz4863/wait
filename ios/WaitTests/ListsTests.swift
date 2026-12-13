@@ -189,4 +189,11 @@ final class ListsTests: XCTestCase {
         let place = try JSONDecoder().decode(Place.self, from: Data(json.utf8))
         XCTAssertNil(place.category)
     }
+
+    func testStoreNamesReadLikeASentence() {
+        XCTAssertEqual(ListDetailView.joined([]), "")
+        XCTAssertEqual(ListDetailView.joined(["H-E-B"]), "H-E-B")
+        XCTAssertEqual(ListDetailView.joined(["H-E-B", "Target"]), "H-E-B and Target")
+        XCTAssertEqual(ListDetailView.joined(["H-E-B", "Target", "Costco"]), "H-E-B, Target and Costco")
+    }
 }
