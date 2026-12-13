@@ -1,0 +1,95 @@
+import SwiftUI
+
+/// Settings → Help → Things wait. can do. A ✓ on what I've used; "Try it" opens the rest.
+struct FeatureChecklistView: View {
+    /// Closes Settings, so the chat can open over Home.
+    let closeSettings: () -> Void
+
+    @State private var used = TipLog.load().used
+    @State private var showsFriends = false
+    @State private var opensStyle = false
+    @State private var opensPlaces = false
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 6) {
+                    Text("\(used.count) of \(Feature.allCases.count) ✨")
+                        .font(.largeTitle.weight(.bold))
+                    Text("No pressure. Try one when you feel like it.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                ForEach(Feature.allCases) { feature in
+                    row(feature)
+                }
+            }
+            .listRowBackground(Theme.surface)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle("Things wait. can do")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { used = TipLog.load().used }
+        .navigationDestination(isPresented: $opensStyle) { NotificationStyleView() }
+        .navigationDestination(isPresented: $opensPlaces) { LocationSettingsView() }
+        .sheet(isPresented: $showsFriends) { YouView().environment(ItemStore.shared) }
+    }
+
+    private func row(_ feature: Feature) -> some View {
+        let done = used.contains(feature)
+        return HStack(spacing: 12) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(done ? Theme.primary : Theme.secondaryText.opacity(0.5))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(feature.title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(done ? Theme.secondaryText : Theme.text)
+                Text(feature.detail)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 4)
+            if !done {
+                Button("Try it") { tryIt(feature) }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.primary)
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(done ? "Done" : "Not tried yet")
+    }
+
+    private func tryIt(_ feature: Feature) {
+        Haptics.tap()
+        switch feature.tryIt {
+        case .notificationStyle: opensStyle = true
+        case .myPlaces: opensPlaces = true
+        case .friends: showsFriends = true
+        case .chat(let chat):
+            closeSettings()
+            after { TipOpener.chat(chat) }
+        case .photos:
+            closeSettings()
+            after { TipOpener.photos() }
+        case .wakeUp, .none:
+            break
+        }
+    }
+
+    /// Once Settings has slid away, so the chat has somewhere to open.
+    private func after(_ open: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            open()
+        }
+    }
+}
