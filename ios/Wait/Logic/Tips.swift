@@ -243,3 +243,38 @@ enum Tips {
         return date.formatted(style)
     }
 }
+
+/// A dashed button under a chat reply: something that fits what I just said.
+/// Tapping it puts the words in the box; ignoring it, it goes away.
+struct ChatTip: Equatable, Identifiable {
+    let feature: Feature
+    /// "⏰ Wake me up for Flight?"
+    let label: String
+    /// What goes in the box: "Wake me up for Flight".
+    let text: String
+
+    var id: String { feature.rawValue + text }
+}
+
+extension Tips {
+    /// At most two, only for features I haven't used yet.
+    static func chatTips(created: [Item], wakeUps: Set<String>, used: Set<Feature>, calendar: Calendar) -> [ChatTip] {
+        var tips: [ChatTip] = []
+        if !used.contains(.wakeUps),
+           let early = created.first(where: { WakeUps.isCandidate($0, calendar: calendar) && !wakeUps.contains($0.id) }) {
+            let text = "Wake me up for \(early.title)"
+            tips.append(ChatTip(feature: .wakeUps, label: "⏰ \(text)?", text: text))
+        }
+        if !used.contains(.keepReminding),
+           let daily = created.first(where: { $0.repeatRule != nil && $0.kind != .plan && $0.keepReminding == nil }) {
+            let text = "Keep reminding me about \(daily.title) till I do it"
+            tips.append(ChatTip(feature: .keepReminding, label: "🔁 \(text)?", text: text))
+        }
+        if !used.contains(.freeTime),
+           let loose = created.first(where: { $0.kind == .task && $0.startAt == nil && $0.repeatRule == nil }) {
+            let text = "When am I free for \(loose.title)?"
+            tips.append(ChatTip(feature: .freeTime, label: "🗓 \(text)", text: text))
+        }
+        return Array(tips.prefix(2))
+    }
+}

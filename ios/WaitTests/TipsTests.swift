@@ -115,3 +115,52 @@ final class TipsTests: XCTestCase {
         }
     }
 }
+
+final class ChatTipsTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    private func flight() -> Item {
+        var item = Item(title: "Flight to Austin")
+        item.kind = .plan
+        item.importance = .must
+        item.timePrecision = .exact
+        item.startAt = TestClock.date(2026, 12, 10, 6)
+        return item
+    }
+
+    private func vitamins() -> Item {
+        var item = Item(title: "Vitamins")
+        item.repeatRule = RepeatRule(unit: .day)
+        return item
+    }
+
+    func testEarlyPlanAndDailyThingGetButtons() {
+        let tips = Tips.chatTips(created: [flight(), vitamins()], wakeUps: [], used: [], calendar: calendar)
+        XCTAssertEqual(tips.map(\.feature), [.wakeUps, .keepReminding])
+        XCTAssertEqual(tips.first?.text, "Wake me up for Flight to Austin")
+        XCTAssertEqual(tips.first?.label, "⏰ Wake me up for Flight to Austin?")
+    }
+
+    func testNoWakeButtonWhenItAlreadyHasOne() {
+        let plan = flight()
+        let tips = Tips.chatTips(created: [plan], wakeUps: [plan.id], used: [], calendar: calendar)
+        XCTAssertTrue(tips.isEmpty)
+    }
+
+    func testUsedFeaturesGetNoButton() {
+        let tips = Tips.chatTips(created: [flight(), vitamins()], wakeUps: [], used: [.wakeUps, .keepReminding],
+                                 calendar: calendar)
+        XCTAssertTrue(tips.isEmpty)
+    }
+
+    func testAToDoWithNoTimeOffersFindingOne() {
+        let tips = Tips.chatTips(created: [Item(title: "Laundry")], wakeUps: [], used: [], calendar: calendar)
+        XCTAssertEqual(tips.map(\.text), ["When am I free for Laundry?"])
+    }
+
+    func testAtMostTwo() {
+        let tips = Tips.chatTips(created: [flight(), vitamins(), Item(title: "Laundry")], wakeUps: [], used: [],
+                                 calendar: calendar)
+        XCTAssertEqual(tips.count, 2)
+    }
+}
