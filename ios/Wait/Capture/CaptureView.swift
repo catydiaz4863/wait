@@ -294,6 +294,12 @@ struct CaptureView: View {
                         guard !isBusy else { return }
                         Task { await send(PendingSend(text: text, images: [])) }
                     })
+                if !undone {
+                    // "Remind Angel to…": a card to send it. Never on my own list unless I say so.
+                    ForEach(result.friendAsks) { draft in
+                        FriendAskSendCard(draft: draft, addToMine: { item in store.add([item], detail: "ai") })
+                    }
+                }
                 if chat.lastReplyId == message.id && !isBusy && !undone && !result.proposal {
                     tipButtons(for: result)
                 }

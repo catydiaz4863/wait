@@ -11,6 +11,7 @@
 //   POST /v1/transcribe → a voice note → text, via Workers AI   (auth; see transcribe.ts)
 //   POST /v1/places/search, /v1/places/details → Google place search (auth; see places.ts)
 //   /v1/friends…, /v1/shares… → friends, shared events and lists, nudges (auth; see friends.ts, shares.ts)
+//   /v1/asks…         → "remind Angel to…": to-dos sent to a friend (auth; see asks.ts)
 //   POST /v1/push/token → where to send this phone push notifications (auth; see push.ts)
 //   POST /v1/cards      → the next day's big lock-screen cards (auth; see cards.ts)
 //
@@ -19,6 +20,7 @@
 
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
+import { answerAsk, listAsks, sendAsk, setTrust } from "./asks";
 import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { savePushToken } from "./push";
@@ -146,6 +148,10 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/friends/accept": (request, env, id) => acceptFriend(request, env, id),
   "POST /v1/friends/decline": declineFriend,
   "POST /v1/friends/remove": removeFriend,
+  "POST /v1/friends/trust": setTrust,
+  "GET /v1/asks": (_request, env, id) => listAsks(env, id),
+  "POST /v1/asks": (request, env, id) => sendAsk(request, env, id),
+  "POST /v1/asks/answer": (request, env, id) => answerAsk(request, env, id),
   "POST /v1/shares": (request, env, id) => createShare(request, env, id),
   "POST /v1/shares/invite": (request, env, id) => inviteToShare(request, env, id),
   "POST /v1/shares/answer": (request, env, id) => answerShare(request, env, id),

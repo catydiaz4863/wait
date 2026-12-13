@@ -167,6 +167,7 @@ export async function deleteAccount(caller: Caller, env: AuthEnv): Promise<Respo
     env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 OR friend_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM friend_try WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM friend_request WHERE from_id = ?1 OR to_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM friend_ask WHERE from_id = ?1 OR to_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM share_nudge WHERE from_id = ?1 OR to_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM share_member WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM share_row WHERE group_id NOT IN (SELECT group_id FROM share_member WHERE status = 'going')").bind(),

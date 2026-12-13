@@ -110,6 +110,7 @@ const ITEM_FIELDS = {
   area: { type: "string", description: "What part of life it belongs to; one of: personal, school, work" },
   sessions: { type: "integer", description: "Work sessions to book before the due date (0-4)" },
   wakeUp: { type: "boolean", description: "They asked to be woken up for this morning plan" },
+  forFriend: { type: "string", description: "A friend's name when it's that friend's to-do, not theirs (\"remind Angel to…\"), else empty" },
   repeats: {
     type: "object",
     additionalProperties: false,
@@ -261,6 +262,7 @@ const ItemFields = z.object({
   area: z.enum(AREAS).catch("personal"),
   sessions: z.number().int().default(0),
   wakeUp: z.boolean().default(false),
+  forFriend: z.string().max(60).default(""),
   repeats: Repeats.default(NO_REPEAT),
 });
 export type ItemFields = z.infer<typeof ItemFields>;
@@ -498,6 +500,7 @@ Deadlines (due dates)
 - A screenshot of a homework portal, syllabus or assignment list: each assignment with a due date becomes its own deadline task. Use the course name in the title when it helps ("Bio: Ch. 12 quiz").
 - On updates, keep dueDate unless they changed it. "Turned in the essay" completes it.
 wakeUp: true only when they ask to be woken up or made sure they're up for a plan ("wake me up for the dentist", "make sure I'm up for my 8am", "despiértame para el doctor"). Only for a plan with an exact time. For a plan they already have, an update with wakeUp true is enough: change nothing else. The app sets the alarm (about an hour before) and shows it, so don't name an alarm time in summary ("I'll wake you up for the dentist."). Otherwise false.
+forFriend: when they want a friend to do something, not do it themselves ("remind Angel to call the landlord", "ask Jenny to pick up the cake saturday", "tell Leo to book the flights", "recuérdale a Angel que llame al landlord"): the friend's name as they said it, and the action is a task for the friend: title is what the friend should do ("Call the landlord"), with its date and time if given, people []. The app sends it to that friend; it doesn't go on their own list, so summary says you'll send it ("I'll send it to Angel."). Only for create. Otherwise empty: "call Angel", "dinner with Jenny", "remind me to text Leo" are their own things.
 area: what part of their life it belongs to. "school" for classes, labs, homework, studying, exams, anything for a course. "work" for their job: shifts, work projects, meetings, work deadlines. Otherwise "personal" (the default: gym, friends, errands, home). On updates, keep it.
 - Classes and labs are repeating locked plans with area "school" ("bio every tue thu 9-10:15 until may 8": repeats with until the semester's end if they said it).
 
@@ -1028,7 +1031,7 @@ export function cleanActionsWithIndex(actions: Action[], existing: ExistingItem[
     }
     if (!refs.has(action.ref) || seen.has(action.ref)) return; // unknown item, or two changes to one item
     seen.add(action.ref);
-    out.push(normalize(action));
+    out.push(normalize({ ...action, forFriend: "" })); // only a new thing can be for a friend
     from.push(index);
   });
   return { actions: out, from };
@@ -1146,6 +1149,17 @@ export function normalize<T extends ItemFields>(item: T): T {
   if (!TIME.test(out.dueTime ?? "")) out.dueTime = "";
   out.sessions = out.dueDate ? Math.min(Math.max(Math.round(out.sessions || 0), 0), MAX_SESSIONS) : 0;
   out.wakeUp = out.wakeUp === true && out.kind === "plan" && out.precision === "exact";
+  // A friend's to-do is a plain new task for them; nothing else about it is ours.
+  out.forFriend = (out.forFriend ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (out.forFriend) {
+    out.kind = "task";
+    out.people = [];
+    out.wakeUp = false;
+    out.sessions = 0;
+    out.dueDate = "";
+    out.dueTime = "";
+    out.repeats = NO_REPEAT;
+  }
   return out;
 }
 

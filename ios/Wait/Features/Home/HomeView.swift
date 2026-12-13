@@ -62,6 +62,7 @@ struct HomeView: View {
                 // Someone wants to be friends, or asked me to something: answer right here.
                 FriendRequestsSection()
                 InvitesSection()
+                FriendAsksSection()
 
                 // At night, talking the day through comes first.
                 if Debrief.offers(now: now, handled: debriefDay) {

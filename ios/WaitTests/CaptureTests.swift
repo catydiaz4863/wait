@@ -86,6 +86,20 @@ final class CaptureTests: XCTestCase {
         CaptureService.Plan(actions: actions, summary: summary, question: question)
     }
 
+    func testAFriendsToDoIsSentNotSaved() {
+        var forAngel = captured("Call the landlord", precision: "exact", date: "2026-12-10", time: "17:00")
+        forAngel.forFriend = "Angel"
+        let result = CaptureMapper.result(of: plan([
+            CaptureAction(type: .create, item: forAngel),
+            CaptureAction(type: .create, item: captured("Buy candles")),
+        ], summary: "I'll send it to Angel."), context: [:], now: TestClock.date(2026, 12, 9, 10), calendar: calendar)
+        XCTAssertEqual(result.created.map(\.title), ["Buy candles"])
+        XCTAssertEqual(result.friendAsks.map(\.friendName), ["Angel"])
+        XCTAssertEqual(result.friendAsks.first?.item.title, "Call the landlord")
+        XCTAssertEqual(result.friendAsks.first?.item.timePrecision, .exact)
+        XCTAssertFalse(result.isEmpty)
+    }
+
     func testCapturedIsTheInverseOfItem() {
         let back = CaptureMapper.captured(from: brunch, calendar: calendar)
         XCTAssertEqual(back.precision, "exact")
