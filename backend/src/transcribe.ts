@@ -38,13 +38,16 @@ export async function transcribe(request: Request, env: TranscribeEnv): Promise<
   if (audio.byteLength < MIN_BYTES) return Response.json({ error: "audio_too_short" }, { status: 400 });
 
   const contentType = (request.headers.get("Content-Type") ?? "audio/mp4").split(";")[0].trim();
-  const asked = new URL(request.url).searchParams.get("engine") ?? env.VOICE_ENGINE ?? "whisper";
+  const url = new URL(request.url);
+  const asked = url.searchParams.get("engine") ?? env.VOICE_ENGINE ?? "whisper";
+  // Friends' names, so "Hasbanny" is spelled right instead of "has bunny".
+  const names = namesHint(url.searchParams.get("names"));
   const order: Engine[] = asked === "nova" ? ["nova", "whisper"] : ["whisper", "nova"];
 
   const started = Date.now();
   for (const engine of order) {
     try {
-      const text = engine === "nova" ? await nova(env.AI, audio, contentType) : await whisper(env.AI, audio);
+      const text = engine === "nova" ? await nova(env.AI, audio, contentType) : await whisper(env.AI, audio, names);
       return Response.json({ text: tidy(text), engine, seconds: (Date.now() - started) / 1000 });
     } catch (error) {
       console.error(`wait. transcribe: ${engine} failed`, String(error).slice(0, 200));
@@ -67,7 +70,7 @@ async function nova(ai: Ai, audio: Uint8Array, contentType: string): Promise<str
   return text;
 }
 
-async function whisper(ai: Ai, audio: Uint8Array): Promise<string> {
+async function whisper(ai: Ai, audio: Uint8Array, names = ""): Promise<string> {
   const output = await ai.run("@cf/openai/whisper-large-v3-turbo", {
     audio: base64(audio),
     task: "transcribe", // never translate: keep the Spanish in Spanish
@@ -75,16 +78,16 @@ async function whisper(ai: Ai, audio: Uint8Array): Promise<string> {
     condition_on_previous_text: false, // avoids repeated-phrase loops
     // Whisper copies the style of its prompt. A prompt that itself switches languages
     // (with Spanish accents) keeps it from translating or dropping either one.
-    initial_prompt: SPANGLISH_PROMPT,
+    initial_prompt: names ? `${SPANGLISH_PROMPT} ${names}` : SPANGLISH_PROMPT,
   });
   if (typeof output.text !== "string") throw new Error("whisper: no text");
-  return withoutPromptEcho(output.text);
+  return withoutPromptEcho(output.text, names);
 }
 
 /** On silence Whisper sometimes "hears" its own prompt. Drop any sentence of it that shows up word for word. */
-export function withoutPromptEcho(text: string): string {
+export function withoutPromptEcho(text: string, names = ""): string {
   let out = text;
-  for (const sentence of SPANGLISH_PROMPT.split(/(?<=\.)\s+/)) {
+  for (const sentence of [...SPANGLISH_PROMPT.split(/(?<=\.)\s+/), names].filter(Boolean)) {
     out = out.split(sentence.trim()).join(" ");
   }
   return out;
@@ -94,6 +97,16 @@ const SPANGLISH_PROMPT =
   "Okay so mañana tengo dentist a las tres, y después I need to call the landlord. " +
   "El brunch con Maya se movió para el domingo, so I'll pick up the cake el sábado. " +
   "Ah, y tengo que pagarle a Priya los cuarenta dólares.";
+
+/** "Cat,Hasbanny" → "Friends: Cat, Hasbanny." (at most 30 short names), or "". */
+export function namesHint(raw: string | null): string {
+  if (!raw) return "";
+  const names = raw.split(",")
+    .map((name) => name.replace(/[^\p{L}\p{M}' .-]/gu, "").replace(/\s+/g, " ").trim())
+    .filter((name) => name.length > 0 && name.length <= 30)
+    .slice(0, 30);
+  return names.length ? `Friends: ${names.join(", ")}.` : "";
+}
 
 function base64(bytes: Uint8Array): string {
   let binary = "";

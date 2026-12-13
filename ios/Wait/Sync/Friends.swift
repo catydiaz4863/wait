@@ -181,7 +181,68 @@ final class Friends {
             guard let full = friend.name.map(fold), !full.isEmpty else { return false }
             return full == typed || full.split(separator: " ").first.map(String.init) == typed
         }
-        return fits.count == 1 ? fits[0] : nil
+        if fits.count == 1 { return fits[0] }
+        guard fits.isEmpty else { return nil }
+        // Spelled another way or misheard ("kat" for Cat, "has bunny" for Hasbanny):
+        // the same sounds, and still only when exactly one friend fits.
+        let typedSound = soundKey(typed)
+        guard typedSound.count >= 2 else { return nil }
+        let soundsLike = friends.filter { friend in
+            guard let full = friend.name.map(fold), !full.isEmpty else { return false }
+            let first = full.split(separator: " ").first.map(String.init) ?? full
+            return soundKey(full) == typedSound || soundKey(first) == typedSound
+        }
+        return soundsLike.count == 1 ? soundsLike[0] : nil
+    }
+
+    /// Everyone, closest to what I typed first: for "Who's this for?".
+    nonisolated static func closest(to name: String, in friends: [Friend]) -> [Friend] {
+        let typed = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .filter(\.isLetter)
+        func distance(_ friend: Friend) -> Int {
+            let full = (friend.name ?? "").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            let first = full.split(separator: " ").first.map(String.init) ?? full
+            return min(editDistance(typed, first.filter(\.isLetter)), editDistance(typed, full.filter(\.isLetter)))
+        }
+        return friends.enumerated()
+            .sorted { (distance($0.element), $0.offset) < (distance($1.element), $1.offset) }
+            .map(\.element)
+    }
+
+    /// How a name sounds, roughly: "Cat" and "Kat" → "kt"; "Hasbanny" and "has bunny" → "hsbn".
+    /// Letters only; c/k/q, s/z, f/ph and i/y are the same; vowels after the first letter
+    /// and doubled letters don't count.
+    nonisolated static func soundKey(_ name: String) -> String {
+        var text = name.lowercased()
+            .folding(options: [.diacriticInsensitive], locale: nil)
+            .filter(\.isLetter)
+        for (from, to) in [("ph", "f"), ("ck", "k"), ("ce", "se"), ("ci", "si"), ("cy", "sy"), ("c", "k"),
+                           ("q", "k"), ("x", "ks"), ("z", "s"), ("y", "i"), ("w", "u")] {
+            text = text.replacingOccurrences(of: from, with: to)
+        }
+        guard let first = text.first else { return "" }
+        var key = String(first)
+        for char in text.dropFirst() where !"aeiouh".contains(char) {
+            if key.last != char { key.append(char) }
+        }
+        return key
+    }
+
+    nonisolated static func editDistance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        guard !a.isEmpty else { return b.count }
+        guard !b.isEmpty else { return a.count }
+        var row = Array(0...b.count)
+        for i in 1...a.count {
+            var previous = row[0]
+            row[0] = i
+            for j in 1...b.count {
+                let current = row[j]
+                row[j] = min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] == b[j - 1] ? 0 : 1))
+                previous = current
+            }
+        }
+        return row[b.count]
     }
 
     /// What can be shared: a dated plan or to-do of my own, not a repeating one, a work

@@ -12,10 +12,14 @@ struct FriendAskSendCard: View {
     @State private var cancelled = false
     @State private var addedToMine = false
     @State private var problem: String?
+    /// Who I picked in "Who's this for?", when the name didn't say.
+    @State private var picked: Friends.Friend?
+    @State private var picking = false
 
     var body: some View {
-        let friend = friends.friend(named: draft.friendName)
         let sent = friends.asksFromMe.first { $0.id == draft.id }
+        let friend = picked ?? sent.flatMap { ask in friends.friend(ask.person) }
+            ?? friends.friend(named: draft.friendName)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Avatar(name: friend?.displayName ?? draft.friendName, id: friend?.id ?? draft.friendName)
@@ -32,7 +36,13 @@ struct FriendAskSendCard: View {
                     }
                 }
             }
-            if let friend {
+            if sent == nil && !cancelled && (friend == nil || picking) && !friends.friends.isEmpty && !addedToMine {
+                whoPicker
+            } else if addedToMine && sent == nil {
+                Label("On your list", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.primary)
+            } else if let friend {
                 if let sent {
                     Label(sentText(sent, friend: friend), systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
@@ -55,11 +65,20 @@ struct FriendAskSendCard: View {
                             cancelled = true
                         }
                     }
+                    if friends.friends.count > 1 {
+                        Button("Not \(friend.displayName)?") {
+                            Haptics.tap()
+                            picking = true
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .buttonStyle(.borderless)
+                    }
                 }
-            } else if addedToMine {
-                Label("On your list", systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.primary)
+            } else if cancelled {
+                Text("Not sent")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
             } else {
                 Text("\(draft.friendName.capitalized) isn't your friend on wait. yet. Add your friend code in You, or keep it for yourself.")
                     .font(.footnote)
@@ -82,6 +101,52 @@ struct FriendAskSendCard: View {
         .task { if friends.isAvailable && friends.friends.isEmpty { await friends.load() } }
     }
 
+    /// "Who's this for?": my friends as buttons, closest to the name first.
+    private var whoPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Who's this for?")
+                .font(.subheadline.weight(.semibold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Friends.closest(to: draft.friendName, in: friends.friends).prefix(8)) { option in
+                        Button {
+                            Haptics.tap()
+                            picked = option
+                            picking = false
+                        } label: {
+                            HStack(spacing: 6) {
+                                Avatar(name: option.displayName, id: option.id, size: 24)
+                                Text(option.displayName)
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .padding(.leading, 4)
+                            .padding(.trailing, 12)
+                            .padding(.vertical, 4)
+                            .background(Theme.primarySoft, in: Capsule())
+                            .foregroundStyle(Theme.onPrimarySoft)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+            HStack(spacing: 16) {
+                Button("Add to my list instead") {
+                    addToMine(draft.item)
+                    addedToMine = true
+                    Haptics.success()
+                }
+                Button("Cancel") {
+                    Haptics.tap()
+                    cancelled = true
+                    picking = false
+                }
+                .foregroundStyle(Theme.secondaryText)
+            }
+            .font(.footnote.weight(.semibold))
+            .buttonStyle(.borderless)
+        }
+    }
+
     private var whenText: String? {
         guard let start = draft.item.startAt, draft.item.timePrecision != .none else { return nil }
         let ask = FriendAsk(id: draft.id, person: "", name: "", title: draft.item.title,
@@ -91,6 +156,7 @@ struct FriendAskSendCard: View {
     }
 
     private func header(friend: Friends.Friend?, sent: FriendAsk?) -> String {
+        if sent == nil && (friend == nil || picking) { return "For \(draft.friendName.capitalized)? 📨" }
         let name = friend?.displayName ?? draft.friendName.capitalized
         return sent == nil ? "Send to \(name)? 📨" : "For \(name)"
     }

@@ -56,6 +56,9 @@ enum TranscribeService {
         var components = URLComponents(
             url: config.baseURL.appendingPathComponent("v1/transcribe"), resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "engine", value: Engine.current.rawValue)]
+        // Friends' names, so voice spells "Hasbanny" right.
+        let names = Friends.shared.friends.compactMap(\.name).prefix(30).joined(separator: ",")
+        if !names.isEmpty { components?.queryItems?.append(URLQueryItem(name: "names", value: names)) }
         guard let url = components?.url else { throw TranscribeError.notConnected }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
