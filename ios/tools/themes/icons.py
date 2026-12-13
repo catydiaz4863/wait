@@ -11,8 +11,10 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, '..', '..', 'Wait', 'Resources', 'Assets.xcassets')
 MASK = Image.open(os.path.join(HERE, 'wordmark-mask.png')).convert('L')
-# The icon files keep the names of the first themes, so an icon picked then stays valid.
-ICON_SET = {'roseGarden': 'AppIcon', 'emeraldHoney': 'AppIcon-Olive', 'velvetDusk': 'AppIcon-Blueberry', 'pure': 'AppIcon-Paper'}
+# Rose Garden is the main icon; the others are "Icon-<Theme>". (They were "AppIcon-…" with
+# a light and a dark version. iPhone keeps showing the picture it saved for a name, so the
+# one-version icons got new names to show up at all.)
+ICON_SET = {'roseGarden': 'AppIcon'}
 
 APPICON = {"images": [{"filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
            "info": {"author": "xcode", "version": 1}}
@@ -42,7 +44,7 @@ for theme in json.load(open(os.path.join(HERE, 'themes.json'))):
     case = theme['case']
     title = case[0].upper() + case[1:]
     image = icon(*colors(theme))
-    folder = os.path.join(ASSETS, ICON_SET.get(case, 'AppIcon-' + title) + '.appiconset')
+    folder = os.path.join(ASSETS, ICON_SET.get(case, 'Icon-' + title) + '.appiconset')
     os.makedirs(folder, exist_ok=True)
     for old in ('icon-light.png', 'icon-dark.png'):
         if os.path.exists(os.path.join(folder, old)): os.remove(os.path.join(folder, old))
