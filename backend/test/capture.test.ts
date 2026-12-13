@@ -39,7 +39,7 @@ function action(fields: Partial<Action> = {}): Action {
     type: "create", ref: "", title: "Thing", kind: "task", importance: "nice", firmness: "flexible",
     precision: "none", date: "", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "",
     location: "", people: [], note: "", minutes: 0, dueDate: "", dueTime: "", area: "personal", sessions: 0, wakeUp: false,
-    repeats: { ...NEVER },
+    forFriend: "", repeats: { ...NEVER },
     ...fields,
   };
 }
@@ -393,3 +393,25 @@ group("thinking it through", () => {
     expect(cleanChoices(["x".repeat(41)])).toEqual([]);
   });
 });
+
+group("a friend's to-do", () => {
+  it("is a plain new task for them, with nothing of ours on it", () => {
+    const [out] = cleanActions([action({
+      title: "Call the landlord", forFriend: "  Angel ", kind: "plan", people: ["Angel"], wakeUp: true,
+      precision: "exact", date: "2026-12-15", time: "17:00",
+      repeats: { every: 1, unit: "week", weekdays: [], monthDay: 0, until: "" },
+    })], []);
+    expect(out).toMatchObject({
+      forFriend: "Angel", kind: "task", people: [], wakeUp: false, precision: "exact", date: "2026-12-15", time: "17:00",
+    });
+    expect(out.repeats.unit).toBe("");
+  });
+
+  it("only on new things", () => {
+    const [out] = cleanActions([action({ type: "update", ref: "i1", forFriend: "Angel" })], [
+      { ref: "i1", title: "Thing" } as never,
+    ]);
+    expect(out.forFriend).toBe("");
+  });
+});
+

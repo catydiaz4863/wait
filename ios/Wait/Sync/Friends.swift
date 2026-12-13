@@ -11,6 +11,10 @@ final class Friends {
     struct Friend: Codable, Equatable, Identifiable {
         var id: String
         var name: String?
+        /// My setting: what they send me goes straight on my list (else it comes as an ask).
+        var straightOn: Bool?
+        /// Their setting for me: what I send them goes straight on their list.
+        var letsMeAdd: Bool?
         var displayName: String { name ?? "A friend" }
     }
 
@@ -24,6 +28,9 @@ final class Friends {
     /// People I asked, still waiting.
     private(set) var sent: [Friend] = []
     private(set) var isLoading = false
+    /// To-dos friends sent me, and ones I sent them (see FriendAsks.swift).
+    private(set) var asksToMe: [FriendAsk] = []
+    private(set) var asksFromMe: [FriendAsk] = []
 
     private let sync: SyncService
     private let store: ItemStore
@@ -78,6 +85,7 @@ final class Friends {
         friends = response.friends
         requests = response.requests ?? []
         sent = response.sent ?? []
+        await loadAsks()
     }
 
     func setName(_ name: String) async throws {
@@ -308,6 +316,97 @@ final class Friends {
     }
 
     private struct Nudges: Encodable { let groupId: String; let to: String; let minutesBefore: [Int] }
+
+    // MARK: - Asks ("remind Angel to…")
+
+    private struct AsksResponse: Decodable {
+        let toMe: [FriendAsk]
+        let fromMe: [FriendAsk]
+    }
+
+    /// What friends sent me and what I sent them; then my list catches up.
+    func loadAsks() async {
+        guard let (data, code) = try? await send("v1/asks", method: "GET"), code == 200,
+              let response = try? JSONDecoder().decode(AsksResponse.self, from: data) else { return }
+        asksToMe = response.toMe
+        asksFromMe = response.fromMe
+        await reconcileAsks()
+    }
+
+    enum AskError: LocalizedError {
+        case tooMany
+        var errorDescription: String? { "They already have 5 open things from you. Wait till they finish one." }
+    }
+
+    /// Sends it. "added" means it went straight on their list; "asked", they'll get an ask.
+    @discardableResult
+    func sendAsk(_ draft: FriendAskDraft, to friend: Friend) async throws -> FriendAsk.State {
+        struct Response: Decodable { let state: FriendAsk.State }
+        let (data, code) = try await send("v1/asks", body: draft.wire(to: friend.id))
+        switch code {
+        case 200:
+            let state = try JSONDecoder().decode(Response.self, from: data).state
+            asksFromMe.removeAll { $0.id == draft.id }
+            let start = draft.item.timePrecision == .none ? nil : draft.item.startAt.map(FriendAsk.wireDate)
+            asksFromMe.append(FriendAsk(
+                id: draft.id, person: friend.id, name: friend.displayName, title: draft.item.title, startsAt: start,
+                precision: draft.wire(to: friend.id)["precision"] ?? "none", state: state))
+            return state
+        case 403: throw FriendError.notFriends
+        case 429: throw AskError.tooMany
+        default: throw FriendError.server(code)
+        }
+    }
+
+    /// Add it / No thanks on an ask sent to me.
+    func answerAsk(_ ask: FriendAsk, add: Bool) async throws {
+        try await answer(ask.id, add ? "add" : "decline")
+        if add {
+            setState(.added, of: ask.id)
+            await reconcileAsks()
+        } else {
+            asksToMe.removeAll { $0.id == ask.id }
+        }
+    }
+
+    /// Whether what this friend sends me goes straight on my list.
+    func setStraightOn(_ on: Bool, for friend: Friend) async throws {
+        let (_, code) = try await send("v1/friends/trust", encodable: TrustBody(id: friend.id, straightOn: on))
+        guard code == 200 else { throw FriendError.server(code) }
+        if let index = friends.firstIndex(where: { $0.id == friend.id }) { friends[index].straightOn = on }
+    }
+
+    private struct TrustBody: Encodable { let id: String; let straightOn: Bool }
+
+    private func setState(_ state: FriendAsk.State, of id: String) {
+        if let index = asksToMe.firstIndex(where: { $0.id == id }) { asksToMe[index].state = state }
+    }
+
+    private func answer(_ id: String, _ answer: String) async throws {
+        let (_, code) = try await send("v1/asks/answer", body: ["id": id, "answer": answer])
+        // 409: already further along (done on another phone): nothing to do.
+        guard code == 200 || code == 409 else { throw FriendError.server(code) }
+    }
+
+    private static let madeKey = "friendAsksMade"
+
+    /// Puts what friends added on my list, and tells them when I finish or remove it.
+    func reconcileAsks() async {
+        var made = Set(UserDefaults.standard.stringArray(forKey: Self.madeKey) ?? [])
+        for step in AskSync.steps(toMe: asksToMe, items: store.items, made: made) {
+            switch step {
+            case .make(let item):
+                store.add([item], detail: "friend")
+                made.insert(item.id)
+            case .answer(let id, let answer):
+                guard (try? await self.answer(id, answer)) != nil else { continue }
+                setState(answer == "done" ? .done : .removed, of: id)
+            }
+        }
+        // Only ones still around need remembering.
+        made.formIntersection(asksToMe.map(\.id))
+        UserDefaults.standard.set(Array(made), forKey: Self.madeKey)
+    }
 
     // MARK: - Push
 

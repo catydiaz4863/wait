@@ -1,0 +1,260 @@
+import SwiftUI
+
+/// In the chat: "Send to Angel? 📨 Call the landlord · Tomorrow 5:00", with what will
+/// happen on their side. Nothing goes until I tap Send, and nothing lands on my list.
+struct FriendAskSendCard: View {
+    let draft: FriendAskDraft
+    /// Not my friend on wait.: add it to my own list instead.
+    var addToMine: (Item) -> Void = { _ in }
+
+    @State private var friends = Friends.shared
+    @State private var busy = false
+    @State private var cancelled = false
+    @State private var addedToMine = false
+    @State private var problem: String?
+
+    var body: some View {
+        let friend = friends.friend(named: draft.friendName)
+        let sent = friends.asksFromMe.first { $0.id == draft.id }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Avatar(name: friend?.displayName ?? draft.friendName, id: friend?.id ?? draft.friendName)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(header(friend: friend, sent: sent))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                    Text(draft.item.title)
+                        .font(.body.weight(.semibold))
+                    if let when = whenText {
+                        Text(when)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            }
+            if let friend {
+                if let sent {
+                    Label(sentText(sent, friend: friend), systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                } else if cancelled {
+                    Text("Not sent")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                } else {
+                    Text(friend.letsMeAdd == true ? "💕 Goes straight on their list" : "👋 \(friend.displayName) gets an ask first")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Theme.primarySoft, in: Capsule())
+                        .foregroundStyle(Theme.onPrimarySoft)
+                    HStack(spacing: 10) {
+                        pillButton("Send", prominent: true) { send(to: friend) }
+                        pillButton("Cancel", prominent: false) {
+                            Haptics.tap()
+                            cancelled = true
+                        }
+                    }
+                }
+            } else if addedToMine {
+                Label("On your list", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.primary)
+            } else {
+                Text("\(draft.friendName.capitalized) isn't your friend on wait. yet. Add your friend code in You, or keep it for yourself.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                pillButton("Add to my list", prominent: false) {
+                    addToMine(draft.item)
+                    addedToMine = true
+                    Haptics.success()
+                }
+            }
+            if let problem {
+                Text(problem)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.error)
+            }
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .task { if friends.isAvailable && friends.friends.isEmpty { await friends.load() } }
+    }
+
+    private var whenText: String? {
+        guard let start = draft.item.startAt, draft.item.timePrecision != .none else { return nil }
+        let ask = FriendAsk(id: draft.id, person: "", name: "", title: draft.item.title,
+                            startsAt: FriendAsk.wireDate(start),
+                            precision: draft.item.timePrecision == .exact ? "exact" : "day", state: .asked)
+        return ask.whenText()
+    }
+
+    private func header(friend: Friends.Friend?, sent: FriendAsk?) -> String {
+        let name = friend?.displayName ?? draft.friendName.capitalized
+        return sent == nil ? "Send to \(name)? 📨" : "For \(name)"
+    }
+
+    private func sentText(_ ask: FriendAsk, friend: Friends.Friend) -> String {
+        switch ask.state {
+        case .asked: return "Sent. \(friend.displayName) will get an ask"
+        case .added: return "Sent. It's on \(friend.displayName)'s list"
+        default: return ask.stateText
+        }
+    }
+
+    private func send(to friend: Friends.Friend) {
+        busy = true
+        problem = nil
+        Task {
+            do {
+                try await friends.sendAsk(draft, to: friend)
+                Haptics.success()
+            } catch {
+                problem = error.localizedDescription
+            }
+            busy = false
+        }
+    }
+
+    private func pillButton(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(prominent ? Theme.primary : Theme.primarySoft, in: Capsule())
+                .foregroundStyle(prominent ? Theme.onPrimary : Theme.onPrimarySoft)
+        }
+        .buttonStyle(.borderless)
+        .disabled(busy)
+    }
+}
+
+/// On Home: "Cat asked you 👋 Pick up the cake · Saturday", with Add it / No thanks.
+struct FriendAsksSection: View {
+    @State private var friends = Friends.shared
+    @State private var busy: String?
+    @State private var problem: String?
+
+    var body: some View {
+        let waiting = friends.asksToMe.filter { $0.state == .asked }
+        if !waiting.isEmpty {
+            Section {
+                ForEach(waiting) { ask in
+                    row(ask)
+                }
+            } header: {
+                SectionTitle(waiting.count == 1 ? "A friend asked" : "Friends asked")
+            }
+            .alert("Hmm", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(problem ?? "")
+            }
+        }
+    }
+
+    private func row(_ ask: FriendAsk) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Avatar(name: ask.name, id: ask.person)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(ask.name) asked you 👋")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                    Text(ask.title)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(2)
+                    if let when = ask.whenText() {
+                        Text(when)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                answerButton(ask, add: true)
+                answerButton(ask, add: false)
+            }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Theme.surface)
+    }
+
+    private func answerButton(_ ask: FriendAsk, add: Bool) -> some View {
+        Button {
+            busy = ask.id
+            Task {
+                do {
+                    try await friends.answerAsk(ask, add: add)
+                    if add { Haptics.success() } else { Haptics.tap() }
+                } catch {
+                    problem = error.localizedDescription
+                }
+                busy = nil
+            }
+        } label: {
+            Text(add ? "Add it" : "No thanks")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(add ? Theme.primary : Theme.primarySoft, in: Capsule())
+                .foregroundStyle(add ? Theme.onPrimary : Theme.onPrimarySoft)
+        }
+        .buttonStyle(.borderless)
+        .disabled(busy == ask.id)
+    }
+}
+
+/// On a friend's row in You: what they can do to my list, and what I asked them.
+struct FriendAskSettings: View {
+    let friend: Friends.Friend
+
+    @State private var friends = Friends.shared
+    @State private var problem: String?
+
+    var body: some View {
+        let asked = friends.asksFromMe.filter { $0.person == friend.id }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Can add to my list")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+            Picker("Can add to my list", selection: Binding(
+                get: { friend.straightOn == true },
+                set: { on in
+                    Task {
+                        do { try await friends.setStraightOn(on, for: friend) } catch { problem = error.localizedDescription }
+                    }
+                })
+            ) {
+                Text("👋 Ask first").tag(false)
+                Text("💕 Straight on").tag(true)
+            }
+            .pickerStyle(.segmented)
+            if let problem {
+                Text(problem).font(.footnote).foregroundStyle(Theme.error)
+            }
+            if !asked.isEmpty {
+                Text("You asked \(friend.displayName)")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.top, 4)
+                ForEach(asked) { ask in
+                    HStack(spacing: 8) {
+                        Image(systemName: ask.state == .done ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(ask.state == .done ? Theme.primary : Theme.secondaryText)
+                        Text(ask.title)
+                            .foregroundStyle(ask.isOpen ? Theme.text : Theme.secondaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(ask.state == .done ? "Done" : (ask.whenText() ?? ask.stateText))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+    }
+}

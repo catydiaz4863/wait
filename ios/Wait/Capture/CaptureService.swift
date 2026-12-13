@@ -30,6 +30,8 @@ struct CapturedItem: Codable, Equatable {
     var sessions: Int = 0
     /// "Wake me up for this": a wake-up alarm before this morning plan.
     var wakeUp: Bool = false
+    /// "Remind Angel to…": the friend it's for. Then it's their to-do, sent to them, not mine.
+    var forFriend: String = ""
 }
 
 /// "every Tue & Thu" as the backend says it. unit "" = doesn't repeat.
@@ -48,7 +50,7 @@ extension CapturedItem {
     private enum CodingKeys: String, CodingKey {
         case title, kind, importance, firmness, precision, date, time, endDate, endTime, partOfDay, waitingOn, note
         case location, people, minutes, repeats
-        case dueDate, dueTime, area, sessions, wakeUp
+        case dueDate, dueTime, area, sessions, wakeUp, forFriend
     }
 
     /// location and people are optional, so a backend from before they existed still works.
@@ -76,6 +78,7 @@ extension CapturedItem {
         area = try c.decodeIfPresent(String.self, forKey: .area) ?? ""
         sessions = try c.decodeIfPresent(Int.self, forKey: .sessions) ?? 0
         wakeUp = try c.decodeIfPresent(Bool.self, forKey: .wakeUp) ?? false
+        forFriend = try c.decodeIfPresent(String.self, forKey: .forFriend) ?? ""
     }
 }
 
@@ -106,6 +109,9 @@ struct CaptureResult {
     var freeTimes: FreeTimes? = nil
     /// Morning plans I asked to be woken up for ("wake me up for the dentist").
     var wakeUps: Set<String> = []
+    /// "Remind Angel to call the landlord": to-dos for friends, sent only when I tap Send.
+    /// Never saved on my phone.
+    var friendAsks: [FriendAskDraft] = []
     /// Places from my lists for a vague plan ("Try Sunday in Brooklyn?").
     var suggestions: [PlaceSuggestion] = []
     /// New things wait. learned about me ("Maya is your sister").
@@ -134,7 +140,7 @@ struct CaptureResult {
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool {
-        created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty
+        created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty && friendAsks.isEmpty
             && remembered.isEmpty && forgotten.isEmpty && habitChanges.isEmpty
             && scheduleChanges.isEmpty && habitEdits.isEmpty
     }
@@ -582,8 +588,16 @@ enum CaptureMapper {
         var itemForAction: [Int: String] = [:]
         var wakeUps = Set<String>()
         var timeOptions: [String: [Date]] = [:]
+        var friendAsks: [FriendAskDraft] = []
 
         for (index, action) in plan.actions.enumerated() {
+            let friendName = action.item.forFriend.trimmingCharacters(in: .whitespacesAndNewlines)
+            if action.type == .create, !friendName.isEmpty {
+                if let made = item(from: action.item, calendar: calendar) {
+                    friendAsks.append(FriendAskDraft(friendName: friendName, item: made))
+                }
+                continue
+            }
             if action.type == .create {
                 if let made = item(from: action.item, calendar: calendar) {
                     created.append(made)
@@ -717,6 +731,7 @@ enum CaptureMapper {
             habitEdits: habitEdits(plan.habitActions, context: habits, now: now),
             scheduleChanges: scheduleChanges(plan.scheduleActions, context: schedules, now: now, calendar: calendar),
             discover: discover)
+        out.friendAsks = friendAsks
         if plan.thinking { thinkingItThrough(&out, choices: plan.choices) }
         return out
     }

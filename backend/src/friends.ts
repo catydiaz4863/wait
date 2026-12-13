@@ -1,7 +1,7 @@
 // Friends. People add each other with a friend code; no phone numbers or contacts.
 // Being friends shares nothing by itself: see shares.ts.
 //
-//   GET  /v1/friends          → {me: {name, code}, friends, requests, sent} (auth)
+//   GET  /v1/friends          → {me: {name, code}, friends (with straightOn), requests, sent} (auth)
 //   POST /v1/friends/name     {name} → the name friends see                 (auth)
 //   POST /v1/friends/add      {code} → {requested: {id, name}} or {friend}  (auth)
 //   POST /v1/friends/accept   {id}   → {friend: {id, name}}                 (auth)
@@ -97,9 +97,19 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
   const sent = await env.DB.prepare(
     `SELECT a.id, a.name FROM friend_request r JOIN account a ON a.id = r.to_id WHERE r.from_id = ?1 ORDER BY r.created_at`,
   ).bind(accountId).all<{ id: string; name: string | null }>();
+  // straightOn: what that friend sends me goes straight on my list. letsMeAdd: the same,
+  // their setting for me, so my send card can say what will happen (see asks.ts).
+  const friends = await env.DB.prepare(
+    `SELECT a.id, a.name, f.straight_on,
+            (SELECT g.straight_on FROM friend g WHERE g.account_id = f.friend_id AND g.friend_id = f.account_id) AS lets_me
+     FROM friend f JOIN account a ON a.id = f.friend_id
+     WHERE f.account_id = ?1 ORDER BY f.created_at`,
+  ).bind(accountId).all<{ id: string; name: string | null; straight_on: number; lets_me: number | null }>();
   return Response.json({
     me: { name: me.name, code: displayCode(code) },
-    friends: await friendsOf(env, accountId),
+    friends: friends.results.map((f) => ({
+      id: f.id, name: f.name, straightOn: f.straight_on === 1, letsMeAdd: f.lets_me === 1,
+    })),
     requests: requests.results,
     sent: sent.results,
   });

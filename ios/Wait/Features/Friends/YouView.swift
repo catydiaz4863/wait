@@ -34,15 +34,19 @@ struct YouView: View {
                     if !friends.friends.isEmpty {
                         Section("Friends") {
                             ForEach(friends.friends) { friend in
-                                HStack(spacing: 12) {
-                                    Avatar(name: friend.displayName, id: friend.id)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(friend.displayName).font(.body.weight(.semibold))
-                                        Text(sharedCount(with: friend))
-                                            .font(.footnote)
-                                            .foregroundStyle(Theme.secondaryText)
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack(spacing: 12) {
+                                        Avatar(name: friend.displayName, id: friend.id)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(friend.displayName).font(.body.weight(.semibold))
+                                            Text(sharedCount(with: friend))
+                                                .font(.footnote)
+                                                .foregroundStyle(Theme.secondaryText)
+                                        }
                                     }
+                                    FriendAskSettings(friend: friend)
                                 }
+                                .padding(.vertical, 4)
                                 .swipeActions {
                                     Button("Remove", role: .destructive) { removing = friend }
                                 }
