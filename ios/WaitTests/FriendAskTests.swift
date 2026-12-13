@@ -64,3 +64,38 @@ final class FriendAskTests: XCTestCase {
         XCTAssertNil(decoded.start)
     }
 }
+
+final class FriendNameTests: XCTestCase {
+    private func friend(_ id: String, _ name: String) -> Friends.Friend { Friends.Friend(id: id, name: name) }
+
+    func testSpelledAnotherWayStillFindsThem() {
+        let friends = [friend("c", "Cat"), friend("h", "Hasbanny"), friend("j", "Jenny"), friend("a", "Ángel Ruiz")]
+        XCTAssertEqual(Friends.friend(named: "kat", in: friends)?.id, "c")
+        XCTAssertEqual(Friends.friend(named: "has bunny", in: friends)?.id, "h")
+        XCTAssertEqual(Friends.friend(named: "Hasbani", in: friends)?.id, "h")
+        XCTAssertEqual(Friends.friend(named: "jeni", in: friends)?.id, "j")
+        XCTAssertEqual(Friends.friend(named: "angel", in: friends)?.id, "a")
+        XCTAssertNil(Friends.friend(named: "Leo", in: friends))
+    }
+
+    func testNeverGuessesBetweenTwo() {
+        let twoAngels = [friend("a1", "Angel Ruiz"), friend("a2", "Angel Soto")]
+        XCTAssertNil(Friends.friend(named: "angel", in: twoAngels))
+        XCTAssertEqual(Friends.friend(named: "angel soto", in: twoAngels)?.id, "a2")
+        // Sounds like two people: ask, don't guess.
+        XCTAssertNil(Friends.friend(named: "kat", in: [friend("c", "Cat"), friend("k", "Kate")]))
+        // An exact name wins over one that only sounds the same.
+        XCTAssertEqual(Friends.friend(named: "cat", in: [friend("c", "Cat"), friend("k", "Kat")])?.id, "c")
+    }
+
+    func testSoundKeys() {
+        XCTAssertEqual(Friends.soundKey("Cat"), Friends.soundKey("Kat"))
+        XCTAssertEqual(Friends.soundKey("Hasbanny"), Friends.soundKey("has bunny"))
+        XCTAssertNotEqual(Friends.soundKey("Cat"), Friends.soundKey("Jenny"))
+    }
+
+    func testClosestFirstForThePicker() {
+        let friends = [friend("j", "Jenny"), friend("h", "Hasbanny"), friend("c", "Cat")]
+        XCTAssertEqual(Friends.closest(to: "hasbuny", in: friends).map(\.id), ["h", "j", "c"])
+    }
+}

@@ -246,6 +246,8 @@ enum CaptureService {
         let screen: ScreenWire?
         /// "thinking": this app holds proposals until Add these (older apps don't).
         var features = ["thinking"]
+        /// My friends' names, so "kat" means Cat.
+        var friends: [String] = []
     }
 
     /// Where the chat was opened: "list" with the list's ref, "habits", "calendar"…
@@ -301,7 +303,7 @@ enum CaptureService {
         _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
         lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
         habits: HabitContext = HabitContext(), schedules: ScheduleContext = ScheduleContext(),
-        mode: Mode = .chat, screen: ChatScreen = .home, now: Date = Date()
+        mode: Mode = .chat, screen: ChatScreen = .home, friends: [String] = [], now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -324,7 +326,7 @@ enum CaptureService {
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
                 history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire,
                 schedules: schedules.wire, mode: mode,
-                screen: screen.wire(lists: lists)))
+                screen: screen.wire(lists: lists), friends: friends))
 
         let data: Data
         let response: URLResponse

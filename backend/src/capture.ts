@@ -500,6 +500,7 @@ Deadlines (due dates)
 - A screenshot of a homework portal, syllabus or assignment list: each assignment with a due date becomes its own deadline task. Use the course name in the title when it helps ("Bio: Ch. 12 quiz").
 - On updates, keep dueDate unless they changed it. "Turned in the essay" completes it.
 wakeUp: true only when they ask to be woken up or made sure they're up for a plan ("wake me up for the dentist", "make sure I'm up for my 8am", "despiértame para el doctor"). Only for a plan with an exact time. For a plan they already have, an update with wakeUp true is enough: change nothing else. The app sets the alarm (about an hour before) and shows it, so don't name an alarm time in summary ("I'll wake you up for the dentist."). Otherwise false.
+Names: when a name they wrote or said sounds like one of their friends on wait. (a different spelling, a nickname's spelling, or a voice mishearing: "kat" → Cat, "jeni" → Jenny, "has bunny" → Hasbanny), use the friend's spelling everywhere (forFriend, people, titles). Only when it clearly means that friend.
 forFriend: when they want a friend to do something, not do it themselves ("remind Angel to call the landlord", "ask Jenny to pick up the cake saturday", "tell Leo to book the flights", "recuérdale a Angel que llame al landlord"): the friend's name as they said it, and the action is a task for the friend: title is what the friend should do ("Call the landlord"), with its date and time if given, people []. The app sends it to that friend; it doesn't go on their own list, so summary says you'll send it ("I'll send it to Angel."). Only for create. Otherwise empty: "call Angel", "dinner with Jenny", "remind me to text Leo" are their own things.
 area: what part of their life it belongs to. "school" for classes, labs, homework, studying, exams, anything for a course. "work" for their job: shifts, work projects, meetings, work deadlines. Otherwise "personal" (the default: gym, friends, errands, home). On updates, keep it.
 - Classes and labs are repeating locked plans with area "school" ("bio every tue thu 9-10:15 until may 8": repeats with until the semester's end if they said it).
@@ -665,6 +666,8 @@ type CaptureRequest = {
   screen?: Screen;
   /** What this app version understands, e.g. "thinking" (proposals it holds until Add). */
   features?: string[];
+  /** Their friends' names on wait., spelled as they are, so "kat" means Cat. */
+  friends?: string[];
 };
 
 const Screen = z.object({
@@ -816,7 +819,7 @@ export function jsonPart(text: string): string {
 
 export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists, memories, habits, schedules, mode = "chat", screen, features } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, images, history, lists, memories, habits, schedules, mode = "chat", screen, features, friends } = raw as Record<string, unknown>;
   if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
@@ -841,7 +844,18 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
   // An app from before screens sends none; an unknown one is ignored rather than refused.
   const where = Screen.safeParse(screen);
   const knows = z.array(z.string().max(30)).max(10).catch([]).parse(features ?? []);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows };
+  const friendNames = cleanFriendNames(friends);
+  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows, friends: friendNames };
+}
+
+/** Up to 100 names, each one line and short. Anything else is dropped, not refused. */
+export function cleanFriendNames(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const names = raw
+    .filter((name): name is string => typeof name === "string")
+    .map((name) => name.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim())
+    .filter((name) => name.length > 0 && name.length <= 40);
+  return [...new Set(names)].slice(0, 100);
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -856,7 +870,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen, friends = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -888,7 +902,7 @@ ${myHabits}
 Their work & school hours:
 ${hours}
 
-${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
+${friends.length ? `Their friends on wait. (how they're spelled): ${friends.join(", ")}\n\n` : ""}${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
 <text>
 ${text || "(nothing, just the image)"}
 </text>`;

@@ -9,6 +9,7 @@ import {
   type KnownHabit,
   cleanActions,
   cleanActionsWithIndex,
+  cleanFriendNames,
   cleanChoices,
   cleanDiscover,
   cleanHabitChecks,
@@ -412,6 +413,20 @@ group("a friend's to-do", () => {
       { ref: "i1", title: "Thing" } as never,
     ]);
     expect(out.forFriend).toBe("");
+  });
+});
+
+group("friends' names", () => {
+  it("are cleaned, not refused", () => {
+    expect(cleanFriendNames(["Cat", " Hasbanny ", "Cat", "", 7, "x".repeat(41), "<b>Leo</b>"])).toEqual(["Cat", "Hasbanny", "bLeo/b"]);
+    expect(cleanFriendNames("Cat")).toEqual([]);
+    expect(cleanFriendNames(undefined)).toEqual([]);
+  });
+
+  it("go in the message so the spelling is right", () => {
+    const base = { text: "remind kat to call the landlord", now: "2026-12-13T10:00", timeZone: "America/Chicago", items: [] };
+    expect(userMessage({ ...base, friends: ["Cat", "Hasbanny"] })).toContain("Their friends on wait. (how they're spelled): Cat, Hasbanny");
+    expect(userMessage(base)).not.toContain("friends on wait.");
   });
 });
 
