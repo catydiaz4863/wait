@@ -1,6 +1,10 @@
 """Recolors the wait. wordmark (wordmark-mask.png: white = the letters) into an app icon
-and a small Settings preview for every theme, light and dark. Colors come from themes.json
-(run themes.py first). Run: python3 tools/themes/icons.py"""
+and a small Settings preview for every theme. Colors come from themes.json (run themes.py
+first). Run: python3 tools/themes/icons.py
+
+One version per icon, the same in light and dark home screens: what you pick in Settings
+is what you get. (With a light and a dark version, most light ones came out pink, so
+picking Velvet Dusk on a light home screen looked like nothing changed.)"""
 import json, os
 from PIL import Image
 
@@ -10,14 +14,11 @@ MASK = Image.open(os.path.join(HERE, 'wordmark-mask.png')).convert('L')
 # The icon files keep the names of the first themes, so an icon picked then stays valid.
 ICON_SET = {'roseGarden': 'AppIcon', 'emeraldHoney': 'AppIcon-Olive', 'velvetDusk': 'AppIcon-Blueberry', 'pure': 'AppIcon-Paper'}
 
-APPICON = {"images": [
-    {"filename": "icon-light.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"},
-    {"appearances": [{"appearance": "luminosity", "value": "dark"}], "filename": "icon-dark.png",
-     "idiom": "universal", "platform": "ios", "size": "1024x1024"}], "info": {"author": "xcode", "version": 1}}
-PREVIEW = {"images": [
-    {"filename": "light.png", "idiom": "universal"},
-    {"appearances": [{"appearance": "luminosity", "value": "dark"}], "filename": "dark.png", "idiom": "universal"}],
-    "info": {"author": "xcode", "version": 1}}
+APPICON = {"images": [{"filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
+           "info": {"author": "xcode", "version": 1}}
+PREVIEW = {"images": [{"filename": "icon.png", "idiom": "universal"}], "info": {"author": "xcode", "version": 1}}
+# The light, pale ones keep their light look; the rest use their deep, signature look.
+LIGHT_ICONS = {'roseGarden', 'pure'}
 
 
 def rgb(h):
@@ -30,26 +31,27 @@ def icon(back, letters):
 
 def colors(theme):
     looks = theme['looks']
-    if theme['case'] in ('obsidian', 'midnightBrass'):  # moody ones: dark icon, light letters, both ways
-        return (looks['darkHigh']['background'], looks['dark']['primary']), (looks['darkHigh']['background'], looks['dark']['primary'])
-    light = (looks['lightHigh']['primarySoft'], looks['light']['primary'])
-    dark = (looks['dark']['background'], looks['dark']['primary'])
-    return light, dark
+    if theme['case'] in ('obsidian', 'midnightBrass'):  # moody ones: dark icon, light letters
+        return looks['darkHigh']['background'], looks['dark']['primary']
+    if theme['case'] in LIGHT_ICONS:
+        return looks['lightHigh']['primarySoft'], looks['light']['primary']
+    return looks['dark']['background'], looks['dark']['primary']
 
 
 for theme in json.load(open(os.path.join(HERE, 'themes.json'))):
     case = theme['case']
     title = case[0].upper() + case[1:]
-    (lb, lf), (db, df) = colors(theme)
-    light, dark = icon(lb, lf), icon(db, df)
+    image = icon(*colors(theme))
     folder = os.path.join(ASSETS, ICON_SET.get(case, 'AppIcon-' + title) + '.appiconset')
     os.makedirs(folder, exist_ok=True)
-    light.save(os.path.join(folder, 'icon-light.png'))
-    dark.save(os.path.join(folder, 'icon-dark.png'))
+    for old in ('icon-light.png', 'icon-dark.png'):
+        if os.path.exists(os.path.join(folder, old)): os.remove(os.path.join(folder, old))
+    image.save(os.path.join(folder, 'icon.png'))
     json.dump(APPICON, open(os.path.join(folder, 'Contents.json'), 'w'), indent=2)
     folder = os.path.join(ASSETS, 'IconPreview-' + title + '.imageset')
     os.makedirs(folder, exist_ok=True)
-    light.resize((180, 180), Image.LANCZOS).save(os.path.join(folder, 'light.png'))
-    dark.resize((180, 180), Image.LANCZOS).save(os.path.join(folder, 'dark.png'))
+    for old in ('light.png', 'dark.png'):
+        if os.path.exists(os.path.join(folder, old)): os.remove(os.path.join(folder, old))
+    image.resize((180, 180), Image.LANCZOS).save(os.path.join(folder, 'icon.png'))
     json.dump(PREVIEW, open(os.path.join(folder, 'Contents.json'), 'w'), indent=2)
     print(case, 'done')
