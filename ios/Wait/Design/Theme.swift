@@ -131,19 +131,20 @@ enum Theme {
         var label: String { spec.label }
 
         /// The home screen icon in this theme's colors (nil = the main one, Rose Garden).
-        /// Three keep the file names of the first themes, so an icon picked then stays valid.
+        /// New names ("Icon-…", not the first "AppIcon-…"): iPhone keeps showing the
+        /// picture it saved for a name, and the icons changed to one version each.
         var iconName: String? {
             switch self {
-            case .midnightBrass: return "AppIcon-MidnightBrass"
-            case .autumnEmber: return "AppIcon-AutumnEmber"
             case .roseGarden: return nil
-            case .velvetDusk: return "AppIcon-Blueberry"
-            case .emeraldHoney: return "AppIcon-Olive"
-            case .darkTropic: return "AppIcon-DarkTropic"
-            case .sugarTide: return "AppIcon-SugarTide"
-            case .peonyCream: return "AppIcon-PeonyCream"
-            case .pure: return "AppIcon-Paper"
-            case .obsidian: return "AppIcon-Obsidian"
+            case .midnightBrass: return "Icon-MidnightBrass"
+            case .autumnEmber: return "Icon-AutumnEmber"
+            case .velvetDusk: return "Icon-VelvetDusk"
+            case .emeraldHoney: return "Icon-EmeraldHoney"
+            case .darkTropic: return "Icon-DarkTropic"
+            case .sugarTide: return "Icon-SugarTide"
+            case .peonyCream: return "Icon-PeonyCream"
+            case .pure: return "Icon-Pure"
+            case .obsidian: return "Icon-Obsidian"
             }
         }
 
