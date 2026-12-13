@@ -68,6 +68,7 @@ final class WakeUpCenter {
         saveDefaults(minutes: wake.minutes, strictness: wake.pushiness, answers: wake.answerStyle)
         wakes.removeAll { $0.itemId == item.id }
         wakes.append(wake)
+        TipLog.markUsed(.wakeUps)
         await apply()
         return true
     }

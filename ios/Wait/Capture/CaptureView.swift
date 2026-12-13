@@ -8,7 +8,8 @@ struct CaptureView: View {
     /// How I opened it: tapping wait. (type), the mic (record right away), the photo
     /// button, or holding wait. and talking (that recording, to write down and send).
     /// recorded: a hold on the wait. button, with the words heard live as a preview.
-    enum Start { case typing, voice, photos, recorded(URL, preview: String), whatNow }
+    /// prefilled: words from a tip, in the box; nothing sends until I tap send.
+    enum Start { case typing, voice, photos, recorded(URL, preview: String), whatNow, prefilled(String) }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -458,6 +459,9 @@ struct CaptureView: View {
             Task { await heard(file, preview: preview) }
         case .whatNow:
             chat.askFocus()
+        case .prefilled(let text):
+            draft = text
+            focused = true
         default:
             focused = true
         }
@@ -489,6 +493,7 @@ struct CaptureView: View {
     private func run(_ message: PendingSend, showMine: Bool) async {
         let history = chat.history
         if showMine { chat.append(.mine(text: message.text, images: message.images.map(\.thumbnail))) }
+        if !message.images.isEmpty { TipLog.markUsed(.snap) }
         stage = .thinking
         focused = false
         let context = CaptureMapper.context(from: store.items, calendar: .current)
@@ -511,6 +516,7 @@ struct CaptureView: View {
                 learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, said: linked.text,
                 now: Date(), calendar: .current)
             CaptureMapper.attach(linked.places, to: &result)
+            if result.freeTimes != nil { TipLog.markUsed(.freeTime) }
             if result.proposal || (result.isEmpty && !result.choices.isEmpty) {
                 // Talking it through: nothing is saved until I tap Add these.
                 Haptics.light()
@@ -573,6 +579,7 @@ struct CaptureView: View {
             focused = true
             return
         }
+        TipLog.markUsed(.holdToTalk)
         let quick = preview.trimmingCharacters(in: .whitespacesAndNewlines)
         var shown: UUID?
         if !quick.isEmpty, trimmed.isEmpty, aiAvailable, !SensitiveCheck.looksSensitive(quick) {

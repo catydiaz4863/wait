@@ -1,0 +1,117 @@
+import XCTest
+@testable import Wait
+
+final class TipsTests: XCTestCase {
+    private let calendar = TestClock.calendar
+    private let now = TestClock.now  // Wed Dec 9, 10:00
+
+    private func context(_ items: [Item] = [], friends: Bool = true, mustIsBig: Bool = false,
+                         wakes: Set<String> = []) -> TipContext {
+        TipContext(items: items, friendsAvailable: friends, mustIsBig: mustIsBig, wakeItemIds: wakes)
+    }
+
+    /// Opened wait. for the first time yesterday.
+    private func log() -> TipLog {
+        var log = TipLog()
+        log.firstSeen = TestClock.date(2026, 12, 8, 9)
+        return log
+    }
+
+    private func plan(_ title: String, at date: Date, must: Bool = false) -> Item {
+        var item = Item(title: title)
+        item.kind = .plan
+        item.timePrecision = .exact
+        item.startAt = date
+        if must { item.importance = .must }
+        return item
+    }
+
+    func testNoTipsOnTheFirstDay() {
+        var first = TipLog()
+        first.firstSeen = TestClock.date(2026, 12, 9, 8)
+        XCTAssertNil(Tips.pick(context(), log: first, now: now, calendar: calendar))
+        XCTAssertNil(Tips.pick(context(), log: TipLog(), now: now, calendar: calendar))
+    }
+
+    func testACalendarTipComesBeforeGeneralOnes() {
+        let dentist = plan("Dentist", at: TestClock.date(2026, 12, 9, 14), must: true)
+        let tip = Tips.pick(context([dentist]), log: log(), now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .bigCards)
+        XCTAssertEqual(tip?.action, .notificationStyle)
+    }
+
+    func testNoBigCardTipWhenMustDosAreAlreadyBig() {
+        let dentist = plan("Dentist", at: TestClock.date(2026, 12, 9, 14), must: true)
+        let tip = Tips.pick(context([dentist], mustIsBig: true), log: log(), now: now, calendar: calendar)
+        XCTAssertNotEqual(tip?.feature, .bigCards)
+    }
+
+    func testEarlyMustPlanTomorrowOffersAWakeUp() {
+        let flight = plan("Flight", at: TestClock.date(2026, 12, 10, 6), must: true)
+        let tip = Tips.pick(context([flight], mustIsBig: true), log: log(), now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .wakeUps)
+        XCTAssertEqual(tip?.action, .wakeUp(itemId: flight.id))
+        // Already has one: no tip about it.
+        let again = Tips.pick(context([flight], mustIsBig: true, wakes: [flight.id]),
+                              log: log(), now: now, calendar: calendar)
+        XCTAssertNotEqual(again?.feature, .wakeUps)
+    }
+
+    func testUsedAndAnsweredTipsNeverShow() {
+        var seen = log()
+        seen.used = [.snap]
+        seen.answered = [.holdToTalk]
+        let tip = Tips.pick(context(), log: seen, now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .friend)
+    }
+
+    func testFriendTipOnlyWhenFriendsWork() {
+        var seen = log()
+        seen.used = [.snap, .holdToTalk]
+        XCTAssertEqual(Tips.pick(context(friends: false), log: seen, now: now, calendar: calendar)?.feature,
+                       .notificationStyle)
+    }
+
+    func testOneTipADay() {
+        var seen = log()
+        seen.shownDay = "2026-12-09"
+        seen.shownTip = .snap
+        // Still today's tip till I answer it…
+        XCTAssertEqual(Tips.pick(context(), log: seen, now: now, calendar: calendar)?.feature, .snap)
+        // …then none till tomorrow.
+        seen.answered = [.snap]
+        XCTAssertNil(Tips.pick(context(), log: seen, now: now, calendar: calendar))
+        let tomorrow = TestClock.date(2026, 12, 10, 10)
+        XCTAssertEqual(Tips.pick(context(), log: seen, now: tomorrow, calendar: calendar)?.feature, .holdToTalk)
+    }
+
+    func testEverythingUsedMeansNoTip() {
+        var seen = log()
+        seen.used = Set(Feature.allCases)
+        let dentist = plan("Dentist", at: TestClock.date(2026, 12, 9, 14), must: true)
+        XCTAssertNil(Tips.pick(context([dentist]), log: seen, now: now, calendar: calendar))
+    }
+
+    func testCatchesUpWhatIAlreadyUse() {
+        var vitamins = Item(title: "Vitamins")
+        vitamins.keepReminding = 30
+        let used = Tips.alreadyUsed(items: [vitamins], friends: 1, places: 0, wakes: 2, pickedStyle: true)
+        XCTAssertEqual(used, [.keepReminding, .friend, .wakeUps, .notificationStyle])
+        XCTAssertEqual(Tips.alreadyUsed(items: [], friends: 0, places: 0, wakes: 0, pickedStyle: false), [])
+    }
+
+    func testLogSavesAndMarksUsed() {
+        let defaults = UserDefaults(suiteName: "TipsTests")!
+        defaults.removePersistentDomain(forName: "TipsTests")
+        TipLog.markUsed(.snap, defaults)
+        TipLog.markUsed(.snap, defaults)
+        XCTAssertEqual(TipLog.load(defaults).used, [.snap])
+        defaults.removePersistentDomain(forName: "TipsTests")
+    }
+
+    func testEveryFeatureHasATryIt() {
+        for feature in Feature.allCases {
+            XCTAssertNotEqual(feature.tryIt, .none, feature.rawValue)
+        }
+    }
+}

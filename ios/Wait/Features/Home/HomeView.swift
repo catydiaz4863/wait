@@ -40,6 +40,8 @@ struct HomeView: View {
     @State private var showsYou = false
     @State private var friends = Friends.shared
     /// "Add your work hours?" shown once (for people who had areas on before schedules).
+    @State private var tipLog = TipLog.load()
+    @State private var showsStyle = false
     @AppStorage("hoursCardSeen") private var hoursCardSeen = false
     @State private var addsHours: Schedule?
 
@@ -67,6 +69,14 @@ struct HomeView: View {
                 }
 
                 topCard(next: Today.next(store.items, now: now), planning: planning)
+
+                if let tip = todaysTip {
+                    Section {
+                        TipCard(tip: tip, onYes: { answer(tip, yes: true) }, onNo: { answer(tip, yes: false) })
+                            .onAppear { noteShown(tip) }
+                    }
+                    .listRowBackground(Theme.surface)
+                }
 
                 todaySection(agenda, planning: planning)
 
@@ -114,7 +124,11 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await LiveRefresh.now() }
         }
-        .task(id: store.items) { refreshInsight() }
+        .task(id: store.items) {
+            refreshInsight()
+            catchUpTips()
+        }
+        .onAppear { catchUpTips() }
         .onChange(of: now) { refreshInsight() }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
@@ -140,6 +154,67 @@ struct HomeView: View {
         .sheet(isPresented: $showsYou) {
             YouView()
                 .environment(store)
+        }
+        .sheet(isPresented: $showsStyle) {
+            NavigationStack {
+                NotificationStyleView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsStyle = false }
+                        }
+                    }
+            }
+        }
+    }
+
+    // MARK: - Tips
+
+    private var todaysTip: HomeTip? {
+        let context = TipContext(
+            items: store.items,
+            friendsAvailable: friends.isAvailable,
+            mustIsBig: NotificationSettings.current().level(for: .must) == .big,
+            wakeItemIds: Set(WakeUpCenter.shared.wakes.map(\.itemId)))
+        return Tips.pick(context, log: tipLog, now: now, calendar: .current)
+    }
+
+    /// Ticks off what I've clearly used already, and remembers my first day (no tips on it).
+    private func catchUpTips() {
+        var log = TipLog.load()
+        if log.firstSeen == nil { log.firstSeen = Date() }
+        log.used.formUnion(Tips.alreadyUsed(
+            items: store.items, friends: friends.friends.count, places: myPlaces.count,
+            wakes: WakeUpCenter.shared.wakes.count,
+            pickedStyle: UserDefaults.standard.data(forKey: NotificationSettings.key) != nil))
+        log.save()
+        tipLog = log
+    }
+
+    private func noteShown(_ tip: HomeTip) {
+        let today = Tips.dayKey(now, calendar: .current)
+        var log = TipLog.load()  // the chat may have ticked something off since
+        guard log.shownDay != today else { return }
+        log.shownDay = today
+        log.shownTip = tip.feature
+        log.save()
+        tipLog = log
+    }
+
+    private func answer(_ tip: HomeTip, yes: Bool) {
+        Haptics.tap()
+        var log = TipLog.load()
+        log.answered.insert(tip.feature)
+        log.save()
+        withAnimation { tipLog = log }
+        guard yes else { return }
+        switch tip.action {
+        case .chat(let chat): TipOpener.chat(chat)
+        case .photos: TipOpener.photos()
+        case .friends: showsYou = true
+        case .notificationStyle: showsStyle = true
+        case .myPlaces: showsSettings = true
+        case .wakeUp(let itemId): TipOpener.wakeUp(itemId: itemId, store: store)
+        case .none: break
         }
     }
 

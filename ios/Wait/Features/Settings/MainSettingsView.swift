@@ -122,6 +122,11 @@ struct SettingsView: View {
                     } label: {
                         Label("How wait. works", systemImage: "sparkles")
                     }
+                    NavigationLink {
+                        FeatureChecklistView { dismiss() }
+                    } label: {
+                        Label("Things wait. can do", systemImage: "checklist")
+                    }
                 }
 
                 if account.showsTestTools {

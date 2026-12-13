@@ -192,6 +192,7 @@ final class LiveCards {
                     attributes: card.attributes,
                     content: ActivityContent(state: card.state, staleDate: card.staleAt))
                 shown[card.key] = card.endAt.timeIntervalSince1970
+                TipLog.markUsed(.bigCards)
             } catch {
                 // Not open right now, or cards are off in Settings: the notification still comes.
                 print("wait.: no big card for \(card.key): \(error)")
