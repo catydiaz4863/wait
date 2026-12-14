@@ -56,6 +56,12 @@ struct ItemEditorView: View {
     @State private var repeatOption: RepeatOption
     /// Weekly: which days (1 = Sunday … 7 = Saturday). Empty: the day it's on.
     @State private var repeatDays: Set<Int>
+    /// When the repeat stops: never unless I say.
+    @State private var repeatEnd: RepeatEnd
+    @State private var repeatEndDate: Date
+    @State private var repeatTimes = 10
+    /// Picked "Custom" length: shows the Ends time.
+    @State private var customLength = false
     /// School, work or personal (the default).
     @State private var area: Item.Area
     /// A real deadline ("due Sunday 11:59 PM"), for to-dos.
@@ -116,6 +122,8 @@ struct ItemEditorView: View {
         _keepReminding = State(initialValue: item?.keepReminding)
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
+        _repeatEnd = State(initialValue: item?.repeatRule?.until == nil ? .never : .onDate)
+        _repeatEndDate = State(initialValue: item?.repeatRule?.until ?? Self.inThreeMonths(from: item?.startAt))
         // New while Home shows only school (or work): it's probably for that.
         let shownArea = Areas.enabled
             ? Item.Area(rawValue: UserDefaults.standard.string(forKey: AreaFilter.storageKey) ?? "") : nil
@@ -145,6 +153,9 @@ struct ItemEditorView: View {
         keepReminding = item.keepReminding
         repeatOption = RepeatOption.from(item.repeatRule, start: item.startAt)
         repeatDays = Set(item.repeatRule?.weekdays ?? [])
+        repeatEnd = item.repeatRule?.until == nil ? .never : .onDate
+        repeatEndDate = item.repeatRule?.until ?? Self.inThreeMonths(from: item.startAt)
+        customLength = false
         area = item.area ?? .personal
         hasDue = item.dueAt != nil
         dueAt = item.dueAt ?? Self.defaultDue()
@@ -253,6 +264,9 @@ struct ItemEditorView: View {
                     }
                     if repeatOption == .weekly || repeatOption == .everyTwoWeeks {
                         WeekdayChips(selection: $repeatDays)
+                    }
+                    if repeatOption != .never {
+                        repeatEndControls
                     }
                 } header: {
                     Text("When")
@@ -402,8 +416,68 @@ struct ItemEditorView: View {
             ChipPicker(options: WhenSelection.Mode.all, selection: $when.mode, label: \.label)
             if when.mode == .exact {
                 DatePicker("Time", selection: $when.date, displayedComponents: .hourAndMinute)
+                lengthControls
             }
         }
+    }
+
+    private enum Length: Hashable {
+        case none, minutes(Int), custom
+    }
+
+    /// How long: one tap for the usual lengths, or an exact end time.
+    @ViewBuilder
+    private var lengthControls: some View {
+        let options: [Length] = [.none] + WhenSelection.quickLengths.map { .minutes($0) } + [.custom]
+        let picked = Binding<Length>(
+            get: {
+                guard let minutes = when.duration else { return .none }
+                return !customLength && WhenSelection.quickLengths.contains(minutes) ? .minutes(minutes) : .custom
+            },
+            set: { choice in
+                switch choice {
+                case .none: customLength = false; when.duration = nil
+                case .minutes(let minutes): customLength = false; when.duration = minutes
+                case .custom: customLength = true; when.duration = when.duration ?? 60
+                }
+            })
+        ChipPicker(options: options, selection: picked, label: Self.lengthLabel)
+        if picked.wrappedValue == .custom {
+            DatePicker("Ends", selection: endTime, in: when.date.addingTimeInterval(5 * 60)...,
+                       displayedComponents: [.date, .hourAndMinute])
+        }
+    }
+
+    private static func lengthLabel(_ choice: Length) -> String {
+        switch choice {
+        case .none: return "No end"
+        case .minutes(let minutes): return WhenSelection.lengthLabel(minutes)
+        case .custom: return "Custom"
+        }
+    }
+
+    /// The end time, as a length from the start.
+    private var endTime: Binding<Date> {
+        Binding(
+            get: { when.date.addingTimeInterval(TimeInterval((when.duration ?? 60) * 60)) },
+            set: { end in when.duration = max(Int((end.timeIntervalSince(when.date) / 60).rounded()), 5) })
+    }
+
+    @ViewBuilder
+    private var repeatEndControls: some View {
+        Picker("Ends", selection: $repeatEnd) {
+            ForEach(RepeatEnd.choices, id: \.self) { Text($0.label).tag($0) }
+        }
+        if repeatEnd == .onDate {
+            DatePicker("Last day", selection: $repeatEndDate, in: (draftStart ?? Date())..., displayedComponents: .date)
+        } else if repeatEnd == .afterTimes {
+            Stepper("\(repeatTimes) times", value: $repeatTimes, in: 2...365)
+        }
+    }
+
+    /// Three months from the start (or today): a first guess for a last day.
+    private static func inThreeMonths(from start: Date?) -> Date {
+        Calendar.current.date(byAdding: .month, value: 3, to: start ?? Date()) ?? Date()
     }
 
     /// Heads-up lines for this item as it would be saved: overlaps, trips, a packed day.
@@ -713,13 +787,23 @@ struct ItemEditorView: View {
     }
 
     private func repeatLabel(_ option: RepeatOption) -> String {
-        if option == .kept, case .edit(let existing) = target, let rule = existing.repeatRule {
+        if option == .kept, case .edit(let existing) = target, var rule = existing.repeatRule {
+            rule.until = nil  // the last day has its own row
             return Repeats.describe(rule, start: existing.startAt, calendar: .current)
         }
         return option.label
     }
 
     private func repeatRule(start: Date?) -> RepeatRule? {
+        guard var rule = openRepeatRule(start: start) else { return nil }
+        let first = start ?? Calendar.current.startOfDay(for: Date())
+        rule.until = RepeatEnd.until(repeatEnd, rule: rule, start: first, date: repeatEndDate,
+                                     times: repeatTimes, calendar: .current)
+        return rule
+    }
+
+    /// The repeat as picked, with no last day yet.
+    private func openRepeatRule(start: Date?) -> RepeatRule? {
         let days = repeatDays.isEmpty ? nil : repeatDays.sorted()
         switch repeatOption {
         case .never: return nil

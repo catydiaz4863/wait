@@ -22,7 +22,6 @@ enum RepeatOption: Hashable {
 
     static func from(_ rule: RepeatRule?, start: Date?, calendar: Calendar = .current) -> RepeatOption {
         guard let rule else { return .never }
-        guard rule.until == nil else { return .kept }
         let days = Set(rule.weekdays ?? [])
         switch (rule.unit, max(rule.every, 1)) {
         case (.day, 1): return .daily
@@ -33,6 +32,45 @@ enum RepeatOption: Hashable {
             return rule.monthDay == nil || rule.monthDay == startDay ? .monthly : .kept
         case (.year, 1): return .yearly
         default: return .kept
+        }
+    }
+}
+
+/// When a repeat stops. Simple first: never; the rest when you need it.
+enum RepeatEnd: Hashable {
+    case never
+    case afterMonths(Int)
+    case onDate
+    case afterTimes
+
+    static let choices: [RepeatEnd] = [.never, .afterMonths(3), .onDate, .afterTimes]
+
+    var label: String {
+        switch self {
+        case .never: return "Never"
+        case .afterMonths(let months): return "After \(months) months"
+        case .onDate: return "On a day"
+        case .afterTimes: return "After a number of times"
+        }
+    }
+
+    /// The last day it happens, or nil for never.
+    /// `times` counts the first one too (10 times = the first + 9 more).
+    static func until(_ choice: RepeatEnd, rule: RepeatRule, start: Date, date: Date, times: Int,
+                      calendar: Calendar) -> Date? {
+        switch choice {
+        case .never:
+            return nil
+        case .afterMonths(let months):
+            return calendar.date(byAdding: .month, value: months, to: calendar.startOfDay(for: start))
+        case .onDate:
+            return calendar.startOfDay(for: max(date, start))
+        case .afterTimes:
+            var open = rule
+            open.until = nil
+            guard times > 1 else { return calendar.startOfDay(for: start) }
+            let last = Repeats.upcoming(open, after: start, count: times - 1, calendar: calendar).last ?? start
+            return calendar.startOfDay(for: last)
         }
     }
 }

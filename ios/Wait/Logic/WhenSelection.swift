@@ -42,6 +42,19 @@ struct WhenSelection: Equatable {
     var mode: Mode = .allDay
     /// Kept when editing an existing multi-day item that isn't "this weekend".
     var rangeEnd: Date?
+    /// How long it lasts, in minutes, for a set time. Nil: no end time.
+    var duration: Int?
+
+    /// The quick lengths offered under a set time.
+    static let quickLengths = [30, 60, 120, 180]
+
+    /// "30 min", "1 hr", "1 hr 30 min", "2 hrs".
+    static func lengthLabel(_ minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        if hours == 0 { return "\(rest) min" }
+        let hourText = hours == 1 ? "1 hr" : "\(hours) hrs"
+        return rest == 0 ? hourText : "\(hourText) \(rest) min"
+    }
 
     /// Writes this choice into an item's time fields.
     func apply(to item: inout Item, now: Date, calendar: Calendar) {
@@ -87,6 +100,9 @@ struct WhenSelection: Equatable {
             case .exact:
                 item.timePrecision = .exact
                 item.startAt = date
+                if let duration, duration > 0 {
+                    item.endAt = date.addingTimeInterval(TimeInterval(duration * 60))
+                }
             }
         }
     }
@@ -102,6 +118,9 @@ struct WhenSelection: Equatable {
             selection.mode = item.partOfDay.map { .part($0) } ?? .allDay
         case .exact:
             selection.mode = .exact
+            if let end = item.endAt, end > start {
+                selection.duration = Int((end.timeIntervalSince(start) / 60).rounded())
+            }
         case .range:
             selection.mode = .allDay
             selection.rangeEnd = item.endAt
