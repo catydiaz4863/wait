@@ -66,7 +66,7 @@ final class IdeasTests: XCTestCase {
     }
 
     func testWorkCountsAsBusy() {
-        let shift = plan("Work", 10, 19)
+        let shift = plan("Work", 10, 20)
         XCTAssertNil(Ideas.lightStretch([], busy: [shift], hours: hours, now: now, calendar: calendar))
     }
 
