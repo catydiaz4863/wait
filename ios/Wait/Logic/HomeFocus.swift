@@ -8,7 +8,7 @@ enum HomeFocus {
     static let todayRows = 5
     /// "Coming up" shows this many.
     static let comingUpRows = 5
-    /// "Too much? What should I do now" shows from this many things I could do.
+    /// "Too much? What should I do now" shows from this many to-dos for today (or overdue).
     static let busyDay = 6
 
     /// Worth a "Do this now": a must-do, money, a can't-miss plan, something overdue
