@@ -140,7 +140,7 @@ enum NotificationPlanner {
                 .map { "\nWhile you're there: " + PlanLinks.summary($0.entries) }
                 .joined()
             let choice = Reminders.choice(for: item, planning: rules.planning, calendar: calendar)
-            let lock = item.firmness == .locked ? " · 🔒 can't miss" : ""
+            let lock = item.firmness == .locked ? " · 🔒 set time" : ""
 
             // Heads-ups before, and a ping at the time (a to-do's "It's time").
             var times = Set(choice.minutesBefore)

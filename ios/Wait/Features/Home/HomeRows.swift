@@ -91,7 +91,7 @@ struct PlanRowView: View {
                         Image(systemName: "lock.fill")
                             .font(.caption)
                             .foregroundStyle(Theme.urgent)
-                            .accessibilityLabel("Can't miss")
+                            .accessibilityLabel("Set time")
                     }
                     RepeatMark(item: item)
                     AreaMark(item: item)
