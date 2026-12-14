@@ -71,6 +71,11 @@ struct HomeView: View {
 
                 topCard(next: Today.next(store.items, now: now), planning: planning)
 
+                // Light day: a few ideas for the free time. Busy day: only "Too much?" in Today.
+                if shownArea.isEmpty || shownArea == Item.Area.personal.rawValue {
+                    IdeasCard(now: now)
+                }
+
                 if let tip = todaysTip {
                     Section {
                         TipCard(tip: tip, onYes: { answer(tip, yes: true) }, onNo: { answer(tip, yes: false) })
@@ -716,8 +721,8 @@ struct HomeView: View {
         let room = max(HomeFocus.todayRows - shownTimeline.count, 2)
         let shownTodos = folds ? Array(agenda.todayTodos.prefix(room)) : agenda.todayTodos
         let hidden = (folds ? ahead.count + agenda.todayTodos.count : 0) - shownTimeline.count - shownTodos.count
-        let busy = PickThree.candidates(AreaFilter.apply(store.items, shownArea), now: now, calendar: .current).count
-            >= HomeFocus.busyDay
+        // Busy = lots for today (or overdue), not everything I could do this week.
+        let busy = Ideas.isBusy(AreaFilter.apply(store.items, shownArea), now: now, calendar: .current)
 
         return Section {
             if agenda.today.isEmpty {

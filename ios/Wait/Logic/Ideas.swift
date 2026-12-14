@@ -1,0 +1,345 @@
+import Foundation
+
+/// "Free afternoon · what are you in the mood for?" On a light day, a few ideas
+/// from my own stuff (lists, to-dos, habits), each with a time that fits.
+/// On a busy day: nothing here, just "Too much? What should I do now".
+/// Never both. Pure logic, unit-tested.
+enum Ideas {
+    /// Light day: a free stretch at least this long is left today.
+    static let lightMinutes = 3 * 60
+    /// Busy day: this many to-dos for today (or overdue).
+    static let busyCount = HomeFocus.busyDay
+    /// Ideas shown per mood.
+    static let perMood = 3
+    /// "One that matters": a must-do due within this many days.
+    static let mattersDays = 7
+
+    enum Mood: String, CaseIterable, Identifiable {
+        case social, chores, meTime
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .social: "🥂 Social"
+            case .chores: "🧹 Chores"
+            case .meTime: "💆 Me time"
+            }
+        }
+    }
+
+    /// What tapping an idea does.
+    enum Action: Equatable {
+        /// A new to-do at the suggested time.
+        case add(title: String)
+        /// One of my to-dos, put at the suggested time today.
+        case move(Item)
+    }
+
+    struct Idea: Identifiable, Equatable {
+        let id: String
+        let text: String
+        /// Where it came from: "Groceries · eggs, milk +2".
+        let detail: String?
+        let minutes: Int
+        let at: Date
+        let action: Action
+    }
+
+    /// The free stretch today that makes it a light day.
+    struct Stretch: Equatable {
+        let start: Date
+        let end: Date
+        var minutes: Int { Int(end.timeIntervalSince(start) / 60) }
+    }
+
+    // MARK: - Busy or light
+
+    /// To-dos for today, plus overdue ones I haven't let go. Not undated ones or next week's:
+    /// they don't make today busy.
+    static func todayLoad(_ items: [Item], now: Date, calendar: Calendar) -> Int {
+        items.filter { item in
+            guard item.status == .open, item.deletedAt == nil,
+                  item.kind == .task || item.kind == .money else { return false }
+            if Missed.isLetGo(item, now: now, calendar: calendar) { return false }
+            if HomeFocus.isOverdue(item, now: now, calendar: calendar) { return true }
+            if let due = item.dueAt, calendar.isDate(due, inSameDayAs: now) { return true }
+            guard item.timePrecision != .none, let start = item.startAt else { return false }
+            return calendar.isDate(start, inSameDayAs: now)
+        }.count
+    }
+
+    static func isBusy(_ items: [Item], now: Date, calendar: Calendar) -> Bool {
+        todayLoad(items, now: now, calendar: calendar) >= busyCount
+    }
+
+    /// The longest free stretch left today inside my hours, going around plans, timed
+    /// to-dos, work or school (`busy`, from Schedules/Habits.busyItems). Nil: not a light day.
+    static func lightStretch(
+        _ items: [Item], busy extra: [Item] = [], hours: Slotting.Window, now: Date, calendar: Calendar
+    ) -> Stretch? {
+        guard !isBusy(items, now: now, calendar: calendar) else { return nil }
+        let day = calendar.startOfDay(for: now)
+        guard let open = calendar.date(byAdding: .minute, value: hours.start, to: day),
+              let close = calendar.date(byAdding: .minute, value: hours.end, to: day) else { return nil }
+        var cursor = max(open, Slotting.roundedUp(now, calendar: calendar))
+        guard cursor < close else { return nil }
+        let taken = Slotting.busyTimes(items + extra, calendar: calendar)
+            .filter { $0.end > cursor && $0.start < close }
+            .sorted { $0.start < $1.start }
+        var best: Stretch?
+        func consider(_ end: Date) {
+            guard end > cursor else { return }
+            let stretch = Stretch(start: cursor, end: end)
+            if stretch.minutes > (best?.minutes ?? 0) { best = stretch }
+        }
+        for block in taken {
+            consider(min(block.start, close))
+            cursor = max(cursor, block.end)
+        }
+        consider(close)
+        guard let best, best.minutes >= lightMinutes else { return nil }
+        return best
+    }
+
+    /// "Free afternoon", "Free evening", "Free day".
+    static func title(_ stretch: Stretch, calendar: Calendar) -> String {
+        let startHour = calendar.component(.hour, from: stretch.start)
+        if stretch.minutes >= 8 * 60 { return "Free day" }
+        switch startHour {
+        case ..<12: return "Free morning"
+        case 12..<17: return "Free afternoon"
+        default: return "Free evening"
+        }
+    }
+
+    // MARK: - One that matters
+
+    /// A must-do due soon that isn't on today's schedule yet: worth doing in the free time.
+    static func oneThatMatters(_ items: [Item], skipping: Set<String> = [], now: Date, calendar: Calendar) -> Item? {
+        let limit = calendar.date(byAdding: .day, value: mattersDays + 1, to: calendar.startOfDay(for: now)) ?? now
+        return items
+            .filter { item in
+                guard item.kind == .task, item.status == .open, item.deletedAt == nil,
+                      item.importance == .must, !skipping.contains(item.id),
+                      let due = item.dueAt, due > now, due < limit else { return false }
+                // Already has a time today: it's in Today.
+                if item.timePrecision == .exact, let start = item.startAt, calendar.isDate(start, inSameDayAs: now) {
+                    return false
+                }
+                return true
+            }
+            .min { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
+    }
+
+    // MARK: - Ideas
+
+    /// What the ideas are made from. Friends and shared ids come from the app.
+    struct Sources {
+        var items: [Item]
+        var lists: [ItemList] = []
+        var entries: [ListEntry] = []
+        var habits: [Habit] = []
+        /// Habits I haven't hit this week yet.
+        var habitsToDo: Set<String> = []
+        var friends: [String] = []
+        /// Items shared with friends: not mine alone to move.
+        var shared: Set<String> = []
+    }
+
+    /// Up to 3 ideas for the mood, each at the first time that fits in the stretch.
+    static func ideas(
+        for mood: Mood, from sources: Sources, in stretch: Stretch, busy extra: [Item] = [],
+        now: Date, calendar: Calendar
+    ) -> [Idea] {
+        let busy = Slotting.busyTimes(sources.items + extra, calendar: calendar)
+        let window = window(of: stretch, calendar: calendar)
+        let planned = plannedText(sources.items, now: now, calendar: calendar)
+
+        func idea(_ id: String, _ text: String, _ detail: String?, minutes: Int, _ action: Action) -> Idea? {
+            let length = min(minutes, stretch.minutes)
+            guard let at = Slotting.firstFree(on: stretch.start, window: window, minutes: length, busy: busy,
+                                              now: now, calendar: calendar) else { return nil }
+            return Idea(id: id, text: text, detail: detail, minutes: length, at: at, action: action)
+        }
+
+        var out: [Idea] = []
+        switch mood {
+        case .chores:
+            // Errands from my shopping lists that no plan covers yet.
+            for list in sources.lists where list.kind == .shopping && list.deletedAt == nil {
+                let open = openEntries(list, sources.entries)
+                guard !open.isEmpty, !planned.contains(where: { PlanLinks.mentionsList(list, in: $0) }) else { continue }
+                let text = list.name.lowercased().contains("grocer") ? "Go grocery shopping" : "Shopping: \(list.name)"
+                if let found = idea("list-\(list.id)", text, "\(list.name) · \(PlanLinks.summary(open))",
+                                    minutes: 60, .add(title: text)) {
+                    out.append(found)
+                }
+            }
+            // Flexible to-dos for later this week, then undated ones: do them now.
+            let movable = movableTodos(sources, now: now, calendar: calendar)
+            for item in movable {
+                let detail = item.startAt.map { "Moves from " + dayName($0, now: now, calendar: calendar) }
+                    ?? "On your to-do list"
+                if let found = idea("item-\(item.id)", item.title, detail,
+                                    minutes: PickThree.estimate(item), .move(item)) {
+                    out.append(found)
+                }
+            }
+        case .social:
+            for list in sources.lists where list.kind == .places && list.deletedAt == nil {
+                for entry in openEntries(list, sources.entries).sorted(by: { $0.createdAt > $1.createdAt })
+                where !planned.contains(where: { PlanLinks.mentions(entry.text, in: $0) }) {
+                    let text = "Try \(entry.text)"
+                    if let found = idea("entry-\(entry.id)", text, list.name, minutes: 90, .add(title: text)) {
+                        out.append(found)
+                    }
+                }
+            }
+            for name in sources.friends where !planned.contains(where: { PlanLinks.mentions(name, in: $0) }) {
+                let text = "Text \(name) to hang out"
+                if let found = idea("friend-\(name)", text, nil, minutes: 15, .add(title: text)) {
+                    out.append(found)
+                }
+            }
+        case .meTime:
+            for habit in sources.habits where habit.deletedAt == nil && sources.habitsToDo.contains(habit.id) {
+                if let days = habit.usualDays, !days.isEmpty,
+                   !days.contains(calendar.component(.weekday, from: now)) { continue }
+                guard !planned.contains(where: { PlanLinks.mentions(habit.name, in: $0) }) else { continue }
+                let minutes = habit.hasUsualTime
+                    ? max(((habit.usualEnd ?? 0) - (habit.usualStart ?? 0) + 24 * 60) % (24 * 60), 30) : 60
+                let text = "\(habit.emoji) \(habit.name)"
+                if let found = idea("habit-\(habit.id)", text, habit.rhythm, minutes: minutes, .add(title: habit.name)) {
+                    out.append(found)
+                }
+            }
+            for list in sources.lists where list.kind == .ideas && list.deletedAt == nil {
+                let verb = verb(for: list)
+                for entry in openEntries(list, sources.entries).sorted(by: { $0.createdAt > $1.createdAt })
+                where !planned.contains(where: { PlanLinks.mentions(entry.text, in: $0) }) {
+                    let text = verb.map { "\($0) \(entry.text)" } ?? entry.text
+                    if let found = idea("entry-\(entry.id)", text, list.name,
+                                        minutes: verb == "Watch" ? 120 : 60, .add(title: text)) {
+                        out.append(found)
+                    }
+                }
+            }
+            if out.isEmpty, let rest = idea("rest", "😌 An hour just for you", "Nap, walk, a show: your call",
+                                            minutes: 60, .add(title: "Me time")) {
+                out.append(rest)
+            }
+        }
+        return Array(out.prefix(perMood))
+    }
+
+    // MARK: - Pieces
+
+    /// The stretch as minutes after midnight, for Slotting.
+    static func window(of stretch: Stretch, calendar: Calendar) -> Slotting.Window {
+        let day = calendar.startOfDay(for: stretch.start)
+        let start = Int(stretch.start.timeIntervalSince(day) / 60)
+        return Slotting.Window(start: start, end: start + stretch.minutes)
+    }
+
+    /// Titles (and notes) of what I already have coming up or on my list, so an idea
+    /// that's already planned ("Avengers" with Angel on Friday) isn't suggested again.
+    static func plannedText(_ items: [Item], now: Date, calendar: Calendar) -> [String] {
+        let today = calendar.startOfDay(for: now)
+        return items.compactMap { item in
+            guard item.deletedAt == nil, item.status == .open || item.status == .waiting else { return nil }
+            if let start = item.startAt, start < today, item.timePrecision != .none { return nil }
+            return [item.title, item.note].compactMap { $0 }.joined(separator: " ")
+        }
+    }
+
+    static func openEntries(_ list: ItemList, _ entries: [ListEntry]) -> [ListEntry] {
+        entries.filter { $0.listId == list.id && !$0.isDone && $0.deletedAt == nil && $0.lovedAt == nil }
+    }
+
+    /// My own flexible to-dos I could do today instead: later this week first, then undated.
+    /// Not set times, not shared ones or ones with people, not work or school, not repeats.
+    static func movableTodos(_ sources: Sources, now: Date, calendar: Calendar) -> [Item] {
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let weekOut = calendar.date(byAdding: .day, value: PickThree.upcomingDays + 1, to: calendar.startOfDay(for: now)) ?? now
+        let mine = sources.items.filter { item in
+            item.kind == .task && item.status == .open && item.deletedAt == nil
+                && item.firmness != .locked && item.repeatRule == nil && item.seriesId == nil
+                && item.sessionFor == nil && item.dueAt == nil
+                && (item.people ?? []).isEmpty && !sources.shared.contains(item.id)
+                && (item.area == nil || item.area == .personal)
+        }
+        let later = mine.filter { item in
+            guard item.timePrecision != .none, let start = item.startAt else { return false }
+            return start >= tomorrow && start < weekOut
+        }.sorted { ($0.startAt ?? .distantFuture) < ($1.startAt ?? .distantFuture) }
+        let undated = mine.filter { $0.timePrecision == .none }
+            .sorted { a, b in
+                if a.importance != b.importance { return a.importance == .must }
+                return a.createdAt < b.createdAt
+            }
+        return later + undated
+    }
+
+    /// "Watch" for movies and shows, "Read" for books.
+    static func verb(for list: ItemList) -> String? {
+        let name = list.name.lowercased()
+        if ["watch", "movie", "show", "film", "series"].contains(where: name.contains) { return "Watch" }
+        if ["read", "book"].contains(where: name.contains) { return "Read" }
+        return nil
+    }
+
+    static func dayName(_ date: Date, now: Date, calendar: Calendar) -> String {
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
+            return "tomorrow"
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = calendar.locale ?? .current
+        formatter.dateFormat = "EEEE"
+        return formatter.string(from: date)
+    }
+
+    /// The to-do the idea makes, or the moved one, at its time.
+    static func apply(_ idea: Idea) -> Item {
+        var item: Item
+        switch idea.action {
+        case .add(let title):
+            item = Item(title: title)
+        case .move(let original):
+            item = original
+            item.resurfaceCount = 0
+            item.nextCheckAt = nil
+        }
+        item.timePrecision = .exact
+        item.startAt = idea.at
+        item.endAt = idea.at.addingTimeInterval(TimeInterval(idea.minutes * 60))
+        item.partOfDay = nil
+        return item
+    }
+
+    // MARK: - Learning my mood
+
+    static let countsKey = "ideasMoodCounts"
+    static let hiddenKey = "ideasHiddenDay"
+    static let enabledKey = "ideasOn"
+
+    /// Moods in the order I usually pick them (ties keep Social, Chores, Me time).
+    static func order(_ counts: [String: Int]) -> [Mood] {
+        Mood.allCases.enumerated()
+            .sorted { a, b in
+                let ca = counts[a.element.rawValue] ?? 0, cb = counts[b.element.rawValue] ?? 0
+                return ca != cb ? ca > cb : a.offset < b.offset
+            }
+            .map(\.element)
+    }
+
+    static func counts(_ defaults: UserDefaults = .standard) -> [String: Int] {
+        defaults.dictionary(forKey: countsKey) as? [String: Int] ?? [:]
+    }
+
+    static func picked(_ mood: Mood, _ defaults: UserDefaults = .standard) {
+        var all = counts(defaults)
+        all[mood.rawValue, default: 0] += 1
+        defaults.set(all, forKey: countsKey)
+    }
+}
