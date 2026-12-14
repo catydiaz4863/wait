@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The editor's Repeat choices. `kept` is a rule from the chat that isn't one of
-/// these ("every 3 days until June"): it stays as it is unless I pick another.
+/// The editor's Repeat choices. `custom` is any other rule ("every 3 days",
+/// "every 2 weeks on Mon & Wed"), set under More options or from the chat.
 enum RepeatOption: Hashable {
-    case never, daily, weekdays, weekly, everyTwoWeeks, monthly, yearly, kept
+    case never, daily, weekdays, weekly, everyTwoWeeks, monthly, yearly, custom
 
     static let presets: [RepeatOption] = [.never, .daily, .weekdays, .weekly, .everyTwoWeeks, .monthly, .yearly]
 
@@ -16,7 +16,7 @@ enum RepeatOption: Hashable {
         case .everyTwoWeeks: return "Every 2 weeks"
         case .monthly: return "Every month"
         case .yearly: return "Every year"
-        case .kept: return "Custom"
+        case .custom: return "Custom…"
         }
     }
 
@@ -29,10 +29,38 @@ enum RepeatOption: Hashable {
         case (.week, 2): return .everyTwoWeeks
         case (.month, 1):
             let startDay = start.map { calendar.component(.day, from: $0) }
-            return rule.monthDay == nil || rule.monthDay == startDay ? .monthly : .kept
+            return rule.monthDay == nil || rule.monthDay == startDay ? .monthly : .custom
         case (.year, 1): return .yearly
-        default: return .kept
+        default: return .custom
         }
+    }
+
+    /// A custom repeat: every `every` days / weeks / months / years. Weekdays only
+    /// count for weeks, the day of the month only for months (nil: the start's day).
+    static func customRule(every: Int, unit: RepeatRule.Unit, weekdays: Set<Int>, monthDay: Int?,
+                           start: Date?, calendar: Calendar = .current) -> RepeatRule {
+        let every = min(max(every, 1), 99)
+        switch unit {
+        case .week:
+            return RepeatRule(every: every, unit: .week, weekdays: weekdays.isEmpty ? nil : weekdays.sorted())
+        case .month:
+            return RepeatRule(every: every, unit: .month,
+                              monthDay: monthDay ?? start.map { calendar.component(.day, from: $0) })
+        case .day, .year:
+            return RepeatRule(every: every, unit: unit)
+        }
+    }
+
+    /// "day" / "days", for the custom repeat's unit picker.
+    static func unitName(_ unit: RepeatRule.Unit, count: Int) -> String {
+        let one: String
+        switch unit {
+        case .day: one = "day"
+        case .week: one = "week"
+        case .month: one = "month"
+        case .year: one = "year"
+        }
+        return count == 1 ? one : one + "s"
     }
 }
 
