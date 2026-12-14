@@ -61,8 +61,11 @@ struct ItemEditorView: View {
     @State private var repeatEnd: RepeatEnd
     @State private var repeatEndDate: Date
     @State private var repeatTimes = 10
-    /// Picked "Custom" length: shows the Ends time.
-    @State private var customLength = false
+    /// "Easier to just say it?" at the bottom of a new one, till I close it.
+    @AppStorage("editorSayItTipClosed") private var sayItTipClosed = false
+    /// The chat, over this editor ("Talk" / "Snap a pic").
+    @State private var chatStart: CaptureView.Start?
+    @State private var itemsBeforeChat = 0
     /// Custom repeat: every N days / weeks / months / years.
     @State private var customEvery: Int
     @State private var customUnit: RepeatRule.Unit
@@ -165,7 +168,6 @@ struct ItemEditorView: View {
         repeatDays = Set(item.repeatRule?.weekdays ?? [])
         repeatEnd = item.repeatRule?.until == nil ? .never : .onDate
         repeatEndDate = item.repeatRule?.until ?? Self.inThreeMonths(from: item.startAt)
-        customLength = false
         customEvery = max(item.repeatRule?.every ?? 1, 1)
         customUnit = item.repeatRule?.unit ?? .week
         showsMore = Self.usesMoreOptions(item)
@@ -235,7 +237,7 @@ struct ItemEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("What's on your mind?", text: $title)
+                    TextField("What are we doing?", text: $title)
                         .font(.title3)
                         .focused($titleFocused)
                         .submitLabel(.done)
@@ -264,12 +266,7 @@ struct ItemEditorView: View {
 
                 let headsUp = headsUpNotes
                 Section {
-                    ChipPicker(options: WhenSelection.Kind.allCases, selection: $when.kind, label: \.label) {
-                        touched.insert(.when)
-                    }
-                    if when.kind == .custom {
-                        customWhenControls
-                    }
+                    whenControls
                     Picker("Repeat", selection: $repeatOption) {
                         ForEach(repeatOptions, id: \.self) { option in
                             Text(repeatLabel(option)).tag(option)
@@ -383,6 +380,10 @@ struct ItemEditorView: View {
                         }
                     }
                 }
+
+                if isNew && !sayItTipClosed {
+                    sayItTip
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
@@ -409,6 +410,14 @@ struct ItemEditorView: View {
                 if isNew { applyGuess(newTitle) }
             }
             .askBeforeMovingAgain($moveAsk, store: store) { dismiss() }
+            .sheet(isPresented: Binding(get: { chatStart != nil }, set: { if !$0 { chatStart = nil } }),
+                   onDismiss: {
+                       // Said it instead: wait. added it, so this editor is done.
+                       if store.items.count > itemsBeforeChat { dismiss() }
+                   }) {
+                CaptureView(start: chatStart ?? .typing)
+                    .environment(store)
+            }
             .confirmationDialog(
                 workAsk.map { "You have \($0.block.name) then (\(Schedules.clock(minutesOf($0.block.start), minutesOf($0.block.end))))." } ?? "",
                 isPresented: Binding(get: { workAsk != nil }, set: { if !$0 { workAsk = nil } }),
@@ -440,15 +449,192 @@ struct ItemEditorView: View {
         }
     }
 
-    @ViewBuilder
-    private var customWhenControls: some View {
-        DatePicker(when.rangeEnd == nil ? "Day" : "Starts", selection: $when.date, displayedComponents: .date)
-        if when.rangeEnd == nil {
-            ChipPicker(options: WhenSelection.Mode.all, selection: $when.mode, label: \.label)
-            if when.mode == .exact {
-                DatePicker("Time", selection: $when.date, displayedComponents: .hourAndMinute)
-                lengthControls
+    /// The chat can't be reached from here (this sheet covers it), so a new one
+    /// offers it at the bottom, once, till I close it.
+    private var sayItTip: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "waveform")
+                        .font(.title3)
+                        .foregroundStyle(Theme.onPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.primary, in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Easier to just say it? 🎙")
+                            .font(.body.weight(.semibold))
+                        Text("Talk, or snap a pic of a flyer or a text, and wait. fills it in.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        withAnimation { sayItTipClosed = true }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close this tip")
+                }
+                HStack(spacing: 8) {
+                    Button { openChat(.voice) } label: {
+                        Label("Talk", systemImage: "mic.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button { openChat(.photos) } label: {
+                        Label("Snap a pic", systemImage: "camera.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .font(.subheadline.weight(.semibold))
             }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func openChat(_ start: CaptureView.Start) {
+        itemsBeforeChat = store.items.count
+        chatStart = start
+    }
+
+    /// Nothing set: quick picks. Set: just the answers, each with ⊗ to clear it,
+    /// and only what's still missing on offer.
+    @ViewBuilder
+    private var whenControls: some View {
+        if when.kind == .none {
+            ChipPicker(options: WhenSelection.quickPicks, selection: $when.kind, label: \.label) {
+                touched.insert(.when)
+            }
+        } else {
+            LabeledContent(when.rangeEnd == nil ? "Day" : "Starts") {
+                HStack(spacing: 6) {
+                    if when.kind == .weekend {
+                        Text("This weekend").foregroundStyle(Theme.secondaryText)
+                    } else {
+                        DatePicker("Day", selection: dayBinding, displayedComponents: .date)
+                            .labelsHidden()
+                    }
+                    clearButton("Clear the day") { when = WhenSelection() }
+                }
+            }
+            if when.kind != .weekend && when.rangeEnd == nil {
+                if when.shownMode == .exact {
+                    LabeledContent("Time") {
+                        HStack(spacing: 6) {
+                            DatePicker("Time", selection: $when.date, displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                            clearButton("Clear the time") {
+                                when.mode = .allDay
+                                when.duration = nil
+                            }
+                        }
+                    }
+                    endControls
+                } else {
+                    Picker("Time", selection: modeBinding) {
+                        ForEach(WhenSelection.Mode.all, id: \.self) { mode in
+                            Text(Self.modeLabel(mode)).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+        }
+    }
+
+    /// When it ends: "Add" (a menu of lengths) till it has one, then the end time.
+    @ViewBuilder
+    private var endControls: some View {
+        if let duration = when.duration {
+            LabeledContent("Ends") {
+                HStack(spacing: 6) {
+                    DatePicker("Ends", selection: endTime, in: when.date.addingTimeInterval(5 * 60)...,
+                               displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                    clearButton("No end time") { when.duration = nil }
+                }
+            }
+            Text(WhenSelection.lengthLabel(duration))
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        } else {
+            LabeledContent("Ends") {
+                Menu {
+                    ForEach(WhenSelection.quickLengths, id: \.self) { minutes in
+                        Button(WhenSelection.lengthLabel(minutes)) { when.duration = minutes }
+                    }
+                    Button { when.duration = 60 } label: {
+                        Label("Pick an end time…", systemImage: "clock")
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Add")
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .foregroundStyle(Theme.primary)
+                }
+            }
+        }
+    }
+
+    private func clearButton(_ label: String, _ clear: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy) { clear() }
+            touched.insert(.when)
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .font(.body)
+                .foregroundStyle(Theme.secondaryText.opacity(0.7))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// The day, from whichever quick pick; changing it makes it a picked day.
+    private var dayBinding: Binding<Date> {
+        Binding(
+            get: { draftStart ?? Date() },
+            set: { day in
+                touched.insert(.when)
+                when = when.pinned(now: Date(), calendar: .current)
+                let calendar = Calendar.current
+                let time = calendar.dateComponents([.hour, .minute], from: when.date)
+                when.date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0,
+                                          of: day) ?? day
+            })
+    }
+
+    /// Any time / morning / afternoon / evening / a set time.
+    private var modeBinding: Binding<WhenSelection.Mode> {
+        Binding(
+            get: { when.shownMode },
+            set: { mode in
+                touched.insert(.when)
+                when = when.pinned(now: Date(), calendar: .current)
+                when.mode = mode
+                if mode == .exact {
+                    let calendar = Calendar.current
+                    when.date = WhenSelection.firstTime(on: calendar.startOfDay(for: when.date), now: Date(),
+                                                        calendar: calendar)
+                }
+            })
+    }
+
+    private static func modeLabel(_ mode: WhenSelection.Mode) -> String {
+        switch mode {
+        case .allDay: return "Any time"
+        case .part(let part):
+            switch part {
+            case .morning: return "🌅 Morning"
+            case .afternoon: return "☀️ Afternoon"
+            case .evening: return "🌙 Evening"
+            case .night: return "🌌 Night"
+            }
+        case .exact: return "🕐 Set a time…"
         }
     }
 
@@ -540,41 +726,6 @@ struct ItemEditorView: View {
         item.timePrecision == .range || RepeatOption.from(item.repeatRule, start: item.startAt) == .custom
     }
 
-    private enum Length: Hashable {
-        case none, minutes(Int), custom
-    }
-
-    /// How long: one tap for the usual lengths, or an exact end time.
-    @ViewBuilder
-    private var lengthControls: some View {
-        let options: [Length] = [.none] + WhenSelection.quickLengths.map { .minutes($0) } + [.custom]
-        let picked = Binding<Length>(
-            get: {
-                guard let minutes = when.duration else { return .none }
-                return !customLength && WhenSelection.quickLengths.contains(minutes) ? .minutes(minutes) : .custom
-            },
-            set: { choice in
-                switch choice {
-                case .none: customLength = false; when.duration = nil
-                case .minutes(let minutes): customLength = false; when.duration = minutes
-                case .custom: customLength = true; when.duration = when.duration ?? 60
-                }
-            })
-        ChipPicker(options: options, selection: picked, label: Self.lengthLabel)
-        if picked.wrappedValue == .custom {
-            DatePicker("Ends", selection: endTime, in: when.date.addingTimeInterval(5 * 60)...,
-                       displayedComponents: [.date, .hourAndMinute])
-        }
-    }
-
-    private static func lengthLabel(_ choice: Length) -> String {
-        switch choice {
-        case .none: return "No end"
-        case .minutes(let minutes): return WhenSelection.lengthLabel(minutes)
-        case .custom: return "Custom"
-        }
-    }
-
     /// The end time, as a length from the start.
     private var endTime: Binding<Date> {
         Binding(
@@ -584,7 +735,7 @@ struct ItemEditorView: View {
 
     @ViewBuilder
     private var repeatEndControls: some View {
-        Picker("Ends", selection: $repeatEnd) {
+        Picker("Stops", selection: $repeatEnd) {
             ForEach(RepeatEnd.choices, id: \.self) { Text($0.label).tag($0) }
         }
         if repeatEnd == .onDate {
