@@ -819,7 +819,8 @@ private struct DayColumnsView: View {
             VStack(spacing: 0) {
                 Color.clear.frame(height: headerHeight)
                 timeline(laidOut, width: width)
-                    .frame(width: width, height: hourHeight * 24)
+                    // Top-left: nothing wider than the day (like the time label while dragging) can shift it.
+                    .frame(width: width, height: hourHeight * 24, alignment: .topLeading)
                     // Today's column is softly tinted, so it stands out while scrolling.
                     .background(isToday ? Theme.primarySoft.opacity(0.35) : Color.clear)
             }
@@ -1024,19 +1025,26 @@ private struct DayColumnsView: View {
             }
             .overlay(alignment: .top) { if isSelected && canStretch(block) { stretchDot(block, day: day, edge: .start) } }
             .overlay(alignment: .bottom) { if isSelected && canStretch(block) { stretchDot(block, day: day, edge: .end) } }
+            // On top, as an overlay so it never takes up room (it's wider than a day in Week).
+            .overlay(alignment: .top) {
+                if isDragged {
+                    dragLabel(block, day: day, start: spot.start, end: spot.end, width: width)
+                        .offset(y: -28)
+                        .allowsHitTesting(false)
+                }
+            }
             .scaleEffect(isMoving ? 1.04 : 1)
             .shadow(color: .black.opacity(isMoving ? 0.3 : 0), radius: 10, y: 6)
             .offset(x: spot.x + 1, y: CGFloat(spot.start) / 60 * hourHeight)
+            // Glides from one 15-minute spot (or day) to the next instead of jumping.
+            .animation(.snappy(duration: 0.18), value: spot.x)
+            .animation(.snappy(duration: 0.18), value: spot.start)
+            .animation(.snappy(duration: 0.18), value: spot.end)
             .onTapGesture {
                 selectedId = nil
                 open(block.item)
             }
             .gesture(moveGesture(block, day: day, width: width))
-        if isDragged {
-            dragLabel(block, day: day, start: spot.start, end: spot.end, width: width)
-                .offset(x: max(spot.x - 20, 0), y: CGFloat(spot.start) / 60 * hourHeight - 26)
-                .allowsHitTesting(false)
-        }
     }
 
     /// Only real times stretch; a copy of a later repeat doesn't.
