@@ -94,3 +94,35 @@ final class CalendarLayoutTests: XCTestCase {
         XCTAssertEqual(agenda.last?.items.map(\.title), ["Miami"])
     }
 }
+
+final class MyHoursTests: XCTestCase {
+    func testFromWorkHours() {
+        var work = Schedule(name: "Work")
+        work.week = [.init(weekday: 2, start: 9 * 60, end: 17 * 60), .init(weekday: 3, start: 8 * 60 + 30, end: 16 * 60)]
+        XCTAssertEqual(MyHours.from([work]), MyHours(start: 8, end: 17))
+    }
+
+    func testNineToFiveWithNoHours() {
+        XCTAssertEqual(MyHours.from([]), .standard)
+    }
+
+    func testOvernightShiftsDontFillTheDay() {
+        var nights = Schedule(name: "Hospital")
+        nights.week = [.init(weekday: 6, start: 19 * 60, end: 7 * 60)]
+        XCTAssertEqual(MyHours.from([nights]), .standard)
+        var days = Schedule(name: "Hospital")
+        days.kind = .rotation
+        days.rotation = .init(startDay: "2026-12-01", start: 7 * 60, end: 19 * 60)
+        XCTAssertEqual(MyHours.from([days]), MyHours(start: 7, end: 19))
+    }
+
+    func testAlwaysAtLeastThreeHoursInsideTheDay() {
+        XCTAssertEqual(MyHours.clamped(start: 10, end: 11), MyHours(start: 10, end: 13))
+        XCTAssertEqual(MyHours.clamped(start: 23, end: 24), MyHours(start: 21, end: 24))
+        XCTAssertEqual(MyHours.clamped(start: -2, end: 30), MyHours(start: 0, end: 24))
+    }
+
+    func testHourHeight() {
+        XCTAssertEqual(MyHours.standard.hourHeight(fitting: 800), 100)
+    }
+}

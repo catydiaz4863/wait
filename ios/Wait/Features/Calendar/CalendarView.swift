@@ -479,8 +479,17 @@ private struct DayColumnsView: View {
     @AppStorage("calendarTapHintSeen") private var tapHintSeen = false
     /// Hints fade on their own after a few seconds, and come back next time till I've done the thing.
     @State private var hintFaded = false
+    /// "My hours": my main hours (9-5, or from my work hours) fill the screen.
+    @AppStorage("calendarMyHours") private var myHoursOn = false
+    /// Hours I picked myself; -1 = from my work or school hours.
+    @AppStorage("calendarMyHoursStart") private var myHoursStart = -1
+    @AppStorage("calendarMyHoursEnd") private var myHoursEnd = -1
+    @State private var editingHours = false
     @State private var hourHeight: CGFloat = 52
     @State private var pinch: Pinch?
+    /// True only while two fingers are down. Resets itself even when iOS cancels the
+    /// pinch (fingers lifted unevenly), so the timeline never stays stuck unscrollable.
+    @GestureState private var pinching = false
     @State private var visible: Date?
     /// The up-down scroll, read and set exactly (iOS 18).
     @State private var vertical = ScrollPosition(edge: .top)
@@ -552,11 +561,11 @@ private struct DayColumnsView: View {
                         scrolling = phase != .idle
                         if phase == .idle, let day = visible, day != firstDay { firstDay = day }
                     }
-                    .scrollDisabled(pinch != nil)
+                    .scrollDisabled(pinching)
                 }
             }
             .scrollPosition($vertical)
-            .scrollDisabled(pinch != nil)
+            .scrollDisabled(pinching)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, scrolled in
@@ -565,7 +574,9 @@ private struct DayColumnsView: View {
             .opacity(positioned ? 1 : 0)
             .onAppear {
                 hourHeight = fitsDay ? fitHeight : min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
-                if fitsDay {
+                if myHoursOn {
+                    showMyHours(viewport: viewport, headerHeight: headerHeight, fitHeight: fitHeight)
+                } else if fitsDay {
                     vertical.scrollTo(edge: .top)
                 } else {
                     let hour = CGFloat(max(calendar.component(.hour, from: now) - 1, 0))
@@ -579,11 +590,22 @@ private struct DayColumnsView: View {
                 // The space changed (the trip strip came or went): stay fitted.
                 if fitsDay && pinch == nil { hourHeight = height }
                 if hourHeight < height { hourHeight = height }
+                if myHoursOn && pinch == nil {
+                    showMyHours(viewport: viewport, headerHeight: headerHeight, fitHeight: height)
+                }
+            }
+            .onChange(of: pinching) { _, isPinching in
+                // Fingers up, whether the pinch ended or iOS cancelled it: settle.
+                if !isPinching { endPinch(fitHeight: fitHeight) }
+            }
+            .onChange(of: myHoursKey) {
+                if myHoursOn { showMyHours(viewport: viewport, headerHeight: headerHeight, fitHeight: fitHeight) }
             }
             // On the whole area (not the scroll view), so the fingers' position is on screen.
             .contentShape(Rectangle())
             .simultaneousGesture(
                 MagnifyGesture()
+                    .updating($pinching) { _, isPinching, _ in isPinching = true }
                     .onChanged { value in
                         if pinch == nil {
                             let y = value.startLocation.y
@@ -597,14 +619,16 @@ private struct DayColumnsView: View {
                         vertical.scrollTo(y: max(headerHeight + pinch.hours * height - pinch.y, 0))
                         if visible != pinch.day { visible = pinch.day }
                     }
-                    .onEnded { _ in
-                        if let day = pinch?.day, visible != day { visible = day }
-                        pinch = nil
-                        pinchHintSeen = true
-                        fitsDay = hourHeight <= fitHeight + 0.5
-                        if !fitsDay { savedHourHeight = Double(hourHeight) }
-                    }
+                    .onEnded { _ in endPinch(fitHeight: fitHeight) }
             )
+            .sheet(isPresented: $editingHours) {
+                MyHoursSheet(hours: myHours) { picked in
+                    myHoursStart = picked.start
+                    myHoursEnd = picked.end
+                    myHoursOn = true
+                }
+                .presentationDetents([.height(320)])
+            }
         }
         .overlay(alignment: .bottom) {
             if let hint, !hintFaded {
@@ -638,6 +662,34 @@ private struct DayColumnsView: View {
         .onChange(of: firstDay) { _, day in
             if visible != day { withAnimation(.snappy) { visible = day } }
         }
+    }
+
+    /// My hours: the ones I picked, else from my work or school hours, else 9-5.
+    private var myHours: MyHours {
+        if myHoursStart >= 0, myHoursEnd > myHoursStart { return MyHours.clamped(start: myHoursStart, end: myHoursEnd) }
+        return MyHours.from(store.schedules)
+    }
+
+    private var myHoursKey: String { "\(myHoursOn)-\(myHours.start)-\(myHours.end)" }
+
+    /// Fits my hours to the screen, with the first one right under the day names.
+    private func showMyHours(viewport: CGFloat, headerHeight: CGFloat, fitHeight: CGFloat) {
+        let hours = myHours
+        let height = min(max(hours.hourHeight(fitting: viewport - headerHeight), fitHeight), Self.maxHourHeight)
+        hourHeight = height
+        fitsDay = false
+        vertical.scrollTo(y: CGFloat(hours.start) * height)
+    }
+
+    /// Once: the pinch's zoom stays, and scrolling works again.
+    private func endPinch(fitHeight: CGFloat) {
+        guard pinch != nil else { return }
+        if let day = pinch?.day, visible != day { visible = day }
+        pinch = nil
+        pinchHintSeen = true
+        myHoursOn = false  // zoomed by hand: my own zoom now
+        fitsDay = hourHeight <= fitHeight + 0.5
+        if !fitsDay { savedHourHeight = Double(hourHeight) }
     }
 
     /// One hint at a time: pinching first, then tapping to add.
@@ -679,19 +731,36 @@ private struct DayColumnsView: View {
             }
             // Pinned corner: fit-the-day / zoom-in button.
             VStack {
-                Button {
-                    withAnimation(.snappy) {
-                        fitsDay.toggle()
-                        hourHeight = fitsDay ? fitHeight : max(CGFloat(savedHourHeight), 52)
+                Menu {
+                    Button {
+                        withAnimation(.snappy) {
+                            myHoursOn = false
+                            fitsDay = true
+                            hourHeight = fitHeight
+                        }
+                        vertical.scrollTo(edge: .top)
+                        Haptics.light()
+                    } label: {
+                        Label("Whole day", systemImage: "rectangle.compress.vertical")
                     }
-                    Haptics.light()
+                    Button {
+                        withAnimation(.snappy) { myHoursOn = true }
+                        Haptics.light()
+                    } label: {
+                        Label("My hours · \(myHours.label)", systemImage: "clock")
+                    }
+                    Button {
+                        editingHours = true
+                    } label: {
+                        Label("Change my hours…", systemImage: "slider.horizontal.3")
+                    }
                 } label: {
-                    Image(systemName: !fitsDay ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                    Image(systemName: myHoursOn ? "clock" : (fitsDay ? "rectangle.compress.vertical" : "rectangle.expand.vertical"))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.primary)
                         .frame(width: 32, height: 32)
                 }
-                .accessibilityLabel(!fitsDay ? "Fit the whole day" : "Zoom in")
+                .accessibilityLabel("Zoom: whole day or my hours")
                 Spacer(minLength: 0)
             }
             .frame(width: gutter, height: headerHeight)
@@ -1019,5 +1088,43 @@ private struct BlockView: View {
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel(label)
+    }
+}
+
+/// Pick the hours that fill the screen in "My hours".
+private struct MyHoursSheet: View {
+    let hours: MyHours
+    let save: (MyHours) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var start = 9
+    @State private var end = 17
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("From", selection: $start) {
+                        ForEach(0..<24, id: \.self) { Text(Rhythm.clock($0 * 60)).tag($0) }
+                    }
+                    Picker("To", selection: $end) {
+                        ForEach(1...24, id: \.self) { Text(Rhythm.clock(($0 % 24) * 60)).tag($0) }
+                    }
+                } footer: {
+                    Text("These hours fill the screen. Scroll to see the rest of the day.")
+                }
+            }
+            .navigationTitle("My hours")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save(MyHours.clamped(start: start, end: end))
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { start = hours.start; end = hours.end }
+        }
     }
 }

@@ -137,3 +137,44 @@ enum CalendarLayout {
         }
     }
 }
+
+/// "My hours" on the Week and 3 Day timeline: the part of the day I care about,
+/// fitted to the screen (9 AM–5 PM), with the rest a scroll away.
+struct MyHours: Equatable {
+    /// Whole hours, 0-24, start before end.
+    var start: Int
+    var end: Int
+
+    static let standard = MyHours(start: 9, end: 17)
+    /// The least that's worth fitting: any smaller and the blocks get huge.
+    static let shortest = 3
+
+    var label: String { "\(Rhythm.clock(start * 60)) – \(Rhythm.clock(end * 60))" }
+
+    /// Whole hours, at least `shortest` long, inside the day.
+    static func clamped(start: Int, end: Int) -> MyHours {
+        var start = min(max(start, 0), 24 - shortest)
+        var end = min(max(end, 0), 24)
+        if end - start < shortest { end = min(start + shortest, 24); start = end - shortest }
+        return MyHours(start: start, end: end)
+    }
+
+    /// From my work or school hours: earliest start to latest end (overnight shifts
+    /// don't count, they'd fill the day). 9-5 with none.
+    static func from(_ schedules: [Schedule]) -> MyHours {
+        var spans: [(Int, Int)] = []
+        for schedule in schedules where schedule.deletedAt == nil {
+            spans += schedule.week.map { ($0.start, $0.end) }
+            spans += schedule.shifts.map { ($0.start, $0.end) }
+            if let rotation = schedule.rotation { spans.append((rotation.start, rotation.end)) }
+        }
+        let daytime = spans.filter { $0.1 > $0.0 }
+        guard let first = daytime.map(\.0).min(), let last = daytime.map(\.1).max() else { return standard }
+        return clamped(start: first / 60, end: (last + 59) / 60)
+    }
+
+    /// How tall an hour is so these hours fill `height`.
+    func hourHeight(fitting height: CGFloat) -> CGFloat {
+        height / CGFloat(max(end - start, 1))
+    }
+}
