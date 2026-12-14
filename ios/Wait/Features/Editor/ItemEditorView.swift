@@ -62,6 +62,12 @@ struct ItemEditorView: View {
     @State private var repeatTimes = 10
     /// Picked "Custom" length: shows the Ends time.
     @State private var customLength = false
+    /// Custom repeat: every N days / weeks / months / years.
+    @State private var customEvery: Int
+    @State private var customUnit: RepeatRule.Unit
+    /// More options (all day, more than one day, custom repeat): open when this
+    /// item already uses one of them.
+    @State private var showsMore: Bool
     /// School, work or personal (the default).
     @State private var area: Item.Area
     /// A real deadline ("due Sunday 11:59 PM"), for to-dos.
@@ -123,6 +129,9 @@ struct ItemEditorView: View {
         _repeatOption = State(initialValue: RepeatOption.from(item?.repeatRule, start: item?.startAt))
         _repeatDays = State(initialValue: Set(item?.repeatRule?.weekdays ?? []))
         _repeatEnd = State(initialValue: item?.repeatRule?.until == nil ? .never : .onDate)
+        _customEvery = State(initialValue: max(item?.repeatRule?.every ?? 1, 1))
+        _customUnit = State(initialValue: item?.repeatRule?.unit ?? .week)
+        _showsMore = State(initialValue: item.map(Self.usesMoreOptions) ?? false)
         _repeatEndDate = State(initialValue: item?.repeatRule?.until ?? Self.inThreeMonths(from: item?.startAt))
         // New while Home shows only school (or work): it's probably for that.
         let shownArea = Areas.enabled
@@ -156,6 +165,9 @@ struct ItemEditorView: View {
         repeatEnd = item.repeatRule?.until == nil ? .never : .onDate
         repeatEndDate = item.repeatRule?.until ?? Self.inThreeMonths(from: item.startAt)
         customLength = false
+        customEvery = max(item.repeatRule?.every ?? 1, 1)
+        customUnit = item.repeatRule?.unit ?? .week
+        showsMore = Self.usesMoreOptions(item)
         area = item.area ?? .personal
         hasDue = item.dueAt != nil
         dueAt = item.dueAt ?? Self.defaultDue()
@@ -268,6 +280,18 @@ struct ItemEditorView: View {
                     if repeatOption != .never {
                         repeatEndControls
                     }
+                    Button {
+                        withAnimation(.snappy) { showsMore.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("More options")
+                            Image(systemName: showsMore ? "chevron.up" : "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                    }
+                    .accessibilityHint("All day, more than one day, custom repeat")
                 } header: {
                     Text("When")
                 } footer: {
@@ -281,6 +305,10 @@ struct ItemEditorView: View {
                         }
                     }
                     .padding(.top, 4)
+                }
+
+                if showsMore {
+                    moreOptions
                 }
 
                 if kind == .task {
@@ -399,26 +427,116 @@ struct ItemEditorView: View {
             }
         }
         .tint(Theme.primary)
+        .onChange(of: repeatOption) { old, new in
+            // Custom starts from what was picked ("every week" → every 1 week), under More options.
+            guard new == .custom, old != .custom else { return }
+            if let rule = openRepeatRule(start: draftStart, option: old) {
+                customEvery = max(rule.every, 1)
+                customUnit = rule.unit
+                if let days = rule.weekdays { repeatDays = Set(days) }
+            }
+            withAnimation(.snappy) { showsMore = true }
+        }
     }
 
     @ViewBuilder
     private var customWhenControls: some View {
-        DatePicker("Day", selection: $when.date, displayedComponents: .date)
-        if let end = when.rangeEnd {
-            HStack {
-                Text("Until \(end.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))")
-                    .foregroundStyle(Theme.secondaryText)
-                Spacer()
-                Button("Make it one day") { when.rangeEnd = nil }
-                    .font(.subheadline)
-            }
-        } else {
+        DatePicker(when.rangeEnd == nil ? "Day" : "Starts", selection: $when.date, displayedComponents: .date)
+        if when.rangeEnd == nil {
             ChipPicker(options: WhenSelection.Mode.all, selection: $when.mode, label: \.label)
             if when.mode == .exact {
                 DatePicker("Time", selection: $when.date, displayedComponents: .hourAndMinute)
                 lengthControls
             }
         }
+    }
+
+    /// The extras most things don't need: all day, more than one day, custom repeat.
+    private var moreOptions: some View {
+        Section {
+            Toggle("All day", isOn: allDay)
+                .disabled(when.rangeEnd != nil)  // more than one day is all day
+            Toggle("Lasts more than one day", isOn: multiDay)
+            if let end = when.rangeEnd {
+                DatePicker("Ends on", selection: Binding(get: { end }, set: { when.rangeEnd = $0 }),
+                           in: Self.dayAfter(when.date)..., displayedComponents: .date)
+            }
+            Toggle("Custom repeat", isOn: customRepeat)
+            if repeatOption == .custom {
+                Stepper(value: $customEvery, in: 1...99) {
+                    Text(customEveryLabel)
+                }
+                Picker("Repeats by", selection: $customUnit) {
+                    ForEach(RepeatRule.Unit.allCases, id: \.self) { unit in
+                        Text(RepeatOption.unitName(unit, count: 2).capitalized).tag(unit)
+                    }
+                }
+                .pickerStyle(.segmented)
+                if customUnit == .week {
+                    WeekdayChips(selection: $repeatDays)
+                }
+            }
+        } header: {
+            Text("More options")
+        }
+    }
+
+    /// "Every week", "Every 3 days".
+    private var customEveryLabel: String {
+        let unit = RepeatOption.unitName(customUnit, count: customEvery)
+        return customEvery == 1 ? "Every \(unit)" : "Every \(customEvery) \(unit)"
+    }
+
+    /// On: a picked day with no set time.
+    private var allDay: Binding<Bool> {
+        Binding(
+            get: { when.rangeEnd != nil
+                   || (when.kind != .none && when.mode == .allDay && ![.tonight, .weekend].contains(when.kind)) },
+            set: { on in
+                pickDay()
+                when.mode = on ? .allDay : .exact
+                let calendar = Calendar.current
+                if !on, calendar.startOfDay(for: when.date) == when.date {
+                    // Was just a day: start at 9 rather than midnight.
+                    when.date = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: when.date) ?? when.date
+                }
+            })
+    }
+
+    /// On: from one day to another (a trip, a conference).
+    private var multiDay: Binding<Bool> {
+        Binding(
+            get: { when.rangeEnd != nil },
+            set: { on in
+                pickDay()
+                when.rangeEnd = on ? Self.dayAfter(when.date) : nil
+            })
+    }
+
+    private var customRepeat: Binding<Bool> {
+        Binding(
+            get: { repeatOption == .custom },
+            set: { on in
+                repeatOption = on ? .custom : .never
+            })
+    }
+
+    /// The When as a picked day, keeping the day it's on now.
+    private func pickDay() {
+        touched.insert(.when)
+        guard when.kind != .custom else { return }
+        let start = when.kind == .none ? Calendar.current.startOfDay(for: Date()) : (draftStart ?? Date())
+        when = WhenSelection(kind: .custom, date: start, mode: .allDay)
+    }
+
+    private static func dayAfter(_ date: Date) -> Date {
+        let calendar = Calendar.current
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) ?? date
+    }
+
+    /// Already uses something under More options: open them.
+    private static func usesMoreOptions(_ item: Item) -> Bool {
+        item.timePrecision == .range || RepeatOption.from(item.repeatRule, start: item.startAt) == .custom
     }
 
     private enum Length: Hashable {
@@ -783,13 +901,13 @@ struct ItemEditorView: View {
     }
 
     private var repeatOptions: [RepeatOption] {
-        RepeatOption.presets + (repeatOption == .kept ? [.kept] : [])
+        RepeatOption.presets + [.custom]
     }
 
     private func repeatLabel(_ option: RepeatOption) -> String {
-        if option == .kept, case .edit(let existing) = target, var rule = existing.repeatRule {
+        if option == .custom, repeatOption == .custom, var rule = openRepeatRule(start: draftStart) {
             rule.until = nil  // the last day has its own row
-            return Repeats.describe(rule, start: existing.startAt, calendar: .current)
+            return Repeats.describe(rule, start: draftStart, calendar: .current)
         }
         return option.label
     }
@@ -803,9 +921,9 @@ struct ItemEditorView: View {
     }
 
     /// The repeat as picked, with no last day yet.
-    private func openRepeatRule(start: Date?) -> RepeatRule? {
+    private func openRepeatRule(start: Date?, option: RepeatOption? = nil) -> RepeatRule? {
         let days = repeatDays.isEmpty ? nil : repeatDays.sorted()
-        switch repeatOption {
+        switch option ?? repeatOption {
         case .never: return nil
         case .daily: return RepeatRule(unit: .day)
         case .weekdays: return RepeatRule(unit: .week, weekdays: [2, 3, 4, 5, 6])
@@ -813,9 +931,10 @@ struct ItemEditorView: View {
         case .everyTwoWeeks: return RepeatRule(every: 2, unit: .week, weekdays: days)
         case .monthly: return RepeatRule(unit: .month, monthDay: start.map { Calendar.current.component(.day, from: $0) })
         case .yearly: return RepeatRule(unit: .year)
-        case .kept:
-            if case .edit(let existing) = target { return existing.repeatRule }
-            return nil
+        case .custom:
+            let monthDay = editedItem?.repeatRule.flatMap { $0.unit == .month ? $0.monthDay : nil }
+            return RepeatOption.customRule(every: customEvery, unit: customUnit, weekdays: repeatDays,
+                                           monthDay: monthDay, start: start)
         }
     }
 

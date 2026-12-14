@@ -154,3 +154,38 @@ final class RepeatEndTests: XCTestCase {
         XCTAssertEqual(RepeatOption.from(rule, start: TestClock.now), .daily)
     }
 }
+
+final class CustomRepeatTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    func testEveryTwoWeeksOnMondayAndWednesday() {
+        let rule = RepeatOption.customRule(every: 2, unit: .week, weekdays: [4, 2], monthDay: nil,
+                                           start: TestClock.now, calendar: calendar)
+        XCTAssertEqual(rule, RepeatRule(every: 2, unit: .week, weekdays: [2, 4]))
+        XCTAssertEqual(RepeatOption.from(rule, start: TestClock.now), .everyTwoWeeks)
+    }
+
+    func testEveryThreeDaysIsCustom() {
+        let rule = RepeatOption.customRule(every: 3, unit: .day, weekdays: [2], monthDay: nil,
+                                           start: TestClock.now, calendar: calendar)
+        XCTAssertEqual(rule, RepeatRule(every: 3, unit: .day))
+        XCTAssertEqual(RepeatOption.from(rule, start: TestClock.now), .custom)
+    }
+
+    func testMonthsKeepTheDay() {
+        let rule = RepeatOption.customRule(every: 2, unit: .month, weekdays: [], monthDay: nil,
+                                           start: TestClock.now, calendar: calendar)
+        XCTAssertEqual(rule.monthDay, 9)
+        XCTAssertEqual(rule.every, 2)
+    }
+
+    func testEveryIsKeptSensible() {
+        XCTAssertEqual(RepeatOption.customRule(every: 0, unit: .year, weekdays: [], monthDay: nil,
+                                               start: nil, calendar: calendar).every, 1)
+    }
+
+    func testUnitNames() {
+        XCTAssertEqual(RepeatOption.unitName(.week, count: 1), "week")
+        XCTAssertEqual(RepeatOption.unitName(.day, count: 3), "days")
+    }
+}
