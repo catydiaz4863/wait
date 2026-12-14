@@ -22,7 +22,8 @@ struct IdeasCard: View {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     header(stretch)
-                    if let one = Ideas.oneThatMatters(store.items, skipping: later, now: now, calendar: calendar) {
+                    let one = Ideas.oneThatMatters(store.items, skipping: later, now: now, calendar: calendar)
+                    if let one {
                         matters(one, in: stretch)
                     }
                     Text("What are you in the mood for?")
@@ -30,7 +31,7 @@ struct IdeasCard: View {
                         .foregroundStyle(Theme.secondaryText)
                     pills
                     if let mood {
-                        ideaRows(Ideas.ideas(for: mood, from: sources, in: stretch, busy: extraBusy,
+                        ideaRows(Ideas.ideas(for: mood, from: sources(featured: one?.id), in: stretch, busy: extraBusy,
                                              now: now, calendar: calendar))
                     }
                 }
@@ -110,9 +111,12 @@ struct IdeasCard: View {
     }
 
     /// 🥂 Social · 🧹 Chores · 💆 Me time, the one I usually pick first.
+    /// One row of three, or two rows of two with Get ahead.
     private var pills: some View {
-        HStack(spacing: 8) {
-            ForEach(Ideas.order(counts)) { option in
+        let moods = Ideas.order(counts, getAhead: SetupAnswers.current().areasOn)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: moods.count > 3 ? 2 : 3),
+                         spacing: 8) {
+            ForEach(moods) { option in
                 let selected = mood == option
                 Button {
                     withAnimation(.snappy) { mood = selected ? nil : option }
@@ -126,8 +130,8 @@ struct IdeasCard: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 36)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 36)
                         .background(selected ? Theme.primary : Theme.primarySoft, in: Capsule())
                         .foregroundStyle(selected ? Theme.onPrimary : Theme.primary)
                 }
@@ -140,7 +144,9 @@ struct IdeasCard: View {
     @ViewBuilder
     private func ideaRows(_ ideas: [Ideas.Idea]) -> some View {
         if ideas.isEmpty {
-            Text("Nothing here yet. Add places, shows or errands to your lists and ideas show up here.")
+            Text(mood == .getAhead
+                 ? "Nothing to get ahead on. Add due dates to school or work stuff and it shows up here."
+                 : "Nothing here yet. Add places, shows or errands to your lists and ideas show up here.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
         }
@@ -190,7 +196,7 @@ struct IdeasCard: View {
         Ideas.lightStretch(store.items, busy: extraBusy, hours: store.dayHours(now: now), now: now, calendar: calendar)
     }
 
-    private var sources: Ideas.Sources {
+    private func sources(featured: String?) -> Ideas.Sources {
         let habitsToDo = store.habits.filter { habit in
             habit.deletedAt == nil && !store.progress(habit, now: now).isDoneForTheWeek
                 && !store.checkedDays(habit).contains(todayKey)
@@ -199,7 +205,8 @@ struct IdeasCard: View {
             items: store.items, lists: store.lists, entries: store.entries, habits: store.habits,
             habitsToDo: Set(habitsToDo.map(\.id)),
             friends: friends.friends.compactMap(\.name),
-            shared: Set(store.items.map(\.id).filter { store.isShared($0) }))
+            shared: Set(store.items.map(\.id).filter { store.isShared($0) }),
+            featured: featured)
     }
 
     // MARK: - Actions

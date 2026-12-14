@@ -16,12 +16,15 @@ enum Ideas {
 
     enum Mood: String, CaseIterable, Identifiable {
         case social, chores, meTime
+        /// School or work, done early. Only when School or Work is on my plate.
+        case getAhead
         var id: String { rawValue }
         var label: String {
             switch self {
             case .social: "🥂 Social"
             case .chores: "🧹 Chores"
             case .meTime: "💆 Me time"
+            case .getAhead: "📚 Get ahead"
             }
         }
     }
@@ -32,6 +35,8 @@ enum Ideas {
         case add(title: String)
         /// One of my to-dos, put at the suggested time today.
         case move(Item)
+        /// A work session for this deadline ("Work on: Lab report").
+        case session(for: Item)
     }
 
     struct Idea: Identifiable, Equatable {
@@ -143,6 +148,8 @@ enum Ideas {
         var friends: [String] = []
         /// Items shared with friends: not mine alone to move.
         var shared: Set<String> = []
+        /// Already up top as "One that matters": not again in Get ahead.
+        var featured: String?
     }
 
     /// Up to 3 ideas for the mood, each at the first time that fits in the stretch.
@@ -199,6 +206,10 @@ enum Ideas {
                 if let found = idea("friend-\(name)", text, nil, minutes: 15, .add(title: text)) {
                     out.append(found)
                 }
+            }
+        case .getAhead:
+            out = getAheadIdeas(sources, now: now, calendar: calendar).compactMap { pick in
+                idea(pick.id, pick.text, pick.detail, minutes: pick.minutes, pick.action)
             }
         case .meTime:
             for habit in sources.habits where habit.deletedAt == nil && sources.habitsToDo.contains(habit.id) {
@@ -279,6 +290,60 @@ enum Ideas {
         return later + undated
     }
 
+    /// School and work, early: sessions booked for later this week, then deadlines in the
+    /// next two weeks with nothing booked today, then undated school/work to-dos.
+    static func getAheadIdeas(
+        _ sources: Sources, now: Date, calendar: Calendar
+    ) -> [(id: String, text: String, detail: String?, minutes: Int, action: Action)] {
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? now
+        let weekOut = calendar.date(byAdding: .day, value: PickThree.upcomingDays + 1, to: today) ?? now
+        let twoWeeks = calendar.date(byAdding: .day, value: Deadlines.maxDaysBefore + 1, to: today) ?? now
+        let open = sources.items.filter { item in
+            item.kind == .task && item.status == .open && item.deletedAt == nil
+                && (item.area == .school || item.area == .work)
+                && item.firmness != .locked && item.repeatRule == nil && item.seriesId == nil
+                && (item.people ?? []).isEmpty && !sources.shared.contains(item.id)
+        }
+        func due(_ id: String?) -> String? {
+            guard let id, let deadline = sources.items.first(where: { $0.id == id }), let at = deadline.dueAt else { return nil }
+            return Deadlines.label(at, now: now, calendar: calendar)
+        }
+        var out: [(id: String, text: String, detail: String?, minutes: Int, action: Action)] = []
+        // Work sessions on a later day this week: do one now.
+        let sessions = open.filter { item in
+            guard item.sessionFor != nil, item.timePrecision != .none, let start = item.startAt else { return false }
+            return start >= tomorrow && start < weekOut
+        }.sorted { ($0.startAt ?? .distantFuture) < ($1.startAt ?? .distantFuture) }
+        var covered = Set<String>()
+        for session in sessions {
+            guard let deadline = session.sessionFor, covered.insert(deadline).inserted else { continue }
+            let moves = session.startAt.map { "Moves from " + dayName($0, now: now, calendar: calendar) }
+            out.append(("item-\(session.id)", session.title,
+                        [moves, due(deadline)].compactMap { $0 }.joined(separator: " · "),
+                        PickThree.estimate(session), .move(session)))
+        }
+        // Deadlines coming up with no session today: start one.
+        let bookedToday = Set(open.compactMap { item -> String? in
+            guard let start = item.startAt, calendar.isDate(start, inSameDayAs: now) else { return nil }
+            return item.sessionFor
+        })
+        let deadlines = open.filter { item in
+            guard item.sessionFor == nil, let at = item.dueAt else { return false }
+            return at > now && at < twoWeeks && !bookedToday.contains(item.id) && !covered.contains(item.id)
+                && item.id != sources.featured
+        }.sorted { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
+        for deadline in deadlines {
+            out.append(("due-\(deadline.id)", Deadlines.sessionTitle(for: deadline), due(deadline.id),
+                        Deadlines.defaultMinutes, .session(for: deadline)))
+        }
+        // School or work to-dos with no day.
+        for item in open where item.sessionFor == nil && item.dueAt == nil && item.timePrecision == .none {
+            out.append(("item-\(item.id)", item.title, item.area?.title, PickThree.estimate(item), .move(item)))
+        }
+        return out
+    }
+
     /// "Watch" for movies and shows, "Read" for books.
     static func verb(for list: ItemList) -> String? {
         let name = list.name.lowercased()
@@ -305,6 +370,10 @@ enum Ideas {
         switch idea.action {
         case .add(let title):
             item = Item(title: title)
+        case .session(let deadline):
+            item = Item(title: Deadlines.sessionTitle(for: deadline))
+            item.sessionFor = deadline.id
+            item.area = deadline.area
         case .move(let original):
             item = original
             item.resurfaceCount = 0
@@ -323,9 +392,10 @@ enum Ideas {
     static let hiddenKey = "ideasHiddenDay"
     static let enabledKey = "ideasOn"
 
-    /// Moods in the order I usually pick them (ties keep Social, Chores, Me time).
-    static func order(_ counts: [String: Int]) -> [Mood] {
-        Mood.allCases.enumerated()
+    /// Moods in the order I usually pick them (ties keep Social, Chores, Me time, Get ahead).
+    /// Get ahead only when School or Work is on my plate.
+    static func order(_ counts: [String: Int], getAhead: Bool = false) -> [Mood] {
+        Mood.allCases.filter { getAhead || $0 != .getAhead }.enumerated()
             .sorted { a, b in
                 let ca = counts[a.element.rawValue] ?? 0, cb = counts[b.element.rawValue] ?? 0
                 return ca != cb ? ca > cb : a.offset < b.offset

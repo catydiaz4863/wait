@@ -165,11 +165,45 @@ final class IdeasTests: XCTestCase {
         XCTAssertEqual(idea?.at, at(14))
     }
 
+    // MARK: Get ahead
+
+    func testGetAheadFromSchoolAndWork() {
+        var lab = todo("Lab report")
+        lab.area = .school
+        lab.dueAt = at(23, 59, day: 14)
+        var session = todo("Work on: Essay", day: 11)
+        session.area = .school
+        var essay = todo("Essay")
+        essay.area = .school
+        essay.dueAt = at(23, 59, day: 15)
+        session.sessionFor = essay.id
+        var deck = todo("Update the deck")
+        deck.area = .work
+        let laundry = todo("Laundry")
+        let sources = Ideas.Sources(items: [lab, session, essay, deck, laundry])
+        let ideas = Ideas.ideas(for: .getAhead, from: sources, in: freeAfternoon, now: now, calendar: calendar)
+        XCTAssertEqual(ideas.map(\.text), ["Work on: Essay", "Work on: Lab report", "Update the deck"])
+        XCTAssertTrue(ideas.first?.detail?.hasPrefix("Moves from Friday · Due") == true)
+        let started = ideas[1]
+        XCTAssertEqual(Ideas.apply(started).sessionFor, lab.id)
+        XCTAssertEqual(Ideas.apply(started).area, .school)
+        // Chores never pulls school or work.
+        XCTAssertEqual(Ideas.ideas(for: .chores, from: sources, in: freeAfternoon, now: now, calendar: calendar)
+            .map(\.text), ["Laundry"])
+        // The one already up top isn't repeated.
+        var featured = sources
+        featured.featured = lab.id
+        XCTAssertFalse(Ideas.ideas(for: .getAhead, from: featured, in: freeAfternoon, now: now, calendar: calendar)
+            .contains { $0.text == "Work on: Lab report" })
+    }
+
     // MARK: Mood
 
     func testMoodOrderLearns() {
         XCTAssertEqual(Ideas.order([:]), [.social, .chores, .meTime])
         XCTAssertEqual(Ideas.order(["meTime": 3, "chores": 1]), [.meTime, .chores, .social])
+        XCTAssertEqual(Ideas.order([:], getAhead: true), [.social, .chores, .meTime, .getAhead])
+        XCTAssertEqual(Ideas.order(["getAhead": 2], getAhead: false), [.social, .chores, .meTime])
         let defaults = UserDefaults(suiteName: "IdeasTests")!
         defaults.removePersistentDomain(forName: "IdeasTests")
         Ideas.picked(.chores, defaults)
