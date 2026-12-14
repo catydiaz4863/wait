@@ -245,9 +245,11 @@ struct ItemEditorView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             menuChip(Self.kindOptions, $kind, Self.kindLabel, .kind)
-                            menuChip(Item.Importance.allCases, $importance, Self.importanceLabel, .importance)
+                            menuChip(Item.Importance.allCases, $importance, Self.importanceLabel, .importance,
+                                     detail: Self.importanceDetail)
                             if kind == .plan {
-                                menuChip(Item.Firmness.allCases, $firmness, Self.firmnessLabel, .firmness)
+                                menuChip(Item.Firmness.allCases, $firmness, Self.firmnessLabel, .firmness,
+                                         detail: Self.firmnessDetail)
                             }
                             if Areas.enabled {
                                 menuChip(Item.Area.allCases, $area, \.title, .area)
@@ -905,7 +907,8 @@ struct ItemEditorView: View {
     /// A small "Plan ▾" chip that opens a menu. Picking marks it as mine, so guesses
     /// from the title leave it alone.
     private func menuChip<Value: Hashable>(
-        _ options: [Value], _ selection: Binding<Value>, _ label: @escaping (Value) -> String, _ field: Field
+        _ options: [Value], _ selection: Binding<Value>, _ label: @escaping (Value) -> String, _ field: Field,
+        detail: ((Value) -> String)? = nil
     ) -> some View {
         let picked = Binding<Value>(
             get: { selection.wrappedValue },
@@ -915,12 +918,28 @@ struct ItemEditorView: View {
                 Haptics.tap()
             })
         return Menu {
-            Picker(selection: picked) {
+            if let detail {
+                // Each choice says what it means, right where it's picked.
                 ForEach(options, id: \.self) { option in
-                    Text(label(option)).tag(option)
+                    Button {
+                        picked.wrappedValue = option
+                    } label: {
+                        if option == selection.wrappedValue {
+                            Label(label(option), systemImage: "checkmark")
+                        } else {
+                            Text(label(option))
+                        }
+                        Text(detail(option))
+                    }
                 }
-            } label: {
-                EmptyView()
+            } else {
+                Picker(selection: picked) {
+                    ForEach(options, id: \.self) { option in
+                        Text(label(option)).tag(option)
+                    }
+                } label: {
+                    EmptyView()
+                }
             }
         } label: {
             HStack(spacing: 4) {
@@ -1115,9 +1134,21 @@ struct ItemEditorView: View {
 
     private static func firmnessLabel(_ firmness: Item.Firmness) -> String {
         switch firmness {
-        case .tentative: return "Maybe"
+        case .tentative: return "🤔 Maybe"
         case .flexible: return "Flexible"
-        case .locked: return "🔒 Can't miss"
+        case .locked: return "🔒 Set time"
+        }
+    }
+
+    private static func importanceDetail(_ importance: Item.Importance) -> String {
+        importance == .must ? "Keeps coming back till it's done" : "Quietly lets go if you miss it"
+    }
+
+    private static func firmnessDetail(_ firmness: Item.Firmness) -> String {
+        switch firmness {
+        case .tentative: return "Might not happen"
+        case .flexible: return "Happening, but the time can move"
+        case .locked: return "The time is fixed: never moved"
         }
     }
 }

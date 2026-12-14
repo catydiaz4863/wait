@@ -13,7 +13,7 @@ struct Item: Identifiable, Equatable, Codable {
         case must, nice
     }
 
-    /// For plans: how fixed it is. `locked` = can't miss.
+    /// For plans: how fixed it is. `locked` = set time (never moved).
     enum Firmness: String, Codable, CaseIterable {
         case tentative, flexible, locked
     }
