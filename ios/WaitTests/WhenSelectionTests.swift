@@ -81,3 +81,76 @@ final class WhenSelectionTests: XCTestCase {
         XCTAssertEqual(movedWeekend.endAt, TestClock.day(11))
     }
 }
+
+final class EventLengthTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    func testSetTimeWithLengthSavesAnEndAndReadsBack() {
+        var selection = WhenSelection(kind: .custom, date: TestClock.date(2026, 12, 11, 19), mode: .exact)
+        selection.duration = 90
+        var item = Item(title: "Book club")
+        selection.apply(to: &item, now: TestClock.now, calendar: calendar)
+        XCTAssertEqual(item.endAt, TestClock.date(2026, 12, 11, 20, 30))
+        XCTAssertEqual(WhenSelection.from(item).duration, 90)
+    }
+
+    func testNoLengthMeansNoEnd() {
+        var item = Item(title: "Call")
+        WhenSelection(kind: .custom, date: TestClock.date(2026, 12, 11, 19), mode: .exact)
+            .apply(to: &item, now: TestClock.now, calendar: calendar)
+        XCTAssertNil(item.endAt)
+        XCTAssertNil(WhenSelection.from(item).duration)
+    }
+
+    func testLengthOnlyCountsForASetTime() {
+        var selection = WhenSelection(kind: .custom, date: TestClock.date(2026, 12, 11, 19), mode: .allDay)
+        selection.duration = 60
+        var item = Item(title: "Errands")
+        selection.apply(to: &item, now: TestClock.now, calendar: calendar)
+        XCTAssertNil(item.endAt)
+    }
+
+    func testLengthLabels() {
+        XCTAssertEqual(WhenSelection.lengthLabel(30), "30 min")
+        XCTAssertEqual(WhenSelection.lengthLabel(60), "1 hr")
+        XCTAssertEqual(WhenSelection.lengthLabel(90), "1 hr 30 min")
+        XCTAssertEqual(WhenSelection.lengthLabel(120), "2 hrs")
+    }
+}
+
+final class RepeatEndTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    func testNeverHasNoLastDay() {
+        let rule = RepeatRule(unit: .week)
+        XCTAssertNil(RepeatEnd.until(.never, rule: rule, start: TestClock.date(2026, 12, 9, 19),
+                                     date: TestClock.now, times: 10, calendar: calendar))
+    }
+
+    func testAfterThreeMonths() {
+        let rule = RepeatRule(unit: .week)
+        let until = RepeatEnd.until(.afterMonths(3), rule: rule, start: TestClock.date(2026, 12, 9, 19),
+                                    date: TestClock.now, times: 10, calendar: calendar)
+        XCTAssertEqual(until, TestClock.date(2027, 3, 9))
+    }
+
+    func testAfterTimesCountsTheFirstOne() {
+        // Wednesdays from Dec 9: the 4th is Dec 30.
+        let rule = RepeatRule(unit: .week)
+        let until = RepeatEnd.until(.afterTimes, rule: rule, start: TestClock.date(2026, 12, 9, 19),
+                                    date: TestClock.now, times: 4, calendar: calendar)
+        XCTAssertEqual(until, TestClock.date(2026, 12, 30))
+    }
+
+    func testOnADayNeverBeforeTheStart() {
+        let rule = RepeatRule(unit: .day)
+        let until = RepeatEnd.until(.onDate, rule: rule, start: TestClock.date(2026, 12, 9, 19),
+                                    date: TestClock.date(2026, 12, 1), times: 10, calendar: calendar)
+        XCTAssertEqual(until, TestClock.date(2026, 12, 9))
+    }
+
+    func testAnEndedRepeatStillReadsAsItsPreset() {
+        let rule = RepeatRule(unit: .day, until: TestClock.date(2027, 1, 1))
+        XCTAssertEqual(RepeatOption.from(rule, start: TestClock.now), .daily)
+    }
+}
