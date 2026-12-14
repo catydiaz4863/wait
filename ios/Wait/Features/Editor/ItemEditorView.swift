@@ -7,7 +7,8 @@ struct ItemEditorView: View {
         /// New, already on a day (from the calendar).
         case newOn(Date)
         /// New plan at a time (tapping an empty hour in the Week / 3-Day view).
-        case newAt(Date)
+        /// `minutes`: how long, when I drew it by dragging.
+        case newAt(Date, minutes: Int? = nil)
         /// New, starting from text I already typed (capture without AI).
         /// `keepPrivate`: I chose "Don't send to AI", so the item stays away from it.
         case newWithText(String, keepPrivate: Bool)
@@ -17,7 +18,7 @@ struct ItemEditorView: View {
             switch self {
             case .new: return "new"
             case .newOn(let day): return "new-\(day.timeIntervalSince1970)"
-            case .newAt(let moment): return "new-at-\(moment.timeIntervalSince1970)"
+            case .newAt(let moment, let minutes): return "new-at-\(moment.timeIntervalSince1970)-\(minutes ?? 0)"
             case .newWithText(let text, _): return "new-text-\(text.hashValue)"
             case .edit(let item): return item.id
             }
@@ -106,8 +107,8 @@ struct ItemEditorView: View {
         if case .newOn(let day) = target {
             _when = State(initialValue: WhenSelection(kind: .custom, date: day, mode: .allDay))
             _touched = State(initialValue: [.when])  // I picked the day: guesses leave it alone
-        } else if case .newAt(let moment) = target {
-            _when = State(initialValue: WhenSelection(kind: .custom, date: moment, mode: .exact))
+        } else if case .newAt(let moment, let minutes) = target {
+            _when = State(initialValue: WhenSelection(kind: .custom, date: moment, mode: .exact, duration: minutes))
             _touched = State(initialValue: [.when, .kind])
         } else {
             _when = State(initialValue: item.map(WhenSelection.from) ?? WhenSelection())

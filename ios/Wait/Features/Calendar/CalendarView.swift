@@ -73,7 +73,8 @@ struct CalendarView: View {
                     } else {
                         DayColumnsView(
                             count: mode == .week ? 7 : 3, firstDay: $selected, now: now,
-                            open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newAt($0) })
+                            open: { editorTarget = .edit(store.seriesItem(for: $0)) },
+                            new: { editorTarget = .newAt($0, minutes: $1) })
                             .transition(.opacity)
                     }
                 }
@@ -467,7 +468,8 @@ private struct DayColumnsView: View {
     @Binding var firstDay: Date
     let now: Date
     let open: (Item) -> Void
-    let new: (Date) -> Void
+    /// A new plan at a time; with a length when I drew it.
+    let new: (Date, Int?) -> Void
 
     @Environment(ItemStore.self) private var store
     @AppStorage("calendarHourHeight") private var savedHourHeight: Double = 52
@@ -490,6 +492,18 @@ private struct DayColumnsView: View {
     /// True only while two fingers are down. Resets itself even when iOS cancels the
     /// pinch (fingers lifted unevenly), so the timeline never stays stuck unscrollable.
     @GestureState private var pinching = false
+    /// A finger is holding an event, a dot, or an empty spot. Resets itself like `pinching`.
+    @GestureState private var holding = false
+    /// The event being moved or stretched, while it is.
+    @State private var drag: BlockDrag?
+    /// The event showing its dots (after holding it): drag them to change its length.
+    @State private var selectedId: String?
+    /// A new event being drawn on an empty spot.
+    @State private var drawing: Drawing?
+    /// A repeating event was dropped: just this one, or all of them?
+    @State private var pendingMove: PendingMove?
+    /// The last change, for Undo.
+    @State private var undo: UndoMove?
     @State private var visible: Date?
     /// The up-down scroll, read and set exactly (iOS 18).
     @State private var vertical = ScrollPosition(edge: .top)
@@ -507,7 +521,8 @@ private struct DayColumnsView: View {
     private let gutter: CGFloat = 40
     private static let maxHourHeight: CGFloat = 120
 
-    init(count: Int, firstDay: Binding<Date>, now: Date, open: @escaping (Item) -> Void, new: @escaping (Date) -> Void) {
+    init(count: Int, firstDay: Binding<Date>, now: Date, open: @escaping (Item) -> Void,
+         new: @escaping (Date, Int?) -> Void) {
         self.count = count
         _firstDay = firstDay
         self.now = now
@@ -551,6 +566,8 @@ private struct DayColumnsView: View {
                                 column(day, width: columnWidth, headerHeight: headerHeight, showsAllDay: showsAllDay,
                                        dayStart: dayStart)
                                     .id(day)
+                                    // The day an event is dragged from draws on top, so it can cross into others.
+                                    .zIndex(drag.map { calendar.isDate($0.day, inSameDayAs: day) } == true ? 1 : 0)
                             }
                         }
                         .scrollTargetLayout()
@@ -561,11 +578,11 @@ private struct DayColumnsView: View {
                         scrolling = phase != .idle
                         if phase == .idle, let day = visible, day != firstDay { firstDay = day }
                     }
-                    .scrollDisabled(pinching)
+                    .scrollDisabled(pinching || holding)
                 }
             }
             .scrollPosition($vertical)
-            .scrollDisabled(pinching)
+            .scrollDisabled(pinching || holding)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, scrolled in
@@ -655,6 +672,29 @@ private struct DayColumnsView: View {
         .task {
             try? await Task.sleep(for: .seconds(6))
             withAnimation(.easeOut(duration: 0.8)) { hintFaded = true }
+        }
+        .overlay(alignment: .bottom) {
+            if let undo {
+                undoToast(undo)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 100)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .task(id: undo?.id) {
+            guard let id = undo?.id else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if undo?.id == id { withAnimation { undo = nil } }
+        }
+        .onChange(of: holding) { _, isHolding in
+            // Lifted or cancelled: whatever was in progress is over (onEnded already saved it).
+            if !isHolding { drag = nil; drawing = nil }
+        }
+        .confirmationDialog("This repeats. Move…", isPresented: Binding(
+            get: { pendingMove != nil }, set: { if !$0 { pendingMove = nil } }), titleVisibility: .visible) {
+            Button("Just this one") { if let pendingMove { moveJustThisOne(pendingMove) } }
+            Button("All of them") { if let pendingMove { moveAll(pendingMove) } }
+            Button("Cancel", role: .cancel) { pendingMove = nil }
         }
         .onChange(of: visible) { _, day in
             if !scrolling, let day, day != firstDay { firstDay = day }
@@ -816,7 +856,7 @@ private struct DayColumnsView: View {
         .padding(.top, 4)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture { new(defaultTime(on: day)) }
+        .onTapGesture { new(defaultTime(on: day), nil) }
         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
     }
 
@@ -863,25 +903,25 @@ private struct DayColumnsView: View {
             workBands(day.date, width: width)
             habitBands(day.date, width: width)
 
-            // Tap an empty spot: a new plan at that half hour.
+            // Tap an empty spot: a new plan at that half hour. Hold and drag: draw one.
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture { location in
+                    if selectedId != nil { withAnimation(.snappy) { selectedId = nil }; return }
                     let minutes = Int(location.y / hourHeight * 60) / 30 * 30
                     if let moment = calendar.date(byAdding: .minute, value: min(minutes, 23 * 60 + 30), to: day.date) {
                         tapHintSeen = true
-                        new(moment)
+                        new(moment, nil)
                     }
                 }
+                .gesture(drawGesture(on: day.date))
+
+            if let drawing, calendar.isDate(drawing.day, inSameDayAs: day.date) {
+                drawnPreview(drawing, width: width)
+            }
 
             ForEach(day.blocks) { block in
-                let columnWidth = width / CGFloat(block.columns)
-                BlockView(block: block, compact: compact, areasOn: areasOn, hourHeight: hourHeight)
-                    .frame(width: max(columnWidth - 2, 8),
-                           height: max(CGFloat(block.end - block.start) / 60 * hourHeight - 1, 12))
-                    .offset(x: columnWidth * CGFloat(block.column) + 1,
-                            y: CGFloat(block.start) / 60 * hourHeight)
-                    .onTapGesture { open(block.item) }
+                blockLayer(block, day: day.date, width: width)
             }
 
             if calendar.isDate(day.date, inSameDayAs: now) {
@@ -895,6 +935,318 @@ private struct DayColumnsView: View {
                 .allowsHitTesting(false)
             }
         }
+    }
+
+    // MARK: Moving, stretching and drawing
+
+    private struct BlockDrag {
+        enum Kind { case move, stretch(CalendarDrag.Edge) }
+        let block: CalendarLayout.Block
+        let day: Date
+        let kind: Kind
+        var translation: CGSize = .zero
+
+        var isMove: Bool {
+            if case .move = kind { return true }
+            return false
+        }
+    }
+
+    private struct Drawing {
+        let day: Date
+        var from: Double
+        var to: Double
+    }
+
+    private struct PendingMove {
+        let item: Item
+        let block: CalendarLayout.Block
+        let day: Date
+        let days: Int
+        let minutes: Int
+    }
+
+    private struct UndoMove {
+        let id = UUID()
+        let message: String
+        /// Put back as they were.
+        let restore: [Item]
+        /// Take away (made by the move).
+        let remove: [Item]
+    }
+
+    /// Where a block is drawn right now: where it is, or where it would land.
+    private func placement(of block: CalendarLayout.Block, day: Date, width: CGFloat) -> (x: CGFloat, start: Int, end: Int) {
+        let columnWidth = width / CGFloat(block.columns)
+        var x = columnWidth * CGFloat(block.column)
+        var start = block.start, end = block.end
+        if let drag, drag.block.id == block.id, calendar.isDate(drag.day, inSameDayAs: day) {
+            let minutes = CalendarDrag.snapped(Double(drag.translation.height / hourHeight * 60))
+            switch drag.kind {
+            case .move:
+                let length = max(block.end - block.start, CalendarDrag.snap)
+                start = CalendarDrag.landing(start: block.start, length: length, minutes: minutes)
+                end = start + length
+                x += CGFloat(CalendarDrag.days(Double(drag.translation.width), columnWidth: Double(width))) * width
+            case .stretch(.start):
+                start = min(max(block.start + minutes, 0), block.end - CalendarDrag.shortest)
+            case .stretch(.end):
+                end = max(min(block.end + minutes, CalendarDrag.dayMinutes), block.start + CalendarDrag.shortest)
+            }
+        }
+        return (x, start, end)
+    }
+
+    @ViewBuilder
+    private func blockLayer(_ block: CalendarLayout.Block, day: Date, width: CGFloat) -> some View {
+        let columnWidth = width / CGFloat(block.columns)
+        let blockWidth = max(columnWidth - 2, 8)
+        let isDragged = drag.map { $0.block.id == block.id && calendar.isDate($0.day, inSameDayAs: day) } ?? false
+        let isMoving = isDragged && drag?.isMove == true
+        let isSelected = selectedId == block.id
+        let spot = placement(of: block, day: day, width: width)
+        let height = max(CGFloat(spot.end - spot.start) / 60 * hourHeight - 1, 12)
+
+        if isMoving {
+            // Where it was.
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                .frame(width: blockWidth, height: max(CGFloat(block.end - block.start) / 60 * hourHeight - 1, 12))
+                .offset(x: columnWidth * CGFloat(block.column) + 1, y: CGFloat(block.start) / 60 * hourHeight)
+                .allowsHitTesting(false)
+        }
+        BlockView(block: block, compact: compact, areasOn: areasOn, hourHeight: hourHeight)
+            .frame(width: blockWidth, height: height)
+            .overlay {
+                if isSelected || isDragged {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.background, lineWidth: 2)
+                }
+            }
+            .overlay(alignment: .top) { if isSelected && canStretch(block) { stretchDot(block, day: day, edge: .start) } }
+            .overlay(alignment: .bottom) { if isSelected && canStretch(block) { stretchDot(block, day: day, edge: .end) } }
+            .scaleEffect(isMoving ? 1.04 : 1)
+            .shadow(color: .black.opacity(isMoving ? 0.3 : 0), radius: 10, y: 6)
+            .offset(x: spot.x + 1, y: CGFloat(spot.start) / 60 * hourHeight)
+            .onTapGesture {
+                selectedId = nil
+                open(block.item)
+            }
+            .gesture(moveGesture(block, day: day, width: width))
+        if isDragged {
+            dragLabel(block, day: day, start: spot.start, end: spot.end, width: width)
+                .offset(x: max(spot.x - 20, 0), y: CGFloat(spot.start) / 60 * hourHeight - 26)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// Only real times stretch; a copy of a later repeat doesn't.
+    private func canStretch(_ block: CalendarLayout.Block) -> Bool {
+        block.item.timePrecision == .exact && !Repeats.isProjection(block.item) && block.item.repeatRule == nil
+    }
+
+    private func stretchDot(_ block: CalendarLayout.Block, day: Date, edge: CalendarDrag.Edge) -> some View {
+        Circle()
+            .fill(Theme.background)
+            .overlay(Circle().strokeBorder(Theme.primary, lineWidth: 2))
+            .frame(width: 12, height: 12)
+            .frame(width: 36, height: 28)  // easy to grab
+            .contentShape(Rectangle())
+            .offset(y: edge == .start ? -14 : 14)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .updating($holding) { _, state, _ in state = true }
+                    .onChanged { value in
+                        if drag == nil { drag = BlockDrag(block: block, day: day, kind: .stretch(edge)) }
+                        drag?.translation = value.translation
+                    }
+                    .onEnded { value in
+                        let minutes = CalendarDrag.snapped(Double(value.translation.height / hourHeight * 60))
+                        drag = nil
+                        guard minutes != 0 else { return }
+                        let item = current(block.item)
+                        let stretched = CalendarDrag.resized(item, edge: edge, blockStart: block.start,
+                                                             blockEnd: block.end, minutes: minutes, day: day,
+                                                             calendar: calendar)
+                        save([stretched], restore: [item], added: [], message: "Changed \(item.title) ✨")
+                    }
+            )
+            .accessibilityLabel(edge == .start ? "Change start" : "Change end")
+    }
+
+    private func moveGesture(_ block: CalendarLayout.Block, day: Date, width: CGFloat) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($holding) { value, state, _ in
+                if case .second(true, _) = value { state = true }
+            }
+            .onChanged { value in
+                guard case .second(true, let dragValue) = value else { return }
+                if Repeats.isProjection(block.item) {
+                    if undo == nil {
+                        withAnimation { undo = UndoMove(message: "Move the next one, or open it to change them all",
+                                                        restore: [], remove: []) }
+                    }
+                    return
+                }
+                if drag == nil {
+                    Haptics.press()
+                    withAnimation(.snappy) { selectedId = block.id }
+                    drag = BlockDrag(block: block, day: day, kind: .move)
+                }
+                drag?.translation = dragValue?.translation ?? .zero
+            }
+            .onEnded { value in
+                drag = nil
+                guard case .second(true, let dragValue?) = value, !Repeats.isProjection(block.item) else { return }
+                let minutes = CalendarDrag.snapped(Double(dragValue.translation.height / hourHeight * 60))
+                let days = CalendarDrag.days(Double(dragValue.translation.width), columnWidth: Double(width))
+                guard minutes != 0 || days != 0 else { return }  // held, not moved: it stays picked, with its dots
+                let item = current(block.item)
+                let move = PendingMove(item: item, block: block, day: day, days: days, minutes: minutes)
+                if item.repeatRule != nil {
+                    pendingMove = move
+                } else {
+                    let moved = CalendarDrag.moved(item, day: day, blockStart: block.start, blockEnd: block.end,
+                                                   days: days, minutes: minutes, calendar: calendar)
+                    save([moved], restore: [item], added: [], message: "Moved \(item.title) to \(whenText(moved)) ✨")
+                }
+            }
+    }
+
+    private func drawGesture(on day: Date) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($holding) { value, state, _ in
+                if case .second(true, _) = value { state = true }
+            }
+            .onChanged { value in
+                guard case .second(true, let dragValue?) = value else { return }
+                let from = Double(dragValue.startLocation.y / hourHeight * 60)
+                let to = Double(dragValue.location.y / hourHeight * 60)
+                if drawing == nil {
+                    Haptics.press()
+                    selectedId = nil
+                }
+                drawing = Drawing(day: day, from: from, to: to)
+            }
+            .onEnded { value in
+                drawing = nil
+                guard case .second(true, let dragValue?) = value else { return }
+                let span = CalendarDrag.drawn(from: Double(dragValue.startLocation.y / hourHeight * 60),
+                                              to: Double(dragValue.location.y / hourHeight * 60))
+                guard let start = calendar.date(byAdding: .minute, value: span.start, to: day) else { return }
+                tapHintSeen = true
+                new(start, span.end - span.start)
+            }
+    }
+
+    private func drawnPreview(_ drawing: Drawing, width: CGFloat) -> some View {
+        let span = CalendarDrag.drawn(from: drawing.from, to: drawing.to)
+        let start = calendar.date(byAdding: .minute, value: span.start, to: drawing.day) ?? drawing.day
+        let end = calendar.date(byAdding: .minute, value: span.end, to: drawing.day) ?? drawing.day
+        return RoundedRectangle(cornerRadius: 6)
+            .fill(Theme.primarySoft)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.primary, lineWidth: 1.5))
+            .overlay(alignment: .topLeading) {
+                Text("\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))")
+                    .font(.system(size: compact ? 9 : 11, weight: .semibold))
+                    .foregroundStyle(Theme.primary)
+                    .padding(4)
+            }
+            .frame(width: width - 2, height: max(CGFloat(span.end - span.start) / 60 * hourHeight - 1, 12))
+            .offset(x: 1, y: CGFloat(span.start) / 60 * hourHeight)
+            .allowsHitTesting(false)
+    }
+
+    /// "Wed 2:30 PM" while moving, "until 1:30 PM · 2 hrs 30 min" while stretching.
+    private func dragLabel(_ block: CalendarLayout.Block, day: Date, start: Int, end: Int, width: CGFloat) -> some View {
+        var text = ""
+        if let drag {
+            switch drag.kind {
+            case .move:
+                let days = CalendarDrag.days(Double(drag.translation.width), columnWidth: Double(width))
+                let target = calendar.date(byAdding: .day, value: days, to: day) ?? day
+                let moment = calendar.date(byAdding: .minute, value: start, to: target) ?? target
+                text = moment.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+            case .stretch(let edge):
+                let length = WhenSelection.lengthLabel(end - start)
+                let minute = edge == .start ? start : end
+                let moment = calendar.date(byAdding: .minute, value: minute, to: day) ?? day
+                text = (edge == .start ? "from " : "until ") + moment.formatted(date: .omitted, time: .shortened)
+                    + " · " + length
+            }
+        }
+        return Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.background)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Theme.text, in: RoundedRectangle(cornerRadius: 8))
+            .fixedSize()
+    }
+
+    private func undoToast(_ undo: UndoMove) -> some View {
+        HStack {
+            Text(undo.message)
+                .font(.subheadline)
+            Spacer(minLength: 8)
+            if !undo.restore.isEmpty {
+                Button("Undo") { undoLast(undo) }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.primarySoft)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Theme.text, in: RoundedRectangle(cornerRadius: 14))
+        .foregroundStyle(Theme.background)
+    }
+
+    /// The item as it is in the store now (the layout may be a moment behind).
+    private func current(_ item: Item) -> Item {
+        store.items.first { $0.id == item.id } ?? item
+    }
+
+    private func whenText(_ item: Item) -> String {
+        (item.startAt ?? Date()).formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
+    private func save(_ changed: [Item], restore: [Item], added: [Item], message: String) {
+        for item in changed { store.update(item) }
+        if !added.isEmpty { store.add(added) }
+        Haptics.success()
+        withAnimation(.snappy) { undo = UndoMove(message: message, restore: restore, remove: added) }
+    }
+
+    private func moveAll(_ move: PendingMove) {
+        pendingMove = nil
+        let moved = CalendarDrag.movedSeries(move.item, day: move.day, blockStart: move.block.start,
+                                             blockEnd: move.block.end, days: move.days, minutes: move.minutes,
+                                             calendar: calendar)
+        save([moved], restore: [move.item], added: [], message: "Moved them all ✨")
+    }
+
+    private func moveJustThisOne(_ move: PendingMove) {
+        pendingMove = nil
+        let (single, series) = CalendarDrag.detached(move.item, day: move.day, blockStart: move.block.start,
+                                                     blockEnd: move.block.end, days: move.days,
+                                                     minutes: move.minutes, now: Date(), calendar: calendar)
+        if let series {
+            save([series], restore: [move.item], added: [single], message: "Moved this one to \(whenText(single)) ✨")
+        } else {
+            // That was the last one: just move it.
+            let moved = CalendarDrag.moved(move.item, day: move.day, blockStart: move.block.start,
+                                           blockEnd: move.block.end, days: move.days, minutes: move.minutes,
+                                           calendar: calendar)
+            save([moved], restore: [move.item], added: [], message: "Moved \(move.item.title) ✨")
+        }
+    }
+
+    private func undoLast(_ undo: UndoMove) {
+        for item in undo.restore { store.update(item) }
+        if !undo.remove.isEmpty { store.delete(undo.remove) }
+        Haptics.light()
+        withAnimation { self.undo = nil }
     }
 
     /// Work and school hours behind the plans: a labeled band for by-the-hour
