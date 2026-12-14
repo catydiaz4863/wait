@@ -189,3 +189,40 @@ final class CustomRepeatTests: XCTestCase {
         XCTAssertEqual(RepeatOption.unitName(.day, count: 3), "days")
     }
 }
+
+final class WhenRowsTests: XCTestCase {
+    private let calendar = TestClock.calendar
+
+    func testQuickPicksDontOfferNoDate() {
+        XCTAssertFalse(WhenSelection.quickPicks.contains(.none))
+    }
+
+    func testTonightShowsAsEveningAndPinsToToday() {
+        let tonight = WhenSelection(kind: .tonight)
+        XCTAssertEqual(tonight.shownMode, .part(.evening))
+        let pinned = tonight.pinned(now: TestClock.now, calendar: calendar)
+        XCTAssertEqual(pinned.kind, .custom)
+        XCTAssertEqual(pinned.mode, .part(.evening))
+        XCTAssertEqual(calendar.startOfDay(for: pinned.date), TestClock.date(2026, 12, 9))
+    }
+
+    func testTomorrowPinsToTomorrowAnyTime() {
+        let pinned = WhenSelection(kind: .tomorrow).pinned(now: TestClock.now, calendar: calendar)
+        XCTAssertEqual(pinned.date, TestClock.date(2026, 12, 10))
+        XCTAssertEqual(pinned.mode, .allDay)
+    }
+
+    func testPickedDayAndWeekendStayAsTheyAre() {
+        let picked = WhenSelection(kind: .custom, date: TestClock.date(2026, 12, 15, 17, 30), mode: .exact)
+        XCTAssertEqual(picked.pinned(now: TestClock.now, calendar: calendar), picked)
+        let weekend = WhenSelection(kind: .weekend)
+        XCTAssertEqual(weekend.pinned(now: TestClock.now, calendar: calendar), weekend)
+    }
+
+    func testFirstTimeIsNextHourTodayElseNine() {
+        XCTAssertEqual(WhenSelection.firstTime(on: TestClock.date(2026, 12, 9), now: TestClock.now, calendar: calendar),
+                       TestClock.date(2026, 12, 9, 11))
+        XCTAssertEqual(WhenSelection.firstTime(on: TestClock.date(2026, 12, 15), now: TestClock.now, calendar: calendar),
+                       TestClock.date(2026, 12, 15, 9))
+    }
+}

@@ -14,7 +14,7 @@ struct WhenSelection: Equatable {
             case .tonight: return "Tonight"
             case .tomorrow: return "Tomorrow"
             case .weekend: return "This weekend"
-            case .custom: return "Pick a day"
+            case .custom: return "Pick a day…"
             }
         }
     }
@@ -31,7 +31,7 @@ struct WhenSelection: Equatable {
             switch self {
             case .allDay: return "Any time"
             case .part(let part): return part.label
-            case .exact: return "Set time"
+            case .exact: return "Set a time…"
             }
         }
     }
@@ -54,6 +54,38 @@ struct WhenSelection: Equatable {
         if hours == 0 { return "\(rest) min" }
         let hourText = hours == 1 ? "1 hr" : "\(hours) hrs"
         return rest == 0 ? hourText : "\(hourText) \(rest) min"
+    }
+
+    /// The quick picks, before anything is set.
+    static let quickPicks: [Kind] = [.today, .tonight, .tomorrow, .weekend, .custom]
+
+    /// How precise the time is, whichever quick pick made it ("Tonight" is evening).
+    var shownMode: Mode {
+        switch kind {
+        case .custom: return rangeEnd == nil ? mode : .allDay
+        case .tonight: return .part(.evening)
+        case .none, .today, .tomorrow, .weekend: return .allDay
+        }
+    }
+
+    /// The same choice as a picked day, so its day and time can be changed on their own.
+    /// ("This weekend" stays as it is: it's two days.)
+    func pinned(now: Date, calendar: Calendar) -> WhenSelection {
+        guard kind != .custom, kind != .weekend, kind != .none else { return self }
+        var item = Item(title: "")
+        apply(to: &item, now: now, calendar: calendar)
+        var pinned = WhenSelection(kind: .custom, date: item.startAt ?? calendar.startOfDay(for: now), mode: shownMode)
+        pinned.duration = duration
+        return pinned
+    }
+
+    /// A first time for a day that had none: the next hour today, else 9 AM.
+    static func firstTime(on day: Date, now: Date, calendar: Calendar) -> Date {
+        if calendar.isDate(day, inSameDayAs: now) {
+            let next = min(calendar.component(.hour, from: now) + 1, 23)
+            return calendar.date(bySettingHour: next, minute: 0, second: 0, of: day) ?? day
+        }
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
     }
 
     /// Writes this choice into an item's time fields.
