@@ -103,7 +103,8 @@ struct DebriefView: View {
     /// Today at a glance, so I know what to talk about.
     @ViewBuilder
     private var today: some View {
-        let agenda = Agenda.build(from: store.items, now: Date())
+        // Calendar events too, so the day's all there (never asked "did it happen?").
+        let agenda = Agenda.build(from: store.items + store.phoneEvents, now: Date())
         // Then what I may have missed (yesterday, musts from the last few days), in
         // case I forgot: just listed, the talk takes care of it.
         let missed = Missed.items(store.items, now: Date(), calendar: .current, letGo: Missed.letGoIds())
@@ -335,7 +336,7 @@ struct DebriefView: View {
         focused = false
         problem = nil
         stage = .thinking
-        let context = CaptureMapper.context(from: store.items, calendar: .current)
+        let context = CaptureMapper.context(from: store.items + store.phoneEventsForChat, calendar: .current)
         let lists = ListContext.build(lists: store.lists, entries: store.entries)
         let memories = MemoryContext.build(store.memories)
         let habits = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: Date(), calendar: .current)

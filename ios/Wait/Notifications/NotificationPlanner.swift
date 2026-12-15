@@ -111,7 +111,9 @@ enum NotificationPlanner {
         memories: [Memory] = [],
         wakeUps: Set<String> = [],
         schedules: [Schedule] = [],
-        answered: [String: Date] = [:]
+        answered: [String: Date] = [:],
+        phone: [Item] = [],
+        phoneReminders: Set<String> = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -121,7 +123,7 @@ enum NotificationPlanner {
         for offset in 0..<rules.daysAhead {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
             if let briefAt = calendar.date(bySettingHour: rules.briefHour, minute: rules.briefMinute, second: 0, of: day),
-               let brief = brief(items: items, at: briefAt, calendar: calendar) {
+               let brief = brief(items: items + phone, at: briefAt, calendar: calendar) {
                 planned.append(brief)
             }
             if let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: day),
@@ -131,6 +133,8 @@ enum NotificationPlanner {
         }
 
         planned += shiftHeadsUps(schedules, today: today, rules: rules, calendar: calendar)
+        planned += calendarReminders(phone, wanted: phoneReminders, now: now, horizon: horizon, rules: rules,
+                                     calendar: calendar)
 
         for item in items where item.status == .open || item.status == .waiting {
             guard item.timePrecision == .exact, let start = item.startAt else { continue }
@@ -351,6 +355,35 @@ enum NotificationPlanner {
                     title: schedule.area == .school ? "School \(when)" : "You're working \(when)",
                     body: "\(schedule.name) · \(Schedules.clock(hours.start, hours.end))",
                     itemID: nil))
+            }
+        }
+        return out
+    }
+
+    // MARK: - Calendar events
+
+    /// Events from the phone's calendar that have no alert of their own (and I asked for
+    /// wait. reminders too): heads-ups like my own plans get. Never "did it happen?".
+    static func calendarReminders(
+        _ events: [Item], wanted: Set<String>, now: Date, horizon: Date, rules: NotificationRules, calendar: Calendar
+    ) -> [PlannedNotification] {
+        var out: [PlannedNotification] = []
+        for event in events where wanted.contains(event.id) {
+            guard event.timePrecision == .exact, let start = event.startAt, start > now, start < horizon else { continue }
+            var asMine = event
+            asMine.reminders = nil  // what my planning style would give a set-time plan
+            let time = start.formatted(date: .omitted, time: .shortened)
+            for minutes in Reminders.choice(for: asMine, planning: rules.planning, calendar: calendar).minutesBefore {
+                let at = start.addingTimeInterval(-TimeInterval(minutes * 60))
+                guard at > now else { continue }
+                out.append(PlannedNotification(
+                    id: "\(idPrefix)remind.\(event.id).\(minutes)",
+                    kind: .reminder,
+                    fireDate: at,
+                    title: event.title,
+                    body: (minutes == 0 ? "Now · \(time)" : "\(Self.leadText(TimeInterval(minutes * 60))) · \(time)") + " · 📅",
+                    itemID: nil,
+                    category: .reminder))
             }
         }
         return out
