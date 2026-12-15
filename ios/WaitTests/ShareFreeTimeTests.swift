@@ -2,7 +2,7 @@ import XCTest
 @testable import Wait
 
 /// "Share when I'm free": busy times, free times, both free. Now = Wed Dec 9 2026, 10:00.
-final class FreeTimeTests: XCTestCase {
+final class ShareFreeTimeTests: XCTestCase {
     private let calendar = TestClock.calendar
     private let now = TestClock.now
     private let english = Locale(identifier: "en_US")
