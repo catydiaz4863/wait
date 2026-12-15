@@ -24,6 +24,35 @@ enum CalendarMirror {
         var isFree = false
         /// An invite I said no to.
         var declined = false
+        /// Its notes, only copied when I make it a wait. plan (never shown or sent anywhere else).
+        var notes: String?
+        /// How it repeats, when it does in a way wait. can too (every week, every month…).
+        var repeatRule: RepeatRule?
+        /// Repeats in the calendar (even in a way wait. can't copy).
+        var repeats = false
+
+        /// The same for every time a repeating event happens: the id without its start.
+        var seriesKey: String {
+            guard let cut = id.lastIndex(of: "|") else { return id }
+            return String(id[..<cut])
+        }
+    }
+
+    /// A wait. plan made from a calendar event ("Make it a wait. plan"). Kept on this phone,
+    /// so moving the plan never brings the calendar copy back, and wait. can tell me when
+    /// the event changes or goes away in the calendar.
+    struct Link: Codable, Equatable {
+        var planId: String
+        var calendarId: String
+        /// That one time ("Just this one").
+        var eventId: String
+        /// Every time it happens ("Every week"); nil for just one.
+        var everyTime = false
+        var seriesKey: String
+        /// What it was when I made the plan (or last said "Keep mine" / "Update").
+        var title: String
+        var start: Date
+        var end: Date
     }
 
     /// One of the phone's calendars.
@@ -57,6 +86,8 @@ enum CalendarMirror {
         var waitAlerts: Set<String> = []
         /// Colors I picked in wait. (calendar id → 0xRRGGBB). The rest keep the Calendar app's.
         var colors: [String: UInt32] = [:]
+        /// Plans made from calendar events.
+        var links: [Link] = []
 
         init() {}
 
@@ -72,6 +103,7 @@ enum CalendarMirror {
             asked = try c.decodeIfPresent(Set<String>.self, forKey: .asked) ?? []
             waitAlerts = try c.decodeIfPresent(Set<String>.self, forKey: .waitAlerts) ?? []
             colors = try c.decodeIfPresent([String: UInt32].self, forKey: .colors) ?? [:]
+            links = try c.decodeIfPresent([Link].self, forKey: .links) ?? []
         }
     }
 
@@ -116,10 +148,124 @@ enum CalendarMirror {
         guard prefs.on else { return [] }
         let visible = Set(calendars.filter { isShown($0, prefs: prefs) }.map(\.id))
         let waitOnes = mine.filter { !isEvent($0) && $0.deletedAt == nil && $0.status != .dropped }
-        return events.filter { event in
-            visible.contains(event.calendarId) && !event.declined
-                && !waitOnes.contains { isSame(event, as: $0, calendar: calendar) }
+        var kept: [Event] = []
+        for event in events where visible.contains(event.calendarId) && !event.declined {
+            guard !isLinked(event, prefs: prefs, mine: mine),
+                  !waitOnes.contains(where: { isSame(event, as: $0, calendar: calendar) }),
+                  // The same event in two of my calendars (an invite in Google and iCloud): once.
+                  !kept.contains(where: { isDouble($0, event) })
+            else { continue }
+            kept.append(event)
         }
+        return kept
+    }
+
+    /// Two calendars, one event: same name, same start, both all-day or both not.
+    static func isDouble(_ a: Event, _ b: Event) -> Bool {
+        a.calendarId != b.calendarId && a.isAllDay == b.isAllDay
+            && abs(a.start.timeIntervalSince(b.start)) < 60 && sameName(a.title, b.title)
+    }
+
+    // MARK: - Plans made from events
+
+    /// A plan of mine was made from it (and it's still there): the calendar copy stays hidden,
+    /// wherever I move the plan.
+    static func isLinked(_ event: Event, prefs: Prefs, mine: [Item]) -> Bool {
+        prefs.links.contains { link in
+            link.calendarId == event.calendarId
+                && (link.eventId == event.id || (link.seriesKey == event.seriesKey && (link.everyTime || !event.repeats)))
+                && planExists(link, mine: mine)
+        }
+    }
+
+    /// The plan, or (repeating) any one of its series.
+    static func planExists(_ link: Link, mine: [Item]) -> Bool {
+        mine.contains { ($0.id == link.planId || $0.seriesId == link.planId) && $0.deletedAt == nil }
+    }
+
+    /// "Make it a wait. plan": a real plan of mine with the same name, time, place, notes
+    /// and alert times (never invitees). Every time: it repeats like the event does.
+    static func plan(from event: Event, item: Item, everyTime: Bool) -> (Item, Link) {
+        var plan = asPlan(item)
+        plan.note = event.notes.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        let alerts = event.alertMinutes.filter { $0 >= 0 }
+        if !alerts.isEmpty, !event.isAllDay {
+            plan.reminders = ReminderChoice(nightBefore: false, minutesBefore: Array(Set(alerts)).sorted(by: >))
+        }
+        if everyTime { plan.repeatRule = event.repeatRule }
+        let link = Link(planId: plan.id, calendarId: event.calendarId, eventId: event.id, everyTime: everyTime,
+                        seriesKey: event.seriesKey, title: event.title, start: event.start, end: event.end)
+        return (plan, link)
+    }
+
+    /// Something to tell me about a plan I made from my calendar.
+    enum Change: Equatable {
+        /// The event moved or was renamed in the calendar: "Update?"
+        case changed(Link, Event)
+        /// It's not in the calendar anymore: "Keep it in wait.?"
+        case removed(Link)
+
+        var link: Link {
+            switch self {
+            case .changed(let link, _), .removed(let link): return link
+            }
+        }
+    }
+
+    /// Plans made from one event (not "every time") whose event changed or went away.
+    /// Only for upcoming ones, in calendars still shown, within the days wait. reads.
+    static func changes(
+        _ events: [Event], calendars: [Info], prefs: Prefs, mine: [Item], now: Date, readUntil: Date
+    ) -> [Change] {
+        guard prefs.on else { return [] }
+        let visible = Set(calendars.filter { isShown($0, prefs: prefs) }.map(\.id))
+        var out: [Change] = []
+        for link in prefs.links where !link.everyTime && visible.contains(link.calendarId) {
+            guard planExists(link, mine: mine) else { continue }
+            let same = events.first { event in
+                event.calendarId == link.calendarId
+                    && (event.id == link.eventId || (!event.repeats && event.seriesKey == link.seriesKey))
+            }
+            if let event = same {
+                if event.title != link.title || abs(event.start.timeIntervalSince(link.start)) >= 60
+                    || abs(event.end.timeIntervalSince(link.end)) >= 60 {
+                    out.append(.changed(link, event))
+                }
+            } else if link.start > now && link.start < readUntil,
+                      // One time of a repeating event that was moved has a new id: not gone.
+                      !events.contains(where: { $0.calendarId == link.calendarId && $0.seriesKey == link.seriesKey }) {
+                out.append(.removed(link))
+            }
+        }
+        return out
+    }
+
+    /// The plan, moved and renamed to match the event again.
+    static func updated(_ plan: Item, to event: Event) -> Item {
+        var plan = plan
+        plan.title = event.title
+        if plan.timePrecision == .exact {
+            plan.startAt = event.start
+            plan.endAt = event.end
+        }
+        return plan
+    }
+
+    /// The link, remembering the event as it is now (after "Update" or "Keep mine").
+    static func refreshed(_ link: Link, to event: Event) -> Link {
+        var link = link
+        link.title = event.title
+        link.start = event.start
+        link.end = event.end
+        link.eventId = event.id
+        return link
+    }
+
+    /// Calendars "Used as" my work or class hours that aren't on the phone anymore.
+    static func lostSchedules(calendars: [Info], prefs: Prefs) -> [String] {
+        guard !calendars.isEmpty else { return [] }
+        let here = Set(calendars.map(\.id))
+        return prefs.usedAs.keys.filter { !here.contains($0) }.sorted()
     }
 
     /// The same thing in both places: "Dentist" at 3 in my calendar and "Dentist" at 3 in

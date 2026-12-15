@@ -171,7 +171,87 @@ final class CalendarService {
                 return Int(-alarm.relativeOffset / 60)
             },
             isFree: event.availability == .free,
-            declined: me?.participantStatus == .declined)
+            declined: me?.participantStatus == .declined,
+            notes: event.notes,
+            repeatRule: event.recurrenceRules?.first.flatMap(Self.rule),
+            repeats: event.hasRecurrenceRules)
+    }
+
+    /// The calendar's "repeat" as wait.'s, when wait. can do the same (most can).
+    private static func rule(_ rule: EKRecurrenceRule) -> RepeatRule? {
+        let unit: RepeatRule.Unit
+        switch rule.frequency {
+        case .daily: unit = .day
+        case .weekly: unit = .week
+        case .monthly: unit = .month
+        case .yearly: unit = .year
+        @unknown default: return nil
+        }
+        // "The 2nd Tuesday" and the like: wait. can't repeat that way, so it's just this one.
+        if rule.setPositions?.isEmpty == false || rule.daysOfTheWeek?.contains(where: { $0.weekNumber != 0 }) == true {
+            return nil
+        }
+        let weekdays = rule.daysOfTheWeek?.map { $0.dayOfTheWeek.rawValue }
+        return RepeatRule(every: max(rule.interval, 1), unit: unit,
+                          weekdays: unit == .week && weekdays?.isEmpty == false ? weekdays : nil,
+                          monthDay: unit == .month ? rule.daysOfTheMonth?.first?.intValue : nil,
+                          until: rule.recurrenceEnd?.endDate)
+    }
+
+    // MARK: - Plans made from events
+
+    /// The last day wait. reads (past it, an event isn't "gone", just not read yet).
+    var readUntil: Date {
+        let today = Calendar.current.startOfDay(for: Date())
+        return Calendar.current.date(byAdding: .day, value: Self.daysAhead, to: today) ?? today
+    }
+
+    /// "Make it a wait. plan": a copy of mine, linked so the calendar copy stays hidden.
+    func makePlan(from item: Item, everyTime: Bool, store: ItemStore) {
+        guard let event = event(of: item) else {
+            store.add(CalendarMirror.asPlan(item))
+            return
+        }
+        let (plan, link) = CalendarMirror.plan(from: event, item: item, everyTime: everyTime)
+        store.add(plan)
+        // Links whose plan is gone aren't needed anymore.
+        let kept = prefs.links.filter { CalendarMirror.planExists($0, mine: store.items) }
+        prefs.links = kept + [link]
+    }
+
+    /// "Update": my plan matches the calendar again.
+    func update(_ change: CalendarMirror.Change, store: ItemStore) {
+        guard case .changed(let link, let event) = change else { return }
+        if let plan = latestPlan(link, store: store) { store.update(CalendarMirror.updated(plan, to: event)) }
+        replace(link, with: CalendarMirror.refreshed(link, to: event))
+    }
+
+    /// "Keep mine": my plan stays as it is, and wait. stops asking about this change.
+    func keepMine(_ change: CalendarMirror.Change) {
+        switch change {
+        case .changed(let link, let event): replace(link, with: CalendarMirror.refreshed(link, to: event))
+        case .removed(let link): prefs.links.removeAll { $0 == link }
+        }
+    }
+
+    /// "Remove it": gone from the calendar, so gone from wait. too.
+    func removePlan(_ change: CalendarMirror.Change, store: ItemStore) {
+        let link = change.link
+        if let plan = latestPlan(link, store: store) { store.drop(plan) }
+        prefs.links.removeAll { $0 == link }
+    }
+
+    /// "Used as" a calendar that isn't on the phone anymore: back to the hours I typed.
+    func forgetLost() {
+        for id in CalendarMirror.lostSchedules(calendars: calendars, prefs: prefs) { prefs.usedAs[id] = nil }
+    }
+
+    private func latestPlan(_ link: CalendarMirror.Link, store: ItemStore) -> Item? {
+        store.items.last { ($0.id == link.planId || $0.seriesId == link.planId) && $0.deletedAt == nil }
+    }
+
+    private func replace(_ link: CalendarMirror.Link, with new: CalendarMirror.Link) {
+        prefs.links = prefs.links.map { $0 == link ? new : $0 }
     }
 
     private static func hex(_ color: CGColor?) -> UInt32 {
