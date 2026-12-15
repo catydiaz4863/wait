@@ -151,14 +151,38 @@ final class CalendarMirrorTests: XCTestCase {
         XCTAssertNil(CalendarMirror.toAsk([home, shifts], prefs: CalendarMirror.Prefs()))
     }
 
-    func testRemindsOnlyWhenTheCalendarDoesnt() {
-        var withAlert = event("Dentist", 15, 16)
-        withAlert.hasAlarm = true
-        XCTAssertFalse(CalendarMirror.wantsReminder(withAlert, prefs: on))
-        XCTAssertTrue(CalendarMirror.wantsReminder(event("Team sync", 14, 15), prefs: on))
-        var off = on
-        off.remindsToo = false
-        XCTAssertFalse(CalendarMirror.wantsReminder(event("Team sync", 14, 15), prefs: off))
+    func testWaitAlertsOnlyForCalendarsSetToWait() {
+        var dentist = event("Dentist", 15, 16)
+        dentist.alertMinutes = [30]
+        let sync = event("Team sync", 14, 15, in: "shifts")
+        // Default: the Calendar app lets me know, wait. stays quiet.
+        XCTAssertTrue(CalendarMirror.alerts([dentist, sync], prefs: on).isEmpty)
+        var mine = on
+        mine.waitAlerts = ["home"]
+        let alerts = CalendarMirror.alerts([dentist, sync], prefs: mine)
+        XCTAssertEqual(alerts.count, 1)
+        XCTAssertEqual(alerts.values.first, [30])  // its own time
+        var allDay = event("Day off", 0, 0)
+        allDay.isAllDay = true
+        XCTAssertFalse(CalendarMirror.wantsReminder(allDay, prefs: mine))
+    }
+
+    func testOldSavedSettingsStillLoad() throws {
+        let old = #"{"on":true,"off":["hol"],"turnedOn":[],"countsBusy":true,"remindsToo":true,"chatSees":false,"usedAs":{},"asked":[]}"#
+        let prefs = try JSONDecoder().decode(CalendarMirror.Prefs.self, from: Data(old.utf8))
+        XCTAssertTrue(prefs.on)
+        XCTAssertFalse(prefs.chatSees)
+        XCTAssertTrue(prefs.waitAlerts.isEmpty)
+    }
+
+    func testPickedColorAndTag() {
+        var prefs = on
+        XCTAssertEqual(CalendarMirror.color(home, prefs: prefs), 0x4A90D9)
+        prefs.colors = ["home": 0xD9534F]
+        XCTAssertEqual(CalendarMirror.color(home, prefs: prefs), 0xD9534F)
+        XCTAssertEqual(CalendarMirror.tag(home), "iCloud · Home")
+        XCTAssertEqual(CalendarMirror.tag(CalendarMirror.Info(id: "w", title: "Work", source: "someone@gmail.com", color: 0)),
+                       "Google · Work")
     }
 
     func testMakeItAWaitPlanHidesTheCalendarCopy() {

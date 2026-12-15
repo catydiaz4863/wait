@@ -18,8 +18,8 @@ enum CalendarMirror {
         var end: Date
         var isAllDay = false
         var location: String?
-        /// It has an alert of its own, so wait. doesn't add another.
-        var hasAlarm = false
+        /// Its own alerts, in minutes before it starts ([30] = "30 min before"). Empty: none.
+        var alertMinutes: [Int] = []
         /// Marked "free" in the calendar: shown, not busy.
         var isFree = false
         /// An invite I said no to.
@@ -47,13 +47,32 @@ enum CalendarMirror {
         /// Holidays and birthdays I switched on.
         var turnedOn: Set<String> = []
         var countsBusy = true
-        /// wait. reminders for events that have no alert of their own.
-        var remindsToo = true
         var chatSees = true
         /// "Used as": calendar id → the schedule its events are the hours of.
         var usedAs: [String: String] = [:]
         /// Calendars wait. already asked about ("Are these your Starbucks shifts?").
         var asked: Set<String> = []
+        /// "Who lets you know?" → wait.: these calendars' events get wait.'s alerts.
+        /// The rest: the Calendar app alerts like always and wait. stays quiet.
+        var waitAlerts: Set<String> = []
+        /// Colors I picked in wait. (calendar id → 0xRRGGBB). The rest keep the Calendar app's.
+        var colors: [String: UInt32] = [:]
+
+        init() {}
+
+        /// Settings saved by an older wait. are missing newer keys: keep what's there.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            on = try c.decodeIfPresent(Bool.self, forKey: .on) ?? false
+            off = try c.decodeIfPresent(Set<String>.self, forKey: .off) ?? []
+            turnedOn = try c.decodeIfPresent(Set<String>.self, forKey: .turnedOn) ?? []
+            countsBusy = try c.decodeIfPresent(Bool.self, forKey: .countsBusy) ?? true
+            chatSees = try c.decodeIfPresent(Bool.self, forKey: .chatSees) ?? true
+            usedAs = try c.decodeIfPresent([String: String].self, forKey: .usedAs) ?? [:]
+            asked = try c.decodeIfPresent(Set<String>.self, forKey: .asked) ?? []
+            waitAlerts = try c.decodeIfPresent(Set<String>.self, forKey: .waitAlerts) ?? []
+            colors = try c.decodeIfPresent([String: UInt32].self, forKey: .colors) ?? [:]
+        }
     }
 
     static func isEvent(_ item: Item) -> Bool { item.id.hasPrefix(prefix) }
@@ -218,7 +237,27 @@ enum CalendarMirror {
 
     /// wait. reminds me about this one: I asked for that, and it has no alert of its own.
     static func wantsReminder(_ event: Event, prefs: Prefs) -> Bool {
-        prefs.on && prefs.remindsToo && !event.hasAlarm && !event.isAllDay && !event.declined
+        prefs.on && prefs.waitAlerts.contains(event.calendarId) && !event.isAllDay && !event.declined
+    }
+
+    /// When wait. lets me know: the event's own alert times, or (none set) my usual ones.
+    /// Stand-in id → minutes before; empty means "my usual".
+    static func alerts(_ events: [Event], prefs: Prefs) -> [String: [Int]] {
+        var out: [String: [Int]] = [:]
+        for event in events where wantsReminder(event, prefs: prefs) {
+            out[prefix + event.calendarId + "|" + event.id] = event.alertMinutes.filter { $0 >= 0 }
+        }
+        return out
+    }
+
+    /// The color it shows in wait.: mine if I picked one, else the Calendar app's.
+    static func color(_ info: Info, prefs: Prefs) -> UInt32 { prefs.colors[info.id] ?? info.color }
+
+    /// "iCloud · Home", "Google · Work": where an event comes from, on its tag.
+    static func tag(_ info: Info) -> String {
+        let source = info.source.lowercased().contains("gmail") ? "Google" : info.source
+        if source.isEmpty || source == info.title { return info.title }
+        return source + " · " + info.title
     }
 
     /// "Make it a wait. plan": a real plan of mine, same name, time and place. The calendar

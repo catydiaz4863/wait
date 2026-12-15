@@ -94,6 +94,8 @@ struct PlannedNotification: Equatable {
     var category: NotificationCategory?
     /// Which Customize row sets how loud it is; nil = always normal.
     var group: NotificationGroup?
+    /// Rings even in quiet hours: an alert for a real event (a 5:45 AM shift).
+    var ringsInQuiet = false
 }
 
 /// Decides every notification for the coming days from the current items.
@@ -113,7 +115,7 @@ enum NotificationPlanner {
         schedules: [Schedule] = [],
         answered: [String: Date] = [:],
         phone: [Item] = [],
-        phoneReminders: Set<String> = []
+        phoneReminders: [String: [Int]] = [:]
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -312,7 +314,7 @@ enum NotificationPlanner {
                 .filter { note in
                     // A time I picked myself rings even in quiet hours.
                     note.fireDate > now && note.fireDate < horizon
-                        && (note.kind == .due || !rules.isQuiet(note.fireDate, calendar: calendar))
+                        && (note.kind == .due || note.ringsInQuiet || !rules.isQuiet(note.fireDate, calendar: calendar))
                 }
                 .sorted { $0.fireDate < $1.fireDate }
                 .prefix(rules.maxPending))
@@ -362,18 +364,24 @@ enum NotificationPlanner {
 
     // MARK: - Calendar events
 
-    /// Events from the phone's calendar that have no alert of their own (and I asked for
-    /// wait. reminders too): heads-ups like my own plans get. Never "did it happen?".
+    /// Events from calendars I set to "wait. lets you know": at the event's own alert times,
+    /// or (none set) the ones my own plans get. They ring in quiet hours too: it's a real
+    /// event I'd be late for. Never "did it happen?".
     static func calendarReminders(
-        _ events: [Item], wanted: Set<String>, now: Date, horizon: Date, rules: NotificationRules, calendar: Calendar
+        _ events: [Item], wanted: [String: [Int]], now: Date, horizon: Date, rules: NotificationRules,
+        calendar: Calendar
     ) -> [PlannedNotification] {
         var out: [PlannedNotification] = []
-        for event in events where wanted.contains(event.id) {
-            guard event.timePrecision == .exact, let start = event.startAt, start > now, start < horizon else { continue }
+        for event in events {
+            guard let own = wanted[event.id], event.timePrecision == .exact, let start = event.startAt,
+                  start > now, start < horizon else { continue }
             var asMine = event
             asMine.reminders = nil  // what my planning style would give a set-time plan
             let time = start.formatted(date: .omitted, time: .shortened)
-            for minutes in Reminders.choice(for: asMine, planning: rules.planning, calendar: calendar).minutesBefore {
+            let times = own.isEmpty
+                ? Reminders.choice(for: asMine, planning: rules.planning, calendar: calendar).minutesBefore
+                : Array(Set(own)).sorted(by: >)
+            for minutes in times {
                 let at = start.addingTimeInterval(-TimeInterval(minutes * 60))
                 guard at > now else { continue }
                 out.append(PlannedNotification(
@@ -383,7 +391,8 @@ enum NotificationPlanner {
                     title: event.title,
                     body: (minutes == 0 ? "Now · \(time)" : "\(Self.leadText(TimeInterval(minutes * 60))) · \(time)") + " · 📅",
                     itemID: nil,
-                    category: .reminder))
+                    category: .reminder,
+                    ringsInQuiet: true))
             }
         }
         return out

@@ -125,8 +125,14 @@ final class CalendarService {
 
     /// The color of the calendar a stand-in came from.
     func color(of item: Item) -> UInt32? {
+        info(of: item).map { CalendarMirror.color($0, prefs: prefs) }
+    }
+
+    /// The phone's event a stand-in shows.
+    func event(of item: Item) -> CalendarMirror.Event? {
         guard let id = CalendarMirror.calendarId(of: item) else { return nil }
-        return calendars.first { $0.id == id }?.color
+        let rest = String(item.id.dropFirst(CalendarMirror.prefix.count + id.count + 1))
+        return events.first { $0.calendarId == id && $0.id == rest }
     }
 
     func info(of item: Item) -> CalendarMirror.Info? {
@@ -159,7 +165,11 @@ final class CalendarService {
             start: start, end: end,
             isAllDay: event.isAllDay,
             location: event.location.flatMap { $0.isEmpty ? nil : $0 },
-            hasAlarm: event.hasAlarms,
+            alertMinutes: (event.alarms ?? []).compactMap { alarm in
+                // Most alerts are "30 min before"; a few are a set time (that day at 9 AM).
+                if let date = alarm.absoluteDate { return Int(start.timeIntervalSince(date) / 60) }
+                return Int(-alarm.relativeOffset / 60)
+            },
             isFree: event.availability == .free,
             declined: me?.participantStatus == .declined)
     }
