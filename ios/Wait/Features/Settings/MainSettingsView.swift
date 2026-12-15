@@ -47,6 +47,15 @@ struct SettingsView: View {
                             Label("Work & school hours", systemImage: "briefcase")
                         }
                     }
+                    NavigationLink {
+                        CalendarSettingsView()
+                    } label: {
+                        LabeledContent {
+                            Text(CalendarService.shared.hasAccess && CalendarService.shared.prefs.on ? "On" : "Off")
+                        } label: {
+                            Label("Calendars", systemImage: "calendar")
+                        }
+                    }
                     Toggle(isOn: $areasOn) {
                         Label("Keep school & work apart", systemImage: "square.split.2x1")
                     }

@@ -9,10 +9,21 @@ struct ItemRowActions: ViewModifier {
     let store: ItemStore
     let onEdit: () -> Void
     @State private var moveAsk: MoveAgainAsk?
+    @State private var showsEvent = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if Repeats.isProjection(item) {
+        if CalendarMirror.isEvent(item) {
+            // From the phone's calendar: read only, its own sheet, nothing to swipe.
+            content
+                .contentShape(Rectangle())
+                .onTapGesture { showsEvent = true }
+                .listRowBackground(Theme.surface)
+                .sheet(isPresented: $showsEvent) {
+                    CalendarEventSheet(item: item)
+                        .environment(store)
+                }
+        } else if Repeats.isProjection(item) {
             // A later one of something that repeats: open the series, nothing to swipe.
             content
                 .contentShape(Rectangle())

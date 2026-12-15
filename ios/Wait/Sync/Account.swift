@@ -149,6 +149,7 @@ final class Account {
         store.forgetLocalData()
         Task { await WakeUpCenter.shared.turnOffAll() }
         SetupAnswers.reset()
+        CalendarService.shared.reset()
     }
 
     private func send(_ path: String, method: String) async throws -> Int {

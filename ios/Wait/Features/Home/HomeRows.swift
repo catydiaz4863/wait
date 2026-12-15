@@ -23,6 +23,8 @@ struct ScheduleRowView: View {
     /// Its time passed and it's still open: one tap says it happened.
     var onDone: (() -> Void)? = nil
 
+    private var phoneColor: Color? { CalendarService.shared.color(of: item).map { Color(hex: $0) } }
+
     var body: some View {
         HStack(spacing: 12) {
             Text(ItemFormat.scheduleLabel(for: item))
@@ -34,8 +36,8 @@ struct ScheduleRowView: View {
                 .minimumScaleFactor(0.8)
 
             RoundedRectangle(cornerRadius: 2)
-                .fill(item.kind == .plan ? Theme.primary : Theme.primarySoft)
-                .frame(width: 3)
+                .fill(phoneColor ?? (item.kind == .plan ? Theme.primary : Theme.primarySoft))
+                .frame(width: phoneColor == nil ? 3 : 4)
                 .frame(maxHeight: .infinity)
 
             // Just the name: tapping the row shows the rest.
@@ -43,6 +45,16 @@ struct ScheduleRowView: View {
                 .font(.body.weight(.semibold))
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // From the phone's calendar: which one.
+            if let info = CalendarService.shared.info(of: item) {
+                Text("📅 " + info.title)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Theme.primarySoft.opacity(0.6), in: Capsule())
+            }
             // Shared: a small face for whoever else is on it.
             if let share = ItemStore.shared.share(for: item.id), share.isGoing,
                let other = share.others.first(where: { !$0.hasDeclined }) {

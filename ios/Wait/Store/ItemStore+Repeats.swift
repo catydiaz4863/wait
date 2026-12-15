@@ -40,7 +40,7 @@ extension ItemStore {
     /// Items plus read-only copies of what repeats, for the calendar (about a year ahead).
     func calendarItems(now: Date = Date(), calendar: Calendar = .current) -> [Item] {
         let end = calendar.date(byAdding: .day, value: 400, to: now) ?? now
-        return items + Repeats.projections(items, through: end, calendar: calendar)
+        return items + Repeats.projections(items, through: end, calendar: calendar) + phoneEvents
     }
 
     /// The real item behind a calendar copy (or the item itself).

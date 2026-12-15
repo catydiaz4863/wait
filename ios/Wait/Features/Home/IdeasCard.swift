@@ -243,7 +243,8 @@ struct IdeasCard: View {
     /// Work, school and habit times I asked to see: busy too.
     private var extraBusy: [Item] {
         let range = dayRange
-        return Schedules.busyItems(store.schedules, from: range.from, to: range.to, calendar: calendar)
+        return store.phoneBusy
+            + Schedules.busyItems(store.typedSchedules, from: range.from, to: range.to, calendar: calendar)
             + Habits.busyItems(store.habits, from: range.from, to: range.to, calendar: calendar)
     }
 
@@ -258,7 +259,8 @@ struct IdeasCard: View {
                 && !store.checkedDays(habit).contains(todayKey)
         }
         return Ideas.Sources(
-            items: store.items, lists: store.lists, entries: store.entries, habits: store.habits,
+            // Calendar events too, so something already planned there isn't suggested again.
+            items: store.items + store.phoneEvents, lists: store.lists, entries: store.entries, habits: store.habits,
             habitsToDo: Set(habitsToDo.map(\.id)),
             friends: friends.friends.compactMap(\.name),
             shared: Set(store.items.map(\.id).filter { store.isShared($0) }),
