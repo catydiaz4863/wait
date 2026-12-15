@@ -78,8 +78,8 @@ export async function nameOf(env: FriendsEnv, accountId: string): Promise<string
 // MARK: - Routes
 
 export async function listFriends(env: FriendsEnv, accountId: string): Promise<Response> {
-  const me = await env.DB.prepare("SELECT name, friend_code FROM account WHERE id = ?1")
-    .bind(accountId).first<{ name: string | null; friend_code: string | null }>();
+  const me = await env.DB.prepare("SELECT name, friend_code, picture_rev FROM account WHERE id = ?1")
+    .bind(accountId).first<{ name: string | null; friend_code: string | null; picture_rev: number | null }>();
   if (!me) return Response.json({ error: "no_account" }, { status: 400 });
   let code = me.friend_code;
   for (let attempt = 0; !code && attempt < 5; attempt++) {
@@ -100,15 +100,22 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
   // straightOn: what that friend sends me goes straight on my list. letsMeAdd: the same,
   // their setting for me, so my send card can say what will happen (see asks.ts).
   const friends = await env.DB.prepare(
-    `SELECT a.id, a.name, f.straight_on,
-            (SELECT g.straight_on FROM friend g WHERE g.account_id = f.friend_id AND g.friend_id = f.account_id) AS lets_me
+    `SELECT a.id, a.name, f.straight_on, a.picture_rev,
+            (SELECT g.straight_on FROM friend g WHERE g.account_id = f.friend_id AND g.friend_id = f.account_id) AS lets_me,
+            EXISTS (SELECT 1 FROM free_share s WHERE s.account_id = f.friend_id AND s.friend_id = f.account_id) AS shares_free,
+            EXISTS (SELECT 1 FROM free_share s WHERE s.account_id = f.account_id AND s.friend_id = f.friend_id) AS i_share_free
      FROM friend f JOIN account a ON a.id = f.friend_id
      WHERE f.account_id = ?1 ORDER BY f.created_at`,
-  ).bind(accountId).all<{ id: string; name: string | null; straight_on: number; lets_me: number | null }>();
+  ).bind(accountId).all<{
+    id: string; name: string | null; straight_on: number; lets_me: number | null; picture_rev: number | null;
+    shares_free: number; i_share_free: number;
+  }>();
   return Response.json({
-    me: { name: me.name, code: displayCode(code) },
+    me: { name: me.name, code: displayCode(code), pictureRev: me.picture_rev ?? 0 },
+    // sharesFree: they share when they're free with me. iShareFree: I do with them.
     friends: friends.results.map((f) => ({
       id: f.id, name: f.name, straightOn: f.straight_on === 1, letsMeAdd: f.lets_me === 1,
+      pictureRev: f.picture_rev ?? 0, sharesFree: f.shares_free === 1, iShareFree: f.i_share_free === 1,
     })),
     requests: requests.results,
     sent: sent.results,
@@ -211,6 +218,9 @@ export async function removeFriend(request: Request, env: FriendsEnv, accountId:
     env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(accountId, id),
     env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(id, accountId),
     env.DB.prepare("DELETE FROM friend_request WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
+      .bind(accountId, id),
+    // Not friends anymore: neither sees the other's free time.
+    env.DB.prepare("DELETE FROM free_share WHERE (account_id = ?1 AND friend_id = ?2) OR (account_id = ?2 AND friend_id = ?1)")
       .bind(accountId, id),
   ]);
   return Response.json({ ok: true });

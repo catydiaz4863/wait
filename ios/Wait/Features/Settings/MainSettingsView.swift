@@ -56,6 +56,11 @@ struct SettingsView: View {
                     row("My places", "location", LocationLevel(rawValue: locationLevel)?.title) {
                         LocationSettingsView()
                     }
+                    if Friends.shared.isAvailable {
+                        row("Share when I'm free", "person.2", Friends.shared.sharesFreeWithAnyone ? "On" : "Off") {
+                            FreeTimeSettingsView()
+                        }
+                    }
                 }
 
                 Section("Look & feel") {

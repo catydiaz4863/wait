@@ -133,7 +133,7 @@ describe("asking a friend", () => {
     expect((await call("cat", "POST", "/v1/asks", landlord())).body).toEqual({ state: "asked" });
 
     expect((await call("angel", "POST", "/v1/friends/trust", { id: "cat", straightOn: true })).status).toBe(200);
-    expect((await call("angel", "GET", "/v1/friends")).body.friends).toEqual([{ id: "cat", name: "Cat", straightOn: true, letsMeAdd: true }]);
+    expect((await call("angel", "GET", "/v1/friends")).body.friends).toEqual([{ id: "cat", name: "Cat", straightOn: true, letsMeAdd: true, pictureRev: 0, sharesFree: false, iShareFree: false }]);
     // Cat sees it too, so her send card can say "goes straight on his list".
     expect((await call("cat", "GET", "/v1/friends")).body.friends[0]).toMatchObject({ id: "angel", letsMeAdd: true });
     expect((await call("cat", "POST", "/v1/asks", landlord({ id: "ask-cake-2", title: "Pick up the cake" }))).body).toEqual({ state: "added" });

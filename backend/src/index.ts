@@ -18,6 +18,7 @@
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
 
+import { freeOf, pictureOf, saveBlocks, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
 import { answerAsk, listAsks, sendAsk, setTrust } from "./asks";
@@ -159,6 +160,11 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/shares/nudges": setScheduledNudges,
   "POST /v1/push/token": savePushToken,
   "POST /v1/cards": saveCards,
+  "POST /v1/free/share": setFreeShare,
+  "POST /v1/free/blocks": (request, env, id) => saveBlocks(request, env, id),
+  "POST /v1/free/of": (request, env, id) => freeOf(request, env, id),
+  "POST /v1/picture": setPicture,
+  "POST /v1/picture/of": pictureOf,
 };
 
 // MARK: - Sync

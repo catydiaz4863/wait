@@ -17,6 +17,8 @@ final class NotificationScheduler {
         }
         // Big cards on the lock screen follow the same changes.
         Task { @MainActor in LiveCards.shared.refresh(items: items) }
+        // Friends I share my free time with see the change (only busy or free).
+        Task { @MainActor in FreeTimeShare.shared.refresh() }
         let planned = NotificationPlanner.plan(
             items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories,
             wakeUps: WakeUpCenter.itemIds(), schedules: store.typedSchedules,

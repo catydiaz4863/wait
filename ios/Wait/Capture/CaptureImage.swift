@@ -44,8 +44,9 @@ struct CaptureImage: Identifiable, Equatable {
     }
 }
 
-/// The system camera, for a flyer on a wall.
+/// The system camera, for a flyer on a wall (or, facing me, for my picture).
 struct CameraPicker: UIViewControllerRepresentable {
+    var front = false
     let onPick: (UIImage) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -54,6 +55,7 @@ struct CameraPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
+        if front, UIImagePickerController.isCameraDeviceAvailable(.front) { picker.cameraDevice = .front }
         picker.delegate = context.coordinator
         return picker
     }
