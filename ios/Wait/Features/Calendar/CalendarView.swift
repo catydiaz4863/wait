@@ -768,7 +768,7 @@ private struct DayColumnsView: View {
         let from = calendar.date(byAdding: .day, value: -14, to: firstDay) ?? firstDay
         let to = calendar.date(byAdding: .day, value: count + 14, to: firstDay) ?? firstDay
         return cache.source.contains { item in
-            guard item.status != .dropped, item.timePrecision == .range,
+            guard item.status != .dropped, CalendarLayout.isAllDay(item),
                   let span = item.daySpan(in: calendar) else { return false }
             return span.last >= from && span.first <= to
         }
@@ -888,15 +888,24 @@ private struct DayColumnsView: View {
         VStack(spacing: 2) {
             ForEach(day.allDay.prefix(day.allDay.count > 2 ? 1 : 2)) { item in
                 Button { open(item) } label: {
+                    let phoneColor = CalendarService.shared.color(of: item).map { Color(hex: $0) }
                     Text(item.title)
                         .font(.system(size: compact ? 9 : 11, weight: .semibold))
                         .lineLimit(1)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(item.kind == .plan ? Theme.primary : Theme.primarySoft,
+                        .padding(.leading, phoneColor == nil ? 0 : 3)
+                        // From the phone's calendar: its color as a stripe, like the event blocks.
+                        .background(alignment: .leading) {
+                            if let phoneColor {
+                                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4)
+                                    .fill(phoneColor).frame(width: 3)
+                            }
+                        }
+                        .background(phoneColor != nil ? Theme.surface : (item.kind == .plan ? Theme.primary : Theme.primarySoft),
                                     in: RoundedRectangle(cornerRadius: 4))
-                        .foregroundStyle(item.kind == .plan ? Theme.onPrimary : Theme.text)
+                        .foregroundStyle(phoneColor != nil ? Theme.text : (item.kind == .plan ? Theme.onPrimary : Theme.text))
                         .opacity(item.status == .done ? 0.5 : 1)
                 }
                 .buttonStyle(.plain)

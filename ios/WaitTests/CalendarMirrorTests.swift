@@ -77,6 +77,20 @@ final class CalendarMirrorTests: XCTestCase {
         XCTAssertEqual(items([event("Circle Medical appointment with Dr. Cynthia", 15, 16)], mine: [visit]).count, 1)
     }
 
+    func testOneDayAllDayEventsGoInTheStripOnTop() {
+        var birthday = event("Jenny's birthday", 0, 0, day: 10)
+        birthday.isAllDay = true
+        birthday.end = TestClock.day(11)
+        let day = CalendarLayout.layout(items([birthday]), on: TestClock.day(10), calendar: calendar)
+        XCTAssertEqual(day.allDay.map(\.title), ["Jenny's birthday"])
+        XCTAssertTrue(day.blocks.isEmpty)
+        // My own "no time yet" things stay in the day.
+        var mine = Item(title: "Call the bank")
+        mine.timePrecision = .day
+        mine.startAt = TestClock.day(10)
+        XCTAssertFalse(CalendarLayout.isAllDay(mine))
+    }
+
     func testAllDayOnTopAndNeverBusy() {
         var vacation = event("Vacation", 0, 0, day: 10)
         vacation.isAllDay = true
