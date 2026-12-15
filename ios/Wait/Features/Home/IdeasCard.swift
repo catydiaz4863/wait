@@ -17,6 +17,8 @@ struct IdeasCard: View {
     @State private var added: Set<String> = []
     @State private var later: Set<String> = []
     @State private var friends = Friends.shared
+    /// Friends who share their free time and are free when I am today.
+    @State private var freeToo: [Ideas.FreeToo] = []
 
     private var calendar: Calendar { .current }
     private var todayKey: String { Habits.dayKey(now, calendar: calendar) }
@@ -45,8 +47,21 @@ struct IdeasCard: View {
                 }
                 .padding(.vertical, 6)
                 .listRowBackground(Theme.surface)
+                .task(id: stretch.start) { await loadFreeToo(stretch) }
             }
         }
+    }
+
+    /// Only friends who chose to share their free time with me.
+    private func loadFreeToo(_ stretch: Ideas.Stretch) async {
+        var found: [Ideas.FreeToo] = []
+        for (friend, busy) in await friends.freeFriends() {
+            guard let name = friend.name,
+                  let block = FreeTime.overlap(of: busy, with: stretch.start, stretch.end, now: now, calendar: calendar)
+            else { continue }
+            found.append(Ideas.FreeToo(name: name, block: block))
+        }
+        freeToo = found
     }
 
     // MARK: - Pieces
@@ -263,6 +278,7 @@ struct IdeasCard: View {
             items: store.items + store.phoneEvents, lists: store.lists, entries: store.entries, habits: store.habits,
             habitsToDo: Set(habitsToDo.map(\.id)),
             friends: friends.friends.compactMap(\.name),
+            freeToo: freeToo,
             shared: Set(store.items.map(\.id).filter { store.isShared($0) }),
             featured: featured)
     }

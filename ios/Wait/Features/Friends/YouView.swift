@@ -16,6 +16,7 @@ struct YouView: View {
     @State private var problem: String?
     @State private var note: String?
     @State private var removing: Friends.Friend?
+    @State private var showingPicture = false
 
     var body: some View {
         NavigationStack {
@@ -34,7 +35,9 @@ struct YouView: View {
                     if !friends.friends.isEmpty {
                         Section("Friends") {
                             ForEach(friends.friends) { friend in
-                                VStack(alignment: .leading, spacing: 10) {
+                                NavigationLink {
+                                    FriendView(friendId: friend.id)
+                                } label: {
                                     HStack(spacing: 12) {
                                         Avatar(name: friend.displayName, id: friend.id)
                                         VStack(alignment: .leading, spacing: 2) {
@@ -44,13 +47,27 @@ struct YouView: View {
                                                 .foregroundStyle(Theme.secondaryText)
                                         }
                                     }
-                                    FriendAskSettings(friend: friend)
                                 }
                                 .padding(.vertical, 4)
                                 .swipeActions {
                                     Button("Remove", role: .destructive) { removing = friend }
                                 }
                             }
+                        }
+                    }
+                    if !friends.friends.isEmpty {
+                        Section {
+                            NavigationLink {
+                                FreeTimeSettingsView()
+                            } label: {
+                                LabeledContent {
+                                    Text(friends.sharesFreeWithAnyone ? "On" : "Off")
+                                } label: {
+                                    Text("📅 Share when I'm free")
+                                }
+                            }
+                        } footer: {
+                            Text("Optional. Friends you pick see busy or free, never what or where.")
                         }
                     }
                     Section {
@@ -70,6 +87,9 @@ struct YouView: View {
             .background(Theme.background)
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await friends.load() }
+            .navigationDestination(isPresented: $showingPicture) {
+                PictureView(name: friends.myName ?? "Me")
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -124,7 +144,21 @@ struct YouView: View {
         Section {
             if let myName = friends.myName {
                 VStack(spacing: 6) {
-                    Avatar(name: myName, id: "me", size: 72)
+                    Button {
+                        showingPicture = true
+                    } label: {
+                        Avatar(name: myName, id: "me", size: 72)
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "camera.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Theme.onPrimary)
+                                    .frame(width: 24, height: 24)
+                                    .background(Theme.primary, in: Circle())
+                                    .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                            }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Your picture")
                     Text(myName)
                         .font(.title2.weight(.bold))
                         .foregroundStyle(Theme.text)
@@ -287,7 +321,7 @@ struct YouView: View {
     }
 }
 
-/// A friend's initial in a circle, in a color of their own.
+/// A friend's picture, or their initial in a circle in a color of their own.
 struct Avatar: View {
     let name: String
     let id: String
@@ -300,13 +334,22 @@ struct Avatar: View {
     ]
 
     var body: some View {
-        let index = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % Self.colors.count
-        Text(String(name.first ?? "?").uppercased())
-            .font(.system(size: size * 0.44, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Self.colors[index], in: Circle())
-            .accessibilityHidden(true)
+        if let picture = Pictures.shared.image(for: id) {
+            Image(uiImage: picture)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+        } else {
+            let index = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % Self.colors.count
+            Text(String(name.first ?? "?").uppercased())
+                .font(.system(size: size * 0.44, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Self.colors[index], in: Circle())
+                .accessibilityHidden(true)
+        }
     }
 }
 

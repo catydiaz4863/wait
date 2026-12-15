@@ -150,6 +150,9 @@ final class Account {
         Task { await WakeUpCenter.shared.turnOffAll() }
         SetupAnswers.reset()
         CalendarService.shared.reset()
+        Friends.shared.forget()
+        Pictures.shared.forgetAll()
+        FreeTimeShare.shared.reset()
     }
 
     private func send(_ path: String, method: String) async throws -> Int {

@@ -15,6 +15,12 @@ final class Friends {
         var straightOn: Bool?
         /// Their setting for me: what I send them goes straight on their list.
         var letsMeAdd: Bool?
+        /// Goes up each time they change their picture (0: none).
+        var pictureRev: Int?
+        /// They share when they're free with me.
+        var sharesFree: Bool?
+        /// I share when I'm free with them.
+        var iShareFree: Bool?
         var displayName: String { name ?? "A friend" }
     }
 
@@ -31,6 +37,10 @@ final class Friends {
     /// To-dos friends sent me, and ones I sent them (see FriendAsks.swift).
     private(set) var asksToMe: [FriendAsk] = []
     private(set) var asksFromMe: [FriendAsk] = []
+    /// My picture's version on the server (0: none).
+    private(set) var myPictureRev = 0
+    /// Friends' busy times, for those who share them with me, and when I got them.
+    private(set) var freeTimes: [String: (blocks: [FreeTime.Block], loadedAt: Date)] = [:]
 
     private let sync: SyncService
     private let store: ItemStore
@@ -67,7 +77,7 @@ final class Friends {
     // MARK: - Friends
 
     private struct ListResponse: Decodable {
-        struct Me: Decodable { let name: String?; let code: String }
+        struct Me: Decodable { let name: String?; let code: String; let pictureRev: Int? }
         let me: Me
         let friends: [Friend]
         let requests: [Friend]?
@@ -85,7 +95,11 @@ final class Friends {
         friends = response.friends
         requests = response.requests ?? []
         sent = response.sent ?? []
+        myPictureRev = response.me.pictureRev ?? 0
+        await Pictures.shared.update(revs: Dictionary(
+            uniqueKeysWithValues: friends.map { ($0.id, $0.pictureRev ?? 0) } + [("me", myPictureRev)]))
         await loadAsks()
+        FreeTimeShare.shared.refresh()
     }
 
     func setName(_ name: String) async throws {
@@ -145,6 +159,8 @@ final class Friends {
         guard code == 200 else { throw FriendError.server(code) }
         friends.removeAll { $0.id == friend.id }
         sent.removeAll { $0.id == friend.id }
+        freeTimes[friend.id] = nil
+        Pictures.shared.forget(friend.id)
     }
 
     /// Friends whose name starts with (or has a word starting with) what I typed.
@@ -437,6 +453,7 @@ final class Friends {
         if let index = friends.firstIndex(where: { $0.id == friend.id }) { friends[index].straightOn = on }
     }
 
+
     private struct TrustBody: Encodable { let id: String; let straightOn: Bool }
 
     private func setState(_ state: FriendAsk.State, of id: String) {
@@ -467,6 +484,81 @@ final class Friends {
         // Only ones still around need remembering.
         made.formIntersection(asksToMe.map(\.id))
         UserDefaults.standard.set(Array(made), forKey: Self.madeKey)
+    }
+
+    // MARK: - Free time (see FreeTime.swift)
+
+    /// Whether this friend sees when I'm busy or free.
+    func setSharesFree(_ on: Bool, with friend: Friend) async throws {
+        let (_, code) = try await send("v1/free/share", encodable: FreeShareBody(id: friend.id, on: on))
+        guard code == 200 else { throw code == 404 ? FriendError.notFriends : FriendError.server(code) }
+        if let index = friends.firstIndex(where: { $0.id == friend.id }) { friends[index].iShareFree = on }
+        FreeTimeShare.shared.refresh(force: true)
+    }
+
+    private struct FreeShareBody: Encodable { let id: String; let on: Bool }
+
+    /// Anyone sees my free time.
+    var sharesFreeWithAnyone: Bool { friends.contains { $0.iShareFree == true } }
+
+    /// My busy times for the coming week. False when it didn't go through.
+    func uploadBusy(_ blocks: [[Int]]) async -> Bool {
+        guard isAvailable else { return false }
+        return (try? await send("v1/free/blocks", encodable: ["blocks": blocks]))?.1 == 200
+    }
+
+    /// A friend's busy times, if they share them with me. Kept a few minutes.
+    func loadFree(of friend: Friend, force: Bool = false) async {
+        guard friend.sharesFree == true else {
+            freeTimes[friend.id] = nil
+            return
+        }
+        if !force, let cached = freeTimes[friend.id], Date().timeIntervalSince(cached.loadedAt) < 10 * 60 { return }
+        struct Response: Decodable { let shared: Bool; let blocks: [[Int]] }
+        guard let (data, code) = try? await send("v1/free/of", body: ["id": friend.id]), code == 200,
+              let response = try? JSONDecoder().decode(Response.self, from: data) else { return }
+        freeTimes[friend.id] = response.shared ? (FreeTime.blocks(response.blocks), Date()) : nil
+    }
+
+    /// Friends who share when they're free, with their busy times (loads what's missing).
+    func freeFriends() async -> [(friend: Friend, busy: [FreeTime.Block])] {
+        var out: [(Friend, [FreeTime.Block])] = []
+        for friend in friends where friend.sharesFree == true {
+            await loadFree(of: friend)
+            if let busy = freeTimes[friend.id]?.blocks { out.append((friend, busy)) }
+        }
+        return out
+    }
+
+    // MARK: - Pictures
+
+    /// My picture (a small JPEG), or nil to take it off. Returns the new version.
+    func setPicture(_ jpeg: Data?) async throws {
+        struct Response: Decodable { let rev: Int }
+        let (data, code) = try await send("v1/picture", body: ["data": jpeg?.base64EncodedString() ?? ""])
+        guard code == 200 else { throw FriendError.server(code) }
+        myPictureRev = (try? JSONDecoder().decode(Response.self, from: data).rev) ?? myPictureRev + 1
+    }
+
+    /// Someone's picture ("me" for mine), or nil if they have none.
+    func picture(of id: String) async -> Data?? {
+        struct Response: Decodable { let data: String? }
+        guard let (data, code) = try? await send("v1/picture/of", body: ["id": id]), code == 200,
+              let response = try? JSONDecoder().decode(Response.self, from: data) else { return nil }
+        return .some(response.data.flatMap { Data(base64Encoded: $0) })
+    }
+
+    /// Signed out: nothing of friends stays on this phone.
+    func forget() {
+        myName = nil
+        myCode = nil
+        friends = []
+        requests = []
+        sent = []
+        asksToMe = []
+        asksFromMe = []
+        freeTimes = [:]
+        myPictureRev = 0
     }
 
     // MARK: - Push

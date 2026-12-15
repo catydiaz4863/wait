@@ -146,10 +146,18 @@ enum Ideas {
         /// Habits I haven't hit this week yet.
         var habitsToDo: Set<String> = []
         var friends: [String] = []
+        /// Friends who share their free time and are free during the stretch too.
+        var freeToo: [FreeToo] = []
         /// Items shared with friends: not mine alone to move.
         var shared: Set<String> = []
         /// Already up top as "One that matters": not again in Get ahead.
         var featured: String?
+    }
+
+    /// A friend who's free when I am: their name and the time we overlap.
+    struct FreeToo: Equatable {
+        let name: String
+        let block: FreeTime.Block
     }
 
     /// Up to 3 ideas for the mood, each at the first time that fits in the stretch.
@@ -192,6 +200,13 @@ enum Ideas {
                 }
             }
         case .social:
+            // Friends free when I am come first: the best kind of idea.
+            for free in sources.freeToo where !planned.contains(where: { PlanLinks.mentions(free.name, in: $0) }) {
+                let text = "Hang out with \(free.name)"
+                out.append(Idea(id: "free-\(free.name)", text: text,
+                                detail: "Free \(FreeTime.range(free.block, calendar: calendar)) too",
+                                minutes: min(free.block.minutes, 120), at: free.block.start, action: .add(title: text)))
+            }
             for list in sources.lists where list.kind == .places && list.deletedAt == nil {
                 for entry in openEntries(list, sources.entries).sorted(by: { $0.createdAt > $1.createdAt })
                 where !planned.contains(where: { PlanLinks.mentions(entry.text, in: $0) }) {
@@ -201,7 +216,8 @@ enum Ideas {
                     }
                 }
             }
-            for name in sources.friends where !planned.contains(where: { PlanLinks.mentions(name, in: $0) }) {
+            for name in sources.friends where !planned.contains(where: { PlanLinks.mentions(name, in: $0) })
+                && !sources.freeToo.contains(where: { $0.name == name }) {
                 let text = "Text \(name) to hang out"
                 if let found = idea("friend-\(name)", text, nil, minutes: 15, .add(title: text)) {
                     out.append(found)

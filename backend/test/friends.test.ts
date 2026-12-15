@@ -121,7 +121,7 @@ describe("friend codes", () => {
 
     await request("cat", "angel");
     expect((await request("angel", "cat")).body).toEqual({ friend: { id: "cat", name: "Cat" } });
-    expect((await call("cat", "GET", "/v1/friends")).body.friends).toEqual([{ id: "angel", name: "Angel", straightOn: false, letsMeAdd: false }]);
+    expect((await call("cat", "GET", "/v1/friends")).body.friends).toEqual([{ id: "angel", name: "Angel", straightOn: false, letsMeAdd: false, pictureRev: 0, sharesFree: false, iShareFree: false }]);
 
     await request("stranger", "cat");
     await call("stranger", "POST", "/v1/friends/remove", { id: "cat" });
