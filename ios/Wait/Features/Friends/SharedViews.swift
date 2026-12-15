@@ -296,6 +296,9 @@ struct InvitesSection: View {
             HStack(spacing: 10) {
                 answerButton(share, going: true, title: share.kind == .list ? "Join" : "Going", prominent: true)
                 answerButton(share, going: false, title: share.kind == .list ? "No thanks" : "Can't make it", prominent: false)
+                if let inviter = share.inviter {
+                    BlockMenu(person: Friends.Friend(id: inviter.id, name: inviter.name))
+                }
             }
         }
         .padding(.vertical, 4)
@@ -435,6 +438,7 @@ struct FriendRequestsSection: View {
                         HStack(spacing: 10) {
                             button("Accept", prominent: true, request) { try await friends.accept(request) }
                             button("Not now", prominent: false, request) { try await friends.decline(request) }
+                            BlockMenu(person: request)
                         }
                     }
                     .padding(.vertical, 4)

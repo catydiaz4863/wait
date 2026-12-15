@@ -70,6 +70,19 @@ struct YouView: View {
                             Text("Optional. Friends you pick see busy or free, never what or where.")
                         }
                     }
+                    if !friends.blocked.isEmpty {
+                        Section {
+                            NavigationLink {
+                                BlockedView()
+                            } label: {
+                                LabeledContent {
+                                    Text("\(friends.blocked.count)")
+                                } label: {
+                                    Text("🚫 Blocked")
+                                }
+                            }
+                        }
+                    }
                     Section {
                         Label {
                             Text("Friends see nothing but what you share, one thing at a time. No phone numbers or contacts: just the code.")
@@ -247,16 +260,9 @@ struct YouView: View {
                         .padding(.vertical, 7)
                         .background(Theme.primary, in: Capsule())
                         .foregroundStyle(Theme.onPrimary)
-                    Button {
-                        act { try await friends.decline(request) }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.footnote.weight(.bold))
-                            .frame(width: 32, height: 32)
-                            .background(Theme.primarySoft, in: Circle())
-                            .foregroundStyle(Theme.onPrimarySoft)
+                    BlockMenu(person: request) {
+                        Button("Not now") { act { try await friends.decline(request) } }
                     }
-                    .accessibilityLabel("Not now")
                 }
                 .buttonStyle(.borderless)
                 .disabled(busy)

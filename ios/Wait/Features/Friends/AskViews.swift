@@ -242,6 +242,7 @@ struct FriendAsksSection: View {
             HStack(spacing: 10) {
                 answerButton(ask, add: true)
                 answerButton(ask, add: false)
+                BlockMenu(person: Friends.Friend(id: ask.person, name: ask.name))
             }
         }
         .padding(.vertical, 4)
