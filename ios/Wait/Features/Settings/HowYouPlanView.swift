@@ -10,6 +10,9 @@ struct HowYouPlanView: View {
     @State private var reruns = false
     @State private var counts = Ideas.counts()
     @AppStorage(Ideas.enabledKey) private var ideasOn = true
+    @AppStorage(Areas.enabledKey) private var areasOn = false
+    @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
+    @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
     @AppStorage(Ideas.offMoodsKey) private var offMoods = ""
 
     var body: some View {
@@ -143,6 +146,22 @@ struct HowYouPlanView: View {
                 Text("Ideas")
             } footer: {
                 Text("An empty day, or 3+ free hours. Ideas only come from your own lists, flexible to-dos, habits and friends, and never move set-time or shared plans.")
+            }
+
+            Section {
+                Toggle(isOn: $areasOn) {
+                    Label("Keep school & work apart", systemImage: "square.split.2x1")
+                }
+                .onChange(of: areasOn) { _, on in
+                    if !on { areaFilter = "" }
+                }
+                Toggle(isOn: $asksBeforeMovingAgain) {
+                    Label("Ask before I move something again", systemImage: "arrow.uturn.right")
+                }
+            } header: {
+                Text("While you plan")
+            } footer: {
+                Text("From the third time you move something yourself, wait. asks: move it, drop it, or leave it.")
             }
 
             Section {
