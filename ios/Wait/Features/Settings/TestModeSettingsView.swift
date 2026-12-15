@@ -8,6 +8,7 @@ struct TestModeSettingsView: View {
     @State private var filledSample = false
     @State private var confirmsErase = false
     @State private var practiceSet: Bool?
+    @AppStorage(Ideas.alwaysKey) private var ideasAlways = false
 
     var body: some View {
         Form {
@@ -39,6 +40,14 @@ struct TestModeSettingsView: View {
                 Text(practiceSet == false
                      ? "wait. isn't allowed to set alarms (needs iOS 26). Check Settings → wait. → Alarms."
                      : "A real wake-up alarm in a minute, then a short check-in chat, so you can hear the sound and try it. Lock your phone to see it like in the morning.")
+            }
+
+            Section {
+                Toggle(isOn: $ideasAlways) {
+                    Label("Show Ideas any time", systemImage: "lightbulb")
+                }
+            } footer: {
+                Text("Ideas on Home usually only show with 3+ free hours left today. This shows them now, for the next 3 hours, so you can try them at night. Turn it off when you're done.")
             }
 
             if store.isTesting {
