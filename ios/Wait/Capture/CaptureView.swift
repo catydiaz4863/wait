@@ -541,7 +541,7 @@ struct CaptureView: View {
         if !message.images.isEmpty { TipLog.markUsed(.snap) }
         stage = .thinking
         focused = false
-        let context = CaptureMapper.context(from: store.items, calendar: .current)
+        let context = CaptureMapper.context(from: store.items + store.phoneEventsForChat, calendar: .current)
         let lists = ListContext.build(lists: store.lists, entries: store.entries)
         let memories = MemoryContext.build(store.memories)
         let habits = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: Date(), calendar: .current)

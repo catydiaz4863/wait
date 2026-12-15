@@ -27,8 +27,12 @@ final class CalendarService {
             guard prefs != oldValue else { return }
             save()
             refresh()
+            replan()
         }
     }
+
+    /// Set once set up: re-planning from inside `init` would read `shared` while it's being made.
+    @ObservationIgnored private var ready = false
 
     var hasAccess: Bool { status == .fullAccess }
     /// Said no (or it's restricted): only iPhone Settings can turn it back on.
@@ -52,6 +56,7 @@ final class CalendarService {
             self?.refresh()
         }
         refresh()
+        ready = true
     }
 
     /// Asks the iPhone (only the first time; after a no, iPhone Settings decides).
@@ -105,8 +110,17 @@ final class CalendarService {
             return
         }
         let predicate = eventStore.predicateForEvents(withStart: from, end: to, calendars: shown)
-        events = eventStore.events(matching: predicate).map(Self.event)
+        let read = eventStore.events(matching: predicate).map(Self.event)
+        let changed = read != events
+        events = read
         version += 1
+        if changed { replan() }
+    }
+
+    /// The rundown and wait. reminders include calendar events: plan them again.
+    private func replan() {
+        guard ready else { return }
+        NotificationScheduler.shared.reschedule(items: ItemStore.shared.items)
     }
 
     /// The color of the calendar a stand-in came from.
