@@ -62,6 +62,21 @@ final class CalendarMirrorTests: XCTestCase {
         XCTAssertFalse(CalendarMirror.sameName("Gym", "Gymnastics meet"))
     }
 
+    func testSameTimeAndSharedNameShowsOnce() {
+        var visit = Item(title: "ADHD follow up with Dr. Cynthia")
+        visit.kind = .plan
+        visit.timePrecision = .exact
+        visit.startAt = TestClock.date(2026, 12, 9, 15)
+        let shown = items([event("Circle Medical appointment with Dr. Cynthia", 15, 16)], mine: [visit])
+        XCTAssertTrue(shown.isEmpty)
+        // Only common words in common: two different plans.
+        XCTAssertFalse(CalendarMirror.sharesWord("Lunch with Jenny", "Lunch with Angel"))
+        XCTAssertFalse(CalendarMirror.sharesWord("Doctor appointment", "Dentist appointment"))
+        // A shared name at a different time isn't the same plan.
+        visit.startAt = TestClock.date(2026, 12, 9, 17)
+        XCTAssertEqual(items([event("Circle Medical appointment with Dr. Cynthia", 15, 16)], mine: [visit]).count, 1)
+    }
+
     func testAllDayOnTopAndNeverBusy() {
         var vacation = event("Vacation", 0, 0, day: 10)
         vacation.isAllDay = true
