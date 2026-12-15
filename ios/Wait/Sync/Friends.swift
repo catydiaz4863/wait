@@ -33,6 +33,8 @@ final class Friends {
     private(set) var requests: [Friend] = []
     /// People I asked, still waiting.
     private(set) var sent: [Friend] = []
+    /// People I blocked. Only I see this.
+    private(set) var blocked: [Friend] = []
     private(set) var isLoading = false
     /// To-dos friends sent me, and ones I sent them (see FriendAsks.swift).
     private(set) var asksToMe: [FriendAsk] = []
@@ -58,7 +60,7 @@ final class Friends {
     func friend(_ id: String) -> Friend? { friends.first { $0.id == id } }
 
     enum FriendError: LocalizedError {
-        case unavailable, notFound, ownCode, tooMany, notFriends, noNudgesLeft, tooManyInvites, server(Int)
+        case unavailable, notFound, ownCode, tooMany, notFriends, noNudgesLeft, tooManyInvites, blocked, server(Int)
 
         var errorDescription: String? {
             switch self {
@@ -69,6 +71,7 @@ final class Friends {
             case .notFriends: "You can only share with friends."
             case .noNudgesLeft: "No nudges left for this one. The scheduled ones still go."
             case .tooManyInvites: "You've invited them a few times already."
+            case .blocked: "You blocked them. To add them again, unblock them first in You → Blocked."
             case .server(let code): "Something went wrong (\(code)). Try again in a bit."
             }
         }
@@ -82,6 +85,7 @@ final class Friends {
         let friends: [Friend]
         let requests: [Friend]?
         let sent: [Friend]?
+        let blocked: [Friend]?
     }
 
     func load() async {
@@ -95,6 +99,7 @@ final class Friends {
         friends = response.friends
         requests = response.requests ?? []
         sent = response.sent ?? []
+        blocked = response.blocked ?? []
         myPictureRev = response.me.pictureRev ?? 0
         await Pictures.shared.update(revs: Dictionary(
             uniqueKeysWithValues: friends.map { ($0.id, $0.pictureRev ?? 0) } + [("me", myPictureRev)]))
@@ -132,6 +137,7 @@ final class Friends {
             return .requested(asked)
         case 404: throw FriendError.notFound
         case 400: throw FriendError.ownCode
+        case 409: throw FriendError.blocked
         case 429: throw FriendError.tooMany
         default: throw FriendError.server(code)
         }
@@ -161,6 +167,33 @@ final class Friends {
         sent.removeAll { $0.id == friend.id }
         freeTimes[friend.id] = nil
         Pictures.shared.forget(friend.id)
+    }
+
+    // MARK: - Blocking (see backend/src/block.ts)
+
+    /// They can't reach me at all, and aren't told. Plans and lists only we two share go.
+    func block(_ person: Friend) async throws {
+        let (_, code) = try await send("v1/friends/block", body: ["id": person.id])
+        guard code == 200 else { throw FriendError.server(code) }
+        friends.removeAll { $0.id == person.id }
+        requests.removeAll { $0.id == person.id }
+        sent.removeAll { $0.id == person.id }
+        asksToMe.removeAll { $0.person == person.id }
+        asksFromMe.removeAll { $0.person == person.id }
+        freeTimes[person.id] = nil
+        Pictures.shared.forget(person.id)
+        if !blocked.contains(where: { $0.id == person.id }) {
+            blocked.append(Friend(id: person.id, name: person.name))
+        }
+        // The plans and lists I left go away here too.
+        await sync.sync()
+    }
+
+    /// Doesn't make us friends again: we'd add each other with our codes.
+    func unblock(_ person: Friend) async throws {
+        let (_, code) = try await send("v1/friends/unblock", body: ["id": person.id])
+        guard code == 200 else { throw FriendError.server(code) }
+        blocked.removeAll { $0.id == person.id }
     }
 
     /// Friends whose name starts with (or has a word starting with) what I typed.
@@ -555,6 +588,7 @@ final class Friends {
         friends = []
         requests = []
         sent = []
+        blocked = []
         asksToMe = []
         asksFromMe = []
         freeTimes = [:]

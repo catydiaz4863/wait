@@ -11,6 +11,7 @@
 // A code sends a request; they're friends once the other person accepts. If both
 // typed each other's code, that counts as accepting.
 
+import { blockedBy, iBlocked, isBlocked } from "./block";
 import { sendPush, type PushEnv, type PushSender } from "./push";
 
 export interface FriendsEnv extends PushEnv {
@@ -119,6 +120,7 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
     })),
     requests: requests.results,
     sent: sent.results,
+    blocked: await blockedBy(env, accountId),
   });
 }
 
@@ -152,6 +154,12 @@ export async function addFriend(
     .bind(code).first<{ id: string; name: string | null }>();
   if (!other) return Response.json({ error: "not_found" }, { status: 404 });
   if (other.id === accountId) return Response.json({ error: "own_code" }, { status: 400 });
+  // Blocked: to them my code looks like it doesn't exist; I'm told I blocked them.
+  if (await isBlocked(env, accountId, other.id)) {
+    return (await iBlocked(env, accountId, other.id))
+      ? Response.json({ error: "blocked" }, { status: 409 })
+      : Response.json({ error: "not_found" }, { status: 404 });
+  }
   if (await areFriends(env, accountId, other.id)) return Response.json({ friend: other });
 
   // They already asked me: typing their code is a yes.

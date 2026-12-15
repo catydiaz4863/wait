@@ -11,6 +11,7 @@
 //
 // Changes made after sharing travel with /v1/sync (`shares` in the push and the pull).
 
+import { isBlocked } from "./block";
 import { areFriends, nameOf, readJson, type FriendsEnv } from "./friends";
 import { clip, sendPush, type PushSender } from "./push";
 
@@ -444,6 +445,7 @@ async function canNudge(env: FriendsEnv, groupId: string, from: string, to: stri
   const kind = await env.DB.prepare("SELECT kind FROM share_group WHERE id = ?1 AND deleted_at IS NULL")
     .bind(groupId).first<string>("kind");
   return kind === "event"
+    && !(await isBlocked(env, from, to))
     && (await memberStatus(env, groupId, from)) === "going"
     && (await memberStatus(env, groupId, to)) === "going";
 }
