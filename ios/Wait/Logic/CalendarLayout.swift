@@ -36,6 +36,12 @@ enum CalendarLayout {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
+    /// Goes in the strip on top: things that span days, and all-day events from the phone's
+    /// calendar (a birthday, a holiday). My own "no time yet" things stay in the day.
+    static func isAllDay(_ item: Item) -> Bool {
+        item.timePrecision == .range || (item.timePrecision == .day && CalendarMirror.isEvent(item))
+    }
+
     /// `untimedAt`: where things with a day but no time go (minutes after midnight).
     static func layout(_ items: [Item], on date: Date, calendar: Calendar, untimedAt: Int = 9 * 60) -> Day {
         let dayStart = calendar.startOfDay(for: date)
@@ -45,6 +51,10 @@ enum CalendarLayout {
 
         for item in items where item.status != .dropped && item.deletedAt == nil {
             guard let span = item.daySpan(in: calendar), span.first <= dayStart, span.last >= dayStart else { continue }
+            if isAllDay(item) {
+                day.allDay.append(item)
+                continue
+            }
             switch item.timePrecision {
             case .range:
                 day.allDay.append(item)
