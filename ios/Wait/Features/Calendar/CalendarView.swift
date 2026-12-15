@@ -511,8 +511,12 @@ private struct DayColumnsView: View {
     /// True only while two fingers are down. Resets itself even when iOS cancels the
     /// pinch (fingers lifted unevenly), so the timeline never stays stuck unscrollable.
     @GestureState private var pinching = false
-    /// A finger is holding an event, a dot, or an empty spot. Resets itself like `pinching`.
-    @GestureState private var holding = false
+    /// A finger is holding an event or an empty spot (the hold fired). Scrolling waits.
+    @State private var holding = false
+    /// A finger is on a stretch dot. Resets itself like `pinching`.
+    @GestureState private var stretching = false
+    /// When a hold last ended: the tap that comes with lifting the finger doesn't open anything.
+    @State private var heldUntil = Date.distantPast
     /// The event being moved or stretched, while it is.
     @State private var drag: BlockDrag?
     /// The event showing its dots (after holding it): drag them to change its length.
@@ -597,11 +601,11 @@ private struct DayColumnsView: View {
                         scrolling = phase != .idle
                         if phase == .idle, let day = visible, day != firstDay { firstDay = day }
                     }
-                    .scrollDisabled(pinching || holding)
+                    .scrollDisabled(pinching || holding || stretching)
                 }
             }
             .scrollPosition($vertical)
-            .scrollDisabled(pinching || holding)
+            .scrollDisabled(pinching || holding || stretching)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, scrolled in
@@ -705,9 +709,9 @@ private struct DayColumnsView: View {
             try? await Task.sleep(for: .seconds(6))
             if undo?.id == id { withAnimation { undo = nil } }
         }
-        .onChange(of: holding) { _, isHolding in
+        .onChange(of: stretching) { _, isStretching in
             // Lifted or cancelled: whatever was in progress is over (onEnded already saved it).
-            if !isHolding { drag = nil; drawing = nil }
+            if !isStretching { drag = nil }
         }
         .confirmationDialog("This repeats. Move…", isPresented: Binding(
             get: { pendingMove != nil }, set: { if !$0 { pendingMove = nil } }), titleVisibility: .visible) {
@@ -927,6 +931,7 @@ private struct DayColumnsView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture { location in
+                    guard Date() > heldUntil else { return }
                     if selectedId != nil { withAnimation(.snappy) { selectedId = nil }; return }
                     let minutes = Int(location.y / hourHeight * 60) / 30 * 30
                     if let moment = calendar.date(byAdding: .minute, value: min(minutes, 23 * 60 + 30), to: day.date) {
@@ -934,7 +939,7 @@ private struct DayColumnsView: View {
                         new(moment, nil)
                     }
                 }
-                .simultaneousGesture(drawGesture(on: day.date))
+                .gesture(drawGesture(on: day.date))
 
             if let drawing, calendar.isDate(drawing.day, inSameDayAs: day.date) {
                 drawnPreview(drawing, width: width)
@@ -1060,11 +1065,11 @@ private struct DayColumnsView: View {
             .animation(.snappy(duration: 0.18), value: spot.start)
             .animation(.snappy(duration: 0.18), value: spot.end)
             .onTapGesture {
+                guard Date() > heldUntil else { return }
                 selectedId = nil
                 open(block.item)
             }
-            // Alongside the scroll views, so a quick swipe still scrolls; holding still turns scrolling off.
-            .simultaneousGesture(moveGesture(block, day: day, width: width))
+            .gesture(moveGesture(block, day: day, width: width))
     }
 
     /// Only real times stretch; a copy of a later repeat doesn't.
@@ -1083,7 +1088,7 @@ private struct DayColumnsView: View {
             .offset(y: edge == .start ? -14 : 14)
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                    .updating($holding) { _, state, _ in state = true }
+                    .updating($stretching) { _, state, _ in state = true }
                     .onChanged { value in
                         if drag == nil { drag = BlockDrag(block: block, day: day, kind: .stretch(edge)) }
                         drag?.translation = value.translation
@@ -1102,79 +1107,71 @@ private struct DayColumnsView: View {
             .accessibilityLabel(edge == .start ? "Change start" : "Change end")
     }
 
-    private func moveGesture(_ block: CalendarLayout.Block, day: Date, width: CGFloat) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($holding) { value, state, _ in
-                if case .second(true, _) = value { state = true }
+    private func moveGesture(_ block: CalendarLayout.Block, day: Date, width: CGFloat) -> HoldDrag {
+        HoldDrag { value in
+            holding = true
+            if CalendarMirror.isEvent(block.item) {
+                if undo == nil {
+                    withAnimation { undo = UndoMove(message: "Calendar events move in your Calendar app",
+                                                    restore: [], remove: []) }
+                }
+                return
             }
-            .onChanged { value in
-                guard case .second(true, let dragValue) = value else { return }
-                if CalendarMirror.isEvent(block.item) {
-                    if undo == nil {
-                        withAnimation { undo = UndoMove(message: "Calendar events move in your Calendar app",
-                                                        restore: [], remove: []) }
-                    }
-                    return
+            if Repeats.isProjection(block.item) {
+                if undo == nil {
+                    withAnimation { undo = UndoMove(message: "Move the next one, or open it to change them all",
+                                                    restore: [], remove: []) }
                 }
-                if Repeats.isProjection(block.item) {
-                    if undo == nil {
-                        withAnimation { undo = UndoMove(message: "Move the next one, or open it to change them all",
-                                                        restore: [], remove: []) }
-                    }
-                    return
-                }
-                if drag == nil {
-                    Haptics.press()
-                    withAnimation(.snappy) { selectedId = block.id }
-                    drag = BlockDrag(block: block, day: day, kind: .move)
-                }
-                drag?.translation = dragValue?.translation ?? .zero
+                return
             }
-            .onEnded { value in
-                drag = nil
-                guard case .second(true, let dragValue?) = value, !Repeats.isProjection(block.item),
-                      !CalendarMirror.isEvent(block.item) else { return }
-                let minutes = CalendarDrag.snapped(Double(dragValue.translation.height / hourHeight * 60))
-                let days = CalendarDrag.days(Double(dragValue.translation.width), columnWidth: Double(width))
-                guard minutes != 0 || days != 0 else { return }  // held, not moved: it stays picked, with its dots
-                let item = current(block.item)
-                let move = PendingMove(item: item, block: block, day: day, days: days, minutes: minutes)
-                if item.repeatRule != nil {
-                    pendingMove = move
-                } else {
-                    let moved = CalendarDrag.moved(item, day: day, blockStart: block.start, blockEnd: block.end,
-                                                   days: days, minutes: minutes, calendar: calendar)
-                    save([moved], restore: [item], added: [], message: "Moved \(item.title) to \(whenText(moved)) ✨")
-                }
+            if drag == nil {
+                Haptics.press()
+                withAnimation(.snappy) { selectedId = block.id }
+                drag = BlockDrag(block: block, day: day, kind: .move)
             }
+            drag?.translation = value.globalTranslation
+        } onEnd: { value in
+            holding = false
+            heldUntil = Date().addingTimeInterval(0.3)
+            drag = nil
+            guard let value, !Repeats.isProjection(block.item), !CalendarMirror.isEvent(block.item) else { return }
+            let translation = value.globalTranslation
+            let minutes = CalendarDrag.snapped(Double(translation.height / hourHeight * 60))
+            let days = CalendarDrag.days(Double(translation.width), columnWidth: Double(width))
+            guard minutes != 0 || days != 0 else { return }  // held, not moved: it stays picked, with its dots
+            let item = current(block.item)
+            let move = PendingMove(item: item, block: block, day: day, days: days, minutes: minutes)
+            if item.repeatRule != nil {
+                pendingMove = move
+            } else {
+                let moved = CalendarDrag.moved(item, day: day, blockStart: block.start, blockEnd: block.end,
+                                               days: days, minutes: minutes, calendar: calendar)
+                save([moved], restore: [item], added: [], message: "Moved \(item.title) to \(whenText(moved)) ✨")
+            }
+        }
     }
 
-    private func drawGesture(on day: Date) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 0))
-            .updating($holding) { value, state, _ in
-                if case .second(true, _) = value { state = true }
+    private func drawGesture(on day: Date) -> HoldDrag {
+        HoldDrag { value in
+            holding = true
+            let from = Double(value.startLocal.y / hourHeight * 60)
+            let to = Double(value.local.y / hourHeight * 60)
+            if drawing == nil {
+                Haptics.press()
+                selectedId = nil
             }
-            .onChanged { value in
-                guard case .second(true, let dragValue?) = value else { return }
-                let from = Double(dragValue.startLocation.y / hourHeight * 60)
-                let to = Double(dragValue.location.y / hourHeight * 60)
-                if drawing == nil {
-                    Haptics.press()
-                    selectedId = nil
-                }
-                drawing = Drawing(day: day, from: from, to: to)
-            }
-            .onEnded { value in
-                drawing = nil
-                guard case .second(true, let dragValue?) = value else { return }
-                let span = CalendarDrag.drawn(from: Double(dragValue.startLocation.y / hourHeight * 60),
-                                              to: Double(dragValue.location.y / hourHeight * 60))
-                guard let start = calendar.date(byAdding: .minute, value: span.start, to: day) else { return }
-                tapHintSeen = true
-                new(start, span.end - span.start)
-            }
+            drawing = Drawing(day: day, from: from, to: to)
+        } onEnd: { value in
+            holding = false
+            heldUntil = Date().addingTimeInterval(0.3)
+            drawing = nil
+            guard let value else { return }
+            let span = CalendarDrag.drawn(from: Double(value.startLocal.y / hourHeight * 60),
+                                          to: Double(value.local.y / hourHeight * 60))
+            guard let start = calendar.date(byAdding: .minute, value: span.start, to: day) else { return }
+            tapHintSeen = true
+            new(start, span.end - span.start)
+        }
     }
 
     private func drawnPreview(_ drawing: Drawing, width: CGFloat) -> some View {
