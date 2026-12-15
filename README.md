@@ -10,6 +10,6 @@ Every push is checked on GitHub: the app is built for the Simulator and every iO
 
 | Folder | What |
 |---|---|
-| [`docs/`](docs/) | [Product requirements](docs/PRD.md) and [roadmap](docs/ROADMAP.md) |
+| [`docs/`](docs/) | **[What wait. does: every feature, in plain words](docs/OVERVIEW.md)**, [product requirements](docs/PRD.md) and [roadmap](docs/ROADMAP.md) |
 | [`ios/`](ios/) | Native SwiftUI app. Setup, updates and tests: [`ios/README.md`](ios/README.md) |
 | [`backend/`](backend/) | Cloudflare Worker (TypeScript). Setup: [`backend/README.md`](backend/README.md) |
