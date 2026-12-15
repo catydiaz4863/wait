@@ -38,7 +38,7 @@ struct HoldDrag: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
         let local = context.converter.localLocation
-        let global = context.converter.globalLocation
+        let global = context.converter.location(in: .global)
         let coordinator = context.coordinator
         if recognizer.state == .began {
             coordinator.startLocal = local
