@@ -1,0 +1,142 @@
+import XCTest
+@testable import Wait
+
+/// The phone's calendars in wait.: what shows, what's busy, nothing twice. Now = Wed Dec 9 2026, 10:00.
+final class CalendarMirrorTests: XCTestCase {
+    private let calendar = TestClock.calendar
+    private let home = CalendarMirror.Info(id: "home", title: "Home", source: "iCloud", color: 0x4A90D9)
+    private let shifts = CalendarMirror.Info(id: "shifts", title: "Starbucks shifts", source: "iCloud", color: 0xE49B3C)
+    private let holidays = CalendarMirror.Info(id: "hol", title: "US Holidays", source: "Subscribed", color: 0x9B6BC9,
+                                               kind: .holidays)
+    private var on: CalendarMirror.Prefs {
+        var prefs = CalendarMirror.Prefs()
+        prefs.on = true
+        return prefs
+    }
+
+    private func event(_ title: String, _ start: Int, _ end: Int, day: Int = 9, in cal: String = "home") -> CalendarMirror.Event {
+        CalendarMirror.Event(id: "\(title)-\(day)-\(start)", calendarId: cal, title: title,
+                             start: TestClock.date(2026, 12, day, start), end: TestClock.date(2026, 12, day, end))
+    }
+
+    private func items(_ events: [CalendarMirror.Event], prefs: CalendarMirror.Prefs? = nil, mine: [Item] = [],
+                       schedules: [Schedule] = []) -> [Item] {
+        CalendarMirror.items(events, calendars: [home, shifts, holidays], prefs: prefs ?? on,
+                             schedules: schedules, mine: mine, calendar: calendar)
+    }
+
+    func testOffShowsNothing() {
+        XCTAssertTrue(items([event("Team sync", 14, 15)], prefs: CalendarMirror.Prefs()).isEmpty)
+    }
+
+    func testEventsBecomeReadOnlyPlans() {
+        let shown = items([event("Team sync", 14, 15)])
+        XCTAssertEqual(shown.count, 1)
+        let item = shown[0]
+        XCTAssertTrue(CalendarMirror.isEvent(item))
+        XCTAssertEqual(CalendarMirror.calendarId(of: item), "home")
+        XCTAssertEqual(item.kind, .plan)
+        XCTAssertEqual(item.timePrecision, .exact)
+        XCTAssertEqual(item.endAt, TestClock.date(2026, 12, 9, 15))
+        XCTAssertFalse(CalendarMirror.isEvent(Item(title: "Mine")))
+    }
+
+    func testHolidaysStartOffAndCalendarsCanBeTurnedOff() {
+        let party = event("Christmas", 0, 0, day: 25, in: "hol")
+        XCTAssertTrue(items([party]).isEmpty)
+        var prefs = on
+        prefs.turnedOn = ["hol"]
+        prefs.off = ["home"]
+        let shown = items([party, event("Team sync", 14, 15)], prefs: prefs)
+        XCTAssertEqual(shown.map(\.title), ["Christmas"])
+    }
+
+    func testSameThingInBothPlacesShowsOnce() {
+        var dentist = Item(title: "Dentist")
+        dentist.kind = .plan
+        dentist.timePrecision = .exact
+        dentist.startAt = TestClock.date(2026, 12, 9, 15, 5)
+        let shown = items([event("dentist", 15, 16), event("Team sync", 14, 15)], mine: [dentist])
+        XCTAssertEqual(shown.map(\.title), ["Team sync"])
+        XCTAssertTrue(CalendarMirror.sameName("Dentist appointment", "dentist"))
+        XCTAssertFalse(CalendarMirror.sameName("Gym", "Gymnastics meet"))
+    }
+
+    func testAllDayOnTopAndNeverBusy() {
+        var vacation = event("Vacation", 0, 0, day: 10)
+        vacation.isAllDay = true
+        vacation.end = TestClock.day(13)  // Thu–Sat
+        var free = event("Mom in town", 12, 13)
+        free.isFree = true
+        var declined = event("Boring meeting", 9, 10)
+        declined.declined = true
+        let all = [vacation, free, declined, event("Team sync", 14, 15)]
+        let shown = items(all)
+        XCTAssertEqual(Set(shown.map(\.title)), ["Vacation", "Mom in town", "Team sync"])
+        let trip = shown.first { $0.title == "Vacation" }
+        XCTAssertEqual(trip?.timePrecision, .range)
+        XCTAssertEqual(trip?.endAt, TestClock.day(12))
+        let busy = CalendarMirror.busyItems(all, calendars: [home], prefs: on, schedules: [], mine: [], calendar: calendar)
+        XCTAssertEqual(busy.map(\.title), ["Team sync"])
+        var notBusy = on
+        notBusy.countsBusy = false
+        XCTAssertTrue(CalendarMirror.busyItems(all, calendars: [home], prefs: notBusy, schedules: [], mine: [],
+                                               calendar: calendar).isEmpty)
+    }
+
+    func testOneDayAllDayIsADay() {
+        var birthday = event("Mom's birthday", 0, 0, day: 11)
+        birthday.isAllDay = true
+        birthday.end = TestClock.day(12)
+        XCTAssertEqual(items([birthday]).first?.timePrecision, .day)
+    }
+
+    func testUsedAsAScheduleMakesItWorkAndHidesTypedHours() {
+        let starbucks = Schedule(name: "Starbucks", area: .work)
+        let hospital = Schedule(name: "Hospital", area: .work)
+        var prefs = on
+        prefs.usedAs = ["shifts": starbucks.id]
+        let shown = items([event("Shift", 13, 19, in: "shifts")], prefs: prefs, schedules: [starbucks, hospital])
+        XCTAssertEqual(shown.first?.area, .work)
+        XCTAssertEqual(CalendarMirror.typed([starbucks, hospital], prefs: prefs).map(\.name), ["Hospital"])
+        XCTAssertEqual(CalendarMirror.typed([starbucks, hospital], prefs: CalendarMirror.Prefs()).count, 2)
+    }
+
+    func testGuessesWorkAndSchool() {
+        XCTAssertEqual(CalendarMirror.guess("Starbucks shifts"), .work)
+        XCTAssertEqual(CalendarMirror.guess("Work"), .work)
+        XCTAssertEqual(CalendarMirror.guess("Classes"), .school)
+        XCTAssertEqual(CalendarMirror.guess("BIO 101 lectures"), .school)
+        XCTAssertNil(CalendarMirror.guess("Home"))
+        XCTAssertNil(CalendarMirror.guess("Workout"))
+    }
+
+    func testAsksOnceAboutWorkLookingCalendars() {
+        XCTAssertEqual(CalendarMirror.toAsk([home, shifts], prefs: on)?.0.id, "shifts")
+        var asked = on
+        asked.asked = ["shifts"]
+        XCTAssertNil(CalendarMirror.toAsk([home, shifts], prefs: asked))
+        var linked = on
+        linked.usedAs = ["shifts": "s1"]
+        XCTAssertNil(CalendarMirror.toAsk([home, shifts], prefs: linked))
+        XCTAssertNil(CalendarMirror.toAsk([home, shifts], prefs: CalendarMirror.Prefs()))
+    }
+
+    func testRemindsOnlyWhenTheCalendarDoesnt() {
+        var withAlert = event("Dentist", 15, 16)
+        withAlert.hasAlarm = true
+        XCTAssertFalse(CalendarMirror.wantsReminder(withAlert, prefs: on))
+        XCTAssertTrue(CalendarMirror.wantsReminder(event("Team sync", 14, 15), prefs: on))
+        var off = on
+        off.remindsToo = false
+        XCTAssertFalse(CalendarMirror.wantsReminder(event("Team sync", 14, 15), prefs: off))
+    }
+
+    func testMakeItAWaitPlanHidesTheCalendarCopy() {
+        let sync = items([event("Team sync", 14, 15)])[0]
+        let plan = CalendarMirror.asPlan(sync)
+        XCTAssertFalse(CalendarMirror.isEvent(plan))
+        XCTAssertEqual(plan.startAt, sync.startAt)
+        XCTAssertTrue(items([event("Team sync", 14, 15)], mine: [plan]).isEmpty)
+    }
+}

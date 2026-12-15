@@ -47,9 +47,10 @@ extension ItemStore {
     /// as stand-in plans: what picking a free time goes around. The stand-ins are never saved.
     func itemsWithWork(now: Date = Date(), calendar: Calendar = .current) -> [Item] {
         let shownHabits = habits.contains { $0.onCalendar == true && $0.hasUsualTime }
-        guard !schedules.isEmpty || shownHabits,
+        let phone = phoneBusy  // calendar events (only timed ones not marked free)
+        guard !schedules.isEmpty || shownHabits || !phone.isEmpty,
               let end = calendar.date(byAdding: .day, value: Self.workDaysAhead, to: now) else { return items }
-        return items + Schedules.busyItems(schedules, from: now, to: end, calendar: calendar)
+        return items + phone + Schedules.busyItems(typedSchedules, from: now, to: end, calendar: calendar)
             + Habits.busyItems(habits, from: now, to: end, calendar: calendar)
     }
 }

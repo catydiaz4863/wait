@@ -44,12 +44,15 @@ struct HomeView: View {
     @State private var showsStyle = false
     @AppStorage("hoursCardSeen") private var hoursCardSeen = false
     @State private var addsHours: Schedule?
+    /// A calendar event from the phone (Up next): its read-only sheet.
+    @State private var phoneEvent: Item?
 
     /// The area Home shows ("" = all). Always all while areas are off.
     private var shownArea: String { areasOn ? areaFilter : "" }
 
     var body: some View {
-        let agenda = Agenda.build(from: AreaFilter.apply(store.items, shownArea), now: now)
+        // My items plus events from the phone's calendar (read only, never saved).
+        let agenda = Agenda.build(from: AreaFilter.apply(store.items + store.phoneEvents, shownArea), now: now)
         let plans = agenda.upcomingAll
         let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
         let needingTimes = store.needingTimes.count
@@ -69,7 +72,10 @@ struct HomeView: View {
                     debriefSection
                 }
 
-                topCard(next: Today.next(store.items, now: now), planning: planning)
+                topCard(next: Today.next(store.items + store.phoneEvents, now: now), planning: planning)
+
+                // A calendar that sounds like work or school: asked once.
+                CalendarAskCard()
 
                 // Light day: a few ideas for the free time. Busy day: only "Too much?" in Today.
                 if shownArea.isEmpty || shownArea == Item.Area.personal.rawValue {
@@ -138,6 +144,10 @@ struct HomeView: View {
         .onChange(of: now) { refreshInsight() }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
+                .environment(store)
+        }
+        .sheet(item: $phoneEvent) { event in
+            CalendarEventSheet(item: event)
                 .environment(store)
         }
         .sheet(isPresented: $showsSomeday) {
@@ -594,7 +604,9 @@ struct HomeView: View {
     private func upNext(_ item: Item, then: Item?) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                Button { editorTarget = .edit(item) } label: {
+                Button {
+                    if CalendarMirror.isEvent(item) { phoneEvent = item } else { editorTarget = .edit(item) }
+                } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("UP NEXT · " + Today.countdown(to: item.startAt ?? now, now: now).uppercased())
                             .font(.caption.weight(.bold))
@@ -737,7 +749,8 @@ struct HomeView: View {
                 case .item(let item, let past):
                     ScheduleRowView(
                         item: item, now: now, links: past ? [] : links(for: item), isPast: past,
-                        onDone: past && Self.stillOpen(item) ? { ItemRowActions.toggleDone(item, store: store) } : nil)
+                        onDone: past && Self.stillOpen(item) && !CalendarMirror.isEvent(item)
+                            ? { ItemRowActions.toggleDone(item, store: store) } : nil)
                         .itemRowActions(item, store: store) { editorTarget = .edit(item) }
                 }
             }

@@ -8,6 +8,7 @@ struct SetupView: View {
     @State private var answers: SetupAnswers
     @State private var step = 0
     @State private var addsHours: Schedule?
+    @State private var wantsCalendar = true
     @State private var wantsIdeas = UserDefaults.standard.object(forKey: Ideas.enabledKey) as? Bool ?? true
     /// Opened from Profile: starts from your answers and can be closed.
     private let isChanging: Bool
@@ -19,13 +20,13 @@ struct SetupView: View {
         _answers = State(initialValue: answers)
     }
 
-    private enum Step { case planning, plate, hours, starters, day, ideas }
+    private enum Step { case planning, plate, hours, starters, day, calendar, ideas }
 
     /// The hours question only when school or work is on the plate (and none are set yet).
     private var steps: [Step] {
         let hasHours = !answers.plate.isDisjoint(with: [.school, .work]) && (store.schedules.isEmpty || isAddingHours)
-        return hasHours ? [.planning, .plate, .hours, .starters, .day, .ideas]
-                        : [.planning, .plate, .starters, .day, .ideas]
+        return hasHours ? [.planning, .plate, .hours, .starters, .day, .calendar, .ideas]
+                        : [.planning, .plate, .starters, .day, .calendar, .ideas]
     }
     @State private var isAddingHours = false
 
@@ -76,7 +77,13 @@ struct SetupView: View {
             .animation(.easeInOut(duration: 0.2), value: step)
 
             Button {
-                if step < count - 1 { step += 1 } else { finish() }
+                if steps[min(step, count - 1)] == .calendar {
+                    connectCalendar()
+                } else if step < count - 1 {
+                    step += 1
+                } else {
+                    finish()
+                }
             } label: {
                 Text(step < count - 1 ? "Continue" : "Done")
                     .font(.body.weight(.semibold))
@@ -153,6 +160,27 @@ struct SetupView: View {
                     answers.day = option
                 }
             }
+        case .calendar:
+            title("Bring in your calendar? 📅",
+                  "Apple Calendar, plus Google or Outlook if they're on this iPhone. Your events show up in wait. so it plans around them.")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("👀 **Read only.** wait. never changes or deletes your events.")
+                Text("📱 **Stays on this phone.** Not copied to wait.'s servers.")
+                Text("🧩 **Plans around them.** Ideas and free times see them.")
+                Text("🔔 **No double alerts.** wait. only reminds you when your calendar doesn't.")
+            }
+            .font(.subheadline)
+            .foregroundStyle(Theme.text)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Choice(label: "📅 Yes, connect my calendar", detail: "Your iPhone asks next. Pick calendars any time in Settings.",
+                   isOn: wantsCalendar) {
+                wantsCalendar = true
+            }
+            Choice(label: "Not now", detail: "Any time in Settings → Calendars.", isOn: !wantsCalendar) {
+                wantsCalendar = false
+            }
         case .ideas:
             title("Want ideas on light days? ✨",
                   "On an empty or wide-open day, pick a mood and get a few ideas from your own lists and to-dos.")
@@ -185,6 +213,23 @@ struct SetupView: View {
             answers[keyPath: path].remove(option)
         } else {
             answers[keyPath: path].insert(option)
+        }
+    }
+
+    /// Yes: the iPhone asks (only the first time), then on to the next question either way.
+    private func connectCalendar() {
+        guard wantsCalendar else {
+            step += 1
+            return
+        }
+        Task {
+            let phone = CalendarService.shared
+            if phone.hasAccess {
+                phone.prefs.on = true
+            } else {
+                await phone.connect()
+            }
+            step += 1
         }
     }
 

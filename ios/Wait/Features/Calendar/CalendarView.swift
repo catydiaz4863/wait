@@ -28,6 +28,8 @@ struct CalendarView: View {
     /// a day of the week in Week.
     @State private var selected: Date
     @State private var editorTarget: ItemEditorView.Target?
+    /// A calendar event from the phone: its own read-only sheet.
+    @State private var phoneEvent: Item?
     /// "Got a work schedule? 📸": once, with no hours set up yet.
     @AppStorage("calendarScheduleTipSeen") private var scheduleTipSeen = false
 
@@ -37,6 +39,15 @@ struct CalendarView: View {
         self.now = now
         _grid = State(initialValue: MonthGrid(containing: now))
         _selected = State(initialValue: Calendar.current.startOfDay(for: now))
+    }
+
+    /// Mine opens the editor; a calendar event from the phone opens its read-only sheet.
+    private func open(_ item: Item) {
+        if CalendarMirror.isEvent(item) {
+            phoneEvent = item
+        } else {
+            editorTarget = .edit(store.seriesItem(for: item))
+        }
     }
 
     private var mode: Mode { Mode(rawValue: modeRaw) ?? Self.defaultMode(SetupAnswers.current().planning) }
@@ -68,12 +79,12 @@ struct CalendarView: View {
                     if mode == .month {
                         MonthModeView(
                             now: now, grid: $grid, selected: $selected,
-                            open: { editorTarget = .edit(store.seriesItem(for: $0)) }, new: { editorTarget = .newOn($0) })
+                            open: open, new: { editorTarget = .newOn($0) })
                             .transition(.opacity)
                     } else {
                         DayColumnsView(
                             count: mode == .week ? 7 : 3, firstDay: $selected, now: now,
-                            open: { editorTarget = .edit(store.seriesItem(for: $0)) },
+                            open: open,
                             new: { editorTarget = .newAt($0, minutes: $1) })
                             .transition(.opacity)
                     }
@@ -82,6 +93,10 @@ struct CalendarView: View {
             .background(Theme.background)
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
+        }
+        .sheet(item: $phoneEvent) { event in
+            CalendarEventSheet(item: event)
+                .environment(store)
         }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
@@ -415,6 +430,8 @@ private final class DayCache {
     private var items: [Item] = []
     private var dayStart = -1
     private var loaded = false
+    /// The phone's calendar, read again (CalendarService.version).
+    private var phoneVersion = -1
     private(set) var source: [Item] = []
     private var days: [Date: CalendarLayout.Day] = [:]
     /// How I plan, read once per update (work bands depend on it).
@@ -422,9 +439,11 @@ private final class DayCache {
 
     func refresh(_ store: ItemStore, dayStart: Int) {
         let items = store.items
-        guard !loaded || items != self.items || dayStart != self.dayStart else { return }
+        let version = CalendarService.shared.version
+        guard !loaded || items != self.items || dayStart != self.dayStart || version != phoneVersion else { return }
         loaded = true
         self.items = items
+        phoneVersion = version
         self.dayStart = dayStart
         source = store.calendarItems()
         days = [:]
@@ -1050,6 +1069,7 @@ private struct DayColumnsView: View {
     /// Only real times stretch; a copy of a later repeat doesn't.
     private func canStretch(_ block: CalendarLayout.Block) -> Bool {
         block.item.timePrecision == .exact && !Repeats.isProjection(block.item) && block.item.repeatRule == nil
+            && !CalendarMirror.isEvent(block.item)
     }
 
     private func stretchDot(_ block: CalendarLayout.Block, day: Date, edge: CalendarDrag.Edge) -> some View {
@@ -1089,6 +1109,13 @@ private struct DayColumnsView: View {
             }
             .onChanged { value in
                 guard case .second(true, let dragValue) = value else { return }
+                if CalendarMirror.isEvent(block.item) {
+                    if undo == nil {
+                        withAnimation { undo = UndoMove(message: "Calendar events move in your Calendar app",
+                                                        restore: [], remove: []) }
+                    }
+                    return
+                }
                 if Repeats.isProjection(block.item) {
                     if undo == nil {
                         withAnimation { undo = UndoMove(message: "Move the next one, or open it to change them all",
@@ -1105,7 +1132,8 @@ private struct DayColumnsView: View {
             }
             .onEnded { value in
                 drag = nil
-                guard case .second(true, let dragValue?) = value, !Repeats.isProjection(block.item) else { return }
+                guard case .second(true, let dragValue?) = value, !Repeats.isProjection(block.item),
+                      !CalendarMirror.isEvent(block.item) else { return }
                 let minutes = CalendarDrag.snapped(Double(dragValue.translation.height / hourHeight * 60))
                 let days = CalendarDrag.days(Double(dragValue.translation.width), columnWidth: Double(width))
                 guard minutes != 0 || days != 0 else { return }  // held, not moved: it stays picked, with its dots
@@ -1262,10 +1290,10 @@ private struct DayColumnsView: View {
     @ViewBuilder
     private func workBands(_ day: Date, width: CGFloat) -> some View {
         let planning = cache.planning
-        if planning != .messy, !store.schedules.isEmpty,
+        if planning != .messy, !store.typedSchedules.isEmpty,
            let next = calendar.date(byAdding: .day, value: 1, to: day) {
             let strong = planning == .byTheHour
-            ForEach(Array(Schedules.blocks(store.schedules, from: day, to: next, calendar: calendar).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(Schedules.blocks(store.typedSchedules, from: day, to: next, calendar: calendar).enumerated()), id: \.offset) { _, block in
                 let start = max(block.start, day), end = min(block.end, next)
                 let top = CGFloat(start.timeIntervalSince(day) / 3600) * hourHeight
                 let height = CGFloat(end.timeIntervalSince(start) / 3600) * hourHeight
@@ -1358,14 +1386,19 @@ private struct BlockView: View {
         return area
     }
 
+    /// From the phone's calendar: its own color as a stripe, on a plain block.
+    private var phoneColor: Color? {
+        CalendarService.shared.color(of: item).map { Color(hex: $0) }
+    }
+
     private var fill: Color {
-        if isSoft { return Theme.surface }
+        if isSoft || phoneColor != nil { return Theme.surface }
         if area != nil { return isPlan ? Theme.complementary : Theme.complementarySoft }
         return isPlan ? Theme.primary : Theme.primarySoft
     }
 
     private var ink: Color {
-        if isSoft { return Theme.text }
+        if isSoft || phoneColor != nil { return Theme.text }
         if area != nil { return Theme.onComplementary }
         return isPlan ? Theme.onPrimary : Theme.text
     }
@@ -1429,7 +1462,9 @@ private struct BlockView: View {
 
     @ViewBuilder
     private var stripe: some View {
-        if !isPlan && !isSoft {
+        if let phoneColor {
+            RoundedRectangle(cornerRadius: 2).fill(phoneColor).frame(width: 4)
+        } else if !isPlan && !isSoft {
             RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3)
         }
     }
