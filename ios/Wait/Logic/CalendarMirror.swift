@@ -105,13 +105,36 @@ enum CalendarMirror {
 
     /// The same thing in both places: "Dentist" at 3 in my calendar and "Dentist" at 3 in
     /// wait. Same name (or one inside the other), starting within 10 minutes, or on the
-    /// same day for all-day ones. wait.'s copy wins.
+    /// same day for all-day ones. At the same time, a shared real word is enough too:
+    /// "ADHD follow up with Dr. Cynthia" and "Circle Medical appointment with Dr. Cynthia".
+    /// wait.'s copy wins.
     static func isSame(_ event: Event, as item: Item, calendar: Calendar) -> Bool {
-        guard let start = item.startAt, sameName(event.title, item.title) else { return false }
+        guard let start = item.startAt else { return false }
         if event.isAllDay || item.timePrecision != .exact {
-            return calendar.isDate(start, inSameDayAs: event.start)
+            return sameName(event.title, item.title) && calendar.isDate(start, inSameDayAs: event.start)
         }
-        return abs(start.timeIntervalSince(event.start)) <= 10 * 60
+        guard abs(start.timeIntervalSince(event.start)) <= 10 * 60 else { return false }
+        return sameName(event.title, item.title) || sharesWord(event.title, item.title)
+    }
+
+    /// Words that say what kind of plan it is, not which one, so they don't count as shared.
+    static let commonWords: Set<String> = [
+        "with", "and", "the", "for", "from", "about", "into", "at", "to", "of", "my", "our", "your",
+        "appointment", "appt", "meeting", "meet", "call", "follow", "followup", "check", "checkup",
+        "visit", "session", "class", "lecture", "work", "shift", "lunch", "dinner", "breakfast",
+        "brunch", "coffee", "drinks", "party", "date", "time", "zoom", "video", "phone", "chat",
+        "sync", "review", "event", "plan", "today", "tomorrow", "weekly", "daily", "monthly",
+        "doctor", "office", "hangout", "hang", "talk", "practice", "game", "show", "trip",
+    ]
+
+    static func words(_ text: String) -> Set<String> {
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        let parts = folded.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        return Set(parts.filter { $0.count >= 4 && !commonWords.contains($0) })
+    }
+
+    static func sharesWord(_ a: String, _ b: String) -> Bool {
+        !words(a).isDisjoint(with: words(b))
     }
 
     static func sameName(_ a: String, _ b: String) -> Bool {

@@ -934,7 +934,7 @@ private struct DayColumnsView: View {
                         new(moment, nil)
                     }
                 }
-                .gesture(drawGesture(on: day.date))
+                .simultaneousGesture(drawGesture(on: day.date))
 
             if let drawing, calendar.isDate(drawing.day, inSameDayAs: day.date) {
                 drawnPreview(drawing, width: width)
@@ -1063,7 +1063,8 @@ private struct DayColumnsView: View {
                 selectedId = nil
                 open(block.item)
             }
-            .gesture(moveGesture(block, day: day, width: width))
+            // Alongside the scroll views, so a quick swipe still scrolls; holding still turns scrolling off.
+            .simultaneousGesture(moveGesture(block, day: day, width: width))
     }
 
     /// Only real times stretch; a copy of a later repeat doesn't.
