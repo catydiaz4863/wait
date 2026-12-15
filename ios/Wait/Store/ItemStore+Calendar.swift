@@ -19,11 +19,11 @@ extension ItemStore {
                                         schedules: schedules, mine: items, calendar: .current)
     }
 
-    /// Calendar events wait. reminds me about: I asked for that, and they have no alert of their own.
-    var phoneReminderIds: Set<String> {
-        guard !isTesting else { return [] }
-        let wanted = phone.events.filter { CalendarMirror.wantsReminder($0, prefs: phone.prefs) }
-        return Set(wanted.map { CalendarMirror.prefix + $0.calendarId + "|" + $0.id })
+    /// Calendar events wait. lets me know about (calendars I set to "wait." in Settings),
+    /// with their own alert times: stand-in id → minutes before (empty: my usual).
+    var phoneAlerts: [String: [Int]] {
+        guard !isTesting else { return [:] }
+        return CalendarMirror.alerts(phone.events, prefs: phone.prefs)
     }
 
     /// What the chat may see: titles and times only (no place, no notes), for the next

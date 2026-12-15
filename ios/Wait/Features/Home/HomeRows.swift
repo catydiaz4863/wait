@@ -47,7 +47,7 @@ struct ScheduleRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             // From the phone's calendar: which one.
             if let info = CalendarService.shared.info(of: item) {
-                Text("📅 " + info.title)
+                Text("📅 " + CalendarMirror.tag(info))
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)

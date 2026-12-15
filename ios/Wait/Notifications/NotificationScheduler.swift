@@ -21,7 +21,7 @@ final class NotificationScheduler {
             items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories,
             wakeUps: WakeUpCenter.itemIds(), schedules: store.typedSchedules,
             answered: KeepRemindingAnswers.answered(),
-            phone: store.phoneEvents, phoneReminders: store.phoneReminderIds)
+            phone: store.phoneEvents, phoneReminders: store.phoneAlerts)
         // Plus nudges friends set for me, within iOS's limit on pending notifications.
         let nudges = ShareNudges.planned(shares: store.shares, items: items, now: now)
         let plan = nudges.isEmpty ? planned

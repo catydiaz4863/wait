@@ -1441,6 +1441,13 @@ private struct BlockView: View {
                     .opacity(0.85)
                     .lineLimit(1)
             }
+            // From the phone's calendar: where it's from, so it's clear why it can't be changed here.
+            if height >= 52, !compact, let info = CalendarService.shared.info(of: item) {
+                Text("📅 " + CalendarMirror.tag(info))
+                    .font(.system(size: 9, weight: .medium))
+                    .opacity(0.7)
+                    .lineLimit(1)
+            }
             if height >= 84, !compact, let people = item.people, !people.isEmpty {
                 Text("With " + people.joined(separator: ", "))
                     .font(.system(size: 10))
@@ -1452,6 +1459,7 @@ private struct BlockView: View {
 
     private var label: String {
         var text = item.title
+        if let info = CalendarService.shared.info(of: item) { text += ", from " + CalendarMirror.tag(info) }
         if let area { text += ", " + area.title }
         if isDone { text += ", done" }
         return text
