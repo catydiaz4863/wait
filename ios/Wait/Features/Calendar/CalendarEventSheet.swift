@@ -7,6 +7,7 @@ struct CalendarEventSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     let item: Item
+    @State private var confirming = false
 
     private var phone: CalendarService { CalendarService.shared }
     private var info: CalendarMirror.Info? { phone.info(of: item) }
@@ -72,9 +73,7 @@ struct CalendarEventSheet: View {
 
                 Section {
                     Button {
-                        store.add(CalendarMirror.asPlan(item))
-                        Haptics.success()
-                        dismiss()
+                        confirming = true
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Label("Make it a wait. plan", systemImage: "sparkles")
@@ -98,6 +97,15 @@ struct CalendarEventSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .sheet(isPresented: $confirming) {
+            MakePlanSheet(item: item, event: event) { everyTime in
+                CalendarService.shared.makePlan(from: item, everyTime: everyTime, store: store)
+                Haptics.success()
+                confirming = false
+                dismiss()
+            }
+            .presentationDetents([.height(event?.repeats == true ? 470 : 420)])
+        }
     }
 
     /// "🔔 30 min before · wait. lets you know", "🔔 Your Calendar app lets you know"
@@ -134,5 +142,96 @@ struct CalendarEventSheet: View {
         var time = start.formatted(date: .omitted, time: .shortened)
         if let end = item.endAt { time += " – " + end.formatted(date: .omitted, time: .shortened) }
         return day + " · " + time
+    }
+}
+
+/// "Make “Dentist” a wait. plan?": says plainly it's a copy, what happens to alerts, and
+/// that invitees stay in the Calendar app. Repeating: just this one, or every time.
+private struct MakePlanSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: Item
+    let event: CalendarMirror.Event?
+    let make: (_ everyTime: Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Text("✨")
+                    .font(.title2)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Make “\(item.title)” a wait. plan?")
+                        .font(.headline)
+                        .lineLimit(2)
+                    if let start = item.startAt {
+                        Text(start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                point("📋", "**It's a copy.** Changes in wait. won't change your Calendar app.")
+                point("🔔", alertText)
+                point("👥", "Invitees stay in your Calendar app.")
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.primarySoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+
+            if let event, event.repeats {
+                if let rule = event.repeatRule {
+                    button("Every time · " + Repeats.describe(rule, start: item.startAt, calendar: .current)) { make(true) }
+                    secondary("Just this one") { make(false) }
+                } else {
+                    button("Make it a wait. plan") { make(false) }
+                    Text("It repeats in a way wait. can't copy, so this makes just this one.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            } else {
+                button("Make it a wait. plan") { make(false) }
+            }
+            secondary("Cancel") { dismiss() }
+        }
+        .padding(20)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.background)
+    }
+
+    /// "Reminds you 30 min before, like your calendar." / "Reminds you like your other plans."
+    private var alertText: String {
+        let times = (event?.alertMinutes ?? []).filter { $0 >= 0 }.sorted(by: >)
+        guard let first = times.first, event?.isAllDay == false else { return "Reminds you like your other plans." }
+        let lead = first == 0 ? "when it starts" : first % 60 == 0 ? "\(first / 60) hr before" : "\(first) min before"
+        return "Reminds you **\(lead)**, like your calendar."
+    }
+
+    private func point(_ emoji: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(emoji)
+            Text(.init(text)).font(.subheadline)
+        }
+    }
+
+    private func button(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .foregroundStyle(Theme.onPrimary)
+                .background(Theme.primary, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.primary)
+            .frame(maxWidth: .infinity)
+            .buttonStyle(.plain)
     }
 }

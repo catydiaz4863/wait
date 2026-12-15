@@ -74,6 +74,9 @@ struct HomeView: View {
 
                 topCard(next: Today.next(store.items + store.phoneEvents, now: now), planning: planning)
 
+                // My calendar: access off, a lost work calendar, or a plan whose event changed.
+                CalendarChangeCard()
+
                 // A calendar that sounds like work or school: asked once.
                 CalendarAskCard()
 
