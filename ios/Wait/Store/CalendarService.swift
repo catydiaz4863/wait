@@ -161,7 +161,7 @@ final class CalendarService {
             location: event.location.flatMap { $0.isEmpty ? nil : $0 },
             hasAlarm: event.hasAlarms,
             isFree: event.availability == .free,
-            declined: me?.participationStatus == .declined)
+            declined: me?.participantStatus == .declined)
     }
 
     private static func hex(_ color: CGColor?) -> UInt32 {
