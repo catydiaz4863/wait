@@ -119,7 +119,10 @@ enum FreeTime {
             let base = DateFormatter.dateFormat(fromTemplate: minute == 0 ? "j" : "jmm", options: 0, locale: locale) ?? "h a"
             formatter.dateFormat = period ? base
                 : base.replacingOccurrences(of: "a", with: "").trimmingCharacters(in: .whitespaces)
+            // iOS puts a narrow no-break space before "PM": a plain one reads the same.
             return formatter.string(from: date)
+                .replacingOccurrences(of: "\u{202F}", with: " ")
+                .replacingOccurrences(of: "\u{00A0}", with: " ")
         }
         let samePeriod = (calendar.component(.hour, from: block.start) < 12) == (calendar.component(.hour, from: block.end) < 12)
         return time(block.start, period: !samePeriod) + " – " + time(block.end, period: true)
