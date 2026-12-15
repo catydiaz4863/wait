@@ -391,11 +391,18 @@ enum Ideas {
     static let countsKey = "ideasMoodCounts"
     static let hiddenKey = "ideasHiddenDay"
     static let enabledKey = "ideasOn"
+    /// Moods I turned off in Settings (comma-separated raw values).
+    static let offMoodsKey = "ideasOffMoods"
+    /// Said "Not now" in setup: one nudge on a light day later.
+    static let notNowKey = "ideasNotNow"
+    static let nudgedKey = "ideasNudged"
+    /// Test mode: show the card even when the day isn't light.
+    static let alwaysKey = "ideasAlways"
 
     /// Moods in the order I usually pick them (ties keep Social, Chores, Me time, Get ahead).
-    /// Get ahead only when School or Work is on my plate.
-    static func order(_ counts: [String: Int], getAhead: Bool = false) -> [Mood] {
-        Mood.allCases.filter { getAhead || $0 != .getAhead }.enumerated()
+    /// Get ahead only when School or Work is on my plate; never the ones I turned off.
+    static func order(_ counts: [String: Int], getAhead: Bool = false, off: Set<Mood> = []) -> [Mood] {
+        Mood.allCases.filter { (getAhead || $0 != .getAhead) && !off.contains($0) }.enumerated()
             .sorted { a, b in
                 let ca = counts[a.element.rawValue] ?? 0, cb = counts[b.element.rawValue] ?? 0
                 return ca != cb ? ca > cb : a.offset < b.offset
@@ -411,5 +418,30 @@ enum Ideas {
         var all = counts(defaults)
         all[mood.rawValue, default: 0] += 1
         defaults.set(all, forKey: countsKey)
+    }
+
+    /// The mood I pick most, once I've picked one at least 3 times. "You usually pick 🥂 Social".
+    static func usual(_ counts: [String: Int]) -> Mood? {
+        guard let top = order(counts, getAhead: true).first, (counts[top.rawValue] ?? 0) >= 3 else { return nil }
+        return top
+    }
+
+    static func offMoods(_ raw: String) -> Set<Mood> {
+        Set(raw.split(separator: ",").compactMap { Mood(rawValue: String($0)) })
+    }
+
+    static func raw(_ moods: Set<Mood>) -> String {
+        Mood.allCases.filter(moods.contains).map(\.rawValue).joined(separator: ",")
+    }
+
+    /// The one-time "Want ideas for days like this?": only after "Not now" in setup, once.
+    static func nudges(ideasOn: Bool, saidNotNow: Bool, nudged: Bool) -> Bool {
+        !ideasOn && saidNotNow && !nudged
+    }
+
+    /// When nothing's light but test mode asks to see the card: the next 3 hours.
+    static func testStretch(now: Date, calendar: Calendar) -> Stretch {
+        let start = Slotting.roundedUp(now, calendar: calendar)
+        return Stretch(start: start, end: start.addingTimeInterval(TimeInterval(lightMinutes * 60)))
     }
 }

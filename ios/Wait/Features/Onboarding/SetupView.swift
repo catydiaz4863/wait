@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Four one-tap questions after signing in, so wait. fits how you are. Also opened from
+/// A few one-tap questions after signing in, so wait. fits how you are. Also opened from
 /// Profile → About you to change the answers.
 struct SetupView: View {
     @Environment(ItemStore.self) private var store
@@ -8,6 +8,7 @@ struct SetupView: View {
     @State private var answers: SetupAnswers
     @State private var step = 0
     @State private var addsHours: Schedule?
+    @State private var wantsIdeas = UserDefaults.standard.object(forKey: Ideas.enabledKey) as? Bool ?? true
     /// Opened from Profile: starts from your answers and can be closed.
     private let isChanging: Bool
 
@@ -18,12 +19,13 @@ struct SetupView: View {
         _answers = State(initialValue: answers)
     }
 
-    private enum Step { case planning, plate, hours, starters, day }
+    private enum Step { case planning, plate, hours, starters, day, ideas }
 
     /// The hours question only when school or work is on the plate (and none are set yet).
     private var steps: [Step] {
         let hasHours = !answers.plate.isDisjoint(with: [.school, .work]) && (store.schedules.isEmpty || isAddingHours)
-        return hasHours ? [.planning, .plate, .hours, .starters, .day] : [.planning, .plate, .starters, .day]
+        return hasHours ? [.planning, .plate, .hours, .starters, .day, .ideas]
+                        : [.planning, .plate, .starters, .day, .ideas]
     }
     @State private var isAddingHours = false
 
@@ -76,7 +78,7 @@ struct SetupView: View {
             Button {
                 if step < count - 1 { step += 1 } else { finish() }
             } label: {
-                Text(step < count - 1 ? "Next" : "Done")
+                Text(step < count - 1 ? "Continue" : "Done")
                     .font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
@@ -151,6 +153,18 @@ struct SetupView: View {
                     answers.day = option
                 }
             }
+        case .ideas:
+            title("Want ideas on light days? ✨",
+                  "On an empty or wide-open day, pick a mood and get a few ideas from your own lists and to-dos.")
+            IdeasPreview()
+            Choice(label: "✨ Yes, give me ideas", detail: "Only on light days. You pick the mood each time.",
+                   isOn: wantsIdeas) {
+                wantsIdeas = true
+            }
+            Choice(label: "Not now", detail: "Off. You can turn it on later in Settings → How you plan.",
+                   isOn: !wantsIdeas) {
+                wantsIdeas = false
+            }
         }
     }
 
@@ -176,6 +190,8 @@ struct SetupView: View {
 
     private func finish() {
         SetupAnswers.apply(answers, store: store)
+        UserDefaults.standard.set(wantsIdeas, forKey: Ideas.enabledKey)
+        UserDefaults.standard.set(!wantsIdeas, forKey: Ideas.notNowKey)
         Haptics.success()
         if isChanging { dismiss() }
     }
@@ -216,5 +232,55 @@ private struct Choice: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// "How it looks on Home": a still picture of the Ideas card for the setup step.
+private struct IdeasPreview: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("HOW IT LOOKS ON HOME")
+                .font(.caption.weight(.bold))
+                .tracking(0.6)
+                .foregroundStyle(Theme.secondaryText)
+            HStack(alignment: .firstTextBaseline) {
+                Text("💡 Free afternoon")
+                    .font(.headline)
+                Text("1 – 6 PM")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            HStack(spacing: 8) {
+                ForEach([Ideas.Mood.social, .chores, .meTime]) { mood in
+                    Text(mood.label)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(mood == .chores ? Theme.primary : Theme.primarySoft, in: Capsule())
+                        .foregroundStyle(mood == .chores ? Theme.onPrimary : Theme.primary)
+                }
+            }
+            HStack(spacing: 10) {
+                Text("🛒").font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Go grocery shopping")
+                        .font(.subheadline.weight(.semibold))
+                    Text("3:00 PM · Groceries · eggs, milk +10")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer()
+                Image(systemName: "plus.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(Theme.primary)
+            }
+        }
+        .foregroundStyle(Theme.text)
+        .padding(16)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Example: Free afternoon, 1 to 6 PM. Pick Social, Chores or Me time. Chores suggests going grocery shopping at 3.")
     }
 }

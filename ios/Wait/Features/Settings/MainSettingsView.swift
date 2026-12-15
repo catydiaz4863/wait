@@ -13,7 +13,6 @@ struct SettingsView: View {
     @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
     @State private var showsTutorial = false
-    @State private var showsSetup = false
     @State private var account = Account.shared
     @State private var confirmsSignOut = false
     @State private var confirmsDelete = false
@@ -30,8 +29,8 @@ struct SettingsView: View {
                     } label: {
                         Label("What wait. knows", systemImage: "brain")
                     }
-                    Button {
-                        showsSetup = true
+                    NavigationLink {
+                        HowYouPlanView()
                     } label: {
                         LabeledContent {
                             Text(SetupAnswers.current().planning.shortLabel)
@@ -195,7 +194,6 @@ struct SettingsView: View {
             .background(Theme.background)
             .navigationTitle("Settings")
             .fullScreenCover(isPresented: $showsTutorial) { OnboardingView() }
-            .fullScreenCover(isPresented: $showsSetup) { SetupView(changing: true).environment(store) }
             .confirmationDialog("Sign out?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) {
                     leave { await account.signOut() }

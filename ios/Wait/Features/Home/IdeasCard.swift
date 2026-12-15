@@ -8,6 +8,10 @@ struct IdeasCard: View {
     let now: Date
     @AppStorage(Ideas.enabledKey) private var ideasOn = true
     @AppStorage(Ideas.hiddenKey) private var hiddenDay = ""
+    @AppStorage(Ideas.offMoodsKey) private var offMoods = ""
+    @AppStorage(Ideas.notNowKey) private var saidNotNow = false
+    @AppStorage(Ideas.nudgedKey) private var nudged = false
+    @AppStorage(Ideas.alwaysKey) private var always = false
     @State private var mood: Ideas.Mood?
     @State private var counts = Ideas.counts()
     @State private var added: Set<String> = []
@@ -18,7 +22,9 @@ struct IdeasCard: View {
     private var todayKey: String { Habits.dayKey(now, calendar: calendar) }
 
     var body: some View {
-        if ideasOn, hiddenDay != todayKey, let stretch = stretch {
+        if !ideasOn, Ideas.nudges(ideasOn: ideasOn, saidNotNow: saidNotNow, nudged: nudged), stretch != nil {
+            nudge
+        } else if ideasOn, hiddenDay != todayKey, let stretch = stretch {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     header(stretch)
@@ -26,11 +32,13 @@ struct IdeasCard: View {
                     if let one {
                         matters(one, in: stretch)
                     }
-                    Text("What are you in the mood for?")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                    pills
-                    if let mood {
+                    if !moods.isEmpty {
+                        Text("What are you in the mood for?")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                        pills
+                    }
+                    if let mood, moods.contains(mood) {
                         ideaRows(Ideas.ideas(for: mood, from: sources(featured: one?.id), in: stretch, busy: extraBusy,
                                              now: now, calendar: calendar))
                     }
@@ -42,6 +50,53 @@ struct IdeasCard: View {
     }
 
     // MARK: - Pieces
+
+    private var moods: [Ideas.Mood] {
+        Ideas.order(counts, getAhead: SetupAnswers.current().areasOn, off: Ideas.offMoods(offMoods))
+    }
+
+    /// Said "Not now" in setup: once, on a light day, ask again.
+    private var nudge: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    Text("👀").font(.title2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Lots of free time today. Want ideas for days like this?")
+                            .font(.body.weight(.semibold))
+                        Text("You picked “Not now” in setup. This shows once.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation { ideasOn = true; nudged = true }
+                        Haptics.success()
+                    } label: {
+                        Text("Turn on")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    Button {
+                        withAnimation { nudged = true }
+                        Haptics.light()
+                    } label: {
+                        Text("No thanks")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(Theme.primarySoft, in: Capsule())
+                            .foregroundStyle(Theme.primary)
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Theme.surface)
+        }
+    }
 
     private func header(_ stretch: Ideas.Stretch) -> some View {
         HStack(alignment: .firstTextBaseline) {
@@ -113,7 +168,7 @@ struct IdeasCard: View {
     /// 🥂 Social · 🧹 Chores · 💆 Me time, the one I usually pick first.
     /// One row of three, or two rows of two with Get ahead.
     private var pills: some View {
-        let moods = Ideas.order(counts, getAhead: SetupAnswers.current().areasOn)
+        let moods = self.moods
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: moods.count > 3 ? 2 : 3),
                          spacing: 8) {
             ForEach(moods) { option in
@@ -194,6 +249,7 @@ struct IdeasCard: View {
 
     private var stretch: Ideas.Stretch? {
         Ideas.lightStretch(store.items, busy: extraBusy, hours: store.dayHours(now: now), now: now, calendar: calendar)
+            ?? (always ? Ideas.testStretch(now: now, calendar: calendar) : nil)
     }
 
     private func sources(featured: String?) -> Ideas.Sources {
