@@ -131,4 +131,26 @@ describe("reporting someone", () => {
     expect((await call("jenny", "DELETE", "/v1/account")).status).toBe(200);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM report").first("n")).toBe(0);
   });
+
+  it("tells the owner without names, and only the owner can see and handle reports", async () => {
+    await account("zed", "Zed");
+    await env.DB.prepare("UPDATE account SET picture = 'abc', picture_rev = 1 WHERE id = 'zed'").run();
+    const sent: { to: string[]; title: string; body: string }[] = [];
+    const { report } = await import("../src/block");
+    const request = new Request("https://wait.test", { method: "POST", body: JSON.stringify({ id: "zed", reason: "inappropriate" }) });
+    await report(request, env, "jenny", new Date(), async (_env, to, message) => { sent.push({ to, ...message }); });
+    expect(sent).toEqual([{ to: ["cat"], title: "🚩 New report", body: "Inappropriate name or picture. Open Settings → Reports." }]);
+    expect(sent[0].body).not.toContain("Zed");
+
+    expect((await call("jenny", "GET", "/v1/reports")).status).toBe(404);
+    const open = (await call("cat", "GET", "/v1/reports")).body.reports;
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ reason: "inappropriate", reportedId: "zed", nameNow: "Zed", hasPicture: true, timesReported: 1 });
+
+    expect((await call("jenny", "POST", "/v1/reports/handled", { id: open[0].id })).status).toBe(404);
+    expect((await call("cat", "POST", "/v1/reports/handled", { id: open[0].id, action: "bogus" })).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/reports/handled", { id: open[0].id, action: "picture" })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT picture, picture_rev FROM account WHERE id = 'zed'").first()).toEqual({ picture: null, picture_rev: 2 });
+    expect((await call("cat", "GET", "/v1/reports")).body.reports).toHaveLength(0);
+  });
 });

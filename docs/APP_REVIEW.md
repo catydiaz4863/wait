@@ -57,6 +57,12 @@ Deletes everything on our servers right away.
 - **Content rights:** no third-party content.
 - **App Privacy:** see `docs/APP_STORE.md` (once merged) and `ios/Wait/PrivacyInfo.xcprivacy`.
 
+## Reports (every day)
+
+A push "🚩 New report" comes to the owner's phone. Open Settings → For testing → Reports:
+remove their picture or name if it's inappropriate, or mark it looked at. Blocking
+already happened on the reporter's side if they chose it.
+
 ## Things a reviewer may try (check before each submission)
 
 - [ ] Fresh install → sign in → setup → the AI screen is first, nothing pre-picked.
