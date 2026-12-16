@@ -219,6 +219,14 @@ struct FriendView: View {
                 Text(friend.displayName)
                     .font(.title2.weight(.bold))
                     .foregroundStyle(Theme.text)
+                if let vibe = friend.vibeText {
+                    Text(vibe)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.onPrimarySoft)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Theme.primarySoft, in: Capsule())
+                }
                 if friend.sharesFree == true {
                     Text("🗓️ Shares free time with you")
                         .font(.footnote)

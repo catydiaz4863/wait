@@ -101,7 +101,7 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
   // straightOn: what that friend sends me goes straight on my list. letsMeAdd: the same,
   // their setting for me, so my send card can say what will happen (see asks.ts).
   const friends = await env.DB.prepare(
-    `SELECT a.id, a.name, f.straight_on, a.picture_rev,
+    `SELECT a.id, a.name, f.straight_on, a.picture_rev, a.vibe, a.vibe_label,
             (SELECT g.straight_on FROM friend g WHERE g.account_id = f.friend_id AND g.friend_id = f.account_id) AS lets_me,
             EXISTS (SELECT 1 FROM free_share s WHERE s.account_id = f.friend_id AND s.friend_id = f.account_id) AS shares_free,
             EXISTS (SELECT 1 FROM free_share s WHERE s.account_id = f.account_id AND s.friend_id = f.friend_id) AS i_share_free
@@ -109,7 +109,7 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
      WHERE f.account_id = ?1 ORDER BY f.created_at`,
   ).bind(accountId).all<{
     id: string; name: string | null; straight_on: number; lets_me: number | null; picture_rev: number | null;
-    shares_free: number; i_share_free: number;
+    shares_free: number; i_share_free: number; vibe: string | null; vibe_label: string | null;
   }>();
   return Response.json({
     me: { name: me.name, code: displayCode(code), pictureRev: me.picture_rev ?? 0 },
@@ -117,11 +117,27 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
     friends: friends.results.map((f) => ({
       id: f.id, name: f.name, straightOn: f.straight_on === 1, letsMeAdd: f.lets_me === 1,
       pictureRev: f.picture_rev ?? 0, sharesFree: f.shares_free === 1, iShareFree: f.i_share_free === 1,
+      // Only when they turned on "Friends can see my vibe".
+      ...(f.vibe ? { vibe: f.vibe, vibeLabel: f.vibe_label ?? "" } : {}),
     })),
     requests: requests.results,
     sent: sent.results,
     blocked: await blockedBy(env, accountId),
   });
+}
+
+/** The vibes the app knows (see Wrap.swift). */
+const VIBES = new Set(["social", "home", "hustler", "scholar", "selfCare", "explorer", "balancer", "comeback"]);
+
+/** POST /v1/vibe {vibe, label}: friends see my latest vibe. "" turns it off and clears it. */
+export async function setVibe(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
+  const body = (await readJson(request)) as { vibe?: unknown; label?: unknown } | null;
+  const vibe = typeof body?.vibe === "string" ? body.vibe : null;
+  if (vibe === null || (vibe !== "" && !VIBES.has(vibe))) return Response.json({ error: "bad_request" }, { status: 400 });
+  const label = typeof body?.label === "string" ? body.label.trim().slice(0, 24) : "";
+  await env.DB.prepare("UPDATE account SET vibe = ?1, vibe_label = ?2 WHERE id = ?3")
+    .bind(vibe || null, vibe ? label : null, accountId).run();
+  return Response.json({ ok: true });
 }
 
 export async function setName(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {

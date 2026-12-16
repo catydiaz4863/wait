@@ -119,3 +119,15 @@ describe("profile pictures", () => {
     expect((await call("cat", "POST", "/v1/picture", { data: "iVBORw0KGgo=" })).status).toBe(400);
   });
 });
+
+describe("friends can see my vibe", () => {
+  it("is off until I turn it on, only takes known vibes, and clears when off", async () => {
+    expect((await call("jenny", "GET", "/v1/friends")).body.friends[0].vibe).toBeUndefined();
+    expect((await call("cat", "POST", "/v1/vibe", { vibe: "social", label: "December" })).body).toEqual({ ok: true });
+    expect((await call("jenny", "GET", "/v1/friends")).body.friends[0]).toMatchObject({ vibe: "social", vibeLabel: "December" });
+    expect((await call("cat", "POST", "/v1/vibe", { vibe: "<script>" })).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/vibe", {})).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/vibe", { vibe: "" })).body).toEqual({ ok: true });
+    expect((await call("jenny", "GET", "/v1/friends")).body.friends[0].vibe).toBeUndefined();
+  });
+});

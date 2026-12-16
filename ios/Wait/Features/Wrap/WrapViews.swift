@@ -24,6 +24,8 @@ enum WrapSettings {
     }
 
     static let frequencyKey = "wrapFrequency"
+    /// "Show my vibe to friends": off by default.
+    static let showFriendsKey = "wrapShowFriends"
     private static let historyKey = "wrapHistory"
 
     static var frequency: Frequency {
@@ -56,6 +58,7 @@ enum WrapSettings {
         if let data = try? JSONEncoder().encode(Array(list.sorted { $0.at > $1.at }.prefix(66))) {
             UserDefaults.standard.set(data, forKey: historyKey)
         }
+        if UserDefaults.standard.bool(forKey: showFriendsKey) { Task { await shareBadge() } }
     }
 
     /// The badge: this month's vibe once there is one, else the latest week's.
@@ -66,6 +69,16 @@ enum WrapSettings {
     static func forget() {
         UserDefaults.standard.removeObject(forKey: historyKey)
         UserDefaults.standard.removeObject(forKey: frequencyKey)
+        UserDefaults.standard.removeObject(forKey: showFriendsKey)
+    }
+
+    /// Friends see my latest vibe only while the switch is on; off clears it on the server.
+    @MainActor
+    static func shareBadge() async {
+        let on = UserDefaults.standard.bool(forKey: showFriendsKey)
+        guard Friends.shared.isAvailable else { return }
+        let badge = on ? WrapSettings.badge : nil
+        try? await Friends.shared.setVibe(badge?.vibe, label: badge?.label ?? "")
     }
 
     /// The wrap to show now: last week's, or last month's.
@@ -262,6 +275,7 @@ struct WrapView: View {
 
 struct WrapSettingsView: View {
     @AppStorage(WrapSettings.frequencyKey) private var frequency = WrapSettings.Frequency.weeklyAndMonthly.rawValue
+    @AppStorage(WrapSettings.showFriendsKey) private var showFriends = false
     @State private var showing: Bool?
     private let history = WrapSettings.history
 
@@ -289,6 +303,15 @@ struct WrapSettingsView: View {
                 Text("How often")
             } footer: {
                 Text("The wrap is the only notification with counts and stats. That's its whole job.")
+            }
+
+            if Friends.shared.isAvailable {
+                Section {
+                    Toggle("Show my vibe to friends", isOn: $showFriends)
+                        .onChange(of: showFriends) { Task { await WrapSettings.shareBadge() } }
+                } footer: {
+                    Text("Off by default. Friends see just your vibe, like \"🦋 Social Butterfly · December\". Never what you did.")
+                }
             }
 
             Section {

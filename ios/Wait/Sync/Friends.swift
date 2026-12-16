@@ -21,7 +21,16 @@ final class Friends {
         var sharesFree: Bool?
         /// I share when I'm free with them.
         var iShareFree: Bool?
+        /// Their latest vibe ("social"), only if they show it to friends, and its label ("December").
+        var vibe: String?
+        var vibeLabel: String?
         var displayName: String { name ?? "A friend" }
+        /// "🦋 Social Butterfly · December".
+        var vibeText: String? {
+            guard let vibe = vibe.flatMap(Wrap.Vibe.init(rawValue:)) else { return nil }
+            let label = vibeLabel ?? ""
+            return "\(vibe.emoji) \(vibe.name)" + (label.isEmpty ? "" : " · \(label)")
+        }
     }
 
     /// The name friends see; nil until I pick one.
@@ -571,6 +580,12 @@ final class Friends {
         let (data, code) = try await send("v1/picture", body: ["data": jpeg?.base64EncodedString() ?? ""])
         guard code == 200 else { throw FriendError.server(code) }
         myPictureRev = (try? JSONDecoder().decode(Response.self, from: data).rev) ?? myPictureRev + 1
+    }
+
+    /// "Show my vibe to friends": my latest vibe, or nil to stop showing it.
+    func setVibe(_ vibe: Wrap.Vibe?, label: String) async throws {
+        let (_, code) = try await send("v1/vibe", body: ["vibe": vibe?.rawValue ?? "", "label": label])
+        guard code == 200 else { throw FriendError.server(code) }
     }
 
     /// Someone's picture ("me" for mine), or nil if they have none.

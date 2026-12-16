@@ -45,6 +45,11 @@ struct YouView: View {
                                             Text(sharedCount(with: friend))
                                                 .font(.footnote)
                                                 .foregroundStyle(Theme.secondaryText)
+                                            if let vibe = friend.vibeText {
+                                                Text(vibe)
+                                                    .font(.footnote.weight(.semibold))
+                                                    .foregroundStyle(Theme.primary)
+                                            }
                                         }
                                     }
                                 }
