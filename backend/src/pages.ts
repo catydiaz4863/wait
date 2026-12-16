@@ -46,7 +46,7 @@ export function privacyPage(env: PagesEnv): Response {
 <ul>
 <li><b>Cloudflare</b> hosts our servers and turns voice notes into text.</li>
 <li><b>Anthropic</b> runs the AI chat (see above).</li>
-<li><b>Google</b> powers place search: it gets what you type and, if you allow location, roughly where you are, so results are nearby. Not saved by us.</li>
+<li><b>Google</b> powers place search: it gets what you type and, if you allow location, your rough area (about 1 km), so results are nearby. Not saved by us.</li>
 <li><b>Apple</b> handles sign-in and delivers notifications.</li>
 </ul>
 <p>They only get what they need to do that job. We don't share your data with anyone else, unless the law makes us.</p>
