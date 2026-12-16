@@ -2,6 +2,7 @@
 //
 //   GET  /            → hello
 //   GET  /health      → {"app":"wait.","ok":true}             (no auth)
+//   GET  /privacy, /support → public pages for the App Store   (no auth; see pages.ts)
 //   POST /v1/auth/apple → Sign in with Apple → this phone's key (no auth; see auth.ts)
 //   POST /v1/auth/signout → forget this phone's key            (auth)
 //   DELETE /v1/account → delete my account and all my data     (auth)
@@ -25,6 +26,7 @@ import { capture, type CaptureEnv } from "./capture";
 import { answerAsk, listAsks, sendAsk, setTrust } from "./asks";
 import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, setVibe, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
+import { privacyPage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
 import {
@@ -33,7 +35,7 @@ import {
 } from "./shares";
 import { transcribe, type TranscribeEnv } from "./transcribe";
 
-export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv {
+export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv {
   DB: D1Database;
 }
 
@@ -81,6 +83,9 @@ export default {
     }
     if (url.pathname === "/health") {
       return Response.json({ app: "wait.", ok: true });
+    }
+    if (request.method === "GET" && (url.pathname === "/privacy" || url.pathname === "/support")) {
+      return url.pathname === "/privacy" ? privacyPage(env) : supportPage(env);
     }
 
     if (url.pathname === "/v1/auth/apple" && request.method === "POST") {

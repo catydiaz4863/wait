@@ -77,6 +77,14 @@ struct SettingsView: View {
                         Label("How wait. works", systemImage: "sparkles")
                     }
                     row("Things wait. can do", "checklist", nil) { FeatureChecklistView { dismiss() } }
+                    if let server = SyncService.shared.config?.baseURL {
+                        Link(destination: server.appendingPathComponent("support")) {
+                            Label("Get help", systemImage: "questionmark.circle")
+                        }
+                        Link(destination: server.appendingPathComponent("privacy")) {
+                            Label("Privacy policy", systemImage: "hand.raised")
+                        }
+                    }
                 }
 
                 if account.showsTestTools {
