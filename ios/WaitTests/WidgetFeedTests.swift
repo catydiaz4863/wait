@@ -25,7 +25,7 @@ final class WidgetFeedTests: XCTestCase {
         dentist.location = "Smile Dental"
         let nails = timed("Nails", hour: 17)
         let breakfast = timed("Breakfast", hour: 8)  // already over
-        let laundry = TestClock.on(9, "Laundry")  // no time
+        let laundry = Item.on(9, "Laundry")  // no time
         let snap = snapshot([nails, dentist, breakfast, laundry])
 
         let next = WaitWidgetData.next(snap, at: now)
@@ -39,7 +39,7 @@ final class WidgetFeedTests: XCTestCase {
         var gym = Item(title: "Gym")
         gym.status = .done
         gym.completedAt = at(9)
-        let snap = snapshot([gym, timed("Dentist", hour: 14), TestClock.on(9, "Laundry")])
+        let snap = snapshot([gym, timed("Dentist", hour: 14), Item.on(9, "Laundry")])
         let today = WaitWidgetData.today(snap, at: now, calendar: calendar)
         XCTAssertEqual(today.left, 2)
         XCTAssertEqual(today.done, 1)
@@ -47,7 +47,7 @@ final class WidgetFeedTests: XCTestCase {
 
     func testAgendaPutsShiftsOnTopThenTimesThenAnytime() {
         let work = Schedule(name: "Hospital", week: [.init(weekday: 4, start: 7 * 60, end: 19 * 60)])  // Wednesdays
-        let snap = snapshot([TestClock.on(9, "Laundry"), timed("Dentist", hour: 14), timed("Dr. visit", hour: 11, day: 10)],
+        let snap = snapshot([Item.on(9, "Laundry"), timed("Dentist", hour: 14), timed("Dr. visit", hour: 11, day: 10)],
                             schedules: [work])
         let days = WaitWidgetData.agenda(snap, at: at(6), days: 4, calendar: calendar)
         XCTAssertEqual(days.first?.entries.map(\.title), ["Hospital", "Dentist", "Laundry"])
