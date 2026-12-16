@@ -39,7 +39,7 @@ struct WaitCardWidget: Widget {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    CardButtons(attributes: context.attributes, accent: accent)
+                    CardButtons(attributes: context.attributes, accent: accent, lastCall: context.isStale)
                 }
             } compactLeading: {
                 // Nothing in the island: the card lives on the lock screen.
@@ -100,7 +100,7 @@ struct StartTime: View {
     var body: some View {
         if state.startsAt == 0 {
             EmptyView()
-        } else if isStale || state.start <= Date() {
+        } else if state.start <= Date() {
             Text("Now")
         } else {
             Text(state.start, style: .time)
@@ -150,27 +150,35 @@ struct CardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.08)))
             }
-            CardButtons(attributes: attributes, accent: accent)
+            CardButtons(attributes: attributes, accent: accent, lastCall: isStale)
         }
     }
 }
 
 /// On my way / Snooze / Tomorrow on a plan, Done / Snooze / Tomorrow on a must-do,
-/// Talk about it / Carry it all in the evening.
+/// Talk about it / Carry it all in the evening. At last call (under 10 minutes to go)
+/// Snooze goes away: On my way / Can't go / Tomorrow, or Done / Tomorrow.
 struct CardButtons: View {
     let attributes: WaitCardAttributes
     let accent: Color
+    var lastCall = false
 
     var body: some View {
         HStack(spacing: 8) {
             switch attributes.kind {
             case .plan:
                 button("On my way", WaitCardButtons.onMyWay, solid: true)
-                button("Snooze", WaitCardButtons.snooze)
+                if lastCall {
+                    button("Can't go", WaitCardButtons.cantGo)
+                } else {
+                    button("Snooze", WaitCardButtons.snooze)
+                }
                 button("Tomorrow", WaitCardButtons.tomorrow)
             case .todo:
                 button("Done ✓", WaitCardButtons.done, solid: true)
-                button("Snooze", WaitCardButtons.snooze)
+                if !lastCall {
+                    button("Snooze", WaitCardButtons.snooze)
+                }
                 button("Tomorrow", WaitCardButtons.tomorrow)
             case .evening:
                 Link(destination: URL(string: "waitplanner://debrief")!) {

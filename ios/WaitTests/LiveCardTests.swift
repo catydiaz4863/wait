@@ -23,9 +23,34 @@ final class LiveCardTests: XCTestCase {
     }
 
     private func cards(_ items: [Item], _ settings: NotificationSettings, at date: Date? = nil,
-                       answered: [String: Date] = [:]) -> [LiveCardPlan.Card] {
+                       answered: [String: Date] = [:], snoozed: [String: Date] = [:]) -> [LiveCardPlan.Card] {
         LiveCardPlan.cards(items: items, settings: settings, rules: NotificationRules(), now: date ?? now,
-                           answered: answered, calendar: calendar)
+                           answered: answered, snoozed: snoozed, calendar: calendar)
+    }
+
+    func testSnoozeHidesTheCardThenItComesBack() {
+        var dentist = timed("Dentist", hour: 14)
+        dentist.location = "Smile Dental"
+        let first = cards([dentist], style(.loud), at: at(13))
+        XCTAssertEqual(first.count, 1)
+        // Snoozed at 1:00 till 1:10: gone in between.
+        let snoozed = [dentist.id: at(13, 10)]
+        XCTAssertTrue(cards([dentist], style(.loud), at: at(13, 5), snoozed: snoozed).isEmpty)
+        // Back at 1:10, same card, but a new key so "already shown" doesn't block it.
+        let back = cards([dentist], style(.loud), at: at(13, 10), snoozed: snoozed)
+        XCTAssertEqual(back.first?.state, first.first?.state)
+        XCTAssertNotEqual(back.first?.key, first.first?.key)
+        // The server is told to bring it back at 1:10 too, in case the app is closed.
+        let later = LiveCardPlan.upcoming(items: [dentist], settings: style(.loud), rules: NotificationRules(),
+                                          now: at(13, 1), snoozed: snoozed, calendar: calendar)
+        XCTAssertEqual(later.first?.fireAt, at(13, 10))
+        XCTAssertEqual(later.first?.card.key, back.first?.key)
+    }
+
+    func testLastCallIsTenMinutesBefore() {
+        let dentist = timed("Dentist", hour: 14)
+        // Stale = Snooze goes away and the card stays with On my way / Can't go / Tomorrow.
+        XCTAssertEqual(cards([dentist], style(.loud), at: at(13)).first?.staleAt, at(13, 50))
     }
 
     func testLoudGivesPlansACard() {

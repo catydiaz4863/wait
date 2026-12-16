@@ -63,6 +63,8 @@ enum WaitCardButtons {
     static let onMyWay = "WAIT_ON_MY_WAY"
     static let done = "WAIT_DONE"
     static let tomorrow = "WAIT_TOMORROW"
+    /// "Can't go": drops the plan, like "Can't make it" on a notification.
+    static let cantGo = "WAIT_DROP"
     static let carry = "WAIT_CARRY"
     /// Only on cards: buzz again in 10 minutes.
     static let snooze = "WAIT_CARD_SNOOZE"
