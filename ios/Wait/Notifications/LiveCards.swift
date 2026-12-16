@@ -10,6 +10,10 @@ import UserNotifications
 ///   unless I already answered it ("On my way");
 /// - the evening check-in, for 3 hours from its time.
 /// At most two item cards at once, soonest first, so the lock screen isn't a wall.
+///
+/// Snooze hides a card and brings it back 10 minutes later, same buttons. Once there
+/// isn't 10 minutes left before it starts, the card turns "stale": Snooze goes away and
+/// it stays put with On my way / Can't go / Tomorrow.
 enum LiveCardPlan {
     struct Card: Equatable {
         /// One per item and start time (or per evening), so a card I swiped away
@@ -45,10 +49,11 @@ enum LiveCardPlan {
                       !KeepRemindingAnswers.isAnswered(item, in: answered) else { return false }
                 return settings.level(for: NotificationGroup.of(item)) == .big
             }
+            // Snoozed and not back yet: hidden.
+            .filter { item in snoozed[item.id].map { $0 <= now } ?? true }
             .sorted { $0.startAt! < $1.startAt! }
             .prefix(maxItemCards)
-            .map { itemCard($0, accent: accent, snoozedUntil: snoozed[$0.id].flatMap { $0 > now ? $0 : nil },
-                            calendar: calendar) }
+            .map { itemCard($0, accent: accent, snoozedUntil: snoozed[$0.id]) }
 
         if settings.level(for: .sweep) == .big,
            let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: now),
@@ -62,13 +67,9 @@ enum LiveCardPlan {
         return cards
     }
 
-    /// "10:27 AM" (or "10:27" on a 24-hour phone).
-    static func snoozeTime(_ date: Date, calendar: Calendar) -> String {
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
-        style.calendar = calendar
-        style.timeZone = calendar.timeZone
-        return date.formatted(style)
-    }
+    /// How long Snooze hides a card. Also the last call: with less than this left
+    /// before it starts, Snooze goes away.
+    static let snoozeFor: TimeInterval = 10 * 60
 
     /// When a card shows: an hour before, not all day.
     static let showFor: TimeInterval = 60 * 60
@@ -77,18 +78,19 @@ enum LiveCardPlan {
         start.addingTimeInterval(-showFor)
     }
 
-    static func itemCard(_ item: Item, accent: Int, snoozedUntil: Date? = nil, calendar: Calendar = .current) -> Card {
+    static func itemCard(_ item: Item, accent: Int, snoozedUntil: Date? = nil) -> Card {
         let start = item.startAt ?? Date()
         // The time is on the right of the card, so this is where (or what kind of thing).
         let place = (item.place?.name ?? item.location).flatMap { $0.isEmpty ? nil : $0 }
-        // Snoozed: say so right on the card, so the tap clearly did something.
-        let subtitle = snoozedUntil.map { "😴 Snoozed till \(snoozeTime($0, calendar: calendar))" }
-            ?? place ?? (item.kind == .plan ? "Plan" : "Must-do")
+        let subtitle = place ?? (item.kind == .plan ? "Plan" : "Must-do")
+        // A snoozed card coming back is a new card, so "already shown" doesn't stop it.
+        let base = "\(item.id).\(Int(start.timeIntervalSince1970))"
         return Card(
-            key: "\(item.id).\(Int(start.timeIntervalSince1970))",
+            key: snoozedUntil.map { "\(base).s\(Int($0.timeIntervalSince1970))" } ?? base,
             attributes: WaitCardAttributes(itemID: item.id, kind: item.kind == .plan ? .plan : .todo, accent: accent),
             state: .init(title: item.title, subtitle: subtitle, startsAt: start.timeIntervalSince1970, lines: []),
-            staleAt: start,
+            // Stale = last call: the card drops Snooze by itself, even with the app closed.
+            staleAt: start.addingTimeInterval(-snoozeFor),
             endAt: start.addingTimeInterval(after))
     }
 
@@ -109,6 +111,7 @@ enum LiveCardPlan {
         rules: NotificationRules,
         now: Date,
         answered: [String: Date] = [:],
+        snoozed: [String: Date] = [:],
         accent: Int = 0,
         calendar: Calendar = .current
     ) -> [Scheduled] {
@@ -122,8 +125,13 @@ enum LiveCardPlan {
             }
             .map { item in
                 let start = item.startAt!
-                return Scheduled(card: itemCard(item, accent: accent),
-                                 fireAt: max(showAt(item, start: start, rules: rules, calendar: calendar), now))
+                let showTime = showAt(item, start: start, rules: rules, calendar: calendar)
+                // Snoozed: the server brings it back when the snooze is up.
+                if let until = snoozed[item.id], until > now {
+                    return Scheduled(card: itemCard(item, accent: accent, snoozedUntil: until),
+                                     fireAt: max(showTime, until))
+                }
+                return Scheduled(card: itemCard(item, accent: accent), fireAt: max(showTime, now))
             }
 
         if settings.level(for: .sweep) == .big,
@@ -218,31 +226,36 @@ final class LiveCards {
         let later = ActivityAuthorizationInfo().areActivitiesEnabled
             ? LiveCardPlan.upcoming(
                 items: items, settings: .current(), rules: .standard, now: now,
-                answered: KeepRemindingAnswers.answered(), accent: Int(ThemeSettings.shared.light.primary))
+                answered: KeepRemindingAnswers.answered(), snoozed: Self.snoozes(now: now),
+                accent: Int(ThemeSettings.shared.light.primary))
                 .filter { shown[$0.card.key] == nil }
             : []
         upload(later)
     }
 
-    /// "Snooze": the card stays, and it buzzes again in 10 minutes.
-    static let snoozeFor: TimeInterval = 10 * 60
-
     private static let snoozesKey = "liveCardSnoozes"
 
-    /// Item id → snoozed till, only ones still ahead.
+    /// Item id → when its snooze is (or was) up. Kept a couple of hours after, so the
+    /// card that came back keeps its own key and isn't started twice.
     static func snoozes(now: Date = Date()) -> [String: Date] {
         ((UserDefaults.standard.dictionary(forKey: snoozesKey) as? [String: Double]) ?? [:])
-            .compactMapValues { $0 > now.timeIntervalSince1970 ? Date(timeIntervalSince1970: $0) : nil }
+            .compactMapValues { $0 > now.timeIntervalSince1970 - 2 * 3600 ? Date(timeIntervalSince1970: $0) : nil }
     }
 
+    /// "Snooze": the card goes away now and comes back in 10 minutes, same buttons.
     private static func snooze(itemID: String) async {
         guard let item = await MainActor.run(body: { ItemStore.shared.items.first(where: { $0.id == itemID }) }) else { return }
-        // The card says "😴 Snoozed till 10:27" right away, and buzzes again then.
-        let until = Date().addingTimeInterval(snoozeFor)
+        let until = Date().addingTimeInterval(LiveCardPlan.snoozeFor)
         var saved = snoozes().mapValues(\.timeIntervalSince1970)
         saved[item.id] = until.timeIntervalSince1970
         UserDefaults.standard.set(saved, forKey: snoozesKey)
-        await MainActor.run { LiveCards.shared.refresh(items: ItemStore.shared.items) }
+        // Ends the card, and tells the server to start it again when the snooze is up.
+        let hasServer = await MainActor.run { () -> Bool in
+            LiveCards.shared.refresh(items: ItemStore.shared.items)
+            return LiveCards.shared.startToken != nil
+        }
+        // The server can't start cards on this phone: a plain buzz instead.
+        guard !hasServer else { return }
         let content = UNMutableNotificationContent()
         content.title = item.title
         let time = item.startAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? ""
@@ -254,7 +267,7 @@ final class LiveCards {
         // Not "wait.": re-planning notifications leaves it alone.
         let request = UNNotificationRequest(
             identifier: "card.snooze.\(item.id)", content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: snoozeFor, repeats: false))
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: LiveCardPlan.snoozeFor, repeats: false))
         try? await UNUserNotificationCenter.current().add(request)
     }
 
@@ -275,7 +288,7 @@ final class LiveCards {
     }
 
     /// Apple's address for starting cards on this phone.
-    private var startToken: String?
+    private(set) var startToken: String?
     private var lastUpload: Upload?
     private var watching = false
 
