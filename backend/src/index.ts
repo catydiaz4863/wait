@@ -15,6 +15,7 @@
 //   /v1/asks…         → "remind Angel to…": to-dos sent to a friend (auth; see asks.ts)
 //   POST /v1/push/token → where to send this phone push notifications (auth; see push.ts)
 //   POST /v1/cards      → the next day's big lock-screen cards (auth; see cards.ts)
+//   POST /v1/crashes    → a crash or hang report, not linked to anyone (auth; see crashes.ts)
 //
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
@@ -29,6 +30,7 @@ import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { privacyPage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
+import { listCrashes, saveCrash } from "./crashes";
 import {
   announce, answerShare, createShare, inviteToShare, nudgeNow, parseShareRows, pullShares, setScheduledNudges,
   shareStatements, type ShareRowPush,
@@ -175,6 +177,8 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/friends/block": (request, env, id) => block(request, env, id),
   "POST /v1/friends/unblock": unblock,
   "POST /v1/friends/report": (request, env, id) => report(request, env, id),
+  "POST /v1/crashes": (request, env, id) => saveCrash(request, env, id),
+  "GET /v1/crashes": (_request, env, id) => listCrashes(env, id),
 };
 
 // MARK: - Sync

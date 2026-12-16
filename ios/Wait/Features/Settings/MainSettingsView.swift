@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var friends = Friends.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AIConsent.key) private var aiConsent = false
+    @AppStorage(CrashReporter.enabledKey) private var sendsCrashReports = true
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
     @State private var showsTutorial = false
     @State private var account = Account.shared
@@ -80,6 +81,9 @@ struct SettingsView: View {
                     }
                     row("Things wait. can do", "checklist", nil) { FeatureChecklistView { dismiss() } }
                     row("Try a sample week", "wand.and.stars", store.isTesting ? "On" : nil) { TryItView() }
+                    Toggle(isOn: $sendsCrashReports) {
+                        Label("Send crash reports", systemImage: "ladybug")
+                    }
                     if let server = SyncService.shared.config?.baseURL {
                         Link(destination: server.appendingPathComponent("support")) {
                             Label("Get help", systemImage: "questionmark.circle")
@@ -92,6 +96,9 @@ struct SettingsView: View {
 
                 if account.showsTestTools {
                     Section("For testing") {
+                        if account.isOwner {
+                            row("Crashes", "ladybug", nil) { CrashesView() }
+                        }
                         row("Test mode", "testtube.2", store.isTesting ? "On" : "Off") { TestModeSettingsView() }
                         row("Developer", "hammer", nil) { DeveloperSettingsView() }
                     }
