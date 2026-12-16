@@ -54,6 +54,13 @@ jobs:
           tail -5 build.log
           grep -q "\*\* TEST SUCCEEDED \*\*" build.log
 
+      - name: Privacy files are in the app
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -path "*Debug-iphonesimulator/Wait.app" -maxdepth 6 | head -1)
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          test -f "$APP/PlugIns/WaitLive.appex/PrivacyInfo.xcprivacy"
+          echo "Both privacy files are in $APP"
+
       - name: Keep the full log
         if: always()
         uses: actions/upload-artifact@v4
