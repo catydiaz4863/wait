@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         AppDelegate.launchedAt = Date()
+        // Apple's crash reports from earlier runs come in through this.
+        CrashReporter.shared.start()
         // The notification delegate must be set before launch finishes,
         // or actions tapped while the app was closed are never delivered.
         NotificationManager.shared.configure()

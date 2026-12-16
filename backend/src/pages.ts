@@ -29,6 +29,7 @@ export function privacyPage(env: PagesEnv): Response {
 <li><b>Friends (optional):</b> the name friends see, your friend code, your picture if you add one, what you choose to share with them, and your free time if you turn that on (only busy or free, never what the plan is).</li>
 <li><b>Notifications:</b> push tokens, so nudges from friends and lock-screen cards can reach you.</li>
 <li><b>Usage counts:</b> how much you used the AI each day, to keep costs fair.</li>
+<li><b>Crash reports:</b> if the app crashes or freezes, Apple's report of what broke (no account, no content), kept 30 days. Turn it off in Settings → Help.</li>
 <li><b>Reports:</b> if you report someone, what you sent and their name and picture at that moment, so we can look into it.</li>
 </ul>
 

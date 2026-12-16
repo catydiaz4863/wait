@@ -11,6 +11,7 @@
     Other content    backup of plans, to-dos, lists, habits, hours, shares with friends
     Device ID        push tokens, so friends' nudges and the big cards can reach you
     Audio            voice notes, turned into text and deleted (declared to be safe)
+  And, not linked to anyone: crash and hang reports from MetricKit (kept 30 days).
   Calendar events, the chat's words and pictures pass through to the AI and aren't kept.
 -->
 <plist version="1.0">
@@ -86,6 +87,18 @@
 			<string>NSPrivacyCollectedDataTypeAudioData</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeCrashData</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>

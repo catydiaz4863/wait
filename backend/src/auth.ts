@@ -163,6 +163,7 @@ export async function deleteAccount(caller: Caller, env: AuthEnv): Promise<Respo
     env.DB.prepare("DELETE FROM record WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account_spend WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM place_use WHERE account_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM crash_use WHERE account_id = ?1").bind(id),
     // Friends and sharing: off everything shared; what others still share stays theirs.
     env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 OR friend_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM friend_try WHERE account_id = ?1").bind(id),
