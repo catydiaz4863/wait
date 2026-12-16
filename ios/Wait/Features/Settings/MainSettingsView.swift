@@ -251,11 +251,14 @@ struct AccountView: View {
         }
         .alert("Really delete everything?", isPresented: $confirmsDeleteAgain) {
             Button("Delete forever", role: .destructive) {
-                leave { try await account.deleteAccount() }
+                leave {
+                    let code = try await AppleReauth.code()
+                    try await account.deleteAccount(authorizationCode: code)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This can't be undone.")
+            Text("This can't be undone. Apple asks you to confirm, so wait. is disconnected from your Apple ID too.")
         }
     }
 
@@ -267,6 +270,8 @@ struct AccountView: View {
             do {
                 try await work()
                 left()
+            } catch is CancellationError {
+                // Closed Apple's sheet: nothing deleted, nothing to say.
             } catch {
                 accountProblem = "Couldn't reach the backend, so nothing was deleted. Try again when you're online."
             }

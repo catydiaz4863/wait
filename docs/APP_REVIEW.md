@@ -8,6 +8,7 @@ Fill in the URLs with your worker's address (the one in `Config/Backend.xcconfig
 - Privacy Policy URL: `https://<your worker>/privacy`
 - Support URL: `https://<your worker>/support`
 - Before submitting: `cd backend && npx wrangler secret put SUPPORT_EMAIL && cd ..`, then open both pages.
+- Also set `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (see `backend/src/apple.ts`), so deleting an account cancels Sign in with Apple.
 
 ## Sign-in
 
@@ -46,7 +47,8 @@ Permissions, all optional and asked only when used:
 - Motion: during a wake-up, steps mean the user is up.
 
 Account deletion: Settings → tap your account at the top → Delete my account.
-Deletes everything on our servers right away.
+Apple asks to confirm, then everything on our servers is deleted right away and the
+Sign in with Apple token is revoked.
 ```
 
 ## Other answers on App Store Connect
