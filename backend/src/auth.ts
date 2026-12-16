@@ -2,7 +2,8 @@
 //
 //   POST   /v1/auth/apple  → { identityToken, nonce } → { token, accountId, isNew, isOwner }   (no auth)
 //   POST   /v1/auth/signout → forgets this phone's key                              (auth)
-//   DELETE /v1/account      → deletes the account and everything in it              (auth)
+//   DELETE /v1/account      → { authorizationCode? } → deletes the account and everything in it,
+//                             and cancels its Sign in with Apple (see apple.ts)  (auth)
 //
 // The phone signs in with Apple and sends Apple's identity token. It's checked here
 // (Apple's signature, issuer, this app's bundle ID, not expired, the nonce), then the
@@ -12,7 +13,9 @@
 // app from before accounts keeps working until it's replaced. Delete the secret
 // once everyone's on accounts.
 
-export interface AuthEnv {
+import { revokeAppleSignIn, type AppleRevokeEnv } from "./apple";
+
+export interface AuthEnv extends AppleRevokeEnv {
   DB: D1Database;
   API_TOKEN?: string;
   /** The app's bundle ID, which Apple puts in the token's audience. */
@@ -153,10 +156,20 @@ export async function signOut(request: Request, env: AuthEnv): Promise<Response>
   return Response.json({ ok: true });
 }
 
-/** Everything goes: plans, lists, history, spend, sessions, the account. */
-export async function deleteAccount(caller: Caller, env: AuthEnv): Promise<Response> {
+/** Everything goes: plans, lists, history, spend, sessions, the account, and Apple's link. */
+export async function deleteAccount(
+  caller: Caller, env: AuthEnv, request?: Request, fetcher: typeof fetch = fetch,
+): Promise<Response> {
   if (caller.accountId === UNCLAIMED) return Response.json({ error: "no_account" }, { status: 400 });
   const id = caller.accountId;
+  let code: string | undefined;
+  try {
+    const body = (await request?.json()) as { authorizationCode?: unknown } | undefined;
+    if (typeof body?.authorizationCode === "string") code = body.authorizationCode;
+  } catch {
+    // No body (older app): delete anyway.
+  }
+  const apple = await revokeAppleSignIn(code, env, fetcher);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM item WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM item_event WHERE account_id = ?1").bind(id),
@@ -184,7 +197,7 @@ export async function deleteAccount(caller: Caller, env: AuthEnv): Promise<Respo
     env.DB.prepare("DELETE FROM account_session WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account WHERE id = ?1").bind(id),
   ]);
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, apple });
 }
 
 /** Who's calling: a phone's own key, or (for now) the old shared API_TOKEN as the owner. */

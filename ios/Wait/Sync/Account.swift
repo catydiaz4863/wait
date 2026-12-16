@@ -127,9 +127,11 @@ final class Account {
         endSession()
     }
 
-    /// Deletes the account and everything in it, on the backend and here.
-    func deleteAccount() async throws {
-        let code = try await send("v1/account", method: "DELETE")
+    /// Deletes the account and everything in it, on the backend and here. Apple's
+    /// `authorizationCode` (from AppleReauth) lets the backend cancel Sign in with Apple too.
+    func deleteAccount(authorizationCode: String?) async throws {
+        let body = authorizationCode.map { ["authorizationCode": $0] }
+        let code = try await send("v1/account", method: "DELETE", body: body)
         guard code == 200 else { throw SignInError.server(code) }
         endSession()
     }
@@ -157,13 +159,69 @@ final class Account {
         WrapSettings.forget()
     }
 
-    private func send(_ path: String, method: String) async throws -> Int {
+    private func send(_ path: String, method: String, body: [String: String]? = nil) async throws -> Int {
         guard let config = sync.config else { return 0 }
         var request = URLRequest(url: config.baseURL.appendingPathComponent(path))
         request.httpMethod = method
         request.timeoutInterval = 20
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
         let (_, response) = try await session.data(for: request)
         return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+}
+
+/// Right before deleting: asks Apple once more (Face ID or a tap), for a one-time code the
+/// backend trades and cancels at once, so Sign in with Apple is disconnected too. Nothing
+/// from Apple is stored. Cancelling throws `CancellationError`, and nothing is deleted.
+@MainActor
+final class AppleReauth: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<String?, Error>?
+    /// Kept alive while Apple's sheet is up.
+    private static var current: AppleReauth?
+
+    static func code() async throws -> String? {
+        let reauth = AppleReauth()
+        current = reauth
+        defer { current = nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            reauth.continuation = continuation
+            let controller = ASAuthorizationController(authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+            controller.delegate = reauth
+            controller.presentationContextProvider = reauth
+            controller.performRequests()
+        }
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        MainActor.assumeIsolated {
+            let credential = authorization.credential as? ASAuthorizationAppleIDCredential
+            let code = credential?.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+            continuation?.resume(returning: code)
+            continuation = nil
+        }
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        MainActor.assumeIsolated {
+            if (error as? ASAuthorizationError)?.code == .canceled {
+                continuation?.resume(throwing: CancellationError())
+            } else {
+                // Apple couldn't answer: still delete; the backend just skips this step.
+                continuation?.resume(returning: nil)
+            }
+            continuation = nil
+        }
+    }
+
+    nonisolated func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+                .first ?? ASPresentationAnchor()
+        }
     }
 }

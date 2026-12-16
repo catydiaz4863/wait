@@ -107,7 +107,7 @@ export default {
           return await signOut(request, env);
         }
         if (url.pathname === "/v1/account" && request.method === "DELETE") {
-          return await deleteAccount(caller, env);
+          return await deleteAccount(caller, env, request);
         }
         if (url.pathname === "/v1/sync" && request.method === "POST") {
           return await sync(request, env, caller);
