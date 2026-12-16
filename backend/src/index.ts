@@ -174,11 +174,11 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/picture": setPicture,
   "POST /v1/vibe": setVibe,
   "POST /v1/picture/of": pictureOf,
+  "POST /v1/crashes": (request, env, id) => saveCrash(request, env, id),
+  "GET /v1/crashes": (_request, env, id) => listCrashes(env, id),
   "POST /v1/friends/block": (request, env, id) => block(request, env, id),
   "POST /v1/friends/unblock": unblock,
   "POST /v1/friends/report": (request, env, id) => report(request, env, id),
-  "POST /v1/crashes": (request, env, id) => saveCrash(request, env, id),
-  "GET /v1/crashes": (_request, env, id) => listCrashes(env, id),
 };
 
 // MARK: - Sync
