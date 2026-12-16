@@ -185,6 +185,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
   - **A friend's page** (tap them in You): times you're both free, each with **Ask** (sends a "Hang out with…" plan to say yes or no to), and their week as a simple busy/free grid. Turn on "Show my week too" to light up when you're both free.
 - **Remove a friend:** swipe left on them, or tap Remove friend on their page. Things you already share stay shared.
 - **🚫 Block someone:** from their page, or the ⋯ on any request, invite or to-do they send (no need to be friends first). They can't reach you at all: no requests, plans, lists, nudges or to-dos, and they stop seeing your free time and picture. Plans and lists only you two share go away; group ones stay. They aren't told. Unblock any time in You → Blocked.
+- **🚩 Report someone:** same places as Block. Pick why (harassing, spam, inappropriate name or picture, something else), add a note if you want, and block them too (on by default). We look within a day; they aren't told. Reports are deleted with either account.
 
 ---
 

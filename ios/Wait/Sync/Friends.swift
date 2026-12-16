@@ -199,6 +199,26 @@ final class Friends {
     }
 
     /// Doesn't make us friends again: we'd add each other with our codes.
+    enum ReportReason: String, CaseIterable, Identifiable {
+        case harassment, spam, inappropriate, other
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .harassment: return "Harassing or bullying me"
+            case .spam: return "Spam or a stranger"
+            case .inappropriate: return "Inappropriate name or picture"
+            case .other: return "Something else"
+            }
+        }
+    }
+
+    /// Tells us about someone, so we can look within a day. They aren't told.
+    func report(_ person: Friend, reason: ReportReason, note: String) async throws {
+        let (_, code) = try await send("v1/friends/report",
+                                       body: ["id": person.id, "reason": reason.rawValue, "note": note])
+        guard code == 200 else { throw FriendError.server(code) }
+    }
+
     func unblock(_ person: Friend) async throws {
         let (_, code) = try await send("v1/friends/unblock", body: ["id": person.id])
         guard code == 200 else { throw FriendError.server(code) }

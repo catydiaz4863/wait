@@ -122,6 +122,7 @@ struct FriendView: View {
     @State private var removing = false
     /// Kept as it was when I tapped, since blocking takes them off my friends list.
     @State private var blocking: Friends.Friend?
+    @State private var reporting: Friends.Friend?
     @State private var now = Date()
     @AppStorage(FreeTime.onKey) private var sharingOn = false
 
@@ -159,6 +160,11 @@ struct FriendView: View {
                 Section {
                     Button("Remove friend", role: .destructive) { removing = true }
                     Button(role: .destructive) {
+                        reporting = friend
+                    } label: {
+                        Label("Report \(friend.displayName)", systemImage: "exclamationmark.bubble")
+                    }
+                    Button(role: .destructive) {
                         blocking = friend
                     } label: {
                         Label("Block \(friend.displayName)", systemImage: "hand.raised")
@@ -184,6 +190,11 @@ struct FriendView: View {
             Button("Send") { if let block = asking { ask(in: block) } }
         } message: {
             Text("\(friend?.displayName ?? "They") gets a plan to say yes or no to, like any shared plan.")
+        }
+        .sheet(item: $reporting) { person in
+            ReportSheet(person: person) {
+                if friends.friend(person.id) == nil { dismiss() }
+            }
         }
         .sheet(item: $blocking) { person in
             BlockSheet(person: person) { dismiss() }
