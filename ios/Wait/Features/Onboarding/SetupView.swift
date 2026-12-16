@@ -10,6 +10,8 @@ struct SetupView: View {
     @State private var addsHours: Schedule?
     @State private var wantsCalendar = true
     @State private var wantsIdeas = UserDefaults.standard.object(forKey: Ideas.enabledKey) as? Bool ?? true
+    /// Yes or no to the AI chat. Nothing picked for you: you choose.
+    @State private var wantsAI: Bool?
     /// Opened from Profile: starts from your answers and can be closed.
     private let isChanging: Bool
 
@@ -18,15 +20,16 @@ struct SetupView: View {
         var answers = SetupAnswers.current()
         if !changing { answers.starters = [] }
         _answers = State(initialValue: answers)
+        _wantsAI = State(initialValue: changing ? AIConsent.given : nil)
     }
 
-    private enum Step { case planning, plate, hours, starters, day, calendar, ideas }
+    private enum Step { case ai, planning, plate, hours, starters, day, calendar, ideas }
 
     /// The hours question only when school or work is on the plate (and none are set yet).
     private var steps: [Step] {
         let hasHours = !answers.plate.isDisjoint(with: [.school, .work]) && (store.schedules.isEmpty || isAddingHours)
-        return hasHours ? [.planning, .plate, .hours, .starters, .day, .calendar, .ideas]
-                        : [.planning, .plate, .starters, .day, .calendar, .ideas]
+        return hasHours ? [.ai, .planning, .plate, .hours, .starters, .day, .calendar, .ideas]
+                        : [.ai, .planning, .plate, .starters, .day, .calendar, .ideas]
     }
     @State private var isAddingHours = false
 
@@ -79,6 +82,9 @@ struct SetupView: View {
             Button {
                 if steps[min(step, count - 1)] == .calendar {
                     connectCalendar()
+                } else if steps[min(step, count - 1)] == .ai {
+                    AIConsent.set(wantsAI == true)
+                    step += 1
                 } else if step < count - 1 {
                     step += 1
                 } else {
@@ -93,6 +99,8 @@ struct SetupView: View {
                     .foregroundStyle(Theme.onPrimary)
             }
             .buttonStyle(.plain)
+            .disabled(steps[min(step, count - 1)] == .ai && wantsAI == nil)
+            .opacity(steps[min(step, count - 1)] == .ai && wantsAI == nil ? 0.5 : 1)
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
         }
@@ -108,6 +116,16 @@ struct SetupView: View {
     @ViewBuilder
     private var question: some View {
         switch steps[min(step, count - 1)] {
+        case .ai:
+            title(AIConsentCopy.title, AIConsentCopy.subtitle)
+            AIConsentPoints()
+            Choice(label: "✅ Sounds good", detail: "wait. sorts out what you say into plans, to-dos and lists.",
+                   isOn: wantsAI == true) {
+                wantsAI = true
+            }
+            Choice(label: "Not now", detail: AIConsentCopy.offDetail, isOn: wantsAI == false) {
+                wantsAI = false
+            }
         case .planning:
             title("How do you plan?", "No wrong answer. Messy is welcome here.")
             ForEach(SetupAnswers.Planning.allCases) { option in

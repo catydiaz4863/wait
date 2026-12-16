@@ -26,6 +26,8 @@ struct DebriefView: View {
     @State private var looksPrivate = false
     @State private var editorTarget: ItemEditorView.Target?
     @State private var chatLink: ChatLink?
+    @AppStorage(AIConsent.key) private var aiConsent = false
+    @State private var asksConsent = false
 
     var body: some View {
         NavigationStack {
@@ -73,6 +75,7 @@ struct DebriefView: View {
             .onDisappear { recorder.cancel() }
         }
         .tint(Theme.primary)
+        .sheet(isPresented: $asksConsent) { AIConsentSheet() }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
@@ -188,6 +191,25 @@ struct DebriefView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 18)
+            case .ready where !aiConsent && sync.config != nil:
+                // Talking it through needs the AI: ask first.
+                VStack(spacing: 8) {
+                    Text("Talking it through uses wait.'s AI chat, which is off.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .multilineTextAlignment(.center)
+                    Button {
+                        asksConsent = true
+                    } label: {
+                        Text("See what's shared")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    .buttonStyle(.plain)
+                }
             case .ready:
                 if typing {
                     typingRow

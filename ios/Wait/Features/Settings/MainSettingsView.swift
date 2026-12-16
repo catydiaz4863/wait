@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var theme = ThemeSettings.shared
     @State private var friends = Friends.shared
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AIConsent.key) private var aiConsent = false
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
     @State private var showsTutorial = false
     @State private var account = Account.shared
@@ -55,6 +56,7 @@ struct SettingsView: View {
                 }
 
                 Section("wait. & you") {
+                    row("Chat & AI", "bubble.left.and.text.bubble.right", aiConsent ? "On" : "Off") { AIConsentSettingsView() }
                     row("What wait. knows", "brain", nil) { MemoryView() }
                     row("My places", "location", LocationLevel(rawValue: locationLevel)?.title) {
                         LocationSettingsView()

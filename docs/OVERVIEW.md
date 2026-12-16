@@ -200,6 +200,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 ## 👋 Getting started
 
 - **Sign in with Apple.**
+- **What goes to AI, first.** One screen says plainly what the chat sends to Claude (Anthropic's AI) and what it doesn't. You pick Sounds good or Not now; nothing is picked for you. Not now means the chat still works, you just fill in the details, and nothing is sent. The chat asks once more the first time you open it, and it's always in Settings → Chat & AI.
 - **A few one-tap setup questions**, all changeable later in Settings → How you plan:
   - how you plan
   - your work or school
@@ -213,7 +214,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 
 - **Your day:** How you plan, Work & school, Calendars.
 - **Alerts:** Notifications (style, wake-ups, send a test).
-- **wait. & you:** What wait. knows, My places, Share when I'm free.
+- **wait. & you:** Chat & AI (on/off and what's shared), What wait. knows, My places, Share when I'm free.
 - **Look & feel:** 10 themes, regular or high contrast, light/dark/auto, and the voice wait. replies in.
 - **Help:** How wait. works, Things wait. can do, Get help, Privacy policy (web pages served by the backend at /support and /privacy).
 - **Your account:** sign out, or delete your account and everything in it.
@@ -224,10 +225,11 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 
 ## 🔐 Privacy, in plain words
 
-- **Your calendar stays on your phone.** wait. reads it and never changes it. Events aren't saved or sent to wait.'s servers, and invitees are never shown or sent to the chat.
+- **Your calendar stays on your phone.** wait. reads it and never changes it. Events aren't saved on wait.'s servers (the chat's AI can see names and times if you allow it), and invitees are never shown or sent to the chat.
 - **Friends see only what you share,** one thing at a time. Free-time sharing and pictures are optional and off by default.
 - **Location:** only your tagged places, and no trail.
 - **Talking:** recordings are deleted once they're written down.
+- **The AI chat is your choice.** Nothing goes to the AI until you say yes. It sees what you send plus your plans, lists, habits and hours, and calendar event names and times only if you allow it. Messages aren't saved on wait.'s servers or used to train AI.
 - **Private captures** never go to the AI.
 - **Delete your account** and everything goes with it: your plans, shares, pictures and free-time info.
 - wait. keeps only what it needs. Nothing extra.
