@@ -131,7 +131,12 @@ Home puts first what matters, based on how you said you plan:
 - **Notification style:** 🤫 Demure, ✨ Dynamic or 📣 Loud, then customize each kind: Quiet (waits in your summary), Normal, or Big card.
 - **🪧 Big cards:** your next can't-miss thing as a live card on the lock screen.
 - **Quiet hours** (10 PM – 7:30 AM by default). Real calendar alerts still ring.
-- **Morning brief** and gentle check-ins for loose ends.
+- **One job per notification:** an emoji up front says what kind it is: 🚨 can't miss, 📅 a plan, ⏰ a to-do, 🌱 a maybe.
+- **☀️ Morning:** the 3 things that need you first, then "+ 2 more".
+- **📅 Tomorrow:** one in the evening, only when tomorrow has plans. No counts.
+- **🌙 How'd today go?:** later that evening, only if you had things today. The only one that says how much you got done. Talk about it, or Not now (it waits on Home).
+- **🌱 Maybe plans:** one silent ask a couple of days before ("I'm going" or "Skip it") instead of reminders.
+- Gentle check-ins for loose ends.
 - **⏰ Wake-ups:** for early plans you can't sleep through. A real alarm with its own sound, then a short chat that keeps checking you're actually up. Stopping the alarm doesn't count; only answering does. Pick how pushy it is.
 - **Things come back on their own:** nice-to-haves get a couple of chances, then a final "keep or drop?". Musts carry forward and get gently louder.
 - **Send a test one** from Settings to see how they look.

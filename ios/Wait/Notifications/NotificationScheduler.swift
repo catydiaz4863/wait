@@ -79,7 +79,8 @@ final class NotificationScheduler {
                 .lazy
                 .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
                 .first
-        case .due, .reminder, .checkIn, .shift, .keep: preview = nil
+        case .tomorrow: preview = NotificationPlanner.tomorrow(items: items, at: now)
+        case .due, .reminder, .checkIn, .shift, .keep, .maybe: preview = nil
         }
         let planned = preview ?? PlannedNotification(
             id: "", kind: kind, fireDate: now,
@@ -115,6 +116,11 @@ final class NotificationScheduler {
         content.threadIdentifier = planned.kind.rawValue
         if let group = planned.group {
             NotificationSettings.apply(NotificationSettings.current().level(for: group), to: content)
+        }
+
+        if planned.silent {
+            content.sound = nil
+            content.interruptionLevel = .passive
         }
 
         if let category = planned.category {

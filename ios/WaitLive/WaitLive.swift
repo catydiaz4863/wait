@@ -156,7 +156,7 @@ struct CardView: View {
 }
 
 /// On my way / Snooze / Tomorrow on a plan, Done / Snooze / Tomorrow on a must-do,
-/// Talk about it / Carry it all in the evening. At last call (under 10 minutes to go)
+/// Talk about it / Not now in the evening. At last call (under 10 minutes to go)
 /// Snooze goes away: On my way / Can't go / Tomorrow, or Done / Tomorrow.
 struct CardButtons: View {
     let attributes: WaitCardAttributes
@@ -184,7 +184,7 @@ struct CardButtons: View {
                 Link(destination: URL(string: "waitplanner://debrief")!) {
                     label("🎙 Talk about it", solid: true)
                 }
-                button("Carry it all", WaitCardButtons.carry)
+                button("Not now", WaitCardButtons.notNow)
             }
         }
     }

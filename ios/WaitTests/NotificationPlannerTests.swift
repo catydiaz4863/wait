@@ -31,7 +31,7 @@ final class NotificationPlannerTests: XCTestCase {
             TestClock.date(2026, 12, 10, 8),
             TestClock.date(2026, 12, 12, 8),
         ])
-        XCTAssertEqual(briefs.first?.title, "Today · 1 thing")
+        XCTAssertEqual(briefs.first?.title, "☀️ Today")
         XCTAssertTrue(briefs.first?.body.contains("Call landlord") ?? false)
 
         // Even a must doesn't carry into later briefs: today stays today.
@@ -121,8 +121,8 @@ final class NotificationPlannerTests: XCTestCase {
         let sweep = plan([finished, leftover]).first { $0.kind == .sweep }
 
         XCTAssertEqual(sweep?.fireDate, TestClock.date(2026, 12, 9, 20))
-        XCTAssertEqual(sweep?.title, "1 thing done today ✨")
-        XCTAssertEqual(sweep?.body, "Still open: Pay rent")
+        XCTAssertEqual(sweep?.title, "🌙 How'd today go?")
+        XCTAssertEqual(sweep?.body, "1 done ✨\nStill open: Pay rent\nTap to talk it through.")
     }
 
     func testSweepGivesHeadsUpForCantMissPlansTomorrow() {
@@ -130,13 +130,16 @@ final class NotificationPlannerTests: XCTestCase {
         concert.kind = .plan
         concert.firmness = .locked
 
-        let sweep = plan([concert]).first { $0.fireDate == TestClock.date(2026, 12, 9, 20) }
+        let tomorrow = plan([concert]).first { $0.kind == .tomorrow }
 
-        XCTAssertEqual(sweep?.kind, .sweep)
-        XCTAssertTrue(sweep?.body.contains("Tomorrow: 🔒 Concert") ?? false)
+        XCTAssertEqual(tomorrow?.fireDate, TestClock.date(2026, 12, 9, 18, 30))
+        XCTAssertEqual(tomorrow?.title, "📅 Tomorrow")
+        XCTAssertTrue(tomorrow?.body.contains("🔒 Concert") ?? false)
+        // A quiet day with nothing done: no "How'd today go?".
+        XCTAssertNil(plan([concert]).first { $0.kind == .sweep && $0.fireDate == TestClock.date(2026, 12, 9, 20) })
     }
 
-    func testSweepOffersButtonsOnlyWhenThereAreLeftovers() {
+    func testSweepIsTalkOrNotNow() {
         let leftover = Item.on(9, "Closet")
         var finished = Item(title: "Gym")
         finished.status = .done
@@ -146,8 +149,8 @@ final class NotificationPlannerTests: XCTestCase {
         let allClear = plan([finished]).first { $0.kind == .sweep }
 
         XCTAssertEqual(withLeftovers?.category, .sweep)
-        XCTAssertEqual(allClear?.category, .sweepTalk)  // just "Talk about it"
-        XCTAssertEqual(allClear?.body, "All clear. Nice.")
+        XCTAssertEqual(allClear?.category, .sweep)
+        XCTAssertEqual(allClear?.body, "1 done ✨ All clear.\nTap to talk it through.")
     }
 
     func testResurfacingNotifications() {
@@ -190,5 +193,43 @@ final class NotificationPlannerTests: XCTestCase {
     func testRespectsTheMaximum() {
         let many = (0..<50).map { exact("Thing \($0)", day: 10 + $0 % 5, hour: 12) }
         XCTAssertLessThanOrEqual(plan(many).count, NotificationRules.standard.maxPending)
+    }
+
+    // MARK: - One job each
+
+    func testMorningShowsTheFirstThreeThenMore() {
+        let items: [Item] = ["A", "B", "C", "D", "E"].map { .on(10, $0) }
+        let brief = plan(items).first { $0.kind == .brief }
+        XCTAssertEqual(brief?.title, "☀️ Today")
+        XCTAssertEqual(brief?.body.split(separator: "\n").count, 4)
+        XCTAssertTrue(brief?.body.hasSuffix("+ 2 more") ?? false)
+    }
+
+    func testEmojiSaysWhatKindItIs() {
+        var concert = exact("Concert", day: 10, hour: 20)
+        concert.firmness = .locked
+        let dinner = exact("Dinner", day: 10, hour: 19)
+        let laundry = exact("Laundry", day: 10, hour: 15, kind: .task)
+        let already = exact("🎂 Party", day: 10, hour: 18)
+        XCTAssertEqual(NotificationPlanner.tagged(concert), "🚨 Concert")
+        XCTAssertEqual(NotificationPlanner.tagged(dinner), "📅 Dinner")
+        XCTAssertEqual(NotificationPlanner.tagged(laundry), "⏰ Laundry")
+        XCTAssertEqual(NotificationPlanner.tagged(already), "🎂 Party")
+        XCTAssertEqual(plan([dinner]).first { $0.kind == .reminder }?.title, "📅 Dinner")
+    }
+
+    func testMaybePlanGetsOneQuietAskInsteadOfReminders() {
+        // Sat Dec 12, 7 PM; now is Wed Dec 9, 10:00.
+        var jazz = exact("Jazz in the park", day: 12, hour: 19)
+        jazz.firmness = .tentative
+        let notes = plan([jazz]).filter { $0.itemID == jazz.id }
+        XCTAssertEqual(notes.map(\.kind), [.maybe])
+        XCTAssertEqual(notes.first?.fireDate, TestClock.date(2026, 12, 10, 18))
+        XCTAssertEqual(notes.first?.title, "🌱 Maybe this weekend")
+        XCTAssertEqual(notes.first?.category, .maybe)
+        XCTAssertEqual(notes.first?.silent, true)
+        // "I'm going": a real plan, so the normal reminders come back.
+        jazz.firmness = .flexible
+        XCTAssertTrue(plan([jazz]).contains { $0.itemID == jazz.id && $0.kind == .reminder })
     }
 }

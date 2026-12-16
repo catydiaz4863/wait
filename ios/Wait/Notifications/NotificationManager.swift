@@ -22,6 +22,8 @@ enum CheckInAction: String {
     case wakeReply = "WAIT_WAKE_REPLY"
     case missed = "WAIT_MISSED"
     case onMyWay = "WAIT_ON_MY_WAY"
+    /// "I'm going" on a maybe plan: it becomes a real plan.
+    case going = "WAIT_GOING"
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -93,11 +95,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         // Opens the app on the evening debrief (the only button here that does).
         let talk = UNNotificationAction(
             identifier: CheckInAction.talk.rawValue, title: "🎙 Talk about it", options: [.foreground])
-        let sweep = Self.category(.sweep, [
-            talk,
-            Self.action(.carry, "Carry it all"),
-            Self.action(.letGo, "Let the nice stuff go", destructive: true),
-        ])
+        // "Not now" just closes it: "How'd today go?" stays on Home.
+        let sweep = Self.category(.sweep, [talk, Self.action(.notNow, "Not now")])
+        let maybe = Self.category(.maybe, [Self.action(.going, "I'm going"), Self.action(.drop, "Skip it")])
 
         // My places.
         let sweepTalk = Self.category(.sweepTalk, [talk])
@@ -123,7 +123,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
         center.setNotificationCategories([
             checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
-            wakeOffer, wakeTap, wakeType, madeIt,
+            wakeOffer, wakeTap, wakeType, madeIt, maybe,
         ])
     }
 
@@ -285,6 +285,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             store.missed(item)
         case CheckInAction.onMyWay.rawValue:
             KeepRemindingAnswers.answer(item)
+        case CheckInAction.going.rawValue:
+            var going = item
+            going.firmness = .flexible
+            store.update(going)
         case CheckInAction.wakeMe.rawValue:
             // Opens the app: set it with the usual time, and show it so I can change it.
             MainActor.assumeIsolated { AppRouter.shared.wakeSetupItemId = item.id }
