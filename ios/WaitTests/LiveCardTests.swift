@@ -23,9 +23,20 @@ final class LiveCardTests: XCTestCase {
     }
 
     private func cards(_ items: [Item], _ settings: NotificationSettings, at date: Date? = nil,
-                       answered: [String: Date] = [:]) -> [LiveCardPlan.Card] {
+                       answered: [String: Date] = [:], snoozed: [String: Date] = [:]) -> [LiveCardPlan.Card] {
         LiveCardPlan.cards(items: items, settings: settings, rules: NotificationRules(), now: date ?? now,
-                           answered: answered, calendar: calendar)
+                           answered: answered, snoozed: snoozed, calendar: calendar)
+    }
+
+    func testSnoozeShowsOnTheCardUntilItsTime() {
+        var dentist = timed("Dentist", hour: 14)
+        dentist.location = "Smile Dental"
+        let snoozed = [dentist.id: at(13, 10)]
+        let card = cards([dentist], style(.loud), at: at(13), snoozed: snoozed)
+        XCTAssertEqual(card.first?.state.subtitle.hasPrefix("😴 Snoozed till "), true)
+        XCTAssertTrue(card.first?.state.subtitle.contains("1:10") == true || card.first?.state.subtitle.contains("13:10") == true)
+        // Once it's time again, the card goes back to normal.
+        XCTAssertEqual(cards([dentist], style(.loud), at: at(13, 11), snoozed: snoozed).first?.state.subtitle, "Smile Dental")
     }
 
     func testLoudGivesPlansACard() {

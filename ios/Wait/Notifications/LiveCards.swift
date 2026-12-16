@@ -32,6 +32,7 @@ enum LiveCardPlan {
         rules: NotificationRules,
         now: Date,
         answered: [String: Date] = [:],
+        snoozed: [String: Date] = [:],
         accent: Int = 0,
         calendar: Calendar = .current
     ) -> [Card] {
@@ -46,7 +47,8 @@ enum LiveCardPlan {
             }
             .sorted { $0.startAt! < $1.startAt! }
             .prefix(maxItemCards)
-            .map { itemCard($0, accent: accent) }
+            .map { itemCard($0, accent: accent, snoozedUntil: snoozed[$0.id].flatMap { $0 > now ? $0 : nil },
+                            calendar: calendar) }
 
         if settings.level(for: .sweep) == .big,
            let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: now),
@@ -60,6 +62,14 @@ enum LiveCardPlan {
         return cards
     }
 
+    /// "10:27 AM" (or "10:27" on a 24-hour phone).
+    static func snoozeTime(_ date: Date, calendar: Calendar) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return date.formatted(style)
+    }
+
     /// When a card shows: an hour before, not all day.
     static let showFor: TimeInterval = 60 * 60
 
@@ -67,11 +77,13 @@ enum LiveCardPlan {
         start.addingTimeInterval(-showFor)
     }
 
-    static func itemCard(_ item: Item, accent: Int) -> Card {
+    static func itemCard(_ item: Item, accent: Int, snoozedUntil: Date? = nil, calendar: Calendar = .current) -> Card {
         let start = item.startAt ?? Date()
         // The time is on the right of the card, so this is where (or what kind of thing).
         let place = (item.place?.name ?? item.location).flatMap { $0.isEmpty ? nil : $0 }
-        let subtitle = place ?? (item.kind == .plan ? "Plan" : "Must-do")
+        // Snoozed: say so right on the card, so the tap clearly did something.
+        let subtitle = snoozedUntil.map { "😴 Snoozed till \(snoozeTime($0, calendar: calendar))" }
+            ?? place ?? (item.kind == .plan ? "Plan" : "Must-do")
         return Card(
             key: "\(item.id).\(Int(start.timeIntervalSince1970))",
             attributes: WaitCardAttributes(itemID: item.id, kind: item.kind == .plan ? .plan : .todo, accent: accent),
@@ -163,7 +175,8 @@ final class LiveCards {
         let wanted = ActivityAuthorizationInfo().areActivitiesEnabled
             ? LiveCardPlan.cards(
                 items: items, settings: .current(), rules: .standard, now: now,
-                answered: KeepRemindingAnswers.answered(), accent: Int(ThemeSettings.shared.light.primary))
+                answered: KeepRemindingAnswers.answered(), snoozed: Self.snoozes(now: now),
+                accent: Int(ThemeSettings.shared.light.primary))
             : []
         var shown = (UserDefaults.standard.dictionary(forKey: shownKey) as? [String: Double] ?? [:])
             .filter { $0.value > now.timeIntervalSince1970 }
@@ -214,8 +227,22 @@ final class LiveCards {
     /// "Snooze": the card stays, and it buzzes again in 10 minutes.
     static let snoozeFor: TimeInterval = 10 * 60
 
+    private static let snoozesKey = "liveCardSnoozes"
+
+    /// Item id → snoozed till, only ones still ahead.
+    static func snoozes(now: Date = Date()) -> [String: Date] {
+        ((UserDefaults.standard.dictionary(forKey: snoozesKey) as? [String: Double]) ?? [:])
+            .compactMapValues { $0 > now.timeIntervalSince1970 ? Date(timeIntervalSince1970: $0) : nil }
+    }
+
     private static func snooze(itemID: String) async {
-        guard let item = ItemStore.shared.items.first(where: { $0.id == itemID }) else { return }
+        guard let item = await MainActor.run(body: { ItemStore.shared.items.first(where: { $0.id == itemID }) }) else { return }
+        // The card says "😴 Snoozed till 10:27" right away, and buzzes again then.
+        let until = Date().addingTimeInterval(snoozeFor)
+        var saved = snoozes().mapValues(\.timeIntervalSince1970)
+        saved[item.id] = until.timeIntervalSince1970
+        UserDefaults.standard.set(saved, forKey: snoozesKey)
+        await MainActor.run { LiveCards.shared.refresh(items: ItemStore.shared.items) }
         let content = UNMutableNotificationContent()
         content.title = item.title
         let time = item.startAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? ""
