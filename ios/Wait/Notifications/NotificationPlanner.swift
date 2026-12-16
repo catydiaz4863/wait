@@ -61,7 +61,7 @@ enum NotificationCategory: String {
     case waiting = "WAIT_WAITING"
     /// Settled · Not yet · Drop it
     case money = "WAIT_MONEY"
-    /// Talk about it · Carry it all · Let the nice stuff go
+    /// Talk about it · Not now ("How'd today go?")
     case sweep = "WAIT_SWEEP"
     /// Talk about it (the evening sweep when nothing's left open)
     case sweepTalk = "WAIT_SWEEP_TALK"
@@ -77,11 +77,13 @@ enum NotificationCategory: String {
     case wakeType = "WAIT_WAKE_TYPE"
     /// Made it ✓ · Missed it (after a plan I had a wake-up for)
     case madeIt = "WAIT_MADE_IT"
+    /// I'm going · Skip it (a maybe plan, a couple of days before)
+    case maybe = "WAIT_MAYBE"
 }
 
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, due, reminder, checkIn, resurface, shift, keep
+        case brief, sweep, due, reminder, checkIn, resurface, shift, keep, tomorrow, maybe
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -96,6 +98,8 @@ struct PlannedNotification: Equatable {
     var group: NotificationGroup?
     /// Rings even in quiet hours: an alert for a real event (a 5:45 AM shift).
     var ringsInQuiet = false
+    /// No sound, no buzz: shows up quietly (a maybe plan).
+    var silent = false
 }
 
 /// Decides every notification for the coming days from the current items.
@@ -128,9 +132,15 @@ enum NotificationPlanner {
                let brief = brief(items: items + phone, at: briefAt, calendar: calendar) {
                 planned.append(brief)
             }
-            if let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: day),
-               let sweep = sweep(items: items, at: sweepAt, planning: rules.planning, calendar: calendar) {
-                planned.append(sweep)
+            if let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: day) {
+                // Two at night, one job each: what's tomorrow, then how today went.
+                if let tomorrow = tomorrow(items: items, at: sweepAt.addingTimeInterval(-tomorrowBefore),
+                                           planning: rules.planning, calendar: calendar) {
+                    planned.append(tomorrow)
+                }
+                if let sweep = sweep(items: items, at: sweepAt, planning: rules.planning, calendar: calendar) {
+                    planned.append(sweep)
+                }
             }
         }
 
@@ -141,6 +151,13 @@ enum NotificationPlanner {
         for item in items where item.status == .open || item.status == .waiting {
             guard item.timePrecision == .exact, let start = item.startAt else { continue }
             let time = start.formatted(date: .omitted, time: .shortened)
+            let title = tagged(item)
+
+            // A maybe plan gets one soft ask instead of reminders. "I'm going" makes it real.
+            if item.kind == .plan && item.firmness == .tentative {
+                if let ask = maybeAsk(item, now: now, calendar: calendar) { planned.append(ask) }
+                continue
+            }
             // "While you're there: conditioner, eggs" when it's at a store I need things from.
             let errands = PlanLinks.errands(for: item, lists: lists, entries: entries)
                 .map { "\nWhile you're there: " + PlanLinks.summary($0.entries) }
@@ -158,7 +175,7 @@ enum NotificationPlanner {
                         id: "\(idPrefix)due.\(item.id)",
                         kind: .due,
                         fireDate: at,
-                        title: item.title,
+                        title: title,
                         body: "It's time · \(time)" + errands,
                         itemID: item.id,
                         category: .due))
@@ -167,7 +184,7 @@ enum NotificationPlanner {
                         id: "\(idPrefix)remind.\(item.id).\(minutes)",
                         kind: .reminder,
                         fireDate: at,
-                        title: item.title,
+                        title: title,
                         body: (minutes == 0 ? "Now · \(time)" : "\(Self.leadText(TimeInterval(minutes * 60))) · \(time)")
                             + (item.kind == .plan ? lock : "") + errands,
                         itemID: item.id,
@@ -192,7 +209,7 @@ enum NotificationPlanner {
                         id: "\(idPrefix)keep.\(item.id).\(index)",
                         kind: .keep,
                         fireDate: at,
-                        title: item.title,
+                        title: title,
                         body: body,
                         itemID: item.id,
                         category: item.kind == .plan ? .reminder : .due))
@@ -302,10 +319,10 @@ enum NotificationPlanner {
         for index in planned.indices {
             switch planned[index].kind {
             case .brief: planned[index].group = .brief
-            case .sweep: planned[index].group = .sweep
+            case .sweep, .tomorrow: planned[index].group = .sweep
             case .due, .reminder, .keep, .checkIn:
                 planned[index].group = planned[index].itemID.flatMap { groups[$0] }
-            case .resurface, .shift: break
+            case .resurface, .shift, .maybe: break
             }
         }
 
@@ -400,23 +417,81 @@ enum NotificationPlanner {
 
     // MARK: - Brief & sweep
 
-    /// "Today · 3 things" with the first few lines. Nil when the day is empty:
-    /// no notification is better than a useless one.
+    /// "☀️ Today" with the 3 things that need me first, then "+2 more". Nil when the
+    /// day is empty: no notification is better than a useless one.
     static func brief(items: [Item], at date: Date, calendar: Calendar = .current) -> PlannedNotification? {
         let agenda = Agenda.build(from: items, now: date, calendar: calendar)
         guard !agenda.today.isEmpty else { return nil }
 
         let count = agenda.today.count
-        var lines = agenda.today.prefix(4).map { line(for: $0, at: date, calendar: calendar) }
-        if count > 4 { lines.append("+\(count - 4) more") }
+        var lines = agenda.today.prefix(briefShows).map { line(for: $0, at: date, calendar: calendar) }
+        if count > briefShows { lines.append("+ \(count - briefShows) more") }
 
         return PlannedNotification(
             id: "\(idPrefix)brief.\(dayKey(date, calendar: calendar))",
             kind: .brief,
             fireDate: date,
-            title: count == 1 ? "Today · 1 thing" : "Today · \(count) things",
+            title: "☀️ Today",
             body: lines.joined(separator: "\n"),
             itemID: nil)
+    }
+
+    static let briefShows = 3
+
+    // MARK: - Emoji up front
+
+    /// What kind of buzz it is, at a glance: 🚨 can't miss, 🌱 maybe, 📅 a plan, ⏰ a to-do.
+    static func emoji(for item: Item) -> String {
+        if NotificationGroup.of(item) == .must { return "🚨" }
+        if item.firmness == .tentative { return "🌱" }
+        return item.kind == .plan ? "📅" : "⏰"
+    }
+
+    /// "🚨 Concert". Left alone if the title already starts with an emoji.
+    static func tagged(_ item: Item) -> String {
+        if let first = item.title.unicodeScalars.first,
+           first.properties.isEmojiPresentation || (first.properties.isEmoji && first.value > 0x2000) {
+            return item.title
+        }
+        return "\(emoji(for: item)) \(item.title)"
+    }
+
+    // MARK: - Maybe plans
+
+    /// "🌱 Maybe this weekend": a couple of days before, at 6 PM; the day before if
+    /// that's gone by; 3 hours before as a last try. Silent.
+    static func maybeAsk(_ item: Item, now: Date, calendar: Calendar) -> PlannedNotification? {
+        guard let start = item.startAt, start > now else { return nil }
+        let day = calendar.startOfDay(for: start)
+        let tries = [-2, -1].compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: day)
+                .flatMap { calendar.date(bySettingHour: 18, minute: 0, second: 0, of: $0) }
+        } + [start.addingTimeInterval(-3 * 3600)]
+        guard let at = tries.first(where: { $0 > now && $0 < start }) else { return nil }
+        let time = start.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        return PlannedNotification(
+            id: "\(idPrefix)maybe.\(item.id)",
+            kind: .maybe,
+            fireDate: at,
+            title: "🌱 Maybe \(maybeWhen(start, from: at, calendar: calendar))",
+            body: "\(item.title) · \(time). Still interested?",
+            itemID: item.id,
+            category: .maybe,
+            silent: true)
+    }
+
+    /// "today", "tomorrow", "this weekend", "on Thu".
+    static func maybeWhen(_ start: Date, from date: Date, calendar: Calendar) -> String {
+        if calendar.isDate(start, inSameDayAs: date) { return "today" }
+        if let next = calendar.date(byAdding: .day, value: 1, to: date), calendar.isDate(start, inSameDayAs: next) {
+            return "tomorrow"
+        }
+        if calendar.isDateInWeekend(start),
+           let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                              to: calendar.startOfDay(for: start)).day, days < 7 {
+            return "this weekend"
+        }
+        return "on \(start.formatted(.dateTime.weekday(.abbreviated)))"
     }
 
     /// "Still on your list?", "Still waiting on Priya?", "Still want to do this?"…
@@ -466,57 +541,67 @@ enum NotificationPlanner {
             category: category)
     }
 
-    /// What got done, what's left, and what's tomorrow (the things whose reminders
-    /// include the night before: all plans by the hour, early or important ones in
-    /// between, can't-miss ones when loose). Still sent on an empty day when tomorrow
-    /// has something.
+    /// "📅 Tomorrow" comes this long before "How'd today go?".
+    static let tomorrowBefore: TimeInterval = 90 * 60
+
+    /// What's tomorrow (the things whose reminders include the night before: all plans
+    /// by the hour, early or important ones in between, can't-miss ones when loose).
+    static func tomorrowItems(
+        items: [Item], at date: Date, planning: SetupAnswers.Planning, calendar: Calendar
+    ) -> [Item] {
+        let agenda = Agenda.build(from: items, now: date, calendar: calendar)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date))
+        return agenda.upcoming
+            .first { group in tomorrow.map { calendar.isDate(group.day, inSameDayAs: $0) } ?? false }?
+            .items.filter { Reminders.choice(for: $0, planning: planning, calendar: calendar).nightBefore } ?? []
+    }
+
+    /// "📅 Tomorrow" with what's on: one job, no counts. Nil when tomorrow's clear.
+    static func tomorrow(
+        items: [Item], at date: Date, planning: SetupAnswers.Planning = .inBetween, calendar: Calendar = .current
+    ) -> PlannedNotification? {
+        let next = tomorrowItems(items: items, at: date, planning: planning, calendar: calendar)
+        guard !next.isEmpty else { return nil }
+        var lines = next.prefix(3).map { item in
+            let early = item.startAt.map { Reminders.isEarly($0, item: item, calendar: calendar) } ?? false
+            return line(for: item, at: date, calendar: calendar) + (early ? " (early start)" : "")
+        }
+        if next.count > 3 { lines.append("+ \(next.count - 3) more") }
+        return PlannedNotification(
+            id: "\(idPrefix)tomorrow.\(dayKey(date, calendar: calendar))",
+            kind: .tomorrow,
+            fireDate: date,
+            title: "📅 Tomorrow",
+            body: lines.joined(separator: "\n"),
+            itemID: nil)
+    }
+
+    /// "🌙 How'd today go?": the only one with "done" counts. Only on a day I had
+    /// things. Talk about it · Not now (the check-in stays on Home).
     static func sweep(
         items: [Item], at date: Date, planning: SetupAnswers.Planning = .inBetween, calendar: Calendar = .current
     ) -> PlannedNotification? {
         let agenda = Agenda.build(from: items, now: date, calendar: calendar)
         let done = agenda.doneToday.count
         let left = agenda.today
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date))
-        let tomorrowItems = agenda.upcoming
-            .first { group in tomorrow.map { calendar.isDate(group.day, inSameDayAs: $0) } ?? false }?
-            .items.filter { Reminders.choice(for: $0, planning: planning, calendar: calendar).nightBefore } ?? []
-
-        guard done > 0 || !left.isEmpty || !tomorrowItems.isEmpty else { return nil }
+        guard done > 0 || !left.isEmpty else { return nil }
 
         var lines: [String] = []
-        if left.isEmpty {
-            if done > 0 { lines.append("All clear. Nice.") }
-        } else {
+        if done > 0 { lines.append(left.isEmpty ? "\(done) done ✨ All clear." : "\(done) done ✨") }
+        if !left.isEmpty {
             let names = left.prefix(3).map(\.title).joined(separator: ", ")
             let more = left.count > 3 ? " +\(left.count - 3) more" : ""
             lines.append("Still open: \(names)\(more)")
         }
-        if !tomorrowItems.isEmpty {
-            let plans = tomorrowItems.prefix(4).map { item in
-                let early = item.startAt.map { Reminders.isEarly($0, item: item, calendar: calendar) } ?? false
-                return line(for: item, at: date, calendar: calendar) + (early ? " (early start)" : "")
-            }.joined(separator: ", ")
-            let more = tomorrowItems.count > 4 ? " +\(tomorrowItems.count - 4) more" : ""
-            lines.append("Tomorrow: \(plans)\(more)")
-        }
-        if agenda.doneThisWeek > done {
-            lines.append("\(agenda.doneThisWeek) done in the last 7 days")
-        }
-
-        let title: String
-        if done > 0 {
-            title = done == 1 ? "1 thing done today ✨" : "\(done) things done today ✨"
-        } else {
-            title = left.isEmpty ? "Tomorrow" : "How'd today go?"
-        }
+        lines.append("Tap to talk it through.")
         return PlannedNotification(
             id: "\(idPrefix)sweep.\(dayKey(date, calendar: calendar))",
             kind: .sweep,
             fireDate: date,
-            title: title,
+            title: "🌙 How'd today go?",
             body: lines.joined(separator: "\n"),
             itemID: nil,
-            category: left.isEmpty ? .sweepTalk : .sweep)
+            category: .sweep)
     }
 
     /// One line per item: "11:00 AM · Brunch with Maya", "🔒 Concert", "Pay rent · since Tue".

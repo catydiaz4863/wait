@@ -120,12 +120,12 @@ final class RemindersTests: XCTestCase {
         dentist.importance = .must
         let dinner = timed("Dinner", hour: 19)
 
-        let sweep = plan([dentist, dinner]).first { $0.kind == .sweep && $0.fireDate == at(9, 20) }
-        XCTAssertEqual(sweep?.title, "Tomorrow")
+        let sweep = plan([dentist, dinner]).first { $0.kind == .tomorrow && $0.fireDate == at(9, 18, 30) }
+        XCTAssertEqual(sweep?.title, "📅 Tomorrow")
         XCTAssertTrue(sweep?.body.contains("Dentist (early start)") ?? false)
         XCTAssertFalse(sweep?.body.contains("Dinner") ?? true, "in between: only early or important ones")
 
-        let hourly = plan([dentist, dinner], .byTheHour).first { $0.kind == .sweep && $0.fireDate == at(9, 20) }
+        let hourly = plan([dentist, dinner], .byTheHour).first { $0.kind == .tomorrow && $0.fireDate == at(9, 18, 30) }
         XCTAssertTrue(hourly?.body.contains("Dinner") ?? false, "by the hour: the whole day")
     }
 }
