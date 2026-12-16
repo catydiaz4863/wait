@@ -9,6 +9,8 @@ enum TestMode {
     static let key = "testMode"
 
     static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+    /// Hides the TEST MODE tag, for screenshots and videos.
+    static let hidesTagKey = "testModeHidesTag"
 }
 
 extension ItemStore {
@@ -19,6 +21,9 @@ extension ItemStore {
         UserDefaults.standard.set(on, forKey: TestMode.key)
         swapDatabase(on ? .testing : .shared, testing: on)
         ChatSession.shared.clear()  // the chat shouldn't remember the other mode's things
+        // Friends: pretend ones in test mode, the real ones back after.
+        Friends.shared.forget()
+        Task { await Friends.shared.load() }
         onChange?(items)  // back to real: re-plans reminders and syncs what changed before
     }
 
@@ -29,6 +34,8 @@ extension ItemStore {
     func eraseEverything() {
         if isTesting {
             do { try database.eraseEverything() } catch { print("wait.: failed to erase test data: \(error)") }
+            DemoFriends.shared.reset()
+            Task { await Friends.shared.load() }
             reload()
             onChange?(items)
         } else {

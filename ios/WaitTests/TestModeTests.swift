@@ -46,6 +46,50 @@ final class TestModeTests: XCTestCase {
         XCTAssertEqual(test.moveCounts()[landlord.id], 2)  // the next move asks
         let gym = try XCTUnwrap(test.habits.first { $0.name == "Gym" })
         XCTAssertEqual(test.progress(gym).allTime, 15)
+        // Weekend work hours, and things shared with the pretend friends.
+        XCTAssertEqual(test.schedules.map(\.name), ["Bookstore"])
+        XCTAssertEqual(test.invites.map { $0.event?.title }, ["🧠 Trivia night"])
+        let brunch = try XCTUnwrap(test.items.first { $0.title == "Brunch with Maya" && $0.status == .open })
+        XCTAssertTrue(test.isShared(brunch.id))
+        let groceries = try XCTUnwrap(test.lists.first { $0.name == "Groceries" })
+        XCTAssertTrue(test.isShared(groceries.id))
+    }
+
+    /// The pretend friends answer like the backend, and keep what changes.
+    func testDemoFriendsAnswerLikeTheBackend() throws {
+        let demo = DemoFriends.shared
+        demo.reset()
+        struct List: Decodable { let friends: [Friends.Friend]; let requests: [Friends.Friend] }
+        func list() throws -> List {
+            let (data, code) = demo.respond("v1/friends", method: "GET", body: nil)
+            XCTAssertEqual(code, 200)
+            return try JSONDecoder().decode(List.self, from: data)
+        }
+        XCTAssertEqual(try list().friends.map(\.displayName), ["Maya", "Sam", "Leo"])
+        XCTAssertEqual(try list().friends.first?.vibe, "social")
+        XCTAssertEqual(demo.respond("v1/friends/accept", method: "POST", body: Data(#"{"id":"demo-priya"}"#.utf8)).1, 200)
+        XCTAssertEqual(try list().friends.count, 4)
+        XCTAssertTrue(try list().requests.isEmpty)
+
+        // Sam lets me add things straight on; Maya gets an ask.
+        struct State: Decodable { let state: FriendAsk.State }
+        let toSam = demo.respond("v1/asks", method: "POST", body: Data(#"{"id":"a1","to":"demo-sam","title":"Buy milk"}"#.utf8))
+        XCTAssertEqual(try JSONDecoder().decode(State.self, from: toSam.0).state, .added)
+        let toMaya = demo.respond("v1/asks", method: "POST", body: Data(#"{"id":"a2","to":"demo-maya","title":"Call me"}"#.utf8))
+        XCTAssertEqual(try JSONDecoder().decode(State.self, from: toMaya.0).state, .asked)
+
+        // A picture for Maya, none for Leo; free time only for those who share it.
+        struct Picture: Decodable { let data: String? }
+        let maya = demo.respond("v1/picture/of", method: "POST", body: Data(#"{"id":"demo-maya"}"#.utf8))
+        XCTAssertNotNil(try JSONDecoder().decode(Picture.self, from: maya.0).data)
+        let leo = demo.respond("v1/picture/of", method: "POST", body: Data(#"{"id":"demo-leo"}"#.utf8))
+        XCTAssertNil(try JSONDecoder().decode(Picture.self, from: leo.0).data)
+        struct Free: Decodable { let shared: Bool; let blocks: [[Int]] }
+        let free = demo.respond("v1/free/of", method: "POST", body: Data(#"{"id":"demo-maya"}"#.utf8))
+        XCTAssertFalse(try JSONDecoder().decode(Free.self, from: free.0).blocks.isEmpty)
+        let none = demo.respond("v1/free/of", method: "POST", body: Data(#"{"id":"demo-leo"}"#.utf8))
+        XCTAssertFalse(try JSONDecoder().decode(Free.self, from: none.0).shared)
+        demo.reset()
     }
 
     func testErasingTestDataDeletesItForGood() throws {

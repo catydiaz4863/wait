@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var lastTab: Tab = .home
     @State private var now = Date()
     @State private var router = AppRouter.shared
+    @AppStorage(TestMode.hidesTagKey) private var hidesTestTag = false
     @State private var account = Account.shared
     @AppStorage(SetupAnswers.doneKey) private var setupDone = false
     @AppStorage(FirstLookView.seenKey) private var firstLookSeen = false
@@ -91,7 +92,7 @@ struct RootView: View {
         }
         .task(id: idleKey) { await waitThenHint() }
         .overlay(alignment: .top) {
-            if store.isTesting {
+            if store.isTesting && !hidesTestTag {
                 Text("TEST MODE")
                     .font(.caption2.weight(.bold))
                     .tracking(1)

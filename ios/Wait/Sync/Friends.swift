@@ -63,8 +63,11 @@ final class Friends {
         self.session = session
     }
 
-    /// Friends need an account and the real data (not test mode).
-    var isAvailable: Bool { sync.config != nil && sync.isBuiltIn && !store.isTesting }
+    /// Friends need an account and the real data. In test mode they're pretend
+    /// (DemoFriends): nothing goes to the server.
+    var isAvailable: Bool { isDemo || (sync.config != nil && sync.isBuiltIn) }
+    /// Test mode: pretend friends, answered on this phone.
+    var isDemo: Bool { store.isTesting }
 
     func friend(_ id: String) -> Friend? { friends.first { $0.id == id } }
 
@@ -198,7 +201,6 @@ final class Friends {
         await sync.sync()
     }
 
-    /// Doesn't make us friends again: we'd add each other with our codes.
     enum ReportReason: String, CaseIterable, Identifiable {
         case harassment, spam, inappropriate, other
         var id: String { rawValue }
@@ -219,6 +221,7 @@ final class Friends {
         guard code == 200 else { throw FriendError.server(code) }
     }
 
+    /// Doesn't make us friends again: we'd add each other with our codes.
     func unblock(_ person: Friend) async throws {
         let (_, code) = try await send("v1/friends/unblock", body: ["id": person.id])
         guard code == 200 else { throw FriendError.server(code) }
@@ -403,6 +406,21 @@ final class Friends {
     func answer(_ share: Share, going: Bool) async throws {
         let (_, code) = try await send("v1/shares/answer", encodable: Answer(groupId: share.id, going: going))
         guard code == 200 else { throw FriendError.server(code) }
+        if isDemo, going {
+            // No server to send the plan: it goes on my calendar from here.
+            var joined = share
+            joined.myStatus = "going"
+            joined.members = joined.members.map { member in
+                var member = member
+                if member.me { member.status = "going" }
+                return member
+            }
+            store.updateShare(joined)
+            if let event = share.event, !store.items.contains(where: { $0.id == event.id }) {
+                store.add([event.newItem], detail: "shared")
+            }
+            return
+        }
         if !going {
             // Gone from here right away; the sync confirms it.
             store.applyShares(groups: [SyncWire.RemoteGroup(
@@ -665,7 +683,12 @@ final class Friends {
     }
 
     private func send(_ path: String, method: String = "POST", encodable: (any Encodable)? = nil) async throws -> (Data, Int) {
-        guard isAvailable, let config = sync.config else { throw FriendError.unavailable }
+        guard isAvailable else { throw FriendError.unavailable }
+        if isDemo {
+            let body = try encodable.map { try SyncWire.makeEncoder().encode($0) }
+            return DemoFriends.shared.respond(path, method: method, body: body)
+        }
+        guard let config = sync.config else { throw FriendError.unavailable }
         var request = URLRequest(url: config.baseURL.appendingPathComponent(path))
         request.httpMethod = method
         request.timeoutInterval = 20
