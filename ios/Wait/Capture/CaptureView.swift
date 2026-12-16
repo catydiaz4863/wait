@@ -49,7 +49,10 @@ struct CaptureView: View {
 
     private var chat: ChatSession { ChatSession.shared }
     private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var aiAvailable: Bool { sync.config != nil && !keepPrivate }
+    private var aiAvailable: Bool { sync.config != nil && !keepPrivate && aiConsent }
+    /// Said yes to the AI (setup or the ask): see AIConsent.
+    @AppStorage(AIConsent.key) private var aiConsent = false
+    @State private var asksConsent = false
     /// Voice and images go through the backend, so they're off for private messages
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
@@ -129,6 +132,7 @@ struct CaptureView: View {
         }
         .tint(Theme.primary)
         .interactiveDismissDisabled(isBusy)
+        .sheet(isPresented: $asksConsent) { AIConsentSheet() }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
@@ -347,6 +351,8 @@ struct CaptureView: View {
             } else if sync.config == nil {
                 Banner(systemImage: "icloud.slash",
                        text: "Connect your backend in Settings → Backup & your data so wait. can sort things for you.")
+            } else if !aiConsent {
+                AIOffCard { asksConsent = true }
             }
             if recorder.state == .denied {
                 Banner(systemImage: "mic.slash", text: "Mic access is off: Settings app → wait. → Microphone.")
@@ -495,6 +501,11 @@ struct CaptureView: View {
         guard !appeared else { return }  // only the first time, not after the editor closes
         appeared = true
         chat.startFreshIfStale()
+        // Never said yes to the AI: ask once, the first time the chat opens.
+        if !aiConsent, sync.config != nil, !UserDefaults.standard.bool(forKey: AIConsent.askedKey) {
+            UserDefaults.standard.set(true, forKey: AIConsent.askedKey)
+            asksConsent = true
+        }
         switch start {
         case .voice where voiceAvailable:
             Task { await startListening() }
