@@ -2,6 +2,9 @@
 //
 //   POST /v1/friends/block   {id} → block them (auth)
 //   POST /v1/friends/unblock {id} → unblock; doesn't make us friends again (auth)
+//   POST /v1/friends/report  {id, reason, note?} → report them to us (auth). The app
+//        usually blocks them too. We look at open reports with:
+//        wrangler d1 execute wait-db --remote --command "SELECT * FROM report WHERE handled_at IS NULL"
 //   (GET /v1/friends lists who I've blocked, as "blocked")
 //
 // Blocking: we're not friends anymore, any requests between us go, neither sees the
@@ -75,6 +78,32 @@ export async function block(request: Request, env: FriendsEnv, accountId: string
   }
   await env.DB.batch(statements);
   return Response.json({ ok: true, left: pairs.results.map((row) => row.group_id) });
+}
+
+const REASONS = new Set(["harassment", "spam", "inappropriate", "other"]);
+/** A few a day is plenty; more is someone spamming the button. */
+const MAX_REPORTS_A_DAY = 20;
+
+export async function report(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
+  const body = (await readJson(request)) as { id?: unknown; reason?: unknown; note?: unknown } | null;
+  const id = body?.id;
+  const reason = body?.reason;
+  if (typeof id !== "string" || id === accountId || typeof reason !== "string" || !REASONS.has(reason)) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  const them = await env.DB.prepare("SELECT name, picture_rev FROM account WHERE id = ?1")
+    .bind(id).first<{ name: string | null; picture_rev: number | null }>();
+  if (!them) return Response.json({ error: "not_found" }, { status: 404 });
+  const since = new Date(now.getTime() - 24 * 3600 * 1000).toISOString();
+  const today = (await env.DB.prepare("SELECT COUNT(*) AS n FROM report WHERE reporter_id = ?1 AND created_at > ?2")
+    .bind(accountId, since).first<number>("n")) ?? 0;
+  if (today >= MAX_REPORTS_A_DAY) return Response.json({ error: "too_many" }, { status: 429 });
+  const note = typeof body?.note === "string" ? body.note.trim().slice(0, 500) : "";
+  await env.DB.prepare(
+    `INSERT INTO report (id, reporter_id, reported_id, reason, note, reported_name, reported_picture_rev, created_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+  ).bind(crypto.randomUUID(), accountId, id, reason, note || null, them.name, them.picture_rev ?? 0, now.toISOString()).run();
+  return Response.json({ ok: true });
 }
 
 export async function unblock(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {

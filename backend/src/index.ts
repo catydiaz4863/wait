@@ -18,7 +18,7 @@
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
 
-import { block, unblock } from "./block";
+import { block, report, unblock } from "./block";
 import { freeOf, pictureOf, saveBlocks, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
@@ -169,6 +169,7 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/picture/of": pictureOf,
   "POST /v1/friends/block": (request, env, id) => block(request, env, id),
   "POST /v1/friends/unblock": unblock,
+  "POST /v1/friends/report": (request, env, id) => report(request, env, id),
 };
 
 // MARK: - Sync

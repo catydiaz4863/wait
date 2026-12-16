@@ -118,3 +118,17 @@ describe("blocking", () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM block").first("n")).toBe(0);
   });
 });
+
+describe("reporting someone", () => {
+  it("keeps who, why and the name they had, takes only known reasons, and goes with the account", async () => {
+    expect((await call("cat", "POST", "/v1/friends/report", { id: "jenny", reason: "harassment", note: "  mean messages  " })).body)
+      .toEqual({ ok: true });
+    const row = await env.DB.prepare("SELECT * FROM report").first<any>();
+    expect(row).toMatchObject({ reporter_id: "cat", reported_id: "jenny", reason: "harassment", note: "mean messages", reported_name: "Jenny" });
+    expect((await call("cat", "POST", "/v1/friends/report", { id: "jenny", reason: "nope" })).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/friends/report", { id: "cat", reason: "spam" })).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/friends/report", { id: "nobody", reason: "spam" })).status).toBe(404);
+    expect((await call("jenny", "DELETE", "/v1/account")).status).toBe(200);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM report").first("n")).toBe(0);
+  });
+});
