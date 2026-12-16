@@ -56,6 +56,9 @@ targets:
         aps-environment: development
         # "Big card" notifications get through Focus (Settings → Notifications).
         com.apple.developer.usernotifications.time-sensitive: true
+        # Home screen widgets read what's coming up from a folder only this phone's
+        # wait. and its widgets share.
+        com.apple.security.application-groups: [group.com.waitplanner.wait]
     info:
       path: Wait/Info.plist
       properties:
@@ -105,6 +108,10 @@ targets:
     sources:
       - path: WaitLive
       - path: Shared
+    entitlements:
+      path: WaitLive/WaitLive.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.waitplanner.wait]
     configFiles:
       Debug: Config/App.xcconfig
       Release: Config/App.xcconfig

@@ -153,6 +153,7 @@ final class Account {
         Friends.shared.forget()
         Pictures.shared.forgetAll()
         FreeTimeShare.shared.reset()
+        WidgetPublisher.clear()
     }
 
     private func send(_ path: String, method: String) async throws -> Int {
