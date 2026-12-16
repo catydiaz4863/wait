@@ -7,6 +7,10 @@ import WidgetKit
 struct WaitLiveBundle: WidgetBundle {
     var body: some Widget {
         WaitCardWidget()
+        WaitNextWidget()
+        WaitTodayWidget()
+        WaitAgendaWidget()
+        WaitWeekWidget()
     }
 }
 
