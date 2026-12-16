@@ -210,6 +210,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 self.handleWakeResponse(response, completion: completionHandler)
                 return
             }
+            if userInfo["source"] as? String == "wrap" {
+                let monthly = userInfo["monthly"] as? Bool ?? false
+                MainActor.assumeIsolated { AppRouter.shared.wrap = WrapRequest(monthly: monthly) }
+                completionHandler()
+                return
+            }
             if userInfo["source"] as? String == "sweep" {
                 self.handleSweepResponse(response, completion: completionHandler)
                 return

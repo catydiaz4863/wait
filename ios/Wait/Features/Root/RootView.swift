@@ -103,6 +103,9 @@ struct RootView: View {
                     .accessibilityLabel("Test mode is on")
             }
         }
+        .fullScreenCover(item: $router.wrap) { request in
+            WrapView(monthly: request.monthly)
+        }
         .sheet(isPresented: $router.showsDebrief) {
             DebriefView()
                 .environment(store)
