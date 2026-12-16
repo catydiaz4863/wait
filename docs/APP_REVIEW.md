@@ -1,0 +1,68 @@
+# App Review: what to send Apple
+
+Copy the **Notes** block into App Store Connect → your version → App Review Information.
+Fill in the URLs with your worker's address (the one in `Config/Backend.xcconfig`).
+
+## Links for the listing
+
+- Privacy Policy URL: `https://<your worker>/privacy`
+- Support URL: `https://<your worker>/support`
+- Before submitting: `cd backend && npx wrangler secret put SUPPORT_EMAIL && cd ..`, then open both pages.
+
+## Sign-in
+
+- Sign-in required: **Yes**, Sign in with Apple only. The reviewer uses their own Apple ID, so no demo account is needed.
+- If they ask for one anyway: there are no passwords to give. Point them to the notes below.
+
+## Notes (paste this)
+
+```
+wait. is a planner for people with ADHD. You tell it plans and to-dos in your own words
+(type, talk or send a screenshot) and it sorts them into a calendar, lists and reminders.
+
+Sign in: Sign in with Apple, with any Apple ID.
+
+To see the app full right away: Settings (gear on Home) → Help → Try a sample week.
+That switches to a separate practice copy with a realistic week (plans, late to-dos, a trip,
+lists, habits). "Back to my real stuff" on the same screen switches back.
+
+AI: The chat uses Claude (by Anthropic). The first setup screen explains exactly what is sent
+and asks for permission; nothing is sent before the user says yes. It can be turned off in
+Settings → Chat & AI, and the app still works (the user fills in details themselves).
+Messages are not stored on our servers.
+
+Friends: users can add each other with a friend code (person icon on Home), share plans and
+lists, and send reminders. A second account is needed to try it. Every person's page and
+every request has Report and Block. Reports are reviewed within 24 hours; blocking hides the
+person right away and they aren't told.
+
+Permissions, all optional and asked only when used:
+- Calendars: read only, to plan around events. Events stay on the phone.
+- Notifications: reminders and the morning/evening check-ins.
+- Microphone and speech: only while recording a voice note.
+- Location: place search near you; "My places" (Always) only if the user tags a place.
+- Camera/photos: a flyer to add, or a profile picture.
+- Alarms (AlarmKit): wake-ups the user asks for before important morning plans.
+- Motion: during a wake-up, steps mean the user is up.
+
+Account deletion: Settings → tap your account at the top → Delete my account.
+Deletes everything on our servers right away.
+```
+
+## Other answers on App Store Connect
+
+- **Encryption:** uses only standard HTTPS. `ITSAppUsesNonExemptEncryption` is already `false`.
+- **Age rating:** user-generated content between friends (names, pictures, plan titles) with
+  report and block. No unrestricted web access, no gambling, no mature themes.
+- **Content rights:** no third-party content.
+- **App Privacy:** see `docs/APP_STORE.md` (once merged) and `ios/Wait/PrivacyInfo.xcprivacy`.
+
+## Things a reviewer may try (check before each submission)
+
+- [ ] Fresh install → sign in → setup → the AI screen is first, nothing pre-picked.
+- [ ] Pick Not now → the chat still adds things (the editor opens).
+- [ ] Settings → Help → Try a sample week → back to real stuff.
+- [ ] Settings → Help → Privacy policy and Get help open.
+- [ ] Report and Block on a friend's page.
+- [ ] Delete account works and signs out.
+- [ ] Deny every permission: nothing crashes, each feature says how to turn it on.

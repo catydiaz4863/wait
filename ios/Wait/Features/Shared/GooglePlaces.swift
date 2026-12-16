@@ -19,8 +19,9 @@ enum GooglePlaces {
     static func search(_ query: String, near here: CLLocation?, session: String) async -> [Suggestion]? {
         var body: [String: Any] = ["query": query, "session": session]
         if let here {
-            body["lat"] = here.coordinate.latitude
-            body["lon"] = here.coordinate.longitude
+            // Only a rough area (about 1 km), enough for "near me first". Not saved.
+            body["lat"] = (here.coordinate.latitude * 100).rounded() / 100
+            body["lon"] = (here.coordinate.longitude * 100).rounded() / 100
         }
         struct Answer: Decodable { let results: [Suggestion] }
         return await post("v1/places/search", body, as: Answer.self)?.results

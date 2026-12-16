@@ -79,6 +79,7 @@ struct SettingsView: View {
                         Label("How wait. works", systemImage: "sparkles")
                     }
                     row("Things wait. can do", "checklist", nil) { FeatureChecklistView { dismiss() } }
+                    row("Try a sample week", "wand.and.stars", store.isTesting ? "On" : nil) { TryItView() }
                     if let server = SyncService.shared.config?.baseURL {
                         Link(destination: server.appendingPathComponent("support")) {
                             Label("Get help", systemImage: "questionmark.circle")
