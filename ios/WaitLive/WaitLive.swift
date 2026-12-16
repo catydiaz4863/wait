@@ -15,12 +15,12 @@ struct WaitLiveBundle: WidgetBundle {
 }
 
 /// The big cards (see Shared/WaitCard.swift), on the lock screen. The Dynamic Island
-/// stays empty; holding it still shows the card.
+/// stays empty; holding it still shows the card. In the car (CarPlay) and on an Apple
+/// Watch it's a small tile: what, when, and one big button.
 struct WaitCardWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WaitCardAttributes.self) { context in
-            CardView(attributes: context.attributes, state: context.state, isStale: context.isStale)
-                .padding(16)
+            CardFamilyView(attributes: context.attributes, state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(Color(red: 0.12, green: 0.08, blue: 0.09).opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(CardStyle.link(for: context.attributes))
@@ -56,6 +56,85 @@ struct WaitCardWidget: Widget {
             .widgetURL(CardStyle.link(for: context.attributes))
             .keylineTint(accent)
         }
+        .supplementalActivityFamilies([.small])
+    }
+}
+
+/// The full card on the lock screen; the small tile in the car and on the watch.
+struct CardFamilyView: View {
+    let attributes: WaitCardAttributes
+    let state: WaitCardAttributes.ContentState
+    let isStale: Bool
+    @Environment(\.activityFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .small:
+            SmallCardView(attributes: attributes, state: state, isStale: isStale)
+                .padding(10)
+        default:
+            CardView(attributes: attributes, state: state, isStale: isStale)
+                .padding(16)
+        }
+    }
+}
+
+/// Car and watch: big text you can read at a glance, and one button. Snooze and
+/// Tomorrow stay on the phone.
+struct SmallCardView: View {
+    let attributes: WaitCardAttributes
+    let state: WaitCardAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        let accent = CardStyle.accent(attributes)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: CardStyle.symbol(attributes.kind))
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(accent)
+                Text(state.title)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                StartTime(state: state, isStale: isStale)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if !state.subtitle.isEmpty {
+                Text(state.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .lineLimit(1)
+            }
+            switch attributes.kind {
+            case .plan: SmallButton(itemID: attributes.itemID, title: "On my way", action: WaitCardButtons.onMyWay, accent: accent)
+            case .todo: SmallButton(itemID: attributes.itemID, title: "Done ✓", action: WaitCardButtons.done, accent: accent)
+            case .evening: EmptyView()
+            }
+        }
+    }
+}
+
+struct SmallButton: View {
+    let itemID: String
+    let title: String
+    let action: String
+    let accent: Color
+
+    var body: some View {
+        Button(intent: WaitCardButton(itemID: itemID, action: action)) {
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .background(Capsule().fill(accent))
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -129,7 +129,7 @@ Home puts first what matters, based on how you said you plan:
 - **Answer from the notification:** Done, Tomorrow, and more, without opening the app.
 - **Keep reminding me:** for things like vitamins, it keeps nudging until you do it.
 - **Notification style:** 🤫 Demure, ✨ Dynamic or 📣 Loud, then customize each kind: Quiet (waits in your summary), Normal, or Big card.
-- **🪧 Big cards:** your next can't-miss thing as a live card on the lock screen.
+- **🪧 Big cards:** your next can't-miss thing as a live card on the lock screen. It shows in the car (CarPlay) and on an Apple Watch too, as a small tile with one big button (On my way, or Done ✓).
 - **📱 Widgets:** pick the one that fits how you work. Small "Next up" (what's next and how long till), small "Today" (how many left), medium "Next + later", medium "Week glance" (how busy each day is, no titles), large "Agenda" (today and the next few days; check off to-dos right there), plus lock screen ones next to the clock. Long-press → Edit Widget to show just plans or to-dos, hide work shifts, or hide titles for privacy. What they show stays on your phone.
 - **Quiet hours** (10 PM – 7:30 AM by default). Real calendar alerts still ring.
 - **One job per notification:** an emoji up front says what kind it is: 🚨 can't miss, 📅 a plan, ⏰ a to-do, 🌱 a maybe.
