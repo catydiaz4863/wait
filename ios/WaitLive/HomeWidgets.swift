@@ -382,9 +382,8 @@ struct NextUpView: View {
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
             if let first, let start = first.start {
-                HStack(spacing: 4) {
-                    Text("⏳ \(entry.title(first))").font(.headline).lineLimit(1)
-                }
+                // No icon: the whole name fits.
+                Text(entry.title(first)).font(.headline).lineLimit(1)
                 Text(start, style: .relative).font(.caption).lineLimit(1)
                 Text([WidgetLook.when(first), entry.hideTitles ? nil : first.place].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption)

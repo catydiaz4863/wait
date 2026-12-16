@@ -341,12 +341,15 @@ struct WrapRequest: Identifiable, Equatable {
     var id: Bool { monthly }
 }
 
-/// "🦋 Social Butterfly · December" under my name on You. Tap for the wrap settings.
+/// "🦋 Social Butterfly · December" under my name on You, centered. Tap for the wrap
+/// settings (a sheet: a link in a list row would stretch it and add an arrow).
 struct VibeBadge: View {
+    @State private var showsSettings = false
+
     var body: some View {
         if let badge = WrapSettings.badge {
-            NavigationLink {
-                WrapSettingsView()
+            Button {
+                showsSettings = true
             } label: {
                 Text("\(badge.vibe.emoji) \(badge.vibe.name) · \(badge.label)")
                     .font(.footnote.weight(.semibold))
@@ -355,7 +358,17 @@ struct VibeBadge: View {
                     .padding(.vertical, 5)
                     .background(Theme.primarySoft, in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderless)
+            .sheet(isPresented: $showsSettings) {
+                NavigationStack {
+                    WrapSettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showsSettings = false }
+                            }
+                        }
+                }
+            }
         }
     }
 }
