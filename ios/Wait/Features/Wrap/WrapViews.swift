@@ -73,6 +73,7 @@ enum WrapSettings {
     }
 
     /// Friends see my latest vibe only while the switch is on; off clears it on the server.
+    @MainActor
     static func shareBadge() async {
         let on = UserDefaults.standard.bool(forKey: showFriendsKey)
         guard Friends.shared.isAvailable else { return }
