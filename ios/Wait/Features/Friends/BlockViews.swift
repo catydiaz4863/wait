@@ -95,10 +95,16 @@ struct BlockMenu<Extra: View>: View {
     @ViewBuilder var extra: () -> Extra
 
     @State private var blocking = false
+    @State private var reporting = false
 
     var body: some View {
         Menu {
             extra()
+            Button(role: .destructive) {
+                reporting = true
+            } label: {
+                Label("Report \(person.displayName)", systemImage: "exclamationmark.bubble")
+            }
             Button(role: .destructive) {
                 blocking = true
             } label: {
@@ -116,6 +122,9 @@ struct BlockMenu<Extra: View>: View {
         .accessibilityLabel("More")
         .sheet(isPresented: $blocking) {
             BlockSheet(person: person)
+        }
+        .sheet(isPresented: $reporting) {
+            ReportSheet(person: person)
         }
     }
 }
@@ -166,5 +175,110 @@ struct BlockedView: View {
         .navigationTitle("Blocked")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await friends.load() }
+    }
+}
+
+/// "Report Jenny": why, an optional note, and block them too (on by default). Goes to
+/// us so we can look within a day; they aren't told.
+struct ReportSheet: View {
+    let person: Friends.Friend
+    var onDone: () -> Void = {}
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var friends = Friends.shared
+    @State private var reason: Friends.ReportReason?
+    @State private var note = ""
+    @State private var alsoBlock = true
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var sent = false
+
+    var body: some View {
+        let name = person.displayName
+        NavigationStack {
+            Form {
+                if sent {
+                    Section {
+                        VStack(spacing: 10) {
+                            Text("🙏").font(.system(size: 44))
+                            Text("Thanks for telling us").font(.title3.weight(.bold))
+                            Text("We'll look at it within a day. \(name) isn't told.")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                    }
+                } else {
+                    Section("What's going on?") {
+                        ForEach(Friends.ReportReason.allCases) { option in
+                            Button {
+                                reason = option
+                            } label: {
+                                HStack {
+                                    Text(option.title).foregroundStyle(Theme.text)
+                                    Spacer()
+                                    if reason == option {
+                                        Image(systemName: "checkmark").foregroundStyle(Theme.primary).fontWeight(.semibold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Section {
+                        TextField("Anything else we should know? (optional)", text: $note, axis: .vertical)
+                            .lineLimit(2...5)
+                    }
+                    Section {
+                        Toggle("Also block \(name)", isOn: $alsoBlock)
+                    } footer: {
+                        Text("Block: \(name) can't reach you at all. Neither one tells \(name).")
+                    }
+                    if let problem {
+                        Text(problem).foregroundStyle(Theme.error)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle(sent ? "" : "Report \(name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if sent {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss(); onDone() }
+                    }
+                } else {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(action: send) {
+                            if busy { ProgressView() } else { Text("Send").fontWeight(.semibold) }
+                        }
+                        .disabled(reason == nil || busy)
+                    }
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private func send() {
+        guard let reason else { return }
+        busy = true
+        problem = nil
+        Task {
+            do {
+                try await friends.report(person, reason: reason, note: note)
+                if alsoBlock { try await friends.block(person) }
+                Haptics.success()
+                sent = true
+            } catch {
+                problem = error.localizedDescription
+            }
+            busy = false
+        }
     }
 }
