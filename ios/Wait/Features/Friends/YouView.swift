@@ -175,6 +175,7 @@ struct YouView: View {
                     Text(myName)
                         .font(.title2.weight(.bold))
                         .foregroundStyle(Theme.text)
+                    VibeBadge()
                     Button {
                         name = myName
                         editingName = true

@@ -49,6 +49,9 @@ struct SettingsView: View {
                     row("Notifications", "bell.badge", NotificationSettings.current().style.title) {
                         NotificationsView()
                     }
+                    row("Your wrap", "gift", WrapSettings.frequency == .off ? "Off" : nil) {
+                        WrapSettingsView()
+                    }
                 }
 
                 Section("wait. & you") {

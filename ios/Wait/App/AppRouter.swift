@@ -10,6 +10,8 @@ final class AppRouter {
     var showsDebrief = false
     /// "I'm up" on a wake-up alarm, or a check-in notification tapped.
     var showsWakeChat = false
+    /// "🎁 Your week is wrapped" tapped: the wrap, weekly or monthly.
+    var wrap: WrapRequest?
     /// "Wake me up ⏰" on the night-before ask: the wake-up it just set, to adjust.
     var wakeSetupItemId: String?
     /// The chat, opened from the wait. button (see WaitButton).

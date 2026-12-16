@@ -154,6 +154,7 @@ final class Account {
         Pictures.shared.forgetAll()
         FreeTimeShare.shared.reset()
         WidgetPublisher.clear()
+        WrapSettings.forget()
     }
 
     private func send(_ path: String, method: String) async throws -> Int {

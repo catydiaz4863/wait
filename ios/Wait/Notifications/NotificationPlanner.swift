@@ -83,7 +83,7 @@ enum NotificationCategory: String {
 
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, due, reminder, checkIn, resurface, shift, keep, tomorrow, maybe
+        case brief, sweep, due, reminder, checkIn, resurface, shift, keep, tomorrow, maybe, wrap
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -119,7 +119,9 @@ enum NotificationPlanner {
         schedules: [Schedule] = [],
         answered: [String: Date] = [:],
         phone: [Item] = [],
-        phoneReminders: [String: [Int]] = [:]
+        phoneReminders: [String: [Int]] = [:],
+        wrapWeekly: Bool = false,
+        wrapMonthly: Bool = false
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -145,6 +147,7 @@ enum NotificationPlanner {
         }
 
         planned += shiftHeadsUps(schedules, today: today, rules: rules, calendar: calendar)
+        planned += wraps(items: items, now: now, weekly: wrapWeekly, monthly: wrapMonthly, calendar: calendar)
         planned += calendarReminders(phone, wanted: phoneReminders, now: now, horizon: horizon, rules: rules,
                                      calendar: calendar)
 
@@ -322,7 +325,7 @@ enum NotificationPlanner {
             case .sweep, .tomorrow: planned[index].group = .sweep
             case .due, .reminder, .keep, .checkIn:
                 planned[index].group = planned[index].itemID.flatMap { groups[$0] }
-            case .resurface, .shift, .maybe: break
+            case .resurface, .shift, .maybe, .wrap: break
             }
         }
 
@@ -614,6 +617,42 @@ enum NotificationPlanner {
             return "\(time) · \(lock)\(item.title)"
         }
         return "\(lock)\(item.title)"
+    }
+
+    // MARK: - Your wrap
+
+    /// "🎁 Your week is wrapped" Sunday at 7 PM, "🎁 Your December is wrapped" on the 1st
+    /// at 10 AM. Only when there's something to show.
+    static func wraps(items: [Item], now: Date, weekly: Bool, monthly: Bool, calendar: Calendar) -> [PlannedNotification] {
+        var notes: [PlannedNotification] = []
+        if weekly {
+            let monday = WaitWidgetData.monday(of: now, calendar: calendar)
+            if let sunday = calendar.date(byAdding: .day, value: 6, to: monday),
+               let at = calendar.date(bySettingHour: 19, minute: 0, second: 0, of: sunday), at > now {
+                let stats = Wrap.stats(.week(start: monday), items: items, now: now, calendar: calendar)
+                if stats.done + stats.plans >= 3 {
+                    notes.append(PlannedNotification(
+                        id: "\(idPrefix)wrap.week.\(dayKey(sunday, calendar: calendar))", kind: .wrap, fireDate: at,
+                        title: "🎁 Your week is wrapped", body: "Tap to see your vibe ✨", itemID: nil))
+                }
+            }
+        }
+        if monthly {
+            let first = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+            if let next = calendar.date(byAdding: .month, value: 1, to: first),
+               let at = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: next) {
+                let stats = Wrap.stats(.month(start: first), items: items, now: now, calendar: calendar)
+                if !stats.isEmpty {
+                    var style = Date.FormatStyle().month(.wide)
+                    style.timeZone = calendar.timeZone
+                    notes.append(PlannedNotification(
+                        id: "\(idPrefix)wrap.month.\(dayKey(next, calendar: calendar))", kind: .wrap, fireDate: at,
+                        title: "🎁 Your \(first.formatted(style)) is wrapped", body: "Your vibe this month ✨ Tap to see it.",
+                        itemID: nil))
+                }
+            }
+        }
+        return notes
     }
 
     static func dayKey(_ date: Date, calendar: Calendar) -> String {
