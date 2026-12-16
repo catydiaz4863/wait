@@ -23,7 +23,7 @@ import { freeOf, pictureOf, saveBlocks, setFreeShare, setPicture } from "./freet
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
 import { answerAsk, listAsks, sendAsk, setTrust } from "./asks";
-import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, type FriendsEnv } from "./friends";
+import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, setVibe, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
@@ -165,6 +165,7 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/free/blocks": (request, env, id) => saveBlocks(request, env, id),
   "POST /v1/free/of": (request, env, id) => freeOf(request, env, id),
   "POST /v1/picture": setPicture,
+  "POST /v1/vibe": setVibe,
   "POST /v1/picture/of": pictureOf,
   "POST /v1/friends/block": (request, env, id) => block(request, env, id),
   "POST /v1/friends/unblock": unblock,

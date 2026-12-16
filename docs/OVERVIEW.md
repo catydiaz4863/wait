@@ -147,7 +147,7 @@ Home puts first what matters, based on how you said you plan:
 - **A fun look back:** a weekly mini wrap on Sunday night and a big one on the 1st of the month (or monthly only, or none). It's the only notification with counts and stats.
 - **The cards:** your numbers (things done, who you saw most, your top spot, your busiest day), then your vibe, then how it changed since last time. Share it if you want; the shared picture shows just your vibe, no titles, places or people.
 - **Your vibe:** 🦋 Social Butterfly, 🏡 Home Hero, 💼 The Hustler, 📚 The Scholar, 🧘 Self-Care Pro, 🗺️ The Explorer, ⚖️ The Balancer or 🔥 Comeback Kid, plus bonus tags ☀️ Early Bird and 🌙 Night Owl. Always a compliment, never a guilt trip.
-- **Your badge:** your latest vibe under your name on You, with your history. Only you see it. Worked out on your phone; nothing is sent anywhere.
+- **Your badge:** your latest vibe under your name on You, with your history. Worked out on your phone. Only you see it, unless you turn on **Show my vibe to friends** (off by default): then friends see just the vibe ("🦋 Social Butterfly · December"), never what you did.
 
 ---
 
