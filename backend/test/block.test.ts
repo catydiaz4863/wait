@@ -134,6 +134,8 @@ describe("reporting someone", () => {
 
   it("tells the owner without names, and only the owner can see and handle reports", async () => {
     await account("zed", "Zed");
+    // Cat signed up first, so Cat is the owner.
+    await env.DB.prepare("UPDATE account SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = 'cat'").run();
     await env.DB.prepare("UPDATE account SET picture = 'abc', picture_rev = 1 WHERE id = 'zed'").run();
     const sent: { to: string[]; title: string; body: string }[] = [];
     const { report } = await import("../src/block");
