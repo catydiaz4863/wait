@@ -350,13 +350,16 @@ final class ItemStore {
         Rhythm.hours(items: items, now: now, calendar: calendar).window
     }
 
-    /// "Find times": puts every to-do without a time on the schedule, in my free time.
-    /// Returned so it can be shown and undone (`undoCapture`).
+    /// "Find times": a time for each of these, in my free time, without saving (shown first).
+    func planTimes(_ picked: [Item], when: FindTimes.When, now: Date = Date()) -> [Item] {
+        FindTimes.plan(picked, when: when, among: itemsWithWork(now: now, calendar: calendar),
+                       hours: dayHours(now: now), now: now, calendar: calendar)
+    }
+
+    /// Saves a Find times plan. Returned so it can be shown and undone (`undoCapture`).
     @discardableResult
-    func pickTimes(now: Date = Date()) -> CaptureResult {
-        let todo = needingTimes.map { (item: $0, minutes: Int?.none) }
-        let picked = Slotting.scheduleAll(todo, among: itemsWithWork(now: now, calendar: calendar), hours: dayHours(now: now), now: now, calendar: calendar)
-        let changes = picked.compactMap { after -> CaptureChange? in
+    func applyTimes(_ planned: [Item], now: Date = Date()) -> CaptureResult {
+        let changes = planned.compactMap { after -> CaptureChange? in
             guard let before = items.first(where: { $0.id == after.id }) else { return nil }
             var stamped = after
             stamped.updatedAt = now

@@ -15,6 +15,8 @@ struct HomeView: View {
     @State private var showsSomeday = false
     /// What "Find times" just did, shown with Undo until I close it.
     @State private var picked: CaptureResult?
+    /// Find times is open: Pick a few or ✨ You decide.
+    @State private var findTimes: FindTimesSheet.Mode?
     /// Something wait. noticed (Patterns), one at a time.
     @State private var insight: Patterns.Insight?
     /// Today folded to its first few (not for by-the-hour planners).
@@ -183,6 +185,11 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+        .sheet(item: $findTimes) { mode in
+            FindTimesSheet(mode: mode, now: now) { result in
+                withAnimation { picked = result }
+            }
         }
         .sheet(isPresented: $showsWhatNow) {
             WhatNowSheet(items: AreaFilter.apply(store.items, shownArea),
@@ -466,32 +473,39 @@ struct HomeView: View {
 
     // MARK: - Picking times
 
+    /// One quiet card, never all at once: Pick a few, or ✨ You decide (section 30).
     private func findTimesSection(count: Int) -> some View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(count == 1 ? "1 to-do doesn't have a time yet" : "\(count) to-dos don't have a time yet")
                     .font(.body.weight(.semibold))
-                Text("I'll put them in your free time so they don't get forgotten. You can move any of them.")
+                Text("Want help fitting a few in? You pick how.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    let result = store.pickTimes(now: Date())
-                    Haptics.success()
-                    withAnimation { picked = result }
-                } label: {
-                    Label("Find times", systemImage: "clock.badge.checkmark")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.vertical, 6)
-                        .foregroundStyle(Theme.onComplementary)
+                HStack(spacing: 8) {
+                    Button { findTimes = .pick } label: {
+                        Text("Pick a few")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    Button { findTimes = .decide } label: {
+                        Text("✨ You decide")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(Theme.surface, in: Capsule())
+                            .foregroundStyle(Theme.text)
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderless)
             }
     }
 
     private func pickedSection(_ result: CaptureResult) -> some View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(result.changes.isEmpty
-                     ? "Couldn't find free time this week. Try moving something."
+                     ? "Couldn't find free time there. Try moving something."
                      : "Put \(result.changes.count) on your schedule ✨")
                     .font(.body.weight(.semibold))
                 ForEach(result.changes) { change in
