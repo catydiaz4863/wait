@@ -38,8 +38,9 @@ struct HomeView: View {
     @State private var showsYou = false
     @State private var friends = Friends.shared
     @State private var inbox = InboxState.shared
-    /// Bumped when Later is tapped on Do this now, so the next one shows.
-    @State private var skipRev = 0
+    /// "✨ What should I do?" is open.
+    @State private var showsWhatNow = false
+    @AppStorage(Ideas.enabledKey) private var ideasOn = true
     @State private var showsInbox = false
     /// "Add your work hours?" shown once (for people who had areas on before schedules).
     @State private var tipLog = TipLog.load()
@@ -88,9 +89,9 @@ struct HomeView: View {
                 // A calendar that sounds like work or school: asked once.
                 CalendarAskCard()
 
-                // Light day: a few ideas for the free time. Busy day: only "Too much?" in Today.
-                if shownArea.isEmpty || shownArea == Item.Area.personal.rawValue {
-                    IdeasCard(now: now)
+                // Only when I ask: one idea at a time, my must-dos or a mood.
+                if ideasOn {
+                    WhatNowButton { showsWhatNow = true }
                 }
 
                 if let tip = todaysTip {
@@ -177,6 +178,10 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+        .sheet(isPresented: $showsWhatNow) {
+            WhatNowSheet(items: AreaFilter.apply(store.items, shownArea),
+                         showsMoods: shownArea.isEmpty || shownArea == Item.Area.personal.rawValue, now: now)
         }
         .sheet(isPresented: $showsInbox) {
             InboxSheet(now: now)
@@ -602,15 +607,10 @@ struct HomeView: View {
 
     // MARK: - The one loud card
 
-    /// Messy planners: "Do this now" when something important fits; otherwise Up next.
+    /// Up next: the next timed thing. Ideas only come from "✨ What should I do?".
     @ViewBuilder
     private func topCard(next: Item?, planning: SetupAnswers.Planning) -> some View {
-        if planning == .messy,
-           let pick = HomeFocus.doThisNow(
-            AreaFilter.apply(store.items, shownArea), skipping: skippedToday,
-            now: now, hours: store.dayHours(now: now), calendar: .current) {
-            doThisNow(pick, before: next)
-        } else if let next {
+        if let next {
             upNext(next, then: planning == .byTheHour ? nil
                    : HomeFocus.thenDue(store.items, after: next, now: now, calendar: .current))
         }
@@ -671,95 +671,6 @@ struct HomeView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// What I said Later to on Do this now, today.
-    private var skippedToday: Set<String> {
-        _ = skipRev
-        return FocusSkips.ids(now: now)
-    }
-
-    /// Later on Do this now: the next one shows; this one comes back tomorrow.
-    private func skipFocus(_ item: Item) {
-        FocusSkips.skip(item.id, now: now)
-        withAnimation { skipRev += 1 }
-        Haptics.light()
-    }
-
-    /// "Do this now": one important thing, with Done or Later (shows the next one).
-    private func doThisNow(_ pick: PickThree.Pick, before next: Item?) -> some View {
-        Section {
-            // One slim line, like the friend rows: what, how long, Done or Later.
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("DO THIS NOW · \(pick.minutes) MIN")
-                        .font(.caption.weight(.bold))
-                        .tracking(0.6)
-                        .opacity(0.85)
-                    Text(pick.item.title)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(2)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityHint(doThisNowDetail(pick, before: next))
-                Spacer(minLength: 4)
-                Button {
-                    store.complete(pick.item)
-                    Haptics.success()
-                } label: {
-                    Text("Done")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(Theme.onPrimary, in: Capsule())
-                        .foregroundStyle(Theme.primary)
-                }
-                Button {
-                    skipFocus(pick.item)
-                } label: {
-                    Image(systemName: "clock")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(width: 36, height: 36)
-                        .background(Theme.onPrimary.opacity(0.18), in: Circle())
-                }
-                .accessibilityLabel("Later")
-                .accessibilityHint("Shows the next one. This one comes back tomorrow.")
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Theme.onPrimary)
-            .padding(.vertical, 2)
-            .tourTarget(.topCard)
-            .listRowBackground(Theme.primary)
-            // Either way: Later. Nothing goes to the inbox.
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                Button {
-                    skipFocus(pick.item)
-                } label: {
-                    Label("Later", systemImage: "clock")
-                }
-                .tint(Theme.secondaryText)
-            }
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                Button {
-                    skipFocus(pick.item)
-                } label: {
-                    Label("Later", systemImage: "clock")
-                }
-                .tint(Theme.secondaryText)
-            }
-        }
-    }
-
-    /// "About 5 min · you have 16 min before Renew passport"
-    private func doThisNowDetail(_ pick: PickThree.Pick, before next: Item?) -> String {
-        var line = "About \(pick.minutes) min"
-        if let next, let start = next.startAt, start > now {
-            let left = Int(start.timeIntervalSince(now) / 60)
-            line += left < 120 ? " · you have \(left) min before \(next.title)" : " · \(PickThree.why(pick.reason))"
-        } else {
-            line += " · " + PickThree.why(pick.reason)
-        }
-        return line
-    }
-
     // MARK: - Today
 
     /// Not done, dropped or moved on: still waiting for me to say it happened.
@@ -781,8 +692,6 @@ struct HomeView: View {
         let room = max(HomeFocus.todayRows - shownTimeline.count, 2)
         let shownTodos = folds ? Array(agenda.todayTodos.prefix(room)) : agenda.todayTodos
         let hidden = (folds ? ahead.count + agenda.todayTodos.count : 0) - shownTimeline.count - shownTodos.count
-        // Busy = lots for today (or overdue), not everything I could do this week.
-        let busy = Ideas.isBusy(AreaFilter.apply(store.items, shownArea), now: now, calendar: .current)
 
         return Section {
             if agenda.today.isEmpty {
@@ -836,19 +745,6 @@ struct HomeView: View {
             }
         } header: {
             SectionTitle("Today")
-        } footer: {
-            // Only when there's enough on my plate for choosing to be the hard part.
-            if busy {
-                Button {
-                    AppRouter.shared.capture = CaptureRequest(start: .whatNow)
-                } label: {
-                    Text("Too much? What should I do now →")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.primary)
-                }
-                .buttonStyle(.borderless)
-                .padding(.top, 4)
-            }
         }
     }
 

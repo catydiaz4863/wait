@@ -28,9 +28,9 @@ final class PlanSummaryTests: XCTestCase {
         let lines = PlanSummary.lines(answers, ideasOn: true, schedules: 1)
         XCTAssertEqual(lines, ["🌅 Day starts 6:30 AM · 🤫 quiet from 9 PM",
                                "🔕 Few reminders · 📅 Calendar opens on Month",
-                               "🏷 Work & school apart · 1 schedule · ✨ Ideas on light days"])
+                               "🏷 Work & school apart · 1 schedule · ✨ What should I do? button"])
         answers.plate = [.life]
-        XCTAssertEqual(PlanSummary.lines(answers, ideasOn: false, schedules: 0).last, "✨ Ideas off")
+        XCTAssertEqual(PlanSummary.lines(answers, ideasOn: false, schedules: 0).last, "✨ What should I do? off")
     }
 
     func testMoodsCanBeTurnedOff() {
@@ -45,10 +45,4 @@ final class PlanSummaryTests: XCTestCase {
         XCTAssertEqual(Ideas.usual(["social": 3, "chores": 1]), .social)
     }
 
-    func testNudgeOnlyAfterNotNowAndOnce() {
-        XCTAssertTrue(Ideas.nudges(ideasOn: false, saidNotNow: true, nudged: false))
-        XCTAssertFalse(Ideas.nudges(ideasOn: false, saidNotNow: true, nudged: true))
-        XCTAssertFalse(Ideas.nudges(ideasOn: false, saidNotNow: false, nudged: false))
-        XCTAssertFalse(Ideas.nudges(ideasOn: true, saidNotNow: true, nudged: false))
-    }
 }

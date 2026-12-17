@@ -1,17 +1,17 @@
 import Foundation
 
 /// What Home puts first, so I don't have to sort everything myself. How much it
-/// organizes follows "How do you plan?" (Setup): messy planners get "Do this now",
-/// by-the-hour planners get their whole day by the hour. Pure, unit-tested.
+/// organizes follows "How do you plan?" (Setup): by-the-hour planners get their whole
+/// day by the hour, everyone else a short folded Today. Pure, unit-tested.
 enum HomeFocus {
     /// Today shows this many before "Show all" (except by the hour: all of it).
     static let todayRows = 5
     /// "Coming up" shows this many.
     static let comingUpRows = 5
-    /// "Too much? What should I do now" shows from this many to-dos for today (or overdue).
+    /// "Too much? Talk it through" shows from this many to-dos for today (or overdue).
     static let busyDay = 6
 
-    /// Worth a "Do this now": a must-do, money, a can't-miss plan, something overdue
+    /// Worth "⭐ Something that matters": a must-do, money, a can't-miss plan, something overdue
     /// or due in the next 2 days. Watering the plants or laundry aren't.
     static func isImportant(_ item: Item, now: Date, calendar: Calendar) -> Bool {
         guard item.deletedAt == nil, item.status == .open || item.status == .waiting else { return false }
@@ -28,8 +28,8 @@ enum HomeFocus {
         return start < calendar.startOfDay(for: now)
     }
 
-    /// Messy planners' "Do this now": the important thing that fits before my next
-    /// plan, skipping what I said "Something else" to. Nil: nothing important.
+    /// "⭐ Something that matters" in What should I do?: the important thing that fits
+    /// before my next plan, skipping what I said "Another one" to. Nil: nothing important.
     static func doThisNow(
         _ items: [Item], skipping: Set<String> = [], now: Date, hours: Slotting.Window, calendar: Calendar
     ) -> PickThree.Pick? {

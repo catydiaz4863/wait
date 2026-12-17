@@ -200,10 +200,10 @@ struct SetupView: View {
                 wantsCalendar = false
             }
         case .ideas:
-            title("Want ideas on light days? ✨",
-                  "On an empty or wide-open day, pick a mood and get a few ideas from your own lists and to-dos.")
+            title("Want a ✨ What should I do? button?",
+                  "Stuck? Tap it on Home and pick a mood. You get one idea at a time from your own lists and to-dos.")
             IdeasPreview()
-            Choice(label: "✨ Yes, give me ideas", detail: "Only on light days. You pick the mood each time.",
+            Choice(label: "✨ Yes, add the button", detail: "Only when you tap it. Nothing pops up on its own.",
                    isOn: wantsIdeas) {
                 wantsIdeas = true
             }
@@ -298,21 +298,20 @@ private struct Choice: View {
     }
 }
 
-/// "How it looks on Home": a still picture of the Ideas card for the setup step.
+/// "How it looks": a still picture of the ✨ button and one idea, for the setup step.
 private struct IdeasPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("HOW IT LOOKS ON HOME")
+            Text("HOW IT LOOKS")
                 .font(.caption.weight(.bold))
                 .tracking(0.6)
                 .foregroundStyle(Theme.secondaryText)
-            HStack(alignment: .firstTextBaseline) {
-                Text("💡 Free afternoon")
-                    .font(.headline)
-                Text("1 – 6 PM")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-            }
+            Text("✨ What should I do?")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.primary)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(WhatNowSheet.sparkle, in: Capsule())
             HStack(spacing: 8) {
                 ForEach([Ideas.Mood.social, .chores, .meTime]) { mood in
                     Text(mood.label)
@@ -325,25 +324,21 @@ private struct IdeasPreview: View {
                         .foregroundStyle(mood == .chores ? Theme.onPrimary : Theme.primary)
                 }
             }
-            HStack(spacing: 10) {
-                Text("🛒").font(.title3)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Go grocery shopping")
-                        .font(.subheadline.weight(.semibold))
-                    Text("3:00 PM · Groceries · eggs, milk +10")
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Spacer()
-                Image(systemName: "plus.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(Theme.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Go grocery shopping")
+                    .font(.subheadline.weight(.semibold))
+                Text("Takes about 1 hour · Groceries · eggs, milk +10")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
             }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(WhatNowSheet.sparkle, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .foregroundStyle(Theme.text)
         .padding(16)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Example: Free afternoon, 1 to 6 PM. Pick Social, Chores or Me time. Chores suggests going grocery shopping at 3.")
+        .accessibilityLabel("Example: tap What should I do, pick Chores, and it suggests going grocery shopping.")
     }
 }

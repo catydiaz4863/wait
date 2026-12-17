@@ -66,15 +66,6 @@ final class InboxTests: XCTestCase {
         XCTAssertNil(defaults.stringArray(forKey: Inbox.oldSavedKey), "What I'd put in the inbox before is cleared")
     }
 
-    func testLaterOnDoThisNowIsJustForToday() {
-        let defaults = UserDefaults(suiteName: "FocusSkips")!
-        defaults.removePersistentDomain(forName: "FocusSkips")
-        FocusSkips.skip("closet", now: now, calendar: calendar, defaults)
-        XCTAssertEqual(FocusSkips.ids(now: now, calendar: calendar, defaults), ["closet"])
-        XCTAssertTrue(FocusSkips.ids(now: now.addingTimeInterval(86_400), calendar: calendar, defaults).isEmpty, "Back tomorrow")
-        FocusSkips.reset(defaults)
-        XCTAssertTrue(FocusSkips.ids(now: now, calendar: calendar, defaults).isEmpty)
-    }
 
     // MARK: - Undo
 

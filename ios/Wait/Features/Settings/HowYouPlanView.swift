@@ -115,10 +115,10 @@ struct HowYouPlanView: View {
             }
 
             Section {
-                Toggle("✨ Ideas on light days", isOn: $ideasOn)
+                Toggle("✨ What should I do? button", isOn: $ideasOn)
                 if ideasOn {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Kinds of ideas")
+                        Text("Moods to pick from")
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
@@ -145,7 +145,7 @@ struct HowYouPlanView: View {
             } header: {
                 Text("Ideas")
             } footer: {
-                Text("An empty day, or 3+ free hours. Ideas only come from your own lists, flexible to-dos, habits and friends, and never move set-time or shared plans.")
+                Text("A small button on Home. Tap it for one idea at a time: something that matters, or a mood. Ideas only come from your own lists, to-dos, habits and friends, and never move set-time or shared plans.")
             }
 
             Section {
