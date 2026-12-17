@@ -16,7 +16,7 @@ struct WaitLiveBundle: WidgetBundle {
 
 /// The big cards (see Shared/WaitCard.swift), on the lock screen. The Dynamic Island
 /// stays empty; holding it still shows the card. In the car (CarPlay) and on an Apple
-/// Watch it's a small tile: what, when, and one big button.
+/// Watch it's a small tile: what, when, and how long until it starts.
 struct WaitCardWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WaitCardAttributes.self) { context in
@@ -79,8 +79,8 @@ struct CardFamilyView: View {
     }
 }
 
-/// Car and watch: big text you can read at a glance, and one button. Snooze and
-/// Tomorrow stay on the phone.
+/// Car and watch: big text you can read at a glance. No buttons: cards can't be tapped
+/// in the car (Apple keeps them look-only there), so answering stays on the phone.
 struct SmallCardView: View {
     let attributes: WaitCardAttributes
     let state: WaitCardAttributes.ContentState
@@ -110,31 +110,39 @@ struct SmallCardView: View {
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
             }
-            switch attributes.kind {
-            case .plan: SmallButton(itemID: attributes.itemID, title: "On my way", action: WaitCardButtons.onMyWay, accent: accent)
-            case .todo: SmallButton(itemID: attributes.itemID, title: "Done ✓", action: WaitCardButtons.done, accent: accent)
-            case .evening: EmptyView()
+            if attributes.kind != .evening, state.startsAt > 0 {
+                Countdown(start: state.start, kind: attributes.kind, accent: accent)
             }
         }
     }
 }
 
-struct SmallButton: View {
-    let itemID: String
-    let title: String
-    let action: String
+/// "Starts in 25 min" / "Starting now": a soft line, so it doesn't look like a button.
+struct Countdown: View {
+    let start: Date
+    let kind: WaitCardAttributes.Kind
     let accent: Color
 
     var body: some View {
-        Button(intent: WaitCardButton(itemID: itemID, action: action)) {
-            Text(title)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                .background(Capsule().fill(accent))
+        HStack(spacing: 6) {
+            Image(systemName: "clock")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(accent)
+            if start <= Date() {
+                Text(kind == .todo ? "Time to do it" : "Starting now")
+            } else {
+                Text(kind == .todo ? "Due in" : "Starts in")
+                Text(start, style: .relative)
+            }
         }
-        .buttonStyle(.plain)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(Capsule().fill(accent.opacity(0.25)))
+        .accessibilityElement(children: .combine)
     }
 }
 
