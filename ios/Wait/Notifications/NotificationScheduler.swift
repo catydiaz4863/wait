@@ -10,15 +10,17 @@ final class NotificationScheduler {
 
     func reschedule(items: [Item], now: Date = Date(), completion: (() -> Void)? = nil) {
         let store = ItemStore.shared
-        // Test mode leaves my real reminders as they are; leaving it re-plans them.
-        guard !store.isTesting else {
-            completion?()
-            return
-        }
         // Big cards on the lock screen follow the same changes.
         Task { @MainActor in LiveCards.shared.refresh(items: items) }
         // Home and lock screen widgets too.
         Task { @MainActor in WidgetPublisher.publish(items: items) }
+        // Test mode leaves my real reminders as they are; leaving it re-plans them. The
+        // big cards and widgets do show the sample week (for screenshots), and go back
+        // to the real one when test mode is turned off.
+        guard !store.isTesting else {
+            completion?()
+            return
+        }
         // Friends I share my free time with see the change (only busy or free).
         Task { @MainActor in FreeTimeShare.shared.refresh() }
         let planned = NotificationPlanner.plan(

@@ -7,6 +7,8 @@ struct TryItView: View {
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(TestMode.hidesTagKey) private var hidesTag = false
+    @State private var showsWrap = false
 
     var body: some View {
         Form {
@@ -33,10 +35,11 @@ struct TryItView: View {
                         Label("Back to my real stuff", systemImage: "arrow.uturn.backward")
                     }
                     Button {
+                        store.eraseEverything()
                         TestData.fill(store)
                         Haptics.success()
                     } label: {
-                        Label("Add more sample stuff", systemImage: "wand.and.stars")
+                        Label("Start the sample week over", systemImage: "arrow.counterclockwise")
                     }
                 } else {
                     Button {
@@ -51,12 +54,30 @@ struct TryItView: View {
                 }
             } footer: {
                 Text(store.isTesting
-                     ? "Friends are off in the sample week, since your friends are real."
+                     ? "Maya, Sam, Leo, Priya and Jordan are pretend friends. Nothing you do with them leaves your phone, and your real friends don't see any of it."
                      : "Come back here any time to go back. A TEST MODE tag shows at the top while it's on.")
+            }
+
+            if store.isTesting {
+                Section {
+                    Toggle(isOn: $hidesTag) {
+                        Label("Hide the TEST MODE tag", systemImage: "eye.slash")
+                    }
+                    Button {
+                        showsWrap = true
+                    } label: {
+                        Label("Show this week's wrap", systemImage: "gift")
+                    }
+                } header: {
+                    Text("For screenshots and videos")
+                } footer: {
+                    Text("Widgets and the big lock-screen cards show the sample week too while it's on. Your real ones come back when you go back.")
+                }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .fullScreenCover(isPresented: $showsWrap) { WrapView(monthly: false) }
         .navigationTitle("Sample week")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -25,7 +25,9 @@ Sign in: Sign in with Apple, with any Apple ID.
 
 To see the app full right away: Settings (gear on Home) → Help → Try a sample week.
 That switches to a separate practice copy with a realistic week (plans, late to-dos, a trip,
-lists, habits). "Back to my real stuff" on the same screen switches back.
+lists, habits, work hours) and pretend friends (Maya, Sam, Leo) with a shared plan, a shared
+list, an invite and reminders both ways, so Friends can be tried with one account. The
+pretend friends live only on the phone. "Back to my real stuff" switches back.
 
 AI: The chat uses Claude (by Anthropic). The first setup screen explains exactly what is sent
 and asks for permission; nothing is sent before the user says yes. It can be turned off in

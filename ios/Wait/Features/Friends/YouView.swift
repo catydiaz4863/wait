@@ -23,7 +23,7 @@ struct YouView: View {
             Form {
                 if !friends.isAvailable {
                     Section {
-                        Text("Friends need you signed in, with test mode off.")
+                        Text("Friends need you signed in.")
                             .foregroundStyle(Theme.secondaryText)
                     }
                 } else {

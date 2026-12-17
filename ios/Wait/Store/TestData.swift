@@ -6,8 +6,10 @@ import GRDB
 /// today's to-dos, things already done today (for the evening debrief), Pick 3,
 /// a trip with a packing list, repeats, waiting on someone, money, a thing moved
 /// twice already, lists (places with kinds, been and loved, for suggestions),
-/// habits with history, memories including tastes, and weeks of done plans with
-/// routines in them (for Patterns).
+/// habits with history, memories including tastes, weeks of done plans with
+/// routines in them (for Patterns), weekend work hours, and pretend friends (see
+/// DemoFriends): a plan and a list shared with them, an invite, and to-dos both ways.
+/// Made for trying things out, App Review, screenshots and videos. All made up.
 enum TestData {
     @MainActor
     static func fill(_ store: ItemStore, now: Date = Date(), calendar: Calendar = .current) {
@@ -317,11 +319,47 @@ enum TestData {
         _ = store.remember("Maya is their sister", category: .people)
         _ = store.remember("Sam is their boyfriend", category: .people)
         _ = store.remember("Leo is their coworker", category: .people)
-        _ = store.remember("Works 9-5 on weekdays", category: .routine)
+        _ = store.remember("Works at the bookstore on weekends", category: .routine)
         _ = store.remember("Gym Monday, Wednesday and Friday mornings", category: .routine)
         _ = store.remember("Loves seafood", category: .likes)
         _ = store.remember("Loves the chilaquiles at Marlowe's", category: .likes)
         _ = store.remember("Doesn't like crowded brunch spots", category: .likes)
         _ = store.remember("Maya is vegetarian", category: .people)
+
+        // Work hours: a weekend job, so the calendar shows its bands.
+        store.save(Schedule(name: "Bookstore", area: .work, kind: .weekly, week: [
+            Schedule.DayHours(weekday: 6, start: 17 * 60, end: 21 * 60),
+            Schedule.DayHours(weekday: 7, start: 10 * 60, end: 16 * 60),
+            Schedule.DayHours(weekday: 1, start: 10 * 60, end: 16 * 60),
+        ]))
+
+        // Pretend friends, and what we share.
+        DemoFriends.shared.reset(now: now, calendar: calendar)
+        let me = Share.Member(id: "me", name: "Cat", status: "going", me: true)
+        let maya = Share.Member(id: DemoFriends.maya, name: "Maya", status: "going", me: false)
+        let sam = Share.Member(id: DemoFriends.sam, name: "Sam", status: "going", me: false)
+        if let brunch = store.items.first(where: { $0.title == "Brunch with Maya" && $0.status == .open }) {
+            store.sharedFromHere(Share(
+                id: brunch.id, kind: .event, createdBy: "me", myStatus: "going", members: [me, maya],
+                nudgesForMe: [Share.NudgeForMe(from: DemoFriends.maya, fromName: "Maya", minutesBefore: [24 * 60])],
+                myNudges: [Share.MyNudge(to: DemoFriends.maya, sent: 1, minutesBefore: [60])],
+                event: SharedEvent(brunch), listName: nil))
+        }
+        store.sharedFromHere(Share(
+            id: groceries.id, kind: .list, createdBy: "me", myStatus: "going", members: [me, sam],
+            nudgesForMe: [], myNudges: [], event: nil, listName: groceries.name))
+        // Maya invited me to trivia: it shows on Home until I answer.
+        let trivia = item("🧠 Trivia night", .plan) {
+            $0.timePrecision = .exact
+            $0.startAt = at(3, 20)
+            $0.endAt = at(3, 22)
+            $0.location = "The Copper Fox"
+            $0.people = ["Maya"]
+        }
+        store.sharedFromHere(Share(
+            id: trivia.id, kind: .event, createdBy: DemoFriends.maya, myStatus: "invited",
+            members: [maya, Share.Member(id: "me", name: "Cat", status: "invited", me: true)],
+            nudgesForMe: [], myNudges: [], event: SharedEvent(trivia), listName: nil))
+        Task { await Friends.shared.load() }
     }
 }
