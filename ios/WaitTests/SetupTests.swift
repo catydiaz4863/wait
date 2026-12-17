@@ -70,4 +70,19 @@ final class SetupTests: XCTestCase {
         SetupAnswers.save(SetupAnswers(day: .regular), defaults)
         XCTAssertNil(Rhythm.savedHours(defaults))
     }
+
+    func testScheduleAddsWorkOrSchoolToThePlate() {
+        SetupAnswers.addToPlate(.work, defaults)
+        XCTAssertEqual(SetupAnswers.current(defaults).plate, [.life, .work])
+        XCTAssertTrue(defaults.bool(forKey: Areas.enabledKey))
+        SetupAnswers.addToPlate(.school, defaults)
+        SetupAnswers.addToPlate(.personal, defaults)
+        XCTAssertEqual(SetupAnswers.current(defaults).plate, [.life, .work, .school])
+    }
+
+    func testChipsOnlyShowWhatsOnThePlate() {
+        XCTAssertEqual(AreaFilter.areas(for: [.life]), [.personal])
+        XCTAssertEqual(AreaFilter.areas(for: [.life, .work]), [.personal, .work])
+        XCTAssertEqual(AreaFilter.areas(for: [.life, .school, .work]), [.personal, .school, .work])
+    }
 }

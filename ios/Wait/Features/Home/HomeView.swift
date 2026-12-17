@@ -47,8 +47,15 @@ struct HomeView: View {
     /// A calendar event from the phone (Up next): its read-only sheet.
     @State private var phoneEvent: Item?
 
-    /// The area Home shows ("" = all). Always all while areas are off.
-    private var shownArea: String { areasOn ? areaFilter : "" }
+    /// Watched so the chips follow what's on my plate.
+    @AppStorage(SetupAnswers.answersKey) private var setupData: Data?
+    /// Only what's on my plate: Personal, plus School and/or Work.
+    private var plateAreas: [Item.Area] { AreaFilter.areas(for: SetupAnswers.current().plate) }
+    /// The area Home shows ("" = all). All while areas are off, or once that area leaves my plate.
+    private var shownArea: String {
+        guard areasOn, let area = Item.Area(rawValue: areaFilter), plateAreas.contains(area) else { return "" }
+        return areaFilter
+    }
 
     var body: some View {
         // My items plus events from the phone's calendar (read only, never saved).
@@ -542,7 +549,8 @@ struct HomeView: View {
                                         .foregroundStyle(.white)
                                         .frame(minWidth: 18, minHeight: 18)
                                         .background(Color.red, in: Capsule())
-                                        .offset(x: 3, y: -3)
+                                        .overlay(Capsule().strokeBorder(Theme.background, lineWidth: 2))
+                                        .offset(x: -1, y: -1)
                                 }
                             }
                     }
@@ -568,8 +576,8 @@ struct HomeView: View {
                 .accessibilityElement(children: .combine)
                 if areasOn && (AreaFilter.offered(store.items) || !areaFilter.isEmpty) {
                     ChipPicker(
-                        options: [""] + Item.Area.allCases.map(\.rawValue),
-                        selection: $areaFilter,
+                        options: [""] + plateAreas.map(\.rawValue),
+                        selection: Binding(get: { shownArea }, set: { areaFilter = $0 }),
                         label: { Item.Area(rawValue: $0)?.title ?? "All" })
                 }
             }

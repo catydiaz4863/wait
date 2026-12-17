@@ -176,7 +176,7 @@ struct SetupAnswers: Equatable, Codable {
     // MARK: - Saving
 
     static let doneKey = "setupDone"
-    private static let answersKey = "setupAnswers"
+    static let answersKey = "setupAnswers"
     private static let memoryKey = "setupMemoryId"
 
     /// What was answered, or the defaults (which behave like before the questions).
@@ -192,6 +192,21 @@ struct SetupAnswers: Equatable, Codable {
         defaults.set(answers.areasOn, forKey: Areas.enabledKey)
         if !answers.areasOn { defaults.removeObject(forKey: AreaFilter.storageKey) }
         Rhythm.save(answers.day.hours, defaults)
+    }
+
+    /// A work or school schedule puts that on my plate (and turns on school & work).
+    static func addToPlate(_ area: Item.Area, _ defaults: UserDefaults = .standard) {
+        let plate: Plate
+        switch area {
+        case .work: plate = .work
+        case .school: plate = .school
+        case .personal: return
+        }
+        var answers = current(defaults)
+        guard !answers.plate.contains(plate) else { return }
+        answers.plate.insert(plate)
+        defaults.set(try? JSONEncoder().encode(answers), forKey: answersKey)
+        defaults.set(true, forKey: Areas.enabledKey)
     }
 
     /// Signed out: the next person answers for themselves.

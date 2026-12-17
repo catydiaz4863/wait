@@ -177,7 +177,9 @@ struct HowYouPlanView: View {
             saved.starters = []  // lists come from setup only; never bring back one I deleted
             SetupAnswers.apply(saved, store: store)
         }
-        .sheet(item: $editing) { schedule in
+        .sheet(item: $editing, onDismiss: {
+            answers.plate = SetupAnswers.current().plate  // a new schedule puts work or school on my plate
+        }) { schedule in
             ScheduleEditorView(schedule: schedule)
         }
         .fullScreenCover(isPresented: $reruns, onDismiss: {
