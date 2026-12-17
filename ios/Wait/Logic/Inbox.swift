@@ -1,13 +1,12 @@
 import Foundation
 
-/// Everything waiting on me in one place: friend requests, invites, asks, and my own things I said "Later" to.
+/// What friends are waiting on me for: friend requests, invites and asks. Only friend
+/// things: my own to-dos and suggestions never go here.
 struct InboxEntry: Identifiable, Equatable {
     enum Kind: Equatable {
         case request(Friends.Friend)
         case invite(Share)
         case ask(FriendAsk)
-        /// One of my own to-dos, put aside with Later.
-        case saved(Item)
     }
 
     /// Most important first.
@@ -30,13 +29,13 @@ struct InboxEntry: Identifiable, Equatable {
     let group: Group
     /// When it happens, for sorting (soonest first).
     let when: Date?
-    /// Marked "has to happen".
+    /// Marked "has to happen". Kept for sorting; friend things don't set it yet.
     let mustHappen: Bool
 }
 
 enum Inbox {
     /// All of it, sorted: by group, then must-happen, then soonest.
-    static func entries(requests: [Friends.Friend], invites: [Share], asks: [FriendAsk], saved: [Item],
+    static func entries(requests: [Friends.Friend], invites: [Share], asks: [FriendAsk],
                         now: Date, calendar: Calendar) -> [InboxEntry] {
         func isToday(_ date: Date?) -> Bool { date.map { calendar.isDate($0, inSameDayAs: now) } ?? false }
         var list: [InboxEntry] = []
@@ -52,13 +51,6 @@ enum Inbox {
         for ask in asks where ask.state == .asked {
             list.append(InboxEntry(id: "ask-" + ask.id, kind: .ask(ask),
                                    group: isToday(ask.start) ? .today : .whenYouCan, when: ask.start, mustHappen: false))
-        }
-        for item in saved where item.deletedAt == nil && (item.status == .open || item.status == .waiting) {
-            let when = item.startAt ?? item.dueAt
-            let must = item.importance == .must
-            let today = must || isToday(when) || (when.map { $0 < now } ?? false)
-            list.append(InboxEntry(id: "saved-" + item.id, kind: .saved(item),
-                                   group: today ? .today : .whenYouCan, when: when, mustHappen: must))
         }
         return list.sorted { a, b in
             if a.group != b.group { return a.group < b.group }
@@ -96,7 +88,6 @@ enum Inbox {
         case .request(let friend): friend.displayName
         case .invite(let share): share.event?.title ?? share.listName ?? "An invite"
         case .ask(let ask): ask.title
-        case .saved(let item): item.title
         }
     }
 
@@ -104,33 +95,16 @@ enum Inbox {
         switch entry.kind {
         case .invite(let share): share.event?.timePrecision == .exact
         case .ask(let ask): ask.precision == "exact"
-        case .saved(let item): item.startAt != nil && item.timePrecision == .exact
         case .request: false
         }
     }
 
     // MARK: - What I've done with them (on this phone only)
 
-    static let savedKey = "inboxSaved"
+    /// From before: my own to-dos put in the inbox. Not used any more; cleared once.
+    static let oldSavedKey = "inboxSaved"
     static let laterKey = "inboxLater"
     static let readKey = "inboxRead"
-
-    /// My own to-dos I said Later to.
-    static func savedIds(_ defaults: UserDefaults = .standard) -> Set<String> {
-        Set(defaults.stringArray(forKey: savedKey) ?? [])
-    }
-
-    static func save(_ itemId: String, _ defaults: UserDefaults = .standard) {
-        var ids = savedIds(defaults)
-        ids.insert(itemId)
-        defaults.set(Array(ids).sorted(), forKey: savedKey)
-    }
-
-    static func unsave(_ itemId: String, _ defaults: UserDefaults = .standard) {
-        var ids = savedIds(defaults)
-        ids.remove(itemId)
-        defaults.set(Array(ids).sorted(), forKey: savedKey)
-    }
 
     /// Entries kept off Home's fold.
     static func laterIds(_ defaults: UserDefaults = .standard) -> Set<String> {
@@ -164,6 +138,6 @@ enum Inbox {
 
     /// Signed out: the next person starts clean.
     static func reset(_ defaults: UserDefaults = .standard) {
-        for key in [savedKey, laterKey, readKey, newsKey] { defaults.removeObject(forKey: key) }
+        for key in [oldSavedKey, laterKey, readKey, newsKey] { defaults.removeObject(forKey: key) }
     }
 }
