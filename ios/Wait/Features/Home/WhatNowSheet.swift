@@ -1,26 +1,21 @@
 import SwiftUI
 
-/// "✨ What should I do?" on Home, only on a free day: a small button, nothing more,
-/// until I tap it. The chat has it every day as a starter.
+/// "✨" at the end of Home's filter chips, only on a free day: nothing more until I tap
+/// it. The chat has "✨ What should I do?" every day as a starter.
 struct WhatNowButton: View {
     let action: () -> Void
 
     var body: some View {
-        Section {
-            Button(action: action) {
-                Text("✨ What should I do?")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.primary)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 40)
-                    .background(WhatNowSheet.sparkle, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.primary.opacity(0.15)))
-            }
-            .buttonStyle(.borderless)
-            .accessibilityHint("Shows one idea at a time. Nothing changes until you pick.")
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+        Button(action: action) {
+            Text("✨")
+                .font(.title3)
+                .frame(width: 44, height: 44)
+                .background(WhatNowSheet.sparkle, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.primary.opacity(0.15)))
         }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("What should I do?")
+        .accessibilityHint("Shows one idea at a time. Nothing changes until you pick.")
     }
 }
 
