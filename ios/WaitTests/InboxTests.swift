@@ -69,6 +69,22 @@ final class InboxTests: XCTestCase {
 
     // MARK: - Undo
 
+    func testHiddenLineComesBackForSomethingNew() {
+        let defaults = UserDefaults(suiteName: "InboxTests.fold")!
+        defaults.removePersistentDomain(forName: "InboxTests.fold")
+        let old = Inbox.entries(requests: [], invites: [], asks: [ask("a1", "Grab dog food", start: nil)],
+                                now: now, calendar: calendar)
+        XCTAssertTrue(Inbox.foldShows(old, defaults))
+        Inbox.hideFold(old, defaults)
+        XCTAssertFalse(Inbox.foldShows(old, defaults), "Swiped away")
+        let more = Inbox.entries(requests: [], invites: [],
+                                 asks: [ask("a1", "Grab dog food", start: nil), ask("a2", "Call Mom", start: nil)],
+                                 now: now, calendar: calendar)
+        XCTAssertTrue(Inbox.foldShows(more, defaults), "Something new brings it back")
+        Inbox.reset(defaults)
+        XCTAssertTrue(Inbox.foldShows(old, defaults))
+    }
+
     private func askEntry(_ title: String = "Grab dog food") -> InboxEntry {
         Inbox.entries(requests: [], invites: [], asks: [ask("a1", title, start: nil)], now: now, calendar: calendar)[0]
     }

@@ -21,6 +21,9 @@ struct CaptureView: View {
     @FocusState private var focused: Bool
 
     @State private var draft = ""
+    /// "✨ What should I do?" opened from a starter.
+    @State private var showsWhatNow = false
+    @AppStorage(Ideas.enabledKey) private var ideasOn = true
     @State private var pending: [CaptureImage] = []
     @State private var keepPrivate = false
     @State private var stage: Stage = .idle
@@ -137,6 +140,10 @@ struct CaptureView: View {
             ItemEditorView(target: target)
                 .environment(store)
         }
+        .sheet(isPresented: $showsWhatNow) {
+            WhatNowSheet(items: store.items, showsMoods: true, now: Date(), onTalk: { chat.askFocus() })
+                .environment(store)
+        }
         .sheet(item: $chatLink) { link in
             ChatLinkSheet(link: link) { chatLink = nil }
                 .environment(store)
@@ -166,7 +173,8 @@ struct CaptureView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                        .background(starter.sparkle ? AnyShapeStyle(WhatNowSheet.sparkle) : AnyShapeStyle(Theme.surface),
+                                    in: RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.inputBorder))
                     }
                     .buttonStyle(.plain)
@@ -178,6 +186,8 @@ struct CaptureView: View {
     private struct Starter: Identifiable {
         let title: String
         let detail: String
+        /// The ✨ look of a suggestion.
+        var sparkle = false
         let action: () -> Void
         var id: String { title }
     }
@@ -197,7 +207,11 @@ struct CaptureView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppRouter.shared.showsDebrief = true }
             })
         }
-        if !PickThree.candidates(store.items, now: now, calendar: .current).isEmpty {
+        if ideasOn {
+            // The same ✨ sheet as Home's free-day button, here every day.
+            list.append(Starter(title: "✨ What should I do?", detail: "Pick a mood, or something that matters",
+                                sparkle: true) { showsWhatNow = true })
+        } else if !PickThree.candidates(store.items, now: now, calendar: .current).isEmpty {
             let window = PickThree.window(items: store.items, now: now, hours: store.dayHours(now: now), calendar: .current)
             list.append(Starter(
                 title: FocusAsk.question,

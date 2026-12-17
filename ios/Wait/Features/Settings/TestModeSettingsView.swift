@@ -44,7 +44,7 @@ struct TestModeSettingsView: View {
 
             Section {
                 Toggle(isOn: $ideasAlways) {
-                    Label("Show Ideas any time", systemImage: "lightbulb")
+                    Label("Show ✨ What should I do? any day", systemImage: "sparkles")
                 }
             } footer: {
                 Text("Ideas on Home usually only show with 3+ free hours left today. This shows them now, for the next 3 hours, so you can try them at night. Turn it off when you're done.")
