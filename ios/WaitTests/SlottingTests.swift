@@ -131,17 +131,4 @@ final class SlottingTests: XCTestCase {
         XCTAssertEqual(result.created.first { $0.kind == .plan }?.timePrecision, .day)
     }
 
-    func testFindTimesAndUndo() throws {
-        let store = ItemStore(database: try AppDatabase.empty(), calendar: calendar)
-        store.add([task("Laundry", day: 12), task("Learn guitar")])
-
-        XCTAssertEqual(store.needingTimes.map(\.title), ["Laundry"])
-        let result = store.applyTimes(store.planTimes(store.needingTimes, when: .thisWeek, now: now), now: now)
-        XCTAssertEqual(result.changes.count, 1)
-        XCTAssertEqual(store.items.first { $0.title == "Laundry" }?.timePrecision, .exact)
-        XCTAssertTrue(store.needingTimes.isEmpty)
-
-        store.undoCapture(result)
-        XCTAssertEqual(store.items.first { $0.title == "Laundry" }?.timePrecision, .day)
-    }
 }

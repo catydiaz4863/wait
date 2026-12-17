@@ -51,16 +51,13 @@ enum Slotting {
 
     /// The same to-do with a time picked, or nil when there's no free stretch
     /// (or it doesn't need one).
-    /// `within`: the days to look at for a to-do with no day (or whose day passed), for
-    /// "Roughly when?" in Find times. Nil: the next 7 days.
     static func scheduled(
-        _ item: Item, minutes: Int? = nil, among items: [Item], hours: Window = day, within: [Date]? = nil,
-        now: Date, calendar: Calendar
+        _ item: Item, minutes: Int? = nil, among items: [Item], hours: Window = day, now: Date, calendar: Calendar
     ) -> Item? {
         guard needsTime(item) else { return nil }
         let length = min(max(minutes ?? defaultMinutes, 5), 240)
         let today = calendar.startOfDay(for: now)
-        let week = within ?? (0..<searchDays).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        let week = (0..<searchDays).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
 
         var days: [Date] = []
         var window = hours
@@ -97,18 +94,16 @@ enum Slotting {
         return nil
     }
 
-    /// Several at once (one capture, or "find times" on Home). Each one picked
+    /// Several at once (one capture). Each one picked
     /// counts as busy for the next. Returns only the ones that got a time.
     static func scheduleAll(
-        _ todo: [(item: Item, minutes: Int?)], among items: [Item], hours: Window = day, within: [Date]? = nil,
-        now: Date, calendar: Calendar
+        _ todo: [(item: Item, minutes: Int?)], among items: [Item], hours: Window = day, now: Date, calendar: Calendar
     ) -> [Item] {
         var schedule = items
         var out: [Item] = []
         for entry in todo {
             guard let picked = scheduled(
-                entry.item, minutes: entry.minutes, among: schedule, hours: hours, within: within,
-                now: now, calendar: calendar)
+                entry.item, minutes: entry.minutes, among: schedule, hours: hours, now: now, calendar: calendar)
             else { continue }
             schedule.removeAll { $0.id == picked.id }
             schedule.append(picked)

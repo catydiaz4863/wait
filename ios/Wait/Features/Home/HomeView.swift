@@ -13,10 +13,6 @@ struct HomeView: View {
     @State private var letGo = Missed.letGoIds()
     /// The Someday pile: things with no time on purpose.
     @State private var showsSomeday = false
-    /// What "Find times" just did, shown with Undo until I close it.
-    @State private var picked: CaptureResult?
-    /// Find times is open: Pick a few or ✨ You decide.
-    @State private var findTimes: FindTimesSheet.Mode?
     /// Something wait. noticed (Patterns), one at a time.
     @State private var insight: Patterns.Insight?
     /// Today folded to its first few (not for by-the-hour planners).
@@ -69,7 +65,6 @@ struct HomeView: View {
         let agenda = Agenda.build(from: AreaFilter.apply(store.items + store.phoneEvents, shownArea), now: now)
         let plans = agenda.upcomingAll
         let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
-        let needingTimes = store.needingTimes.count
         let planning = SetupAnswers.current().planning
         let waiting = inbox.entries(store: store, friends: friends, now: now)
 
@@ -118,7 +113,7 @@ struct HomeView: View {
                     HabitsSection(now: now)
                 }
 
-                suggestionCard(suggestions(needingTimes: needingTimes))
+                suggestionCard(suggestions())
 
                 comingUpSection(HomeFocus.comingUp(due: agenda.due, plans: plans), planning: planning)
 
@@ -185,11 +180,6 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
-        }
-        .sheet(item: $findTimes) { mode in
-            FindTimesSheet(mode: mode, now: now) { result in
-                withAnimation { picked = result }
-            }
         }
         .sheet(isPresented: $showsWhatNow) {
             WhatNowSheet(items: AreaFilter.apply(store.items, shownArea),
@@ -468,74 +458,6 @@ struct HomeView: View {
                     }
                 }
                 .buttonStyle(.plain)
-            }
-    }
-
-    // MARK: - Picking times
-
-    /// One quiet card, never all at once: Pick a few, or ✨ You decide (section 30).
-    private func findTimesSection(count: Int) -> some View {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(count == 1 ? "1 to-do doesn't have a time yet" : "\(count) to-dos don't have a time yet")
-                    .font(.body.weight(.semibold))
-                Text("Want help fitting a few in? You pick how.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button { findTimes = .pick } label: {
-                        Text("Pick a few")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Theme.primary, in: Capsule())
-                            .foregroundStyle(Theme.onPrimary)
-                    }
-                    Button { findTimes = .decide } label: {
-                        Text("✨ You decide")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Theme.surface, in: Capsule())
-                            .foregroundStyle(Theme.text)
-                    }
-                }
-                .buttonStyle(.borderless)
-            }
-    }
-
-    private func pickedSection(_ result: CaptureResult) -> some View {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(result.changes.isEmpty
-                     ? "Couldn't find free time there. Try moving something."
-                     : "Put \(result.changes.count) on your schedule ✨")
-                    .font(.body.weight(.semibold))
-                ForEach(result.changes) { change in
-                    HStack {
-                        Text(change.after.title)
-                            .lineLimit(1)
-                        Spacer()
-                        Text(change.after.startAt.map { ItemFormat.shortDay($0, now: now) + ", "
-                            + $0.formatted(date: .omitted, time: .shortened) } ?? "")
-                            .foregroundStyle(Theme.secondaryText)
-                            .monospacedDigit()
-                    }
-                    .font(.subheadline)
-                }
-                HStack {
-                    if !result.changes.isEmpty {
-                        Button {
-                            store.undoCapture(result)
-                            withAnimation { picked = nil }
-                        } label: {
-                            Label("Undo", systemImage: "arrow.uturn.backward")
-                        }
-                    }
-                    Spacer()
-                    Button("Done") { withAnimation { picked = nil } }
-                        .fontWeight(.semibold)
-                }
-                .font(.subheadline)
-                .buttonStyle(.borderless)
-                .padding(.top, 2)
             }
     }
 
@@ -885,8 +807,6 @@ struct HomeView: View {
     // MARK: - wait.'s suggestions, one at a time
 
     private enum Suggestion: Identifiable {
-        case picked(CaptureResult)
-        case findTimes(Int)
         case insight(Patterns.Insight)
         case visit(PlanLinks.Visit)
         case hours
@@ -894,8 +814,6 @@ struct HomeView: View {
 
         var id: String {
             switch self {
-            case .picked: return "picked"
-            case .findTimes: return "findTimes"
             case .insight(let insight): return "insight-" + insight.id
             case .visit(let visit): return "visit-" + visit.id
             case .hours: return "hours"
@@ -904,13 +822,8 @@ struct HomeView: View {
         }
     }
 
-    private func suggestions(needingTimes: Int) -> [Suggestion] {
+    private func suggestions() -> [Suggestion] {
         var list: [Suggestion] = []
-        if let picked {
-            list.append(.picked(picked))
-        } else if needingTimes > 0 {
-            list.append(.findTimes(needingTimes))
-        }
         if let insight { list.append(.insight(insight)) }
         if let visit = PlanLinks.visits(
             items: store.items, lists: store.lists, entries: store.entries, now: now, calendar: .current).first {
@@ -962,8 +875,6 @@ struct HomeView: View {
     @ViewBuilder
     private func suggestionBody(_ suggestion: Suggestion) -> some View {
         switch suggestion {
-        case .picked(let result): pickedSection(result)
-        case .findTimes(let count): findTimesSection(count: count)
         case .insight(let insight): insightSection(insight)
         case .visit(let visit): visitSection(visit)
         case .hours: hoursSection
