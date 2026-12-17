@@ -3,8 +3,10 @@
 //   POST /v1/friends/block   {id} → block them (auth)
 //   POST /v1/friends/unblock {id} → unblock; doesn't make us friends again (auth)
 //   POST /v1/friends/report  {id, reason, note?} → report them to us (auth). The app
-//        usually blocks them too. We look at open reports with:
-//        wrangler d1 execute wait-db --remote --command "SELECT * FROM report WHERE handled_at IS NULL"
+//        usually blocks them too. The owner (the first account) gets a push.
+//   GET  /v1/reports         → open reports, for the owner only (Settings → Reports)
+//   POST /v1/reports/handled {id, action?} → done with it; action "picture" or "name"
+//        also removes the reported person's picture or name. Owner only.
 //   (GET /v1/friends lists who I've blocked, as "blocked")
 //
 // Blocking: we're not friends anymore, any requests between us go, neither sees the
@@ -13,6 +15,7 @@
 // They aren't told: to them my code just looks like it doesn't exist.
 
 import { readJson, type FriendsEnv } from "./friends";
+import { sendPush, type PushSender } from "./push";
 
 /** Either one blocked the other. */
 export async function isBlocked(env: FriendsEnv, a: string, b: string): Promise<boolean> {
@@ -84,7 +87,16 @@ const REASONS = new Set(["harassment", "spam", "inappropriate", "other"]);
 /** A few a day is plenty; more is someone spamming the button. */
 const MAX_REPORTS_A_DAY = 20;
 
-export async function report(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
+const REASON_TITLES: Record<string, string> = {
+  harassment: "Harassing or bullying",
+  spam: "Spam or a stranger",
+  inappropriate: "Inappropriate name or picture",
+  other: "Something else",
+};
+
+export async function report(
+  request: Request, env: FriendsEnv, accountId: string, now = new Date(), push: PushSender = sendPush,
+): Promise<Response> {
   const body = (await readJson(request)) as { id?: unknown; reason?: unknown; note?: unknown } | null;
   const id = body?.id;
   const reason = body?.reason;
@@ -103,6 +115,69 @@ export async function report(request: Request, env: FriendsEnv, accountId: strin
     `INSERT INTO report (id, reporter_id, reported_id, reason, note, reported_name, reported_picture_rev, created_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
   ).bind(crypto.randomUUID(), accountId, id, reason, note || null, them.name, them.picture_rev ?? 0, now.toISOString()).run();
+  // Tell the owner, so it gets looked at within a day. No names in the push itself.
+  const owner = await ownerId(env);
+  if (owner && owner !== accountId) {
+    try {
+      await push(env, [owner], { title: "🚩 New report", body: `${REASON_TITLES[reason]}. Open Settings → Reports.` });
+    } catch (error) {
+      console.error("wait. report push failed", error instanceof Error ? error.message : "unknown");
+    }
+  }
+  return Response.json({ ok: true });
+}
+
+async function ownerId(env: FriendsEnv): Promise<string | null> {
+  return env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+}
+
+/** Open reports, oldest first, for the owner. */
+export async function listReports(env: FriendsEnv, accountId: string): Promise<Response> {
+  if (accountId !== (await ownerId(env))) return Response.json({ error: "not_found" }, { status: 404 });
+  const rows = await env.DB.prepare(
+    `SELECT r.id, r.reason, r.note, r.created_at, r.reported_id, r.reported_name,
+            a.name AS current_name, a.picture IS NOT NULL AS has_picture,
+            (SELECT COUNT(*) FROM report o WHERE o.reported_id = r.reported_id) AS times
+     FROM report r LEFT JOIN account a ON a.id = r.reported_id
+     WHERE r.handled_at IS NULL ORDER BY r.created_at LIMIT 100`,
+  ).all<{
+    id: string; reason: string; note: string | null; created_at: string; reported_id: string;
+    reported_name: string | null; current_name: string | null; has_picture: number; times: number;
+  }>();
+  return Response.json({
+    reports: rows.results.map((row) => ({
+      id: row.id,
+      reason: row.reason,
+      note: row.note,
+      createdAt: row.created_at,
+      reportedId: row.reported_id,
+      nameThen: row.reported_name,
+      nameNow: row.current_name,
+      hasPicture: row.has_picture === 1,
+      timesReported: row.times,
+    })),
+  });
+}
+
+/** Done with a report; can also take down their picture or name. */
+export async function handleReport(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
+  if (accountId !== (await ownerId(env))) return Response.json({ error: "not_found" }, { status: 404 });
+  const body = (await readJson(request)) as { id?: unknown; action?: unknown } | null;
+  const action = body?.action ?? "none";
+  if (typeof body?.id !== "string" || !["none", "picture", "name"].includes(action as string)) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  const reported = await env.DB.prepare("SELECT reported_id FROM report WHERE id = ?1").bind(body.id).first<string>("reported_id");
+  if (!reported) return Response.json({ error: "not_found" }, { status: 404 });
+  const statements = [
+    env.DB.prepare("UPDATE report SET handled_at = ?1 WHERE id = ?2").bind(now.toISOString(), body.id),
+  ];
+  if (action === "picture") {
+    statements.push(env.DB.prepare("UPDATE account SET picture = NULL, picture_rev = picture_rev + 1 WHERE id = ?1").bind(reported));
+  } else if (action === "name") {
+    statements.push(env.DB.prepare("UPDATE account SET name = NULL WHERE id = ?1").bind(reported));
+  }
+  await env.DB.batch(statements);
   return Response.json({ ok: true });
 }
 

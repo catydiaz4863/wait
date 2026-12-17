@@ -101,6 +101,9 @@ struct SettingsView: View {
                         }
                         row("Test mode", "testtube.2", store.isTesting ? "On" : "Off") { TestModeSettingsView() }
                         row("Developer", "hammer", nil) { DeveloperSettingsView() }
+                        if account.isOwner {
+                            row("Reports", "exclamationmark.bubble", nil) { ReportsView() }
+                        }
                     }
                 }
             }
