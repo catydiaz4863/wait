@@ -360,12 +360,6 @@ struct Avatar: View {
     let id: String
     var size: CGFloat = 34
 
-    private static let colors: [Color] = [
-        Color(red: 0.79, green: 0.64, blue: 0.15), Color(red: 0.62, green: 0.37, blue: 0.42),
-        Color(red: 0.31, green: 0.53, blue: 0.45), Color(red: 0.36, green: 0.45, blue: 0.70),
-        Color(red: 0.72, green: 0.45, blue: 0.27), Color(red: 0.52, green: 0.40, blue: 0.66),
-    ]
-
     var body: some View {
         if let picture = Pictures.shared.image(for: id) {
             Image(uiImage: picture)
@@ -375,12 +369,12 @@ struct Avatar: View {
                 .clipShape(Circle())
                 .accessibilityHidden(true)
         } else {
-            let index = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % Self.colors.count
-            Text(String(name.first ?? "?").uppercased())
+            // Same letter and color as on a friend's notification (FriendFace).
+            Text(FriendFace.initial(name))
                 .font(.system(size: size * 0.44, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .background(Self.colors[index], in: Circle())
+                .background(Color(uiColor: FriendFace.color(for: id)), in: Circle())
                 .accessibilityHidden(true)
         }
     }

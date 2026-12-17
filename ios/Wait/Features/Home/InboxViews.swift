@@ -37,6 +37,20 @@ final class InboxState {
             .filter { !pendingNo.contains($0.id) }
     }
 
+    /// Bumped when news is swiped away, so the inbox redraws.
+    private(set) var newsRev = 0
+
+    /// Friends' answers to my plans and asks, from the last 2 days. Nothing to do.
+    func news(store: ItemStore, friends: Friends, now: Date) -> [InboxNews] {
+        _ = newsRev
+        return Inbox.news(Inbox.newsCandidates(shares: store.shares, asksFromMe: friends.asksFromMe), now: now)
+    }
+
+    func clearNews(_ news: InboxNews) {
+        Inbox.clearNews(news.id)
+        newsRev += 1
+    }
+
     /// Say no, but wait out the pill first so Undo means nobody ever hears about it.
     func sayNo(_ entries: [InboxEntry]) {
         guard !entries.isEmpty else { return }
@@ -404,6 +418,7 @@ struct InboxSheet: View {
 
     var body: some View {
         let entries = inbox.entries(store: store, friends: friends, now: now)
+        let news = inbox.news(store: store, friends: friends, now: now)
         NavigationStack {
             List {
                 if entries.isEmpty {
@@ -427,6 +442,28 @@ struct InboxSheet: View {
                         }
                         .listRowBackground(Theme.surface)
                     }
+                }
+                if !news.isEmpty {
+                    Section {
+                        ForEach(news) { item in
+                            NewsRow(news: item, now: now)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button {
+                                        withAnimation { inbox.clearNews(item) }
+                                    } label: {
+                                        Label("Clear", systemImage: "checkmark")
+                                    }
+                                    .tint(Theme.primary)
+                                }
+                        }
+                    } header: {
+                        SectionTitle("News · nothing to do")
+                    } footer: {
+                        Text("Doesn't add to the red number. Clears itself after 2 days.")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .listRowBackground(Theme.surface)
                 }
                 if entries.count > 1 {
                     Section {
@@ -552,5 +589,42 @@ private struct TimeLine: View {
         .padding(.bottom, 3)
         .onAppear { withAnimation(.linear(duration: seconds)) { left = 0 } }
         .accessibilityHidden(true)
+    }
+}
+
+/// One quiet line of news: "👍 Angel is in for Secret Santa · 9:12 AM". No buttons.
+struct NewsRow: View {
+    let news: InboxNews
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Avatar(name: news.name, id: news.personId, size: 28)
+            Text(sentence)
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Text(when)
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The name and what it's about in bold, the rest plain.
+    private var sentence: AttributedString {
+        var name = AttributedString(news.name)
+        name.inlinePresentationIntent = .stronglyEmphasized
+        var title = AttributedString(news.title)
+        title.inlinePresentationIntent = .stronglyEmphasized
+        return AttributedString("\(news.emoji) ") + name + AttributedString(" \(news.verb) ") + title
+    }
+
+    private var when: String {
+        Calendar.current.isDate(news.when, inSameDayAs: now)
+            ? news.when.formatted(date: .omitted, time: .shortened)
+            : news.when.formatted(.relative(presentation: .named))
     }
 }

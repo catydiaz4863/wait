@@ -21,9 +21,13 @@ final class Pictures {
     private let folder: URL
 
     init() {
-        folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("pictures", isDirectory: true)
+        // Shared with the notification helper, so a friend's notification can show their face.
+        folder = FriendFace.folder
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Where they used to be: gone, they're fetched again into the shared folder.
+        let old = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("pictures", isDirectory: true)
+        if old != folder { try? FileManager.default.removeItem(at: old) }
         revs = (UserDefaults.standard.dictionary(forKey: Self.revsKey) as? [String: Int]) ?? [:]
         for id in revs.keys {
             if let image = UIImage(contentsOfFile: file(id).path) { images[id] = image }
@@ -101,10 +105,7 @@ final class Pictures {
         return nil
     }
 
-    private func file(_ id: String) -> URL {
-        // Ids are server-made; keep the file name to safe letters anyway.
-        folder.appendingPathComponent(String(id.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(64)) + ".jpg")
-    }
+    private func file(_ id: String) -> URL { FriendFace.file(id) }
 
     private func save() {
         UserDefaults.standard.set(revs, forKey: Self.revsKey)

@@ -42,6 +42,8 @@ targets:
       - package: GRDB
       # The big cards on the lock screen (Live Activities).
       - target: WaitLive
+      # A friend's notification shows their face (WaitNotify/NotificationService.swift).
+      - target: WaitNotify
     # Pulls in Config/Backend.xcconfig (your backend, not in git) when it's there.
     configFiles:
       Debug: Config/App.xcconfig
@@ -56,6 +58,8 @@ targets:
         aps-environment: development
         # "Big card" notifications get through Focus (Settings → Notifications).
         com.apple.developer.usernotifications.time-sensitive: true
+        # A friend's notification shows their face instead of the app's icon, like a text.
+        com.apple.developer.usernotifications.communication: true
         # Home screen widgets read what's coming up from a folder only this phone's
         # wait. and its widgets share.
         com.apple.security.application-groups: [group.com.waitplanner.wait]
@@ -69,6 +73,8 @@ targets:
         UIBackgroundModes: [remote-notification]
         # Big cards on the lock screen and in the Dynamic Island (Settings → Notification style).
         NSSupportsLiveActivities: true
+        # Friend notifications show as from that friend (with their face).
+        NSUserActivityTypes: [INSendMessageIntent]
         # waitplanner://debrief from the evening big card.
         CFBundleURLTypes:
           - CFBundleURLName: com.waitplanner.wait
@@ -125,6 +131,36 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waitplanner.wait.live
         PRODUCT_NAME: WaitLive
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+
+  # Puts a friend's face on their notifications. Reads only the pictures already on the phone.
+  WaitNotify:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WaitNotify
+      - path: Shared/FriendFace.swift
+      - path: Shared/WaitWidgetData.swift
+    entitlements:
+      path: WaitNotify/WaitNotify.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.waitplanner.wait]
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    info:
+      path: WaitNotify/Info.plist
+      properties:
+        CFBundleDisplayName: "wait."
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waitplanner.wait.notify
+        PRODUCT_NAME: WaitNotify
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES

@@ -299,5 +299,14 @@ describe("helpers", () => {
     expect(payload.aps["content-available"]).toBe(1);
     expect(payload.aps.alert.body.length).toBe(180);
     expect(payload).toMatchObject({ source: "friends", groupId: "g" });
+    expect(payload.aps["mutable-content"]).toBeUndefined();
+    expect(payload).not.toHaveProperty("from");
+  });
+
+  it("says who it's from, so the phone can show their face", async () => {
+    await request("cat", "angel");
+    const push = pushes.filter((p) => p.token === tokenOf("angel")).at(-1)!;
+    expect(push.body.aps["mutable-content"]).toBe(1);
+    expect(push.body.from).toEqual({ id: "cat", name: "Cat" });
   });
 });

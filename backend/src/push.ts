@@ -22,6 +22,9 @@ export type PushMessage = {
   body: string;
   /** What it's about, so tapping it can open the right thing. */
   groupId?: string;
+  /** The friend it's from: the phone shows their face instead of the app's icon.
+   *  Only their id (the phone already knows it) and the name it already shows. */
+  from?: { id: string; name: string };
 };
 
 /** How pushes leave this Worker; replaced in tests. */
@@ -89,9 +92,12 @@ export function apnsPayload(message: PushMessage) {
       sound: "default",
       // Lets the app sync in the background, so the change is already there when opened.
       "content-available": 1,
+      // The phone adds the friend's face before showing it (WaitNotify).
+      ...(message.from ? { "mutable-content": 1 } : {}),
     },
     source: "friends",
     ...(message.groupId ? { groupId: message.groupId } : {}),
+    ...(message.from ? { from: { id: message.from.id, name: clip(message.from.name, 40) } } : {}),
   };
 }
 
