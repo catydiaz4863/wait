@@ -212,7 +212,7 @@ struct SetupAnswers: Equatable, Codable {
     /// Signed out: the next person answers for themselves.
     static func reset(_ defaults: UserDefaults = .standard) {
         let ideaKeys = [Ideas.enabledKey, Ideas.notNowKey, Ideas.nudgedKey, Ideas.offMoodsKey, Ideas.countsKey,
-                        Ideas.hiddenKey, Ideas.alwaysKey, Ideas.showKey,
+                        Ideas.hiddenKey, Ideas.alwaysKey, Ideas.showKey, FindTimes.skipAskKey,
                         // Old "Later" list from the Do this now card.
                         "focusSkipped", "focusSkippedDay"]
         for key in [answersKey, doneKey, memoryKey, Areas.enabledKey, AreaFilter.storageKey, "firstLookSeen3", "hoursCardSeen"]

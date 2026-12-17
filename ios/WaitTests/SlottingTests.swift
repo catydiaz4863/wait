@@ -136,7 +136,7 @@ final class SlottingTests: XCTestCase {
         store.add([task("Laundry", day: 12), task("Learn guitar")])
 
         XCTAssertEqual(store.needingTimes.map(\.title), ["Laundry"])
-        let result = store.pickTimes(now: now)
+        let result = store.applyTimes(store.planTimes(store.needingTimes, when: .thisWeek, now: now), now: now)
         XCTAssertEqual(result.changes.count, 1)
         XCTAssertEqual(store.items.first { $0.title == "Laundry" }?.timePrecision, .exact)
         XCTAssertTrue(store.needingTimes.isEmpty)
