@@ -76,4 +76,66 @@ final class InboxTests: XCTestCase {
         Inbox.reset(defaults)
         XCTAssertTrue(Inbox.savedIds(defaults).isEmpty)
     }
+
+    // MARK: - Undo
+
+    private func savedEntry(_ item: Item) -> InboxEntry {
+        Inbox.entries(requests: [], invites: [], asks: [], saved: [item], now: now, calendar: calendar)[0]
+    }
+
+    @MainActor
+    func testUndoMeansTheNoIsNeverSent() async throws {
+        let state = InboxState.shared
+        Inbox.reset()
+        defer { Inbox.reset(); state.reload(); state.seconds = 3 }
+        state.reload()
+        state.seconds = 0.05
+        let candy = Item(title: "Buy candy")
+        state.save(candy)
+        let entry = savedEntry(candy)
+
+        state.sayNo([entry])
+        XCTAssertEqual(state.undo?.text, "Said no to Buy candy")
+        XCTAssertTrue(state.pendingNo.contains(entry.id), "Hidden while the pill is up")
+        state.undoLast()
+        XCTAssertNil(state.undo)
+        XCTAssertTrue(state.pendingNo.isEmpty)
+
+        try await Task.sleep(for: .seconds(0.2))
+        XCTAssertTrue(Inbox.savedIds().contains(candy.id), "Undo kept it")
+    }
+
+    @MainActor
+    func testTheNoGoesThroughWhenThePillIsGone() async throws {
+        let state = InboxState.shared
+        Inbox.reset()
+        defer { Inbox.reset(); state.reload(); state.seconds = 3 }
+        state.reload()
+        state.seconds = 0.05
+        let candy = Item(title: "Buy candy")
+        state.save(candy)
+
+        state.sayNo([savedEntry(candy)])
+        XCTAssertTrue(Inbox.savedIds().contains(candy.id), "Nothing happens yet")
+        try await Task.sleep(for: .seconds(0.3))
+        XCTAssertNil(state.undo)
+        XCTAssertFalse(Inbox.savedIds().contains(candy.id))
+        XCTAssertTrue(state.pendingNo.isEmpty)
+    }
+
+    @MainActor
+    func testUndoLaterPutsItBackOnTheFold() {
+        let state = InboxState.shared
+        Inbox.reset()
+        defer { Inbox.reset(); state.reload(); state.seconds = 3 }
+        state.reload()
+        let entry = savedEntry(Item(title: "Buy candy"))
+
+        state.putOff(entry)
+        XCTAssertTrue(state.later.contains(entry.id))
+        XCTAssertEqual(state.undo?.text, "Buy candy moved to the inbox")
+        state.undoLast()
+        XCTAssertFalse(state.later.contains(entry.id))
+        XCTAssertFalse(Inbox.laterIds().contains(entry.id))
+    }
 }
