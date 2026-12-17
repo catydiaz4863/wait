@@ -89,10 +89,6 @@ struct HomeView: View {
                 // A calendar that sounds like work or school: asked once.
                 CalendarAskCard()
 
-                // Free day only: one idea at a time when I ask. Any day in the chat.
-                if ideasOn, WhatNowSheet.showsOnHome(store, now: now) {
-                    WhatNowButton { showsWhatNow = true }
-                }
 
                 if let tip = todaysTip {
                     Section {
@@ -584,11 +580,23 @@ struct HomeView: View {
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
-                if areasOn && (AreaFilter.offered(store.items) || !areaFilter.isEmpty) {
-                    ChipPicker(
-                        options: [""] + plateAreas.map(\.rawValue),
-                        selection: Binding(get: { shownArea }, set: { areaFilter = $0 }),
-                        label: { Item.Area(rawValue: $0)?.title ?? "All" })
+                // The filter chips, and on a free day a small ✨ at the end: never in the way.
+                let showsChips = areasOn && (AreaFilter.offered(store.items) || !areaFilter.isEmpty)
+                let showsSparkle = ideasOn && WhatNowSheet.showsOnHome(store, now: now)
+                if showsChips || showsSparkle {
+                    HStack(spacing: 8) {
+                        if showsChips {
+                            ChipPicker(
+                                options: [""] + plateAreas.map(\.rawValue),
+                                selection: Binding(get: { shownArea }, set: { areaFilter = $0 }),
+                                label: { Item.Area(rawValue: $0)?.title ?? "All" })
+                        }
+                        Spacer(minLength: 0)
+                        if showsSparkle {
+                            WhatNowButton { showsWhatNow = true }
+                                .padding(.trailing, 12)
+                        }
+                    }
                 }
             }
             .listRowBackground(Color.clear)
