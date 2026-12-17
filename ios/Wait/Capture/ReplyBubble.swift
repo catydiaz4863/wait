@@ -38,6 +38,9 @@ struct ReplyBubble: View {
     @State private var pickedFree: Date?
     /// Picked-time to-dos I moved to one of the other times.
     @State private var switched: [String: Date] = [:]
+    /// Clashes (31.4): which ones show more times, and what I did ("✅ Moved to 3:30 PM").
+    @State private var clashPicking: Set<String> = []
+    @State private var clashDone: [String: String] = [:]
     /// "When do you want me to remind you?": what I tapped for each ("Someday" or a time).
     @State private var answered: [String: String] = [:]
     /// "📍 Tag Target?": My places, and the editor it opens.
@@ -204,6 +207,9 @@ struct ReplyBubble: View {
 
                 if !result.headsUp.isEmpty && !undone {
                     HeadsUp(notes: result.headsUp)
+                    if isLatest {
+                        clashChoices
+                    }
                 }
 
                 if let question = result.question {
@@ -502,6 +508,74 @@ struct ReplyBubble: View {
     private var tagOffer: PlaceOffer? {
         PlaceOffer.forItems(result.created + result.changes.map(\.after), places: myPlaces)
             .first { !tagged.contains($0.id) && !Offers.answered($0.id) }
+    }
+
+    /// A clash, in one tap: Move to the first free time, Pick another time, or Keep both.
+    @ViewBuilder
+    private var clashChoices: some View {
+        let now = Date()
+        ForEach(result.headsUp.filter { $0.moveId != nil }) { note in
+            if let done = clashDone[note.id] {
+                Text(done)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            } else if let id = note.moveId, let item = store.items.first(where: { $0.id == id }) {
+                let times = RealityCheck.freeTimes(
+                    for: item, among: store.itemsWithWork(now: now), hours: store.dayHours(now: now),
+                    now: now, calendar: .current)
+                if let first = times.first {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if clashPicking.contains(note.id) {
+                            HStack(spacing: 8) {
+                                ForEach(times, id: \.self) { start in
+                                    clashButton(CaptureMapper.optionLabel(start, now: now, calendar: .current),
+                                                strong: false) {
+                                        moveClash(item, note: note, to: start, now: now)
+                                    }
+                                }
+                            }
+                        } else {
+                            clashButton("Move to \(CaptureMapper.optionLabel(first, now: now, calendar: .current))",
+                                        strong: true) {
+                                moveClash(item, note: note, to: first, now: now)
+                            }
+                            HStack(spacing: 8) {
+                                if times.count > 1 {
+                                    clashButton("Pick another time", strong: false) {
+                                        clashPicking.insert(note.id)
+                                    }
+                                }
+                                clashButton("Keep both", strong: false) {
+                                    clashDone[note.id] = "👍 Kept both."
+                                    Haptics.light()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func clashButton(_ title: String, strong: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(strong ? Theme.primary : Theme.surfaceSecondary, in: Capsule())
+                .overlay(Capsule().strokeBorder(strong ? Color.clear : Theme.outline))
+                .foregroundStyle(strong ? Theme.onPrimary : Theme.text)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func moveClash(_ item: Item, note: RealityCheck.Note, to start: Date, now: Date) {
+        var moved = RealityCheck.moved(item, to: start, calendar: .current)
+        moved.updatedAt = now
+        store.update(moved)
+        clashDone[note.id] = "✅ Moved to \(CaptureMapper.optionLabel(start, now: now, calendar: .current))."
+        Haptics.light()
     }
 
     /// Moves a picked-time to-do to another of its free times, keeping its length.

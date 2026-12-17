@@ -17,6 +17,8 @@ enum RealityCheck {
         let id: String
         let kind: Kind
         let text: String
+        /// An overlap: the one I just added or moved, which one tap can move (31.4).
+        var moveId: String? = nil
 
         var systemImage: String {
             switch kind {
@@ -60,7 +62,8 @@ enum RealityCheck {
                     notes.append(Note(
                         id: "overlap-\(pair)", kind: .overlap,
                         text: "\(quoted(item.title)) overlaps \(quoted(other.title)) "
-                            + "(\(clock(theirs.start, calendar))–\(clock(theirs.end, calendar)))."))
+                            + "(\(clock(theirs.start, calendar))–\(clock(theirs.end, calendar))).",
+                        moveId: item.id))
                 }
             }
 
@@ -141,6 +144,27 @@ enum RealityCheck {
     }
 
     // MARK: - Helpers
+
+    /// A clash, sorted in one tap: up to 3 free times for `item`, same length, the same
+    /// day first, then the next day. Goes around everything else (and work hours).
+    static func freeTimes(for item: Item, among items: [Item], hours: Slotting.Window,
+                          now: Date, calendar: Calendar) -> [Date] {
+        guard let span = interval(item, calendar: calendar) else { return [] }
+        let minutes = Int(span.end.timeIntervalSince(span.start) / 60)
+        let day = calendar.startOfDay(for: span.start)
+        let days = [day, calendar.date(byAdding: .day, value: 1, to: day)].compactMap { $0 }
+        return Slotting.options(minutes: minutes, days: days, window: hours,
+                                among: items.filter { $0.id != item.id }, count: 3, now: now, calendar: calendar)
+    }
+
+    /// The same thing at another time, just as long.
+    static func moved(_ item: Item, to start: Date, calendar: Calendar) -> Item {
+        guard let span = interval(item, calendar: calendar) else { return item }
+        var out = item
+        out.startAt = start
+        out.endAt = start.addingTimeInterval(span.end.timeIntervalSince(span.start))
+        return out
+    }
 
     private static func isLive(_ item: Item) -> Bool {
         (item.status == .open || item.status == .waiting) && item.deletedAt == nil

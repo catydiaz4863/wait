@@ -209,6 +209,12 @@ struct CaptureView: View {
         // The same ✨ sheet as Home's, here every day (even with Home's ✨ off).
         list.append(Starter(title: "✨ What should I do?", detail: "Pick a mood, or something that matters",
                             sparkle: true) { showsWhatNow = true })
+        // Two or more to-dos that could fit: help pick one (31.3).
+        if PickThree.candidates(store.items, now: now, calendar: .current).count >= 2 {
+            list.append(Starter(title: "🤔 Help me choose", detail: "Two things, one hour? I'll help pick") {
+                chat.askChoose()
+            })
+        }
         if aiAvailable {
             let ask: (String, String, String) = hour < 12
                 ? ("Plan my day", "What's on today and what fits", "What does my day look like today?")
@@ -339,7 +345,8 @@ struct CaptureView: View {
             FocusBubble(
                 ask: ask, live: chat.lastFocusId == message.id,
                 change: { chat.setFocus(message.id, $0) },
-                open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) })
+                open: { item in editorTarget = .edit(store.items.first { $0.id == item.id } ?? item) },
+                fun: { showsWhatNow = true })
         }
     }
 
@@ -538,6 +545,11 @@ struct CaptureView: View {
 
     private func send(_ message: PendingSend) async {
         guard stage == .idle else { return }
+        if message.images.isEmpty && FocusAsk.matchesChoose(message.text) {
+            chat.append(.mine(text: message.text, images: []))
+            chat.append(.focus(FocusAsk(choosing: true)))
+            return
+        }
         if message.images.isEmpty && FocusAsk.matches(message.text) {
             chat.append(.mine(text: message.text, images: []))
             chat.append(.focus(FocusAsk()))
