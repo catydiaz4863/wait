@@ -333,6 +333,11 @@ final class ItemStore {
         }
     }
 
+    /// The hours wait. puts to-dos in (mine, learned, or standard). See Rhythm.
+    func dayHours(now: Date = Date()) -> Slotting.Window {
+        Rhythm.hours(items: items, now: now, calendar: calendar).window
+    }
+
     // MARK: - Helpers
 
     private func mutate(_ item: Item, event: ItemEvent.Kind, _ change: (inout Item) -> Void) {
