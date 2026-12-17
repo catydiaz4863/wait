@@ -90,6 +90,9 @@ struct RootView: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
+        .overlay(alignment: .bottom) {
+            UndoPill().padding(.bottom, Self.buttonLift + 76)
+        }
         .task(id: idleKey) { await waitThenHint() }
         .overlay(alignment: .top) {
             if store.isTesting && !hidesTestTag {

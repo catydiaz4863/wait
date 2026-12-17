@@ -10,10 +10,98 @@ final class InboxState {
     private(set) var later = Inbox.laterIds()
     private(set) var read = Inbox.readIds()
 
+    /// The faint pill above the tabs: what I just did, with Undo, for a few seconds.
+    struct Undo: Identifiable, Equatable {
+        enum Kind: Equatable { case no, later }
+        let id = UUID()
+        let kind: Kind
+        let entries: [InboxEntry]
+        let text: String
+
+        static func == (a: Undo, b: Undo) -> Bool { a.id == b.id }
+    }
+
+    private(set) var undo: Undo?
+    /// A note in the same pill when a no didn't go through.
+    private(set) var notice: String?
+    /// No's waiting out the pill. Hidden here, and nobody is told until it's gone.
+    private(set) var pendingNo: Set<String> = []
+    /// How long the pill stays. Tests make it short.
+    var seconds: Double = 3
+    private var timer: Task<Void, Never>?
+
     /// Everything waiting on me right now, most important first.
     func entries(store: ItemStore, friends: Friends, now: Date) -> [InboxEntry] {
         Inbox.entries(requests: friends.requests, invites: store.invites, asks: friends.asksToMe,
                       saved: store.items.filter { saved.contains($0.id) }, now: now, calendar: .current)
+            .filter { !pendingNo.contains($0.id) }
+    }
+
+    /// Say no, but wait out the pill first so Undo means nobody ever hears about it.
+    func sayNo(_ entries: [InboxEntry]) {
+        guard !entries.isEmpty else { return }
+        finishNow()
+        pendingNo.formUnion(entries.map(\.id))
+        let text = entries.count == 1
+            ? "Said no to \(Inbox.title(entries[0]))"
+            : "Said no to all \(entries.count)"
+        show(Undo(kind: .no, entries: entries, text: text))
+    }
+
+    /// Off Home's fold, still in the inbox.
+    func putOff(_ entry: InboxEntry) {
+        finishNow()
+        Inbox.later(entry.id)
+        later = Inbox.laterIds()
+        show(Undo(kind: .later, entries: [entry], text: "\(Inbox.title(entry)) moved to the inbox"))
+    }
+
+    /// Tapped Undo: the no is never sent, and Later goes back on the fold.
+    func undoLast() {
+        guard let undo else { return }
+        timer?.cancel()
+        timer = nil
+        switch undo.kind {
+        case .no: pendingNo.subtract(undo.entries.map(\.id))
+        case .later:
+            for entry in undo.entries { Inbox.unlater(entry.id) }
+            later = Inbox.laterIds()
+        }
+        self.undo = nil
+    }
+
+    /// The pill's time is up (or something new came along): send what's waiting.
+    func finishNow() {
+        timer?.cancel()
+        timer = nil
+        guard let undo else { return }
+        self.undo = nil
+        guard undo.kind == .no else { return }
+        Task { await send(undo.entries) }
+    }
+
+    private func show(_ next: Undo) {
+        notice = nil
+        undo = next
+        timer = Task { [weak self, seconds] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self, self.undo == next else { return }
+            self.finishNow()
+        }
+    }
+
+    private func send(_ entries: [InboxEntry]) async {
+        var failed = 0
+        for entry in entries {
+            do { try await InboxActions.answer(entry, yes: false, plan: { _ in }) } catch { failed += 1 }
+            pendingNo.remove(entry.id)
+        }
+        guard failed > 0 else { return }
+        // Back in the list, so it can be tried again.
+        let note = failed == 1 ? "1 didn't go through. Try again in a bit." : "\(failed) didn't go through. Try again in a bit."
+        notice = note
+        try? await Task.sleep(for: .seconds(seconds))
+        if notice == note { notice = nil }
     }
 
     /// My own to-do, out of Do this now and into the inbox.
@@ -27,12 +115,6 @@ final class InboxState {
         saved = Inbox.savedIds()
     }
 
-    /// Off Home's fold, still in the inbox.
-    func putOff(_ entry: InboxEntry) {
-        Inbox.later(entry.id)
-        later = Inbox.laterIds()
-    }
-
     func markAllRead(_ entries: [InboxEntry]) {
         Inbox.markRead(entries)
         read = Inbox.readIds()
@@ -40,6 +122,11 @@ final class InboxState {
     }
 
     func reload() {
+        timer?.cancel()
+        timer = nil
+        undo = nil
+        notice = nil
+        pendingNo = []
         saved = Inbox.savedIds()
         later = Inbox.laterIds()
         read = Inbox.readIds()
@@ -204,11 +291,16 @@ struct InboxRow: View {
     }
 
     private func act(yes: Bool) {
+        guard yes else {
+            Haptics.tap()
+            withAnimation { InboxState.shared.sayNo([entry]) }
+            return
+        }
         busy = true
         Task {
             do {
                 try await InboxActions.answer(entry, yes: yes, plan: onPlan)
-                if yes { Haptics.success() } else { Haptics.tap() }
+                Haptics.success()
             } catch {
                 problem = error.localizedDescription
             }
@@ -307,7 +399,6 @@ struct InboxSheet: View {
     @State private var friends = Friends.shared
     @State private var editing: Item?
     @State private var asksNoToAll = false
-    @State private var problem: String?
 
     var body: some View {
         let entries = inbox.entries(store: store, friends: friends, now: now)
@@ -363,16 +454,12 @@ struct InboxSheet: View {
             } message: {
                 Text(noToAllMessage(entries))
             }
-            .alert("Hmm", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(problem ?? "")
-            }
             .sheet(item: $editing) { item in
                 ItemEditorView(target: .edit(item))
                     .environment(store)
             }
         }
+        .overlay(alignment: .bottom) { UndoPill().padding(.bottom, 12) }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -391,15 +478,74 @@ struct InboxSheet: View {
     }
 
     private func sayNoToAll(_ entries: [InboxEntry]) {
-        Task {
-            var failed = 0
-            for entry in entries {
-                do { try await InboxActions.answer(entry, yes: false, plan: { _ in }) } catch { failed += 1 }
+        Haptics.tap()
+        withAnimation { inbox.sayNo(entries) }
+    }
+}
+
+/// Faint and quiet: "Said no to Trivia night · Undo", gone in 3 seconds.
+struct UndoPill: View {
+    @State private var inbox = InboxState.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if let undo = inbox.undo {
+                pill(undo.text, undo: true)
+                    .id(undo.id)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+            } else if let notice = inbox.notice {
+                pill(notice, undo: false)
+                    .transition(.opacity)
             }
-            if failed > 0 {
-                problem = failed == 1 ? "1 didn't go through. Try it again in a bit." : "\(failed) didn't go through. Try them again in a bit."
-            }
-            Haptics.tap()
         }
+        .animation(.easeOut(duration: 0.25), value: inbox.undo)
+        .animation(.easeOut(duration: 0.25), value: inbox.notice)
+    }
+
+    private func pill(_ text: String, undo: Bool) -> some View {
+        HStack(spacing: 12) {
+            Text(text)
+                .font(.subheadline)
+                .lineLimit(1)
+                .foregroundStyle(.white.opacity(0.9))
+            if undo {
+                Button("Undo") {
+                    Haptics.light()
+                    withAnimation { inbox.undoLast() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(minHeight: 36)
+                .accessibilityHint("Takes it back. Nobody is told.")
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, undo ? 12 : 16)
+        .frame(minHeight: 40)
+        .background(Color.black.opacity(0.5), in: Capsule())
+        .overlay(alignment: .bottom) {
+            if undo { TimeLine(seconds: inbox.seconds).padding(.horizontal, 18) }
+        }
+        .padding(.horizontal, 24)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The thin line under the pill, shrinking as the seconds run out.
+private struct TimeLine: View {
+    let seconds: Double
+    @State private var left: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { geo in
+            Capsule()
+                .fill(.white.opacity(0.35))
+                .frame(width: geo.size.width * left, height: 2)
+        }
+        .frame(height: 2)
+        .padding(.bottom, 3)
+        .onAppear { withAnimation(.linear(duration: seconds)) { left = 0 } }
+        .accessibilityHidden(true)
     }
 }

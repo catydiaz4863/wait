@@ -143,6 +143,13 @@ enum Inbox {
         defaults.set(Array(ids).sorted(), forKey: laterKey)
     }
 
+    /// Undo after Later: back on Home's fold.
+    static func unlater(_ entryId: String, _ defaults: UserDefaults = .standard) {
+        var ids = laterIds(defaults)
+        ids.remove(entryId)
+        defaults.set(Array(ids).sorted(), forKey: laterKey)
+    }
+
     static func readIds(_ defaults: UserDefaults = .standard) -> Set<String> {
         Set(defaults.stringArray(forKey: readKey) ?? [])
     }
