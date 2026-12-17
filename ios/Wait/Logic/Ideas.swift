@@ -75,15 +75,55 @@ enum Ideas {
         todayLoad(items, now: now, calendar: calendar) >= busyCount
     }
 
-    /// A free day: not swamped, and 3+ free hours in a row left. Only then does Home
-    /// show "✨ What should I do?" (the chat always has it).
+    /// A free day: not swamped, and 3+ free hours in a row left. Then Home shows the
+    /// free-day card (and the ✨, if it's set to free days).
     static let freeDayMinutes = 3 * 60
     static func isFreeDay(
         _ items: [Item], busy extra: [Item] = [], hours: Slotting.Window, now: Date, calendar: Calendar
     ) -> Bool {
-        !isBusy(items, now: now, calendar: calendar)
-            && stretches(items, busy: extra, hours: hours, now: now, calendar: calendar)
-                .contains { $0.minutes >= freeDayMinutes }
+        freeDayStretch(items, busy: extra, hours: hours, now: now, calendar: calendar) != nil
+    }
+
+    /// The day's biggest free stretch, on a free day: where the free-day card's ideas go.
+    static func freeDayStretch(
+        _ items: [Item], busy extra: [Item] = [], hours: Slotting.Window, now: Date, calendar: Calendar
+    ) -> Stretch? {
+        guard !isBusy(items, now: now, calendar: calendar),
+              let best = stretches(items, busy: extra, hours: hours, now: now, calendar: calendar)
+                .max(by: { $0.minutes < $1.minutes }),
+              best.minutes >= freeDayMinutes else { return nil }
+        return best
+    }
+
+    /// Where "✨ What should I do?" shows on Home. Settings → How you plan.
+    enum ShowMode: String, CaseIterable, Identifiable {
+        case everyDay, freeDays, off
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .everyDay: "Every day"
+            case .freeDays: "Only on free days"
+            case .off: "Off"
+            }
+        }
+    }
+
+    static let showKey = "ideasShow"
+
+    /// Saved choice; before there was one, the old on/off switch (on = free days).
+    static func showMode(_ defaults: UserDefaults = .standard) -> ShowMode {
+        if let raw = defaults.string(forKey: showKey), let mode = ShowMode(rawValue: raw) { return mode }
+        return (defaults.object(forKey: enabledKey) as? Bool ?? true) ? .freeDays : .off
+    }
+
+    /// The small ✨ in the chip row.
+    static func showsButton(_ mode: ShowMode, freeDay: Bool) -> Bool {
+        mode == .everyDay || (mode == .freeDays && freeDay)
+    }
+
+    /// The free-day card with moods: on a free day, unless off or hidden today.
+    static func showsCard(_ mode: ShowMode, freeDay: Bool, hiddenToday: Bool) -> Bool {
+        mode != .off && freeDay && !hiddenToday
     }
 
     /// "✨ What should I do?": the soonest free stretch left today that's long enough to

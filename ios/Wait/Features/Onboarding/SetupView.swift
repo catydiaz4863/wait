@@ -200,10 +200,10 @@ struct SetupView: View {
                 wantsCalendar = false
             }
         case .ideas:
-            title("Want a ✨ What should I do? button?",
-                  "Stuck? Tap it on Home and pick a mood. You get one idea at a time from your own lists and to-dos.")
+            title("Want ideas on free days? ✨",
+                  "When you have a few free hours, pick a mood and get one idea at a time from your own lists and to-dos.")
             IdeasPreview()
-            Choice(label: "✨ Yes, add the button", detail: "Only when you tap it. Nothing pops up on its own.",
+            Choice(label: "✨ Yes, give me ideas", detail: "Only on free days. Every day is in Settings → How you plan.",
                    isOn: wantsIdeas) {
                 wantsIdeas = true
             }
@@ -254,6 +254,7 @@ struct SetupView: View {
     private func finish() {
         SetupAnswers.apply(answers, store: store)
         UserDefaults.standard.set(wantsIdeas, forKey: Ideas.enabledKey)
+        UserDefaults.standard.set((wantsIdeas ? Ideas.ShowMode.freeDays : .off).rawValue, forKey: Ideas.showKey)
         UserDefaults.standard.set(!wantsIdeas, forKey: Ideas.notNowKey)
         Haptics.success()
         if isChanging { dismiss() }
