@@ -19,6 +19,8 @@ enum RealityCheck {
         let text: String
         /// An overlap: the one I just added or moved, which one tap can move (31.4).
         var moveId: String? = nil
+        /// An overlap: what it clashes with, "“Class” (1:00–3:00 PM)" (31.6).
+        var clashWith: String? = nil
 
         var systemImage: String {
             switch kind {
@@ -63,7 +65,8 @@ enum RealityCheck {
                         id: "overlap-\(pair)", kind: .overlap,
                         text: "\(quoted(item.title)) overlaps \(quoted(other.title)) "
                             + "(\(clock(theirs.start, calendar))–\(clock(theirs.end, calendar))).",
-                        moveId: item.id))
+                        moveId: item.id,
+                        clashWith: "\(quoted(other.title)) (\(clock(theirs.start, calendar))–\(clock(theirs.end, calendar)))"))
                 }
             }
 
