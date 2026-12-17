@@ -82,7 +82,11 @@ enum Slotting {
         }
 
         let busy = busyTimes(items.filter { $0.id != item.id }, calendar: calendar)
-        for candidateDay in days {
+        // Find times: if its own day has no room left ("this afternoon" when it's already
+        // 5 PM), go where "Roughly when?" says, any time of day.
+        var tries = days.map { (day: $0, window: window) }
+        if let within { tries += within.filter { !days.contains($0) || window != hours }.map { ($0, hours) } }
+        for (candidateDay, window) in tries {
             guard let start = firstFree(on: candidateDay, window: window, minutes: length, busy: busy,
                                         now: now, calendar: calendar) else { continue }
             var out = item

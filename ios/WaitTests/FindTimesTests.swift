@@ -57,6 +57,22 @@ final class FindTimesTests: XCTestCase {
         XCTAssertTrue(calendar.isDate(plan[0].startAt!, inSameDayAs: TestClock.day(12)), "Saturday stays Saturday")
     }
 
+    func testThisAfternoonWhenItsAlreadyEvening() {
+        // The bug: "Pick up dry cleaning · this afternoon" at 5:05 PM said "No free time there".
+        var errand = Item(title: "Pick up dry cleaning")
+        errand.timePrecision = .partOfDay
+        errand.partOfDay = .afternoon
+        errand.startAt = TestClock.day(9)
+        let evening = TestClock.date(2026, 12, 9, 17, 5)
+        for when in [FindTimes.When.thisWeek, .nextWeek, .thisMonth] {
+            let plan = FindTimes.plan([errand], when: when, among: [], hours: hours, now: evening, calendar: calendar)
+            XCTAssertEqual(plan.count, 1, "\(when.label) finds a time")
+            XCTAssertGreaterThan(plan[0].startAt!, evening)
+        }
+        let next = FindTimes.plan([errand], when: .nextWeek, among: [], hours: hours, now: evening, calendar: calendar)
+        XCTAssertGreaterThanOrEqual(next[0].startAt!, TestClock.day(14), "Next week means next week")
+    }
+
     func testChangeMovesJustThatOne() {
         let a = must("A"), b = must("B")
         let plan = FindTimes.plan([a, b], when: .thisWeek, among: [], hours: hours, now: now, calendar: calendar)
