@@ -333,45 +333,6 @@ final class ItemStore {
         }
     }
 
-    // MARK: - Picking times
-
-    /// To-dos that should be on the schedule but have no clock time yet. Musts first.
-    var needingTimes: [Item] {
-        items.filter(Slotting.needsTime).sorted { a, b in
-            if a.importance != b.importance { return a.importance == .must }
-            let da = a.startAt ?? .distantFuture, db = b.startAt ?? .distantFuture
-            if da != db { return da < db }
-            return a.createdAt < b.createdAt
-        }
-    }
-
-    /// The hours wait. puts to-dos in (mine, learned, or standard). See Rhythm.
-    func dayHours(now: Date = Date()) -> Slotting.Window {
-        Rhythm.hours(items: items, now: now, calendar: calendar).window
-    }
-
-    /// "Find times": a time for each of these, in my free time, without saving (shown first).
-    func planTimes(_ picked: [Item], when: FindTimes.When, now: Date = Date()) -> [Item] {
-        FindTimes.plan(picked, when: when, among: itemsWithWork(now: now, calendar: calendar),
-                       hours: dayHours(now: now), now: now, calendar: calendar)
-    }
-
-    /// Saves a Find times plan. Returned so it can be shown and undone (`undoCapture`).
-    @discardableResult
-    func applyTimes(_ planned: [Item], now: Date = Date()) -> CaptureResult {
-        let changes = planned.compactMap { after -> CaptureChange? in
-            guard let before = items.first(where: { $0.id == after.id }) else { return nil }
-            var stamped = after
-            stamped.updatedAt = now
-            return CaptureChange(kind: .rescheduled, before: before, after: stamped)
-        }
-        let result = CaptureResult(
-            created: [], changes: changes, summary: nil, question: nil,
-            pickedTimes: Set(changes.map(\.after.id)))
-        applyCapture(result, detail: "picked a time")
-        return result
-    }
-
     // MARK: - Helpers
 
     private func mutate(_ item: Item, event: ItemEvent.Kind, _ change: (inout Item) -> Void) {

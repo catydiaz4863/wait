@@ -174,7 +174,7 @@ private struct ThemePreview: View {
 
             ChipPicker(options: ["To-do", "Plan", "Waiting on"], selection: $chip, label: { $0 })
 
-            Text("Find times")
+            Text("Save")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
