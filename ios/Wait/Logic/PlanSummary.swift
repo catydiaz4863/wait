@@ -39,7 +39,7 @@ enum PlanSummary {
     }
 
     /// The few lines up top: "🌅 Day starts 6:30 AM · 🤫 quiet from 9 PM", …
-    static func lines(_ answers: SetupAnswers, ideasOn: Bool, schedules: Int) -> [String] {
+    static func lines(_ answers: SetupAnswers, ideas: Ideas.ShowMode, schedules: Int) -> [String] {
         let rules = answers.notificationRules
         let reminders: String
         switch answers.planning {
@@ -58,7 +58,11 @@ enum PlanSummary {
             third.append(schedules > 0 ? "🏷 Work & school apart · \(schedules) schedule\(schedules == 1 ? "" : "s")"
                                        : "🏷 Work & school apart")
         }
-        third.append(ideasOn ? "✨ What should I do? button" : "✨ What should I do? off")
+        switch ideas {
+        case .everyDay: third.append("✨ Ideas every day")
+        case .freeDays: third.append("✨ Ideas on free days")
+        case .off: third.append("✨ Ideas off")
+        }
         return [
             "🌅 Day starts \(Rhythm.clock(rules.briefHour * 60 + rules.briefMinute)) · 🤫 quiet from \(Rhythm.clock(rules.quietStartHour * 60 + rules.quietStartMinute))",
             "\(reminders) · 📅 Calendar opens on \(calendar)",

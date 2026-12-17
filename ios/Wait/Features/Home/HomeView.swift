@@ -40,7 +40,9 @@ struct HomeView: View {
     @State private var inbox = InboxState.shared
     /// "✨ What should I do?" is open.
     @State private var showsWhatNow = false
-    @AppStorage(Ideas.enabledKey) private var ideasOn = true
+    /// Where ✨ shows: every day, only on free days, or off.
+    @AppStorage(Ideas.showKey) private var showMode: Ideas.ShowMode = Ideas.showMode()
+    @AppStorage(Ideas.hiddenKey) private var ideasHiddenDay = ""
     @State private var showsInbox = false
     /// "Add your work hours?" shown once (for people who had areas on before schedules).
     @State private var tipLog = TipLog.load()
@@ -88,6 +90,13 @@ struct HomeView: View {
 
                 // A calendar that sounds like work or school: asked once.
                 CalendarAskCard()
+
+                // Free day: "What are you in the mood for?" on its own. ✕ hides it until tomorrow.
+                if shownArea.isEmpty || shownArea == Item.Area.personal.rawValue,
+                   Ideas.showsCard(showMode, freeDay: WhatNowSheet.isFreeDay(store, now: now),
+                                   hiddenToday: ideasHiddenDay == Habits.dayKey(now, calendar: .current)) {
+                    WhatNowSheet(items: store.items, showsMoods: true, now: now, style: .card)
+                }
 
 
                 if let tip = todaysTip {
@@ -582,7 +591,7 @@ struct HomeView: View {
                 .accessibilityElement(children: .combine)
                 // The filter chips, and on a free day a small ✨ at the end: never in the way.
                 let showsChips = areasOn && (AreaFilter.offered(store.items) || !areaFilter.isEmpty)
-                let showsSparkle = ideasOn && WhatNowSheet.showsOnHome(store, now: now)
+                let showsSparkle = Ideas.showsButton(showMode, freeDay: WhatNowSheet.isFreeDay(store, now: now))
                 if showsChips || showsSparkle {
                     HStack(spacing: 8) {
                         if showsChips {

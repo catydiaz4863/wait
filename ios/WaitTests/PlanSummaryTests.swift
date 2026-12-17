@@ -25,12 +25,12 @@ final class PlanSummaryTests: XCTestCase {
         answers.planning = .messy
         answers.day = .early
         answers.plate = [.life, .school]
-        let lines = PlanSummary.lines(answers, ideasOn: true, schedules: 1)
+        let lines = PlanSummary.lines(answers, ideas: .freeDays, schedules: 1)
         XCTAssertEqual(lines, ["🌅 Day starts 6:30 AM · 🤫 quiet from 9 PM",
                                "🔕 Few reminders · 📅 Calendar opens on Month",
-                               "🏷 Work & school apart · 1 schedule · ✨ What should I do? button"])
+                               "🏷 Work & school apart · 1 schedule · ✨ Ideas on free days"])
         answers.plate = [.life]
-        XCTAssertEqual(PlanSummary.lines(answers, ideasOn: false, schedules: 0).last, "✨ What should I do? off")
+        XCTAssertEqual(PlanSummary.lines(answers, ideas: .off, schedules: 0).last, "✨ Ideas off")
     }
 
     func testMoodsCanBeTurnedOff() {
@@ -45,4 +45,25 @@ final class PlanSummaryTests: XCTestCase {
         XCTAssertEqual(Ideas.usual(["social": 3, "chores": 1]), .social)
     }
 
+
+    func testShowModeComesFromTheOldSwitch() {
+        let defaults = UserDefaults(suiteName: "PlanSummaryTests.show")!
+        defaults.removePersistentDomain(forName: "PlanSummaryTests.show")
+        XCTAssertEqual(Ideas.showMode(defaults), .freeDays, "New people: free days")
+        defaults.set(false, forKey: Ideas.enabledKey)
+        XCTAssertEqual(Ideas.showMode(defaults), .off, "Turned off before: still off")
+        defaults.set(Ideas.ShowMode.everyDay.rawValue, forKey: Ideas.showKey)
+        XCTAssertEqual(Ideas.showMode(defaults), .everyDay)
+    }
+
+    func testWhereTheSparkleShows() {
+        XCTAssertTrue(Ideas.showsButton(.everyDay, freeDay: false))
+        XCTAssertTrue(Ideas.showsButton(.freeDays, freeDay: true))
+        XCTAssertFalse(Ideas.showsButton(.freeDays, freeDay: false))
+        XCTAssertFalse(Ideas.showsButton(.off, freeDay: true))
+        XCTAssertTrue(Ideas.showsCard(.everyDay, freeDay: true, hiddenToday: false))
+        XCTAssertFalse(Ideas.showsCard(.everyDay, freeDay: false, hiddenToday: false), "Busy day: no card")
+        XCTAssertFalse(Ideas.showsCard(.freeDays, freeDay: true, hiddenToday: true), "✕ until tomorrow")
+        XCTAssertFalse(Ideas.showsCard(.off, freeDay: true, hiddenToday: false))
+    }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// "✨" at the end of Home's filter chips, only on a free day: nothing more until I tap
-/// it. The chat has "✨ What should I do?" every day as a starter.
+/// "✨" at the end of Home's filter chips: every day or only on free days (Settings →
+/// How you plan). The chat has "✨ What should I do?" every day as a starter.
 struct WhatNowButton: View {
     let action: () -> Void
 
@@ -21,6 +21,7 @@ struct WhatNowButton: View {
 
 /// The sheet: pick ⭐ Something that matters or a mood, see one idea, then Do it now or
 /// Another one. Close it any time; nothing is saved and nothing nags after.
+/// As `.card`, the same moods right on Home on a free day, with Not now.
 struct WhatNowSheet: View {
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -31,15 +32,32 @@ struct WhatNowSheet: View {
     let now: Date
     /// "Talk it through": from Home it opens the chat; in the chat it just asks there.
     var onTalk: (() -> Void)?
+    /// The sheet, or the free-day card right on Home.
+    var style: Style
+
+    enum Style { case sheet, card }
 
     enum Choice: Hashable {
         case matters
         case mood(Ideas.Mood)
     }
 
+    init(items: [Item], showsMoods: Bool, now: Date, style: Style = .sheet, onTalk: (() -> Void)? = nil) {
+        self.items = items
+        self.showsMoods = showsMoods
+        self.now = now
+        self.style = style
+        self.onTalk = onTalk
+        // The sheet opens on ⭐; the card waits for me to pick a mood.
+        _choice = State(initialValue: style == .sheet ? .matters : nil)
+    }
+
     @AppStorage(Ideas.offMoodsKey) private var offMoods = ""
     @AppStorage(Ideas.alwaysKey) private var always = false
-    @State private var choice = Choice.matters
+    @AppStorage(Ideas.hiddenKey) private var hiddenDay = ""
+    @State private var choice: Choice?
+    /// The card just put something on my day.
+    @State private var addedTitle: String?
     @State private var counts = Ideas.counts()
     /// What "Another one" passed on, this time only.
     @State private var shown: Set<String> = []
@@ -56,6 +74,13 @@ struct WhatNowSheet: View {
     private var calendar: Calendar { .current }
 
     var body: some View {
+        switch style {
+        case .sheet: sheet
+        case .card: freeDayCard
+        }
+    }
+
+    private var sheet: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("✨ What are you up for?")
@@ -73,6 +98,53 @@ struct WhatNowSheet: View {
         .task(id: stretch?.start) { await loadFreeToo() }
     }
 
+    /// "💡 Free afternoon · 1 – 6 PM · what are you in the mood for?" On Home, on its own,
+    /// only on a free day. ✕ hides it until tomorrow.
+    @ViewBuilder
+    private var freeDayCard: some View {
+        if let stretch {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("💡 \(Ideas.title(stretch, calendar: calendar))")
+                            .font(.headline)
+                        Text(stretch.start.formatted(date: .omitted, time: .shortened) + " – "
+                             + stretch.end.formatted(date: .omitted, time: .shortened))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                        Spacer()
+                        Button {
+                            withAnimation { hiddenDay = Habits.dayKey(now, calendar: calendar) }
+                            Haptics.light()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Not today")
+                    }
+                    Text("What are you in the mood for?")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                    chips
+                    if let addedTitle {
+                        Text("✅ \(addedTitle) is on your day.")
+                            .font(.subheadline.weight(.semibold))
+                    } else if choice != nil {
+                        card
+                    }
+                }
+                .padding(.vertical, 6)
+                .foregroundStyle(Theme.text)
+                .listRowBackground(Theme.surface)
+                .task(id: stretch.start) { await loadFreeToo() }
+            }
+        }
+    }
+
     // MARK: - Pieces
 
     private var moods: [Ideas.Mood] {
@@ -82,7 +154,9 @@ struct WhatNowSheet: View {
 
     private var chips: some View {
         FlowChips(spacing: 8) {
-            chip("⭐ Something that matters", .matters)
+            if style == .sheet {
+                chip("⭐ Something that matters", .matters)
+            }
             ForEach(moods) { mood in
                 chip(mood.label, .mood(mood))
             }
@@ -96,6 +170,7 @@ struct WhatNowSheet: View {
             withAnimation(.snappy) {
                 choice = option
                 shown = []
+                addedTitle = nil
             }
             if case .mood(let mood) = option {
                 Ideas.picked(mood)
@@ -119,6 +194,8 @@ struct WhatNowSheet: View {
     @ViewBuilder
     private var card: some View {
         switch choice {
+        case nil:
+            EmptyView()
         case .matters:
             if let pick = Ideas.matters(items, shown: shown, now: now, hours: store.dayHours(now: now),
                                          calendar: calendar) {
@@ -169,7 +246,7 @@ struct WhatNowSheet: View {
                         .foregroundStyle(Theme.onPrimary)
                 }
                 Button(action: onAnother) {
-                    Text("Another one")
+                    Text(style == .sheet ? "Another one" : "Not now")
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Theme.surface, in: Capsule())
@@ -177,7 +254,7 @@ struct WhatNowSheet: View {
                         .overlay(Capsule().strokeBorder(Theme.primary.opacity(0.2)))
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderless)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -259,17 +336,21 @@ struct WhatNowSheet: View {
             + Habits.busyItems(store.habits, from: from, to: to, calendar: calendar)
     }
 
-    /// Home shows the button only on a free day (or always in test mode).
-    static func showsOnHome(_ store: ItemStore, now: Date, calendar: Calendar = .current) -> Bool {
+    /// Not swamped, with 3+ free hours left (or test mode says pretend).
+    static func isFreeDay(_ store: ItemStore, now: Date, calendar: Calendar = .current) -> Bool {
         UserDefaults.standard.bool(forKey: Ideas.alwaysKey)
             || Ideas.isFreeDay(store.items, busy: extraBusy(store, now: now, calendar: calendar),
                                hours: store.dayHours(now: now), now: now, calendar: calendar)
     }
 
-    /// The next free stretch today, busy day or not.
+    /// The sheet: the next free stretch today, busy day or not. The card: the day's big
+    /// free stretch.
     private var stretch: Ideas.Stretch? {
-        Ideas.nextStretch(store.items, busy: extraBusy, hours: store.dayHours(now: now), now: now, calendar: calendar)
-            ?? (always ? Ideas.testStretch(now: now, calendar: calendar) : nil)
+        let hours = store.dayHours(now: now)
+        let found = style == .sheet
+            ? Ideas.nextStretch(store.items, busy: extraBusy, hours: hours, now: now, calendar: calendar)
+            : Ideas.freeDayStretch(store.items, busy: extraBusy, hours: hours, now: now, calendar: calendar)
+        return found ?? (always ? Ideas.testStretch(now: now, calendar: calendar) : nil)
     }
 
     private var sources: Ideas.Sources {
@@ -311,7 +392,16 @@ struct WhatNowSheet: View {
         let item = Ideas.apply(idea)
         if case .move = idea.action { store.update(item) } else { store.add(item) }
         Haptics.success()
-        dismiss()
+        finish(idea.text)
+    }
+
+    /// The sheet closes; the card says it's on my day.
+    private func finish(_ title: String) {
+        if style == .sheet {
+            dismiss()
+        } else {
+            withAnimation { addedTitle = title; choice = nil }
+        }
     }
 
     /// Put it on now, for as long as it takes.
@@ -321,7 +411,7 @@ struct WhatNowSheet: View {
                               action: .move(pick.item))
         store.update(Ideas.apply(idea))
         Haptics.success()
-        dismiss()
+        finish(pick.item.title)
     }
 }
 

@@ -9,7 +9,7 @@ struct HowYouPlanView: View {
     @State private var editing: Schedule?
     @State private var reruns = false
     @State private var counts = Ideas.counts()
-    @AppStorage(Ideas.enabledKey) private var ideasOn = true
+    @AppStorage(Ideas.showKey) private var showMode: Ideas.ShowMode = Ideas.showMode()
     @AppStorage(Areas.enabledKey) private var areasOn = false
     @AppStorage(AreaFilter.storageKey) private var areaFilter = ""
     @AppStorage(ItemStore.asksBeforeMovingKey) private var asksBeforeMovingAgain = true
@@ -18,7 +18,7 @@ struct HowYouPlanView: View {
     var body: some View {
         Form {
             Section("Your setup") {
-                ForEach(PlanSummary.lines(answers, ideasOn: ideasOn, schedules: store.schedules.count), id: \.self) { line in
+                ForEach(PlanSummary.lines(answers, ideas: showMode, schedules: store.schedules.count), id: \.self) { line in
                     Text(line)
                         .font(.subheadline)
                 }
@@ -115,8 +115,12 @@ struct HowYouPlanView: View {
             }
 
             Section {
-                Toggle("✨ What should I do? button", isOn: $ideasOn)
-                if ideasOn {
+                Picker("✨ What should I do?", selection: $showMode) {
+                    ForEach(Ideas.ShowMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                if showMode != .off {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Moods to pick from")
                             .font(.subheadline)
@@ -145,7 +149,7 @@ struct HowYouPlanView: View {
             } header: {
                 Text("Ideas")
             } footer: {
-                Text("A small button on Home. Tap it for one idea at a time: something that matters, or a mood. Ideas only come from your own lists, to-dos, habits and friends, and never move set-time or shared plans.")
+                Text("Every day: a small ✨ next to the filters, always. Only on free days: the ✨ and a mood card show up when you have 3+ free hours. Off: nothing on Home; it's still in the chat. Ideas only come from your own lists, to-dos, habits and friends, and never move set-time or shared plans.")
             }
 
             Section {
