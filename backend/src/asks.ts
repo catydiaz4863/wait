@@ -78,9 +78,10 @@ export async function sendAsk(
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`,
   ).bind(ask.id, accountId, ask.to, ask.title, ask.startsAt, ask.precision, state, at).run();
   const name = await nameOf(env, accountId);
+  const from = { id: accountId, name };
   await push(env, [ask.to], state === "added"
-    ? { title: `${name} added to your list 💕`, body: ask.title }
-    : { title: `${name} asked you something 👋`, body: ask.title });
+    ? { title: `${name} added to your list 💕`, body: ask.title, from }
+    : { title: `${name} asked you something 👋`, body: ask.title, from });
   return Response.json({ state });
 }
 
@@ -106,7 +107,8 @@ export async function answerAsk(
     .bind(rule.to, now.toISOString(), body.id).run();
   // Only "done" pings the sender; a no or a removal shows quietly on their phone.
   if (rule.to === "done") {
-    await push(env, [ask.from_id], { title: `${await nameOf(env, accountId)} did it ✅`, body: ask.title });
+    const name = await nameOf(env, accountId);
+    await push(env, [ask.from_id], { title: `${name} did it ✅`, body: ask.title, from: { id: accountId, name } });
   }
   return Response.json({ state: rule.to });
 }

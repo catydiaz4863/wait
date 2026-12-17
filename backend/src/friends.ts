@@ -190,7 +190,8 @@ export async function addFriend(
     "INSERT INTO friend_request (from_id, to_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
   ).bind(accountId, other.id, now.toISOString()).run();
   if ((result.meta?.changes ?? 0) > 0) {
-    await push(env, [other.id], { title: "Friend request", body: `${await nameOf(env, accountId)} wants to be friends` });
+    const name = await nameOf(env, accountId);
+    await push(env, [other.id], { title: "Friend request", body: `${name} wants to be friends`, from: { id: accountId, name } });
   }
   return Response.json({ requested: other });
 }
@@ -230,7 +231,8 @@ async function befriend(
     env.DB.prepare("DELETE FROM friend_request WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
       .bind(accountId, other.id),
   ]);
-  await push(env, [other.id], { title: "New friend", body: `${await nameOf(env, accountId)} accepted your friend request` });
+  const name = await nameOf(env, accountId);
+  await push(env, [other.id], { title: "New friend", body: `${name} accepted your friend request`, from: { id: accountId, name } });
   return Response.json({ friend: other });
 }
 

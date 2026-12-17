@@ -59,7 +59,8 @@ jobs:
           APP=$(find ~/Library/Developer/Xcode/DerivedData -path "*Debug-iphonesimulator/Wait.app" -maxdepth 6 | head -1)
           test -f "$APP/PrivacyInfo.xcprivacy"
           test -f "$APP/PlugIns/WaitLive.appex/PrivacyInfo.xcprivacy"
-          echo "Both privacy files are in $APP"
+          test -f "$APP/PlugIns/WaitNotify.appex/PrivacyInfo.xcprivacy"
+          echo "All privacy files are in $APP"
 
       - name: Keep the full log
         if: always()

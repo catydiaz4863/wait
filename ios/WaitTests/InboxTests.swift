@@ -138,4 +138,59 @@ final class InboxTests: XCTestCase {
         XCTAssertFalse(state.later.contains(entry.id))
         XCTAssertFalse(Inbox.laterIds().contains(entry.id))
     }
+
+    // MARK: - News
+
+    private func plan(_ id: String, mine: Bool = true, angel: String) -> Share {
+        Share(id: id, kind: .event, createdBy: mine ? "cat" : "maya", myStatus: "going",
+              members: [Share.Member(id: "cat", name: "Cat", status: "going", me: true),
+                        Share.Member(id: "maya", name: "Maya", status: "going", me: false),
+                        Share.Member(id: "angel", name: "Angel", status: angel, me: false)],
+              nudgesForMe: [], myNudges: [], event: nil, listName: "Secret Santa")
+    }
+
+    func testFriendsAnswersAreNews() {
+        let did = FriendAsk(id: "a1", person: "sam", name: "Sam", title: "Grab dog food", startsAt: nil, precision: "day", state: .done)
+        let waiting = FriendAsk(id: "a2", person: "sam", name: "Sam", title: "Book a table", startsAt: nil, precision: "day", state: .asked)
+        let news = Inbox.newsCandidates(shares: [plan("s1", angel: "going"), plan("s2", angel: "invited")], asksFromMe: [did, waiting])
+        XCTAssertEqual(news.map(\.sentence), [
+            "👍 Maya is in for Secret Santa", "👍 Angel is in for Secret Santa",
+            "👍 Maya is in for Secret Santa", "✅ Sam did Grab dog food",
+        ])
+        // On Maya's plan, Maya made it: only Angel's answer is news.
+        let hers = Inbox.newsCandidates(shares: [plan("s3", mine: false, angel: "declined")], asksFromMe: [])
+        XCTAssertEqual(hers.map(\.sentence), ["👋 Angel can't make Secret Santa"])
+    }
+
+    func testNewsIsQuietOnUpdateThenShowsForTwoDays() {
+        let defaults = UserDefaults(suiteName: "InboxNewsTests")!
+        defaults.removePersistentDomain(forName: "InboxNewsTests")
+        let old = Inbox.newsCandidates(shares: [plan("s1", angel: "going")], asksFromMe: [])
+        XCTAssertTrue(Inbox.news(old, now: now, defaults).isEmpty, "What was already there counts as old")
+
+        let fresh = Inbox.newsCandidates(shares: [plan("s1", angel: "declined")], asksFromMe: [])
+        let shown = Inbox.news(fresh, now: now, defaults)
+        XCTAssertEqual(shown.map(\.sentence), ["👋 Angel can't make Secret Santa"])
+        XCTAssertEqual(shown.first?.when, now)
+        XCTAssertEqual(Inbox.news(fresh, now: now.addingTimeInterval(86_400), defaults).count, 1)
+        XCTAssertTrue(Inbox.news(fresh, now: now.addingTimeInterval(3 * 86_400), defaults).isEmpty, "Clears itself")
+
+        Inbox.clearNews(shown[0].id, defaults)
+        XCTAssertTrue(Inbox.news(fresh, now: now, defaults).isEmpty)
+        Inbox.reset(defaults)
+        XCTAssertNil(defaults.dictionary(forKey: Inbox.newsKey))
+    }
+
+    func testNothingYetDoesntCountAsSeeingIt() {
+        let defaults = UserDefaults(suiteName: "InboxNewsEmpty")!
+        defaults.removePersistentDomain(forName: "InboxNewsEmpty")
+        XCTAssertTrue(Inbox.news([], now: now, defaults).isEmpty)
+        XCTAssertNil(defaults.dictionary(forKey: Inbox.newsKey), "Waits until there's something to mark as old")
+    }
+
+    func testFaceLetterAndColorStayTheSame() {
+        XCTAssertEqual(FriendFace.initial(" angel"), "A")
+        XCTAssertEqual(FriendFace.color(for: "angel"), FriendFace.color(for: "angel"))
+        XCTAssertNotNil(FriendFace.imageData(id: "no-picture-here", name: "Angel"))
+    }
 }

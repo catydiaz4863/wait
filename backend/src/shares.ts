@@ -118,6 +118,7 @@ export async function announce(
       title: cancelled ? `${title} was cancelled` : `${title} changed`,
       body: cancelled ? `${name} cancelled it.` : `${row.announce} · by ${name}`,
       groupId: row.groupId,
+      from: { id: accountId, name },
     });
   }
 }
@@ -347,6 +348,7 @@ export async function answerShare(
       title: body.going ? `${name} is in` : `${name} can't make it`,
       body: title,
       groupId,
+      from: { id: accountId, name },
     });
   }
   return Response.json({ ok: true });
@@ -380,7 +382,7 @@ export async function nudgeNow(
   const name = await nameOf(env, accountId);
   const title = titleOf(await mainRow(env, groupId)) ?? "your plan";
   const text = typeof body?.text === "string" && body.text.trim() ? clip(body.text, 140) : `Don't forget: ${title}`;
-  await push(env, [to], { title: `👋 ${name} nudged you`, body: text, groupId });
+  await push(env, [to], { title: `👋 ${name} nudged you`, body: text, groupId, from: { id: accountId, name } });
   return Response.json({ ok: true, left: Math.max(0, NUDGES_NOW - sent) });
 }
 
@@ -486,5 +488,5 @@ async function tellInvited(
   if (invited.length === 0) return;
   const name = await nameOf(env, from);
   const body = typeof summary === "string" && summary.trim() ? clip(summary, 120) : (title ?? "Something to share");
-  await push(env, invited, { title: `${name} invited you`, body, groupId });
+  await push(env, invited, { title: `${name} invited you`, body, groupId, from: { id: from, name } });
 }

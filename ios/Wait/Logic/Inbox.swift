@@ -164,6 +164,6 @@ enum Inbox {
 
     /// Signed out: the next person starts clean.
     static func reset(_ defaults: UserDefaults = .standard) {
-        for key in [savedKey, laterKey, readKey] { defaults.removeObject(forKey: key) }
+        for key in [savedKey, laterKey, readKey, newsKey] { defaults.removeObject(forKey: key) }
     }
 }
