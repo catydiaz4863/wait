@@ -122,7 +122,7 @@ struct FocusBubble: View {
                     Haptics.light()
                     change(next)
                 } label: {
-                    Text("Something else")
+                    Text("Show me another")
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 14))

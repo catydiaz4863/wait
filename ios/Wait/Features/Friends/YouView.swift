@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// You: me and my people. My name and friend code on top, then friend requests, then
-/// friends. (Settings are behind the gear.) Being friends shows nothing; only what I
+/// friends. Settings are behind the gear, top left. Being friends shows nothing; only what I
 /// share, one thing at a time.
 struct YouView: View {
     private let store = ItemStore.shared
@@ -17,6 +17,13 @@ struct YouView: View {
     @State private var note: String?
     @State private var removing: Friends.Friend?
     @State private var showingPicture = false
+    @State private var showsSettings = false
+    /// Off when You is opened from inside Settings.
+    private let showsSettingsButton: Bool
+
+    init(showsSettingsButton: Bool = true) {
+        self.showsSettingsButton = showsSettingsButton
+    }
 
     var body: some View {
         NavigationStack {
@@ -109,9 +116,24 @@ struct YouView: View {
                 PictureView(name: friends.myName ?? "Me")
             }
             .toolbar {
+                if showsSettingsButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            showsSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .accessibilityLabel("Settings")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showsSettings) {
+                SettingsView()
+                    .environment(store)
+                    .environment(SyncService.shared)
             }
             .task {
                 await friends.load()
@@ -207,41 +229,39 @@ struct YouView: View {
         }
     }
 
+    /// Two buttons, the code in small print: there when I need it, not in my face.
     private var codeSection: some View {
         Section {
-            VStack(spacing: 12) {
-                Text("Your friend code")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-                Text(friends.myCode ?? "…")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .tracking(4)
-                    .foregroundStyle(Theme.primary)
-                    .textSelection(.enabled)
+            VStack(spacing: 8) {
                 HStack(spacing: 10) {
-                    if let myCode = friends.myCode {
-                        ShareLink(item: "Add me on wait.: my friend code is \(myCode)") {
-                            Label("Share code", systemImage: "square.and.arrow.up")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(Theme.primary, in: Capsule())
-                                .foregroundStyle(Theme.onPrimary)
-                        }
-                    }
                     Button {
                         code = ""
                         addingFriend = true
                     } label: {
                         Label("Add a friend", systemImage: "plus")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(Theme.primarySoft, in: Capsule())
-                            .foregroundStyle(Theme.onPrimarySoft)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    if let myCode = friends.myCode {
+                        ShareLink(item: "Add me on wait.: my friend code is \(myCode)") {
+                            Label("Share my code", systemImage: "square.and.arrow.up")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(Theme.primarySoft, in: Capsule())
+                                .foregroundStyle(Theme.onPrimarySoft)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
+                if let myCode = friends.myCode {
+                    Text("Your code is \(myCode). Friends type it in, or you send it.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                }
                 if let note {
                     Text(note)
                         .font(.footnote)
@@ -249,7 +269,8 @@ struct YouView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
         }
     }
 
@@ -402,7 +423,7 @@ struct FriendPicker: View {
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.secondaryText)
                         }
-                        NavigationLink("Add friends") { YouView() }
+                        NavigationLink("Add friends") { YouView(showsSettingsButton: false) }
                     }
                 } else {
                     Section {

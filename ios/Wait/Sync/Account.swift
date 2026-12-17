@@ -157,6 +157,7 @@ final class Account {
         FreeTimeShare.shared.reset()
         WidgetPublisher.clear()
         WrapSettings.forget()
+        Inbox.reset()
     }
 
     private func send(_ path: String, method: String, body: [String: String]? = nil) async throws -> Int {
