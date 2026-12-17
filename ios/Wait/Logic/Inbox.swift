@@ -138,6 +138,23 @@ enum Inbox {
 
     /// Signed out: the next person starts clean.
     static func reset(_ defaults: UserDefaults = .standard) {
-        for key in [oldSavedKey, laterKey, readKey, newsKey] { defaults.removeObject(forKey: key) }
+        for key in [oldSavedKey, laterKey, readKey, newsKey, foldHiddenKey] { defaults.removeObject(forKey: key) }
+    }
+
+    // MARK: - Hiding the line on Home
+
+    /// What was waiting when I swiped the Home line away. Only on this phone.
+    static let foldHiddenKey = "inboxFoldHidden"
+
+    /// Swipe the "waiting for you" line away: it stays gone until something new comes in.
+    /// The bell still has everything.
+    static func hideFold(_ entries: [InboxEntry], _ defaults: UserDefaults = .standard) {
+        defaults.set(entries.map(\.id).sorted(), forKey: foldHiddenKey)
+    }
+
+    /// Shows when there's something I haven't hidden yet.
+    static func foldShows(_ entries: [InboxEntry], _ defaults: UserDefaults = .standard) -> Bool {
+        let hidden = Set(defaults.stringArray(forKey: foldHiddenKey) ?? [])
+        return entries.contains { !hidden.contains($0.id) }
     }
 }

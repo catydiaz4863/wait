@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// "✨ What should I do?" on Home: a small button, nothing more, until I tap it.
+/// "✨ What should I do?" on Home, only on a free day: a small button, nothing more,
+/// until I tap it. The chat has it every day as a starter.
 struct WhatNowButton: View {
     let action: () -> Void
 
@@ -33,6 +34,8 @@ struct WhatNowSheet: View {
     /// Moods are personal: only when Home shows everything or Personal.
     let showsMoods: Bool
     let now: Date
+    /// "Talk it through": from Home it opens the chat; in the chat it just asks there.
+    var onTalk: (() -> Void)?
 
     enum Choice: Hashable {
         case matters
@@ -201,7 +204,7 @@ struct WhatNowSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
                 dismiss()
-                AppRouter.shared.capture = CaptureRequest(start: .whatNow)
+                if let onTalk { onTalk() } else { AppRouter.shared.capture = CaptureRequest(start: .whatNow) }
             } label: {
                 Text(Ideas.isBusy(items, now: now, calendar: calendar)
                      ? "💬 Too much? Talk it through →" : "💬 Talk it through instead →")
@@ -250,12 +253,22 @@ struct WhatNowSheet: View {
 
     // MARK: - Data
 
-    private var extraBusy: [Item] {
+    private var extraBusy: [Item] { Self.extraBusy(store, now: now, calendar: calendar) }
+
+    /// Calendar events, work or school hours and habit times today: busy too.
+    static func extraBusy(_ store: ItemStore, now: Date, calendar: Calendar) -> [Item] {
         let from = calendar.startOfDay(for: now)
         let to = calendar.date(byAdding: .day, value: 1, to: from) ?? now
         return store.phoneBusy
             + Schedules.busyItems(store.typedSchedules, from: from, to: to, calendar: calendar)
             + Habits.busyItems(store.habits, from: from, to: to, calendar: calendar)
+    }
+
+    /// Home shows the button only on a free day (or always in test mode).
+    static func showsOnHome(_ store: ItemStore, now: Date, calendar: Calendar = .current) -> Bool {
+        UserDefaults.standard.bool(forKey: Ideas.alwaysKey)
+            || Ideas.isFreeDay(store.items, busy: extraBusy(store, now: now, calendar: calendar),
+                               hours: store.dayHours(now: now), now: now, calendar: calendar)
     }
 
     /// The next free stretch today, busy day or not.

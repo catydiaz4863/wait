@@ -75,6 +75,17 @@ enum Ideas {
         todayLoad(items, now: now, calendar: calendar) >= busyCount
     }
 
+    /// A free day: not swamped, and 3+ free hours in a row left. Only then does Home
+    /// show "✨ What should I do?" (the chat always has it).
+    static let freeDayMinutes = 3 * 60
+    static func isFreeDay(
+        _ items: [Item], busy extra: [Item] = [], hours: Slotting.Window, now: Date, calendar: Calendar
+    ) -> Bool {
+        !isBusy(items, now: now, calendar: calendar)
+            && stretches(items, busy: extra, hours: hours, now: now, calendar: calendar)
+                .contains { $0.minutes >= freeDayMinutes }
+    }
+
     /// "✨ What should I do?": the soonest free stretch left today that's long enough to
     /// do something (any day, busy or not). Nil: no room left today.
     static let nowMinutes = 30

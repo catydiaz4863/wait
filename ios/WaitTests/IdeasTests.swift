@@ -62,6 +62,14 @@ final class IdeasTests: XCTestCase {
         XCTAssertEqual(stretch?.end, at(13))
     }
 
+    func testFreeDayShowsTheButton() {
+        XCTAssertTrue(Ideas.isFreeDay([], hours: hours, now: now, calendar: calendar))
+        let packed = [plan("Class", 10, 12), plan("Lunch", 13, 14), plan("Gym", 16, 17), plan("Dinner", 19, 21)]
+        XCTAssertFalse(Ideas.isFreeDay(packed, hours: hours, now: now, calendar: calendar), "No 3 free hours")
+        let swamped = (0..<6).map { todo("Today \($0)", day: 9) }
+        XCTAssertFalse(Ideas.isFreeDay(swamped, hours: hours, now: now, calendar: calendar), "Too much to do")
+    }
+
     func testBusyDayStillGetsIdeas() {
         // Lots of to-dos doesn't hide the button's ideas any more: I asked.
         let today = (0..<6).map { todo("Today \($0)", day: 9) }

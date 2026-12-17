@@ -89,8 +89,8 @@ struct HomeView: View {
                 // A calendar that sounds like work or school: asked once.
                 CalendarAskCard()
 
-                // Only when I ask: one idea at a time, my must-dos or a mood.
-                if ideasOn {
+                // Free day only: one idea at a time when I ask. Any day in the chat.
+                if ideasOn, WhatNowSheet.showsOnHome(store, now: now) {
                     WhatNowButton { showsWhatNow = true }
                 }
 

@@ -312,9 +312,12 @@ struct InboxFold: View {
 
     @State private var inbox = InboxState.shared
     @AppStorage("inboxFoldOpen") private var open = false
+    /// Bumped when I swipe the line away.
+    @State private var hiddenRev = 0
 
     var body: some View {
-        if !entries.isEmpty {
+        let _ = hiddenRev
+        if !entries.isEmpty, Inbox.foldShows(entries) {
             let top = Inbox.top(entries, later: inbox.later)
             Section {
                 Button {
@@ -344,6 +347,16 @@ struct InboxFold: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(open ? "Folds it shut" : "Shows the ones that matter most")
+                // Swipe it away: back when something new comes in. The bell still has it all.
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button { hide() } label: { Label("Hide", systemImage: "eye.slash") }
+                        .tint(Theme.secondaryText)
+                }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button { hide() } label: { Label("Hide", systemImage: "eye.slash") }
+                        .tint(Theme.secondaryText)
+                }
+                .accessibilityAction(named: "Hide until something new") { hide() }
 
                 if open {
                     ForEach(top) { entry in
@@ -362,6 +375,12 @@ struct InboxFold: View {
             }
             .listRowBackground(Theme.surface)
         }
+    }
+
+    private func hide() {
+        Inbox.hideFold(entries)
+        withAnimation { open = false; hiddenRev += 1 }
+        Haptics.light()
     }
 
     /// Up to 3 faces, one per person.
