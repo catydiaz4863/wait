@@ -31,6 +31,23 @@ final class RealityCheckTests: XCTestCase {
         XCTAssertTrue(result[0].text.hasPrefix("\u{201C}Coffee\u{201D} overlaps \u{201C}Dentist\u{201D} ("), result[0].text)
     }
 
+    func testClashMovesInOneTap() {
+        let dentist = at("Dentist", 15, until: (16, 0))
+        let coffee = at("Coffee", 15, 30, until: (16, 0))
+        let result = notes([coffee], among: [dentist])
+        XCTAssertEqual(result.first?.moveId, coffee.id)  // the one I just added moves
+        let times = RealityCheck.freeTimes(for: coffee, among: [dentist, coffee], hours: hours,
+                                           now: now, calendar: calendar)
+        XCTAssertFalse(times.isEmpty)
+        for start in times {
+            let moved = RealityCheck.moved(coffee, to: start, calendar: calendar)
+            XCTAssertEqual(moved.endAt?.timeIntervalSince(start), 30 * 60)  // same length
+            XCTAssertTrue(notes([moved], among: [dentist]).isEmpty, "\(start)")  // no clash anymore
+        }
+        XCTAssertTrue(RealityCheck.freeTimes(for: Item(title: "No time"), among: [dentist], hours: hours,
+                                             now: now, calendar: calendar).isEmpty)
+    }
+
     func testBackToBackAndToDosAloneAreFine() {
         let dentist = at("Dentist", 15, until: (16, 0))
         XCTAssertTrue(notes([at("Coffee", 16)], among: [dentist]).isEmpty)  // starts as it ends

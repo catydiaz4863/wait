@@ -85,6 +85,12 @@ final class ChatSession {
         messages.last { if case .focus = $0.kind { return true } else { return false } }?.id
     }
 
+    /// "Help me choose": two that fit, to tap one (31.3).
+    func askChoose() {
+        append(.mine(text: FocusAsk.chooseQuestion, images: []))
+        append(.focus(FocusAsk(choosing: true)))
+    }
+
     /// Asks "What should I do now?" and answers it.
     func askFocus() {
         append(.mine(text: FocusAsk.question, images: []))

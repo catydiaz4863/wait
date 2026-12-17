@@ -54,6 +54,17 @@ final class HomeFocusTests: XCTestCase {
         XCTAssertTrue(FocusAsk.matches("no sé qué hacer"))
         XCTAssertFalse(FocusAsk.matches("dinner with Maya friday"))
     }
+
+    func testHelpMeChoose() {
+        XCTAssertTrue(FocusAsk.matchesChoose("Help me choose"))
+        XCTAssertTrue(FocusAsk.matchesChoose("which first, laundry or email?"))
+        XCTAssertTrue(FocusAsk.matchesChoose("ayúdame a elegir"))
+        XCTAssertFalse(FocusAsk.matchesChoose("choose a gift for mom friday"))
+        let picks = ["Laundry", "Email", "Taxes"].map { PickThree.Pick(item: Item(title: $0), minutes: 20, reason: "") }
+        XCTAssertEqual(FocusAsk.ordered(picks, chosen: picks[1].id).map(\.item.title), ["Email", "Laundry", "Taxes"])
+        XCTAssertEqual(FocusAsk.ordered(picks, chosen: nil).map(\.item.title), ["Laundry", "Email", "Taxes"])
+        XCTAssertEqual(FocusAsk.ordered(picks, chosen: "gone").map(\.item.title), ["Laundry", "Email", "Taxes"])
+    }
 }
 
 final class CalendarModeTests: XCTestCase {

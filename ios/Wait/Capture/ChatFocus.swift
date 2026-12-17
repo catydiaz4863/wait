@@ -7,8 +7,31 @@ struct FocusAsk: Equatable {
     var skipping: Set<String> = []
     var energy: PickThree.Energy = .okay
     var time: PickThree.Time = .auto
+    /// "Help me choose" (31.3): two that fit, I tap one, or ✨ You pick.
+    var choosing = false
+    /// The one I tapped: it comes first.
+    var chosen: String?
 
     static let question = "What should I do now?"
+    static let chooseQuestion = "Help me choose"
+
+    /// "help me choose", "which first", "what first": two to pick from, on the phone.
+    static func matchesChoose(_ text: String) -> Bool {
+        let said = text.lowercased()
+            .replacingOccurrences(of: "’", with: "'")
+            .folding(options: .diacriticInsensitive, locale: nil)
+        let phrases = ["help me choose", "help me pick", "help me decide", "which first", "what first",
+                       "which one first", "which should i do", "ayudame a elegir", "cual primero"]
+        return said.count < 80 && phrases.contains { said.contains($0) }
+    }
+
+    /// The picks with the one I chose first.
+    static func ordered(_ picks: [PickThree.Pick], chosen: String?) -> [PickThree.Pick] {
+        guard let chosen, let index = picks.firstIndex(where: { $0.item.id == chosen }) else { return picks }
+        var out = picks
+        out.insert(out.remove(at: index), at: 0)
+        return out
+    }
 
     /// "what should I do now", "I'm overwhelmed", "too much", "qué hago": answered on the phone.
     static func matches(_ text: String) -> Bool {
@@ -29,20 +52,26 @@ struct FocusBubble: View {
     let live: Bool
     let change: (FocusAsk) -> Void
     let open: (Item) -> Void
+    /// "Neither, something fun": the ✨ moods.
+    var fun: (() -> Void)? = nil
 
     @Environment(ItemStore.self) private var store
 
     var body: some View {
         let now = Date()
         let hours = store.dayHours(now: now)
-        let picks = PickThree.picks(store.items, time: ask.time, energy: ask.energy, skipping: ask.skipping,
-                                    now: now, hours: hours, calendar: .current)
+        let picks = FocusAsk.ordered(
+            PickThree.picks(store.items, time: ask.time, energy: ask.energy, skipping: ask.skipping,
+                            now: now, hours: hours, calendar: .current),
+            chosen: ask.chosen)
         let window = PickThree.window(items: store.items, now: now, hours: hours, calendar: .current)
 
         WaitBubble {
             if !live {
-                Text("I picked something for you.")
+                Text(ask.choosing ? "I helped you choose." : "I picked something for you.")
                     .foregroundStyle(Theme.secondaryText)
+            } else if ask.choosing, picks.count >= 2 {
+                chooser(Array(picks.prefix(2)))
             } else if let pick = picks.first {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(intro(window: window, now: now))
@@ -73,6 +102,47 @@ struct FocusBubble: View {
                     if !ask.skipping.isEmpty {
                         chip("Start over") { change(FocusAsk(energy: ask.energy, time: ask.time)) }
                     }
+                }
+            }
+        }
+    }
+
+    /// "These two fit. Which one?" Tap one, ✨ You pick, or something fun.
+    private func chooser(_ two: [PickThree.Pick]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("These two fit. Which one?")
+            ForEach(two) { pick in
+                Button {
+                    var next = ask
+                    next.choosing = false
+                    next.chosen = pick.item.id
+                    Haptics.light()
+                    change(next)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pick.item.title)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.text)
+                        Text("About \(pick.minutes) min · \(pick.why)")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.inputBorder))
+                }
+                .buttonStyle(.plain)
+            }
+            HStack(spacing: 8) {
+                chip("✨ You pick") {
+                    var next = ask
+                    next.choosing = false
+                    change(next)
+                }
+                if let fun {
+                    chip("Neither, something fun", action: fun)
                 }
             }
         }
