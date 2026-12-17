@@ -83,8 +83,10 @@ final class InboxState {
     private func show(_ next: Undo) {
         notice = nil
         undo = next
-        timer = Task { [weak self, seconds] in
-            try? await Task.sleep(for: .seconds(seconds))
+        // VoiceOver needs time to read the pill and find Undo.
+        let wait = UIAccessibility.isVoiceOverRunning ? max(seconds, 8) : seconds
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self, self.undo == next else { return }
             self.finishNow()
         }
@@ -525,7 +527,10 @@ struct UndoPill: View {
         .frame(minHeight: 40)
         .background(Color.black.opacity(0.5), in: Capsule())
         .overlay(alignment: .bottom) {
-            if undo { TimeLine(seconds: inbox.seconds).padding(.horizontal, 18) }
+            if undo {
+                TimeLine(seconds: UIAccessibility.isVoiceOverRunning ? max(inbox.seconds, 8) : inbox.seconds)
+                    .padding(.horizontal, 18)
+            }
         }
         .padding(.horizontal, 24)
         .accessibilityElement(children: .combine)
