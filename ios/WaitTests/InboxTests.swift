@@ -19,33 +19,26 @@ final class InboxTests: XCTestCase {
     }
 
     func testWhatMattersTodayComesFirstThenWhenYouCanThenRequests() {
-        var dentist = Item(title: "Dentist with Mia")
-        dentist.startAt = at(day: 17, hour: 15)
-        dentist.timePrecision = .exact
-        dentist.importance = .must
-        let candy = Item(title: "Buy candy")
         let entries = Inbox.entries(
             requests: [Friends.Friend(id: "priya", name: "Priya")], invites: [],
-            asks: [ask("a1", "Grab dog food", start: at(day: 17, hour: 18)), ask("a2", "Book a table", start: at(day: 20, hour: 19))],
-            saved: [candy, dentist], now: now, calendar: calendar)
-        XCTAssertEqual(entries.map { Inbox.title($0) }, ["Dentist with Mia", "Grab dog food", "Book a table", "Buy candy", "Priya"])
-        XCTAssertEqual(entries.map(\.group), [.today, .today, .whenYouCan, .whenYouCan, .requests])
-        XCTAssertEqual(Inbox.firstUp(entries, calendar: calendar)?.hasPrefix("First up: Dentist with Mia, "), true)
+            asks: [ask("a2", "Book a table", start: at(day: 20, hour: 19)), ask("a1", "Grab dog food", start: at(day: 17, hour: 18))],
+            now: now, calendar: calendar)
+        XCTAssertEqual(entries.map { Inbox.title($0) }, ["Grab dog food", "Book a table", "Priya"])
+        XCTAssertEqual(entries.map(\.group), [.today, .whenYouCan, .requests])
+        XCTAssertEqual(Inbox.firstUp(entries, calendar: calendar)?.hasPrefix("First up: Grab dog food, "), true)
     }
 
-    func testAnswersAndDoneThingsLeave() {
-        var done = Item(title: "Pay rent")
-        done.status = .done
+    func testAnsweredThingsLeave() {
         var answered = ask("a1", "Grab dog food", start: nil)
         answered.state = .added
-        let entries = Inbox.entries(requests: [], invites: [], asks: [answered], saved: [done], now: now, calendar: calendar)
+        let entries = Inbox.entries(requests: [], invites: [], asks: [answered], now: now, calendar: calendar)
         XCTAssertTrue(entries.isEmpty)
     }
 
     func testLaterKeepsItOffHomeButInTheInbox() {
         let entries = Inbox.entries(requests: [], invites: [],
                                     asks: [ask("a1", "One", start: nil), ask("a2", "Two", start: nil)],
-                                    saved: [], now: now, calendar: calendar)
+                                    now: now, calendar: calendar)
         let top = Inbox.top(entries, later: ["ask-a1"])
         XCTAssertEqual(top.map(\.id), ["ask-a2"])
         XCTAssertEqual(entries.count, 2)
@@ -55,7 +48,7 @@ final class InboxTests: XCTestCase {
         let defaults = UserDefaults(suiteName: "InboxTests")!
         defaults.removePersistentDomain(forName: "InboxTests")
         let entries = Inbox.entries(requests: [Friends.Friend(id: "priya", name: "Priya")], invites: [],
-                                    asks: [], saved: [], now: now, calendar: calendar)
+                                    asks: [], now: now, calendar: calendar)
         XCTAssertEqual(Inbox.unread(entries, read: Inbox.readIds(defaults)), 1)
         Inbox.later("ask-gone", defaults)
         Inbox.markRead(entries, defaults)
@@ -65,75 +58,91 @@ final class InboxTests: XCTestCase {
         defaults.removePersistentDomain(forName: "InboxTests")
     }
 
-    func testSavingMyOwnThing() {
-        let defaults = UserDefaults(suiteName: "InboxTests.saved")!
-        defaults.removePersistentDomain(forName: "InboxTests.saved")
-        Inbox.save("item-1", defaults)
-        XCTAssertEqual(Inbox.savedIds(defaults), ["item-1"])
-        Inbox.unsave("item-1", defaults)
-        XCTAssertTrue(Inbox.savedIds(defaults).isEmpty)
-        Inbox.save("item-2", defaults)
+    func testMyOwnThingsNeverGoInTheInbox() {
+        let defaults = UserDefaults(suiteName: "InboxTests.old")!
+        defaults.removePersistentDomain(forName: "InboxTests.old")
+        defaults.set(["item-1"], forKey: Inbox.oldSavedKey)
         Inbox.reset(defaults)
-        XCTAssertTrue(Inbox.savedIds(defaults).isEmpty)
+        XCTAssertNil(defaults.stringArray(forKey: Inbox.oldSavedKey), "What I'd put in the inbox before is cleared")
+    }
+
+    func testLaterOnDoThisNowIsJustForToday() {
+        let defaults = UserDefaults(suiteName: "FocusSkips")!
+        defaults.removePersistentDomain(forName: "FocusSkips")
+        FocusSkips.skip("closet", now: now, calendar: calendar, defaults)
+        XCTAssertEqual(FocusSkips.ids(now: now, calendar: calendar, defaults), ["closet"])
+        XCTAssertTrue(FocusSkips.ids(now: now.addingTimeInterval(86_400), calendar: calendar, defaults).isEmpty, "Back tomorrow")
+        FocusSkips.reset(defaults)
+        XCTAssertTrue(FocusSkips.ids(now: now, calendar: calendar, defaults).isEmpty)
     }
 
     // MARK: - Undo
 
-    private func savedEntry(_ item: Item) -> InboxEntry {
-        Inbox.entries(requests: [], invites: [], asks: [], saved: [item], now: now, calendar: calendar)[0]
+    private func askEntry(_ title: String = "Grab dog food") -> InboxEntry {
+        Inbox.entries(requests: [], invites: [], asks: [ask("a1", title, start: nil)], now: now, calendar: calendar)[0]
+    }
+
+    /// The inbox with a pretend send, so nothing reaches the server.
+    @MainActor
+    private func quietInbox(_ sent: @escaping (InboxEntry) -> Void) -> InboxState {
+        let state = InboxState.shared
+        Inbox.reset()
+        state.reload()
+        state.seconds = 0.05
+        state.sendNo = { sent($0) }
+        return state
+    }
+
+    @MainActor
+    private func restore(_ state: InboxState) {
+        Inbox.reset()
+        state.reload()
+        state.seconds = 3
+        state.sendNo = { try await InboxActions.answer($0, yes: false) }
     }
 
     @MainActor
     func testUndoMeansTheNoIsNeverSent() async throws {
-        let state = InboxState.shared
-        Inbox.reset()
-        defer { Inbox.reset(); state.reload(); state.seconds = 3 }
-        state.reload()
-        state.seconds = 0.05
-        let candy = Item(title: "Buy candy")
-        state.save(candy)
-        let entry = savedEntry(candy)
+        var sent: [String] = []
+        let state = quietInbox { sent.append($0.id) }
+        defer { restore(state) }
+        let entry = askEntry()
 
         state.sayNo([entry])
-        XCTAssertEqual(state.undo?.text, "Said no to Buy candy")
+        XCTAssertEqual(state.undo?.text, "Said no to Grab dog food")
         XCTAssertTrue(state.pendingNo.contains(entry.id), "Hidden while the pill is up")
         state.undoLast()
         XCTAssertNil(state.undo)
         XCTAssertTrue(state.pendingNo.isEmpty)
 
         try await Task.sleep(for: .seconds(0.2))
-        XCTAssertTrue(Inbox.savedIds().contains(candy.id), "Undo kept it")
+        XCTAssertTrue(sent.isEmpty, "Undo: nobody is told")
     }
 
     @MainActor
     func testTheNoGoesThroughWhenThePillIsGone() async throws {
-        let state = InboxState.shared
-        Inbox.reset()
-        defer { Inbox.reset(); state.reload(); state.seconds = 3 }
-        state.reload()
-        state.seconds = 0.05
-        let candy = Item(title: "Buy candy")
-        state.save(candy)
+        var sent: [String] = []
+        let state = quietInbox { sent.append($0.id) }
+        defer { restore(state) }
+        let entry = askEntry()
 
-        state.sayNo([savedEntry(candy)])
-        XCTAssertTrue(Inbox.savedIds().contains(candy.id), "Nothing happens yet")
+        state.sayNo([entry])
+        XCTAssertTrue(sent.isEmpty, "Nothing happens yet")
         try await Task.sleep(for: .seconds(0.3))
         XCTAssertNil(state.undo)
-        XCTAssertFalse(Inbox.savedIds().contains(candy.id))
+        XCTAssertEqual(sent, [entry.id])
         XCTAssertTrue(state.pendingNo.isEmpty)
     }
 
     @MainActor
     func testUndoLaterPutsItBackOnTheFold() {
-        let state = InboxState.shared
-        Inbox.reset()
-        defer { Inbox.reset(); state.reload(); state.seconds = 3 }
-        state.reload()
-        let entry = savedEntry(Item(title: "Buy candy"))
+        let state = quietInbox { _ in }
+        defer { restore(state) }
+        let entry = askEntry()
 
         state.putOff(entry)
         XCTAssertTrue(state.later.contains(entry.id))
-        XCTAssertEqual(state.undo?.text, "Buy candy moved to the inbox")
+        XCTAssertEqual(state.undo?.text, "Grab dog food moved to the inbox")
         state.undoLast()
         XCTAssertFalse(state.later.contains(entry.id))
         XCTAssertFalse(Inbox.laterIds().contains(entry.id))

@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// What I've done with the inbox on this phone: Later, read, and my own things I set aside.
+/// What I've done with the inbox on this phone: Later and read.
 @Observable
 @MainActor
 final class InboxState {
     static let shared = InboxState()
 
-    private(set) var saved = Inbox.savedIds()
     private(set) var later = Inbox.laterIds()
     private(set) var read = Inbox.readIds()
 
@@ -29,11 +28,18 @@ final class InboxState {
     /// How long the pill stays. Tests make it short.
     var seconds: Double = 3
     private var timer: Task<Void, Never>?
+    /// Tells the friend no. Tests swap it.
+    var sendNo: (InboxEntry) async throws -> Void = { try await InboxActions.answer($0, yes: false) }
+
+    init() {
+        // My own to-dos used to go here; they're back on Home now.
+        UserDefaults.standard.removeObject(forKey: Inbox.oldSavedKey)
+    }
 
     /// Everything waiting on me right now, most important first.
     func entries(store: ItemStore, friends: Friends, now: Date) -> [InboxEntry] {
         Inbox.entries(requests: friends.requests, invites: store.invites, asks: friends.asksToMe,
-                      saved: store.items.filter { saved.contains($0.id) }, now: now, calendar: .current)
+                      now: now, calendar: .current)
             .filter { !pendingNo.contains($0.id) }
     }
 
@@ -109,7 +115,7 @@ final class InboxState {
     private func send(_ entries: [InboxEntry]) async {
         var failed = 0
         for entry in entries {
-            do { try await InboxActions.answer(entry, yes: false, plan: { _ in }) } catch { failed += 1 }
+            do { try await sendNo(entry) } catch { failed += 1 }
             pendingNo.remove(entry.id)
         }
         guard failed > 0 else { return }
@@ -118,17 +124,6 @@ final class InboxState {
         notice = note
         try? await Task.sleep(for: .seconds(seconds))
         if notice == note { notice = nil }
-    }
-
-    /// My own to-do, out of Do this now and into the inbox.
-    func save(_ item: Item) {
-        Inbox.save(item.id)
-        saved = Inbox.savedIds()
-    }
-
-    func unsave(_ item: Item) {
-        Inbox.unsave(item.id)
-        saved = Inbox.savedIds()
     }
 
     func markAllRead(_ entries: [InboxEntry]) {
@@ -143,7 +138,6 @@ final class InboxState {
         undo = nil
         notice = nil
         pendingNo = []
-        saved = Inbox.savedIds()
         later = Inbox.laterIds()
         read = Inbox.readIds()
     }
@@ -157,7 +151,6 @@ enum InboxActions {
         case .request: "Accept"
         case .invite(let share): share.kind == .list ? "Join" : "Going"
         case .ask: "Add it"
-        case .saved: "Plan it"
         }
     }
 
@@ -166,7 +159,6 @@ enum InboxActions {
         case .request: "Not now"
         case .invite(let share): share.kind == .list ? "No thanks" : "Can't make it"
         case .ask: "No thanks"
-        case .saved: "Take it out"
         }
     }
 
@@ -176,7 +168,6 @@ enum InboxActions {
         case .request(let friend): friend
         case .invite(let share): share.inviter.map { Friends.Friend(id: $0.id, name: $0.name) }
         case .ask(let ask): Friends.Friend(id: ask.person, name: ask.name)
-        case .saved: nil
         }
     }
 
@@ -190,18 +181,11 @@ enum InboxActions {
             return [from, share.event?.whenText()].compactMap { $0 }.joined(separator: " · ")
         case .ask(let ask):
             return ["\(ask.name) asked you", ask.whenText()].compactMap { $0 }.joined(separator: " · ")
-        case .saved(let item):
-            let when = (item.startAt ?? item.dueAt).map {
-                item.timePrecision == .exact
-                    ? $0.formatted(date: .omitted, time: .shortened)
-                    : $0.formatted(.dateTime.weekday(.abbreviated))
-            }
-            return [entry.mustHappen ? "Has to happen" : "Saved for later", when].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
     /// Throws for a friend's thing when the backend can't be reached.
-    static func answer(_ entry: InboxEntry, yes: Bool, plan: (Item) -> Void) async throws {
+    static func answer(_ entry: InboxEntry, yes: Bool) async throws {
         let friends = Friends.shared
         switch entry.kind {
         case .request(let friend):
@@ -210,9 +194,6 @@ enum InboxActions {
             try await friends.answer(share, going: yes)
         case .ask(let ask):
             try await friends.answerAsk(ask, add: yes)
-        case .saved(let item):
-            InboxState.shared.unsave(item)
-            if yes { plan(item) }
         }
     }
 }
@@ -220,7 +201,6 @@ enum InboxActions {
 /// One line in the fold or the inbox: face, who and what, a yes button and an X.
 struct InboxRow: View {
     let entry: InboxEntry
-    var onPlan: (Item) -> Void
     /// Off Home's fold (swipe right).
     var onLater: (() -> Void)?
 
@@ -315,7 +295,7 @@ struct InboxRow: View {
         busy = true
         Task {
             do {
-                try await InboxActions.answer(entry, yes: yes, plan: onPlan)
+                try await InboxActions.answer(entry, yes: yes)
                 Haptics.success()
             } catch {
                 problem = error.localizedDescription
@@ -328,7 +308,6 @@ struct InboxRow: View {
 /// Home's one line: "5 waiting for you". Tap it to fold open the top 3.
 struct InboxFold: View {
     let entries: [InboxEntry]
-    var onPlan: (Item) -> Void
     var onOpenInbox: () -> Void
 
     @State private var inbox = InboxState.shared
@@ -368,7 +347,7 @@ struct InboxFold: View {
 
                 if open {
                     ForEach(top) { entry in
-                        InboxRow(entry: entry, onPlan: onPlan) {
+                        InboxRow(entry: entry) {
                             withAnimation { inbox.putOff(entry) }
                         }
                     }
@@ -385,7 +364,7 @@ struct InboxFold: View {
         }
     }
 
-    /// Up to 3 faces, one per person; my own things show a clock.
+    /// Up to 3 faces, one per person.
     private var faces: some View {
         var seen = Set<String>()
         let people = entries.compactMap(InboxActions.person).filter { seen.insert($0.id).inserted }.prefix(3)
@@ -413,7 +392,6 @@ struct InboxSheet: View {
 
     @State private var inbox = InboxState.shared
     @State private var friends = Friends.shared
-    @State private var editing: Item?
     @State private var asksNoToAll = false
 
     var body: some View {
@@ -433,7 +411,7 @@ struct InboxSheet: View {
                     if !rows.isEmpty {
                         Section {
                             ForEach(rows) { entry in
-                                InboxRow(entry: entry, onPlan: { editing = $0 }) {
+                                InboxRow(entry: entry) {
                                     withAnimation { inbox.putOff(entry) }
                                 }
                             }
@@ -493,10 +471,6 @@ struct InboxSheet: View {
             } message: {
                 Text(noToAllMessage(entries))
             }
-            .sheet(item: $editing) { item in
-                ItemEditorView(target: .edit(item))
-                    .environment(store)
-            }
         }
         .overlay(alignment: .bottom) { UndoPill().padding(.bottom, 12) }
         .presentationDetents([.medium, .large])
@@ -507,12 +481,10 @@ struct InboxSheet: View {
     private func noToAllMessage(_ entries: [InboxEntry]) -> String {
         var seen = Set<String>()
         let told = entries.compactMap(InboxActions.person).filter { seen.insert($0.id).inserted }.map(\.displayName)
-        let mine = entries.contains { if case .saved = $0.kind { true } else { false } }
         var parts: [String] = []
         if !told.isEmpty {
             parts.append("\(ListFormatter.localizedString(byJoining: told)) will see you said no.")
         }
-        if mine { parts.append("Your own saved things just leave the inbox. Nobody is told.") }
         return parts.joined(separator: " ")
     }
 

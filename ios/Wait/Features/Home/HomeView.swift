@@ -38,6 +38,8 @@ struct HomeView: View {
     @State private var showsYou = false
     @State private var friends = Friends.shared
     @State private var inbox = InboxState.shared
+    /// Bumped when Later is tapped on Do this now, so the next one shows.
+    @State private var skipRev = 0
     @State private var showsInbox = false
     /// "Add your work hours?" shown once (for people who had areas on before schedules).
     @State private var tipLog = TipLog.load()
@@ -71,7 +73,7 @@ struct HomeView: View {
                 header(agenda, unread: Inbox.unread(waiting, read: inbox.read))
 
                 // Friend requests, invites, asks and what I put off: one line that folds open.
-                InboxFold(entries: waiting, onPlan: { editorTarget = .edit($0) }, onOpenInbox: { showsInbox = true })
+                InboxFold(entries: waiting, onOpenInbox: { showsInbox = true })
 
                 // At night, talking the day through comes first.
                 if Debrief.offers(now: now, handled: debriefDay) {
@@ -605,7 +607,7 @@ struct HomeView: View {
     private func topCard(next: Item?, planning: SetupAnswers.Planning) -> some View {
         if planning == .messy,
            let pick = HomeFocus.doThisNow(
-            AreaFilter.apply(store.items, shownArea), skipping: inbox.saved,
+            AreaFilter.apply(store.items, shownArea), skipping: skippedToday,
             now: now, hours: store.dayHours(now: now), calendar: .current) {
             doThisNow(pick, before: next)
         } else if let next {
@@ -669,7 +671,20 @@ struct HomeView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// "Do this now": one important thing, with Done or Later (into the inbox).
+    /// What I said Later to on Do this now, today.
+    private var skippedToday: Set<String> {
+        _ = skipRev
+        return FocusSkips.ids(now: now)
+    }
+
+    /// Later on Do this now: the next one shows; this one comes back tomorrow.
+    private func skipFocus(_ item: Item) {
+        FocusSkips.skip(item.id, now: now)
+        withAnimation { skipRev += 1 }
+        Haptics.light()
+    }
+
+    /// "Do this now": one important thing, with Done or Later (shows the next one).
     private func doThisNow(_ pick: PickThree.Pick, before next: Item?) -> some View {
         Section {
             // One slim line, like the friend rows: what, how long, Done or Later.
@@ -698,8 +713,7 @@ struct HomeView: View {
                         .foregroundStyle(Theme.primary)
                 }
                 Button {
-                    withAnimation { inbox.save(pick.item) }
-                    Haptics.light()
+                    skipFocus(pick.item)
                 } label: {
                     Image(systemName: "clock")
                         .font(.subheadline.weight(.semibold))
@@ -707,17 +721,25 @@ struct HomeView: View {
                         .background(Theme.onPrimary.opacity(0.18), in: Circle())
                 }
                 .accessibilityLabel("Later")
-                .accessibilityHint("Puts it in your inbox")
+                .accessibilityHint("Shows the next one. This one comes back tomorrow.")
             }
             .buttonStyle(.borderless)
             .foregroundStyle(Theme.onPrimary)
             .padding(.vertical, 2)
             .tourTarget(.topCard)
             .listRowBackground(Theme.primary)
+            // Either way: Later. Nothing goes to the inbox.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 Button {
-                    withAnimation { inbox.save(pick.item) }
-                    Haptics.light()
+                    skipFocus(pick.item)
+                } label: {
+                    Label("Later", systemImage: "clock")
+                }
+                .tint(Theme.secondaryText)
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button {
+                    skipFocus(pick.item)
                 } label: {
                     Label("Later", systemImage: "clock")
                 }

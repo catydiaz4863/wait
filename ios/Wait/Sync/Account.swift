@@ -158,6 +158,7 @@ final class Account {
         WidgetPublisher.clear()
         WrapSettings.forget()
         Inbox.reset()
+        FocusSkips.reset()
         InboxState.shared.reload()
     }
 
