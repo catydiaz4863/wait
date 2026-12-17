@@ -14,6 +14,7 @@ extension ItemStore {
         changed.offDays = Array(Set(schedule.offDays)).sorted()
         changed.updatedAt = Date()
         write { db in try Self.saveRecord(changed, db) }
+        if schedule.deletedAt == nil { SetupAnswers.addToPlate(changed.area) }
     }
 
     func deleteSchedule(_ schedule: Schedule) {

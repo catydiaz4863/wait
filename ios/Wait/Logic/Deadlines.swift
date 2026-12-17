@@ -167,6 +167,17 @@ enum AreaFilter {
             && ($0.status == .open || $0.status == .waiting) }
     }
 
+    /// The chips: Personal, then School and Work only when they're on my plate.
+    static func areas(for plate: Set<SetupAnswers.Plate>) -> [Item.Area] {
+        Item.Area.allCases.filter { area in
+            switch area {
+            case .personal: true
+            case .school: plate.contains(.school)
+            case .work: plate.contains(.work)
+            }
+        }
+    }
+
     /// "" (or anything unknown) = everything.
     static func apply(_ items: [Item], _ raw: String) -> [Item] {
         guard let area = Item.Area(rawValue: raw) else { return items }

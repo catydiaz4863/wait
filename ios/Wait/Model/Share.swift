@@ -136,8 +136,8 @@ struct SharedEvent: Codable, Equatable {
         let dayText = startAt.formatted(day)
         switch timePrecision {
         case .exact:
-            var time = Date.FormatStyle.dateTime.hour().minute()
-            time.timeZone = calendar.timeZone
+            // Follows the phone's 12/24-hour setting ("8:00 PM", not "20:00").
+            let time = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone)
             return "\(dayText) · \(startAt.formatted(time))"
         case .partOfDay:
             return "\(dayText) · \(partOfDay?.label.lowercased() ?? "")"
