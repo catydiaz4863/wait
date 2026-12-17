@@ -26,8 +26,6 @@ struct HomeView: View {
     @State private var editingPlace: MyPlaceEditor.Target?
     /// Offers answered this session, so the card goes away at once.
     @State private var answeredOffers: Set<String> = []
-    /// "Something else" on Do this now.
-    @State private var skippedFocus: Set<String> = []
     /// Messy planners: "This week: …" opened.
     @State private var showsComingUp = false
     /// The evening I last talked through (or waved off): see Debrief.
@@ -39,6 +37,8 @@ struct HomeView: View {
     @State private var showsSettings = false
     @State private var showsYou = false
     @State private var friends = Friends.shared
+    @State private var inbox = InboxState.shared
+    @State private var showsInbox = false
     /// "Add your work hours?" shown once (for people who had areas on before schedules).
     @State private var tipLog = TipLog.load()
     @State private var showsStyle = false
@@ -64,15 +64,14 @@ struct HomeView: View {
         let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
         let needingTimes = store.needingTimes.count
         let planning = SetupAnswers.current().planning
+        let waiting = inbox.entries(store: store, friends: friends, now: now)
 
         NavigationStack {
             List {
-                header(agenda)
+                header(agenda, unread: Inbox.unread(waiting, read: inbox.read))
 
-                // Someone wants to be friends, or asked me to something: answer right here.
-                FriendRequestsSection()
-                InvitesSection()
-                FriendAsksSection()
+                // Friend requests, invites, asks and what I put off: one line that folds open.
+                InboxFold(entries: waiting, onPlan: { editorTarget = .edit($0) }, onOpenInbox: { showsInbox = true })
 
                 // At night, talking the day through comes first.
                 if Debrief.offers(now: now, handled: debriefDay) {
@@ -176,6 +175,10 @@ struct HomeView: View {
             SettingsView()
                 .environment(store)
                 .environment(SyncService.shared)
+        }
+        .sheet(isPresented: $showsInbox) {
+            InboxSheet(now: now)
+                .environment(store)
         }
         .sheet(isPresented: $showsYou) {
             YouView()
@@ -512,7 +515,7 @@ struct HomeView: View {
 
     // MARK: - Top
 
-    private func header(_ agenda: Agenda) -> some View {
+    private func header(_ agenda: Agenda, unread: Int) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -521,30 +524,17 @@ struct HomeView: View {
                         .foregroundStyle(Theme.primary)
                     Spacer()
                     Button {
-                        showsSettings = true
+                        showsInbox = true
                     } label: {
-                        Image(systemName: "gearshape")
-                            .font(.body)
-                            .foregroundStyle(Theme.text)
-                            .frame(width: 44, height: 44)
-                            .background(Theme.surfaceSecondary, in: Circle())
-                            .overlay(Circle().strokeBorder(Theme.outline))
-                    }
-                    .buttonStyle(.borderless)
-                    .tourTarget(.you)
-                    .accessibilityLabel("Settings")
-                    Button {
-                        showsYou = true
-                    } label: {
-                        Image(systemName: "person.fill")
+                        Image(systemName: "bell")
                             .font(.body)
                             .foregroundStyle(Theme.text)
                             .frame(width: 44, height: 44)
                             .background(Theme.surfaceSecondary, in: Circle())
                             .overlay(Circle().strokeBorder(Theme.outline))
                             .overlay(alignment: .topTrailing) {
-                                if !friends.requests.isEmpty {
-                                    Text("\(friends.requests.count)")
+                                if unread > 0 {
+                                    Text("\(unread)")
                                         .font(.caption2.weight(.bold))
                                         .foregroundStyle(.white)
                                         .frame(minWidth: 18, minHeight: 18)
@@ -555,7 +545,20 @@ struct HomeView: View {
                             }
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(friends.requests.isEmpty ? "You and friends" : "You and friends, \(friends.requests.count) requests")
+                    .accessibilityLabel(unread == 0 ? "Inbox" : "Inbox, \(unread) new")
+                    Button {
+                        showsYou = true
+                    } label: {
+                        Image(systemName: "person.fill")
+                            .font(.body)
+                            .foregroundStyle(Theme.text)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.surfaceSecondary, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.outline))
+                    }
+                    .buttonStyle(.borderless)
+                    .tourTarget(.you)
+                    .accessibilityLabel("You, friends and Settings")
                 }
                 // Today, at a glance: a big date tile, then the greeting. The date is said once.
                 HStack(alignment: .center, spacing: 14) {
@@ -602,7 +605,7 @@ struct HomeView: View {
     private func topCard(next: Item?, planning: SetupAnswers.Planning) -> some View {
         if planning == .messy,
            let pick = HomeFocus.doThisNow(
-            AreaFilter.apply(store.items, shownArea), skipping: skippedFocus,
+            AreaFilter.apply(store.items, shownArea), skipping: inbox.saved,
             now: now, hours: store.dayHours(now: now), calendar: .current) {
             doThisNow(pick, before: next)
         } else if let next {
@@ -666,48 +669,60 @@ struct HomeView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// "Do this now": one important thing, with Done or Something else.
+    /// "Do this now": one important thing, with Done or Later (into the inbox).
     private func doThisNow(_ pick: PickThree.Pick, before next: Item?) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("DO THIS NOW")
+            // One slim line, like the friend rows: what, how long, Done or Later.
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("DO THIS NOW · \(pick.minutes) MIN")
                         .font(.caption.weight(.bold))
                         .tracking(0.6)
+                        .opacity(0.85)
                     Text(pick.item.title)
-                        .font(.title2.weight(.bold))
+                        .font(.body.weight(.semibold))
                         .lineLimit(2)
-                    Text(doThisNowDetail(pick, before: next))
-                        .font(.subheadline.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 10) {
-                    Button {
-                        store.complete(pick.item)
-                        Haptics.success()
-                    } label: {
-                        Text("Done")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Theme.onPrimary, in: RoundedRectangle(cornerRadius: 14))
-                            .foregroundStyle(Theme.primary)
-                    }
-                    Button {
-                        withAnimation { _ = skippedFocus.insert(pick.item.id) }
-                        Haptics.light()
-                    } label: {
-                        Text("Something else")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Theme.onPrimary.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
-                    }
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(doThisNowDetail(pick, before: next))
+                Spacer(minLength: 4)
+                Button {
+                    store.complete(pick.item)
+                    Haptics.success()
+                } label: {
+                    Text("Done")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                        .background(Theme.onPrimary, in: Capsule())
+                        .foregroundStyle(Theme.primary)
                 }
-                .buttonStyle(.plain)
+                Button {
+                    withAnimation { inbox.save(pick.item) }
+                    Haptics.light()
+                } label: {
+                    Image(systemName: "clock")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 36, height: 36)
+                        .background(Theme.onPrimary.opacity(0.18), in: Circle())
+                }
+                .accessibilityLabel("Later")
+                .accessibilityHint("Puts it in your inbox")
             }
+            .buttonStyle(.borderless)
             .foregroundStyle(Theme.onPrimary)
-            .padding(.vertical, 8)
+            .padding(.vertical, 2)
             .tourTarget(.topCard)
             .listRowBackground(Theme.primary)
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button {
+                    withAnimation { inbox.save(pick.item) }
+                    Haptics.light()
+                } label: {
+                    Label("Later", systemImage: "clock")
+                }
+                .tint(Theme.secondaryText)
+            }
         }
     }
 

@@ -38,7 +38,7 @@ struct FeatureChecklistView: View {
         .onAppear { used = TipLog.load().used }
         .navigationDestination(isPresented: $opensStyle) { NotificationStyleView() }
         .navigationDestination(isPresented: $opensPlaces) { LocationSettingsView() }
-        .sheet(isPresented: $showsFriends) { YouView().environment(ItemStore.shared) }
+        .sheet(isPresented: $showsFriends) { YouView(showsSettingsButton: false).environment(ItemStore.shared) }
     }
 
     private func row(_ feature: Feature) -> some View {
