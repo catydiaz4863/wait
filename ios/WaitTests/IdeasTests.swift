@@ -1,7 +1,7 @@
 import XCTest
 @testable import Wait
 
-/// Ideas for a light day, and the busy-day check. Now = Wed Dec 9 2026, 10:00.
+/// "✨ What should I do?" ideas, free time now, and the busy-day check. Now = Wed Dec 9 2026, 10:00.
 final class IdeasTests: XCTestCase {
     private let calendar = TestClock.calendar
     private let now = TestClock.now
@@ -43,36 +43,50 @@ final class IdeasTests: XCTestCase {
                                     now: now, calendar: calendar))
     }
 
-    // MARK: Light
+    // MARK: Free time now
 
-    func testEmptyDayIsLight() {
-        let stretch = Ideas.lightStretch([], hours: hours, now: now, calendar: calendar)
+    func testEmptyDayStartsNow() {
+        let stretch = Ideas.nextStretch([], hours: hours, now: now, calendar: calendar)
         XCTAssertEqual(stretch?.start, at(10))
         XCTAssertEqual(stretch?.end, at(22))
         XCTAssertEqual(stretch.map { Ideas.title($0, calendar: calendar) }, "Free day")
     }
 
-    func testBigGapBetweenPlansIsLight() {
-        let items = [plan("Class", 10, 13), plan("Dinner", 18, 22)]
-        let stretch = Ideas.lightStretch(items, hours: hours, now: now, calendar: calendar)
-        XCTAssertEqual(stretch?.start, at(13))
-        XCTAssertEqual(stretch?.end, at(18))
-        XCTAssertEqual(stretch.map { Ideas.title($0, calendar: calendar) }, "Free afternoon")
+    func testSoonestGapThatFits() {
+        // 10:00-10:20 is too short; the next gap is 11-13.
+        var call = plan("Call", 10, 11)
+        call.startAt = at(10, 20)
+        let stretch = Ideas.nextStretch([call, plan("Class", 13, 17), plan("Dinner", 18, 22)],
+                                        hours: hours, now: now, calendar: calendar)
+        XCTAssertEqual(stretch?.start, at(11))
+        XCTAssertEqual(stretch?.end, at(13))
     }
 
-    func testPackedDayIsNotLight() {
-        let items = [plan("Class", 10, 12), plan("Lunch", 13, 14), plan("Gym", 16, 17), plan("Dinner", 19, 21)]
-        XCTAssertNil(Ideas.lightStretch(items, hours: hours, now: now, calendar: calendar))
-    }
-
-    func testWorkCountsAsBusy() {
-        let shift = plan("Work", 10, 20)
-        XCTAssertNil(Ideas.lightStretch([], busy: [shift], hours: hours, now: now, calendar: calendar))
-    }
-
-    func testBusyDayIsNeverLight() {
+    func testBusyDayStillGetsIdeas() {
+        // Lots of to-dos doesn't hide the button's ideas any more: I asked.
         let today = (0..<6).map { todo("Today \($0)", day: 9) }
-        XCTAssertNil(Ideas.lightStretch(today, hours: hours, now: now, calendar: calendar))
+        XCTAssertNotNil(Ideas.nextStretch(today, hours: hours, now: now, calendar: calendar))
+    }
+
+    func testWorkLeavesNoTime() {
+        let shift = plan("Work", 10, 22)
+        XCTAssertNil(Ideas.nextStretch([], busy: [shift], hours: hours, now: now, calendar: calendar))
+    }
+
+    func testMattersOneAtATime() {
+        var pay = Item(title: "Pay Priya back")
+        pay.kind = .money
+        var essay = Item(title: "Essay")
+        essay.importance = .must
+        essay.dueAt = at(17, day: 13)
+        let items = [pay, essay]
+        let first = Ideas.matters(items, shown: [], now: now, hours: hours, calendar: calendar)
+        XCTAssertNotNil(first)
+        let second = Ideas.matters(items, shown: [first!.item.id], now: now, hours: hours, calendar: calendar)
+        XCTAssertNotNil(second)
+        XCTAssertNotEqual(first?.item.id, second?.item.id, "Another one shows a different one")
+        XCTAssertNil(Ideas.matters(items, shown: [pay.id, essay.id], now: now, hours: hours, calendar: calendar),
+                     "Then it says that's all")
     }
 
     // MARK: One that matters

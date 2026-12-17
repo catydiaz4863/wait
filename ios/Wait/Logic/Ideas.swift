@@ -1,13 +1,12 @@
 import Foundation
 
-/// "Free afternoon · what are you in the mood for?" On a light day, a few ideas
-/// from my own stuff (lists, to-dos, habits), each with a time that fits.
-/// On a busy day: nothing here, just "Too much? What should I do now".
-/// Never both. Pure logic, unit-tested.
+/// "✨ What should I do?": only when I ask. Pick a mood, get ideas from my own stuff
+/// (lists, to-dos, habits), each at a time that fits the next free stretch today.
+/// Pure logic, unit-tested.
 enum Ideas {
-    /// Light day: a free stretch at least this long is left today.
-    static let lightMinutes = 3 * 60
-    /// Busy day: this many to-dos for today (or overdue).
+    /// Test mode's pretend free time.
+    static let testMinutes = 3 * 60
+    /// Busy day: this many to-dos for today (or overdue). The sheet offers to talk it through.
     static let busyCount = HomeFocus.busyDay
     /// Ideas shown per mood.
     static let perMood = 3
@@ -49,7 +48,7 @@ enum Ideas {
         let action: Action
     }
 
-    /// The free stretch today that makes it a light day.
+    /// A free stretch of time today.
     struct Stretch: Equatable {
         let start: Date
         let end: Date
@@ -76,33 +75,39 @@ enum Ideas {
         todayLoad(items, now: now, calendar: calendar) >= busyCount
     }
 
-    /// The longest free stretch left today inside my hours, going around plans, timed
-    /// to-dos, work or school (`busy`, from Schedules/Habits.busyItems). Nil: not a light day.
-    static func lightStretch(
+    /// "✨ What should I do?": the soonest free stretch left today that's long enough to
+    /// do something (any day, busy or not). Nil: no room left today.
+    static let nowMinutes = 30
+    static func nextStretch(
         _ items: [Item], busy extra: [Item] = [], hours: Slotting.Window, now: Date, calendar: Calendar
     ) -> Stretch? {
-        guard !isBusy(items, now: now, calendar: calendar) else { return nil }
+        stretches(items, busy: extra, hours: hours, now: now, calendar: calendar)
+            .first { $0.minutes >= nowMinutes }
+    }
+
+    /// Every free stretch left today inside my hours, in order.
+    static func stretches(
+        _ items: [Item], busy extra: [Item] = [], hours: Slotting.Window, now: Date, calendar: Calendar
+    ) -> [Stretch] {
         let day = calendar.startOfDay(for: now)
         guard let open = calendar.date(byAdding: .minute, value: hours.start, to: day),
-              let close = calendar.date(byAdding: .minute, value: hours.end, to: day) else { return nil }
+              let close = calendar.date(byAdding: .minute, value: hours.end, to: day) else { return [] }
         var cursor = max(open, Slotting.roundedUp(now, calendar: calendar))
-        guard cursor < close else { return nil }
+        guard cursor < close else { return [] }
         let taken = Slotting.busyTimes(items + extra, calendar: calendar)
             .filter { $0.end > cursor && $0.start < close }
             .sorted { $0.start < $1.start }
-        var best: Stretch?
+        var out: [Stretch] = []
         func consider(_ end: Date) {
             guard end > cursor else { return }
-            let stretch = Stretch(start: cursor, end: end)
-            if stretch.minutes > (best?.minutes ?? 0) { best = stretch }
+            out.append(Stretch(start: cursor, end: end))
         }
         for block in taken {
             consider(min(block.start, close))
             cursor = max(cursor, block.end)
         }
         consider(close)
-        guard let best, best.minutes >= lightMinutes else { return nil }
-        return best
+        return out
     }
 
     /// "Free afternoon", "Free evening", "Free day".
@@ -133,6 +138,19 @@ enum Ideas {
                 return true
             }
             .min { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
+    }
+
+    /// "⭐ Something that matters", one at a time: the best important thing that fits now,
+    /// then must-dos due this week. `shown` is what "Another one" already passed on: only
+    /// for this time the sheet is open, nothing is saved.
+    static func matters(
+        _ items: [Item], shown: Set<String>, now: Date, hours: Slotting.Window, calendar: Calendar
+    ) -> PickThree.Pick? {
+        if let pick = HomeFocus.doThisNow(items, skipping: shown, now: now, hours: hours, calendar: calendar) {
+            return pick
+        }
+        guard let item = oneThatMatters(items, skipping: shown, now: now, calendar: calendar) else { return nil }
+        return PickThree.Pick(item: item, minutes: PickThree.estimate(item), reason: "Coming up")
     }
 
     // MARK: - Ideas
@@ -409,10 +427,10 @@ enum Ideas {
     static let enabledKey = "ideasOn"
     /// Moods I turned off in Settings (comma-separated raw values).
     static let offMoodsKey = "ideasOffMoods"
-    /// Said "Not now" in setup: one nudge on a light day later.
+    /// Old keys from the light-day card: only cleared now.
     static let notNowKey = "ideasNotNow"
     static let nudgedKey = "ideasNudged"
-    /// Test mode: show the card even when the day isn't light.
+    /// Test mode: pretend there's free time even when the day is full.
     static let alwaysKey = "ideasAlways"
 
     /// Moods in the order I usually pick them (ties keep Social, Chores, Me time, Get ahead).
@@ -450,14 +468,9 @@ enum Ideas {
         Mood.allCases.filter(moods.contains).map(\.rawValue).joined(separator: ",")
     }
 
-    /// The one-time "Want ideas for days like this?": only after "Not now" in setup, once.
-    static func nudges(ideasOn: Bool, saidNotNow: Bool, nudged: Bool) -> Bool {
-        !ideasOn && saidNotNow && !nudged
-    }
-
-    /// When nothing's light but test mode asks to see the card: the next 3 hours.
+    /// When there's no free time but test mode asks for some: the next 3 hours.
     static func testStretch(now: Date, calendar: Calendar) -> Stretch {
         let start = Slotting.roundedUp(now, calendar: calendar)
-        return Stretch(start: start, end: start.addingTimeInterval(TimeInterval(lightMinutes * 60)))
+        return Stretch(start: start, end: start.addingTimeInterval(TimeInterval(testMinutes * 60)))
     }
 }

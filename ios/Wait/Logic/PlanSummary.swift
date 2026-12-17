@@ -18,7 +18,7 @@ enum PlanSummary {
                     "Calendar opens on Week, work hours faint",
                     "Unfinished things come back every week or two"]
         case .messy:
-            return ["Home leads with one “Do this now”",
+            return ["Home leads with Up next, folded short",
                     "Reminders only for important or set-time plans",
                     "Calendar opens on Month, work hours hidden",
                     "Unfinished things come back slowly"]
@@ -58,7 +58,7 @@ enum PlanSummary {
             third.append(schedules > 0 ? "🏷 Work & school apart · \(schedules) schedule\(schedules == 1 ? "" : "s")"
                                        : "🏷 Work & school apart")
         }
-        third.append(ideasOn ? "✨ Ideas on light days" : "✨ Ideas off")
+        third.append(ideasOn ? "✨ What should I do? button" : "✨ What should I do? off")
         return [
             "🌅 Day starts \(Rhythm.clock(rules.briefHour * 60 + rules.briefMinute)) · 🤫 quiet from \(Rhythm.clock(rules.quietStartHour * 60 + rules.quietStartMinute))",
             "\(reminders) · 📅 Calendar opens on \(calendar)",
