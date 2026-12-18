@@ -65,6 +65,9 @@ struct Schedule: Identifiable, Equatable, Codable {
     var shifts: [Shift] = []
     /// Days off from the usual ("2026-12-24").
     var offDays: [String] = []
+    /// How it looks on my calendar (38.8): one of ScheduleLook's raw values. Nil = the
+    /// default (work Bold, school Soft, a second job Strong).
+    var color: String?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

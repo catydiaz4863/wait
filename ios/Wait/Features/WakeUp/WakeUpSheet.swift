@@ -15,7 +15,11 @@ struct WakeUpSheet: View {
     @State private var denied = false
     @State private var loaded = false
 
-    private var item: Item? { store.items.first { $0.id == itemId } }
+    /// A plan, or a work or school shift (38.4: early ones offer a wake-up too).
+    private var item: Item? {
+        store.items.first { $0.id == itemId }
+            ?? WorkDay.standIn(id: itemId, schedules: store.typedSchedules, now: Date(), calendar: .current)
+    }
     private var wake: WakeUp? { center.wake(for: itemId) }
 
     var body: some View {

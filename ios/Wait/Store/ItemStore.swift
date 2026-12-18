@@ -277,6 +277,7 @@ final class ItemStore {
                 try Self.setHabitCheck(change.habit, day: change.day, checked: change.checked, at: stamp, db)
             }
             for change in result.scheduleChanges {
+                if !isTesting { ScheduleNotes.noteAdded(before: change.before, after: change.after) }
                 try Self.saveRecord(change.after, db)
             }
         }

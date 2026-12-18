@@ -19,6 +19,8 @@ final class AppRouter {
     var capture: CaptureRequest?
     /// A shared plan, opened from its notification.
     var openPlan: OpenPlan?
+    /// "📸 Snap it" on the next-schedule ask (38.5): the photo flow for that schedule.
+    var schedulePhoto: String?
     /// The floating + tapped on Home or the Calendar (39.4): that tab opens Add.
     var addTap: AddTap?
     /// The list on screen, if one is open, so the chat knows "eggs" go on it.

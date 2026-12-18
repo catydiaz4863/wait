@@ -144,24 +144,39 @@ final class ShiftHeadsUpTests: XCTestCase {
     }()
     private func day(_ key: String) -> Date { Habits.date(fromKey: key, calendar: calendar)! }
 
-    func testMorningWhenThereIsTimeElseTheEveningBefore() {
-        let hospital = Schedule(name: "Hospital", kind: .changing, shifts: [
-            .init(day: "2026-12-08", start: 11 * 60, end: 23 * 60),  // brief at 8 is 3 h before: morning
-            .init(day: "2026-12-09", start: 7 * 60, end: 19 * 60),   // starts before the brief: evening before
-        ])
-        let rules = NotificationRules()
-        let notes = NotificationPlanner.shiftHeadsUps([hospital], today: day("2026-12-07"), rules: rules, calendar: calendar)
-        XCTAssertEqual(notes.count, 2)
-        XCTAssertEqual(notes[0].title, "You're working today")
-        XCTAssertEqual(notes[0].fireDate, calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day("2026-12-08")))
-        XCTAssertEqual(notes[1].title, "You're working tomorrow")
-        XCTAssertEqual(notes[1].fireDate, calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day("2026-12-08")))
-        XCTAssertTrue(notes[1].body.hasPrefix("Hospital · "))
+    private func night(_ schedules: [Schedule], wakes: Set<String> = [], nightBefore: Bool = true, earlyWake: Bool = true)
+        -> [PlannedNotification] {
+        WorkDay.nightBefore(schedules, today: day("2026-12-07"), days: 3, sweepHour: 20, sweepMinute: 0,
+                            wakes: wakes, nightBefore: nightBefore, earlyWake: earlyWake, calendar: calendar)
     }
 
-    func testSameEveryWeekGetsNoReminder() {
-        let work = Schedule(name: "Work", week: (2...6).map { .init(weekday: $0, start: 9 * 60, end: 17 * 60) })
-        XCTAssertTrue(NotificationPlanner.shiftHeadsUps([work], today: day("2026-12-07"), rules: NotificationRules(), calendar: calendar).isEmpty)
+    func testTheNightBeforeEachWorkDayAtCheckInTime() {
+        let work = Schedule(name: "St. David’s", week: (2...6).map { .init(weekday: $0, start: 9 * 60, end: 17 * 60) })
+        let notes = night([work])
+        XCTAssertEqual(notes.count, 3)  // Tue, Wed, Thu (Mon 7 is today)
+        XCTAssertEqual(notes[0].title, "💼 Work tomorrow · 9 AM – 5 PM")
+        XCTAssertEqual(notes[0].body, "St. David’s. Anything to get ready tonight?")
+        XCTAssertEqual(notes[0].fireDate, calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day("2026-12-07")))
+        XCTAssertTrue(night([work], nightBefore: false).isEmpty)
+    }
+
+    func testAnEarlyShiftOffersAWakeUpInstead() {
+        let hospital = Schedule(name: "Hospital", kind: .changing, shifts: [.init(day: "2026-12-08", start: 5 * 60 + 45, end: 14 * 60)])
+        let notes = night([hospital])
+        XCTAssertEqual(notes.count, 1)
+        XCTAssertEqual(notes[0].title, "⏰ Early shift tomorrow · 5:45 AM")
+        XCTAssertEqual(notes[0].category, .wakeOffer)
+        XCTAssertEqual(notes[0].itemID, "shift-\(hospital.id)-2026-12-08")
+        // A wake-up is already set: the plain heads-up.
+        XCTAssertEqual(night([hospital], wakes: ["shift-\(hospital.id)-2026-12-08"]).first?.title, "💼 Work tomorrow · 5:45 AM – 2 PM")
+        // Wake-up offers off: the plain heads-up too.
+        XCTAssertEqual(night([hospital], earlyWake: false).first?.category, nil)
+    }
+
+    func testSchoolSaysSchool() {
+        var classes = Schedule(name: "ACC", week: [.init(weekday: 3, start: 18 * 60, end: 21 * 60)])
+        classes.area = .school
+        XCTAssertEqual(night([classes]).first?.title, "🎓 School tomorrow · 6 PM – 9 PM")
     }
 }
 

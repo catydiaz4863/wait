@@ -13,6 +13,7 @@ extension ItemStore {
         changed.shifts = Array(Set(schedule.shifts)).sorted { ($0.day, $0.start) < ($1.day, $1.start) }
         changed.offDays = Array(Set(schedule.offDays)).sorted()
         changed.updatedAt = Date()
+        if !isTesting { ScheduleNotes.noteAdded(before: schedules.first { $0.id == schedule.id }, after: changed) }
         write { db in try Self.saveRecord(changed, db) }
         if schedule.deletedAt == nil { SetupAnswers.addToPlate(changed.area) }
     }

@@ -299,6 +299,13 @@ final class AppDatabase {
             }
         }
 
+        // A schedule's color on the calendar (38.8). Nil = the default for its kind.
+        migrator.registerMigration("v21-schedule-color") { db in
+            try db.alter(table: "schedule") { t in
+                t.add(column: "color", .text)
+            }
+        }
+
         return migrator
     }
 }

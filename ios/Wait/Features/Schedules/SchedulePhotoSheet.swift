@@ -1,0 +1,206 @@
+import PhotosUI
+import SwiftUI
+
+/// "📸 Add from a photo" (38.9): snap or pick my schedule, wait. reads the times, and I
+/// check each day before anything changes. Only the days in the photo change; past
+/// shifts and later days stay. The photo is read once, then thrown away.
+struct SchedulePhotoSheet: View {
+    let scheduleId: String
+
+    @Environment(ItemStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var showsCamera = false
+    @State private var reading = false
+    @State private var review: SchedulePhoto.Review?
+    @State private var problem: String?
+
+    private var schedule: Schedule? { store.schedules.first { $0.id == scheduleId && $0.deletedAt == nil } }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let schedule {
+                    if let review {
+                        reviewList(review, schedule: schedule)
+                    } else {
+                        start(schedule)
+                    }
+                } else {
+                    ContentUnavailableView("That schedule is gone", systemImage: "calendar.badge.exclamationmark")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle(review == nil ? "Add from a photo" : "Check it")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .fullScreenCover(isPresented: $showsCamera) {
+                CameraPicker { photo in
+                    if let image = CaptureImage(photo) { read(image.jpeg) }
+                }
+                .ignoresSafeArea()
+            }
+            .onChange(of: picked) { _, items in
+                guard let item = items.first else { return }
+                picked = []
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = CaptureImage(data: data) {
+                        read(image.jpeg)
+                    } else {
+                        problem = "That photo didn't open. Try another?"
+                    }
+                }
+            }
+        }
+        .tint(Theme.primary)
+    }
+
+    // MARK: Pick a photo
+
+    private func start(_ schedule: Schedule) -> some View {
+        Form {
+            Section {
+                if reading {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("Reading your \(schedule.name) schedule…")
+                    }
+                    .padding(.vertical, 6)
+                } else {
+                    if CameraPicker.isAvailable {
+                        Button { showsCamera = true } label: {
+                            Label("📸 Take a photo", systemImage: "camera")
+                        }
+                    }
+                    PhotosPicker(selection: $picked, maxSelectionCount: 1, matching: .images) {
+                        Label("🖼 Choose a photo or screenshot", systemImage: "photo.on.rectangle")
+                    }
+                }
+            } header: {
+                Text(schedule.name)
+            } footer: {
+                Text("You'll see every day before anything changes. Only the days in the photo are added or changed: past shifts and later days stay as they are.")
+            }
+            if let problem {
+                Section {
+                    Text(problem).foregroundStyle(Theme.warning)
+                }
+            }
+            Section {
+                Label("The photo is read once for the times, then thrown away. It's never saved.", systemImage: "lock.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    private func read(_ jpeg: Data) {
+        guard let schedule else { return }
+        reading = true
+        problem = nil
+        Task {
+            defer { reading = false }
+            do {
+                let context = ScheduleContext.build([schedule], now: Date(), calendar: .current)
+                let plan = try await CaptureService.plan(
+                    SchedulePhoto.prompt(for: schedule), images: [jpeg], context: [:], schedules: context)
+                let changes = CaptureMapper.scheduleChanges(
+                    plan.scheduleActions, context: context, now: Date(), calendar: .current)
+                guard let read = changes.first(where: { $0.after.id == schedule.id })?.after else {
+                    problem = "I couldn't find any shifts in that one. Try a clearer photo, or type them in."
+                    return
+                }
+                let found = SchedulePhoto.review(
+                    mine: schedule, read: read, today: Habits.dayKey(Date(), calendar: .current), calendar: .current)
+                if found.rows.isEmpty {
+                    problem = "Everything in that photo is already on your schedule ✨"
+                } else {
+                    withAnimation { review = found }
+                }
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Check it
+
+    private func reviewList(_ review: SchedulePhoto.Review, schedule: Schedule) -> some View {
+        Form {
+            Section {
+                ForEach(review.rows) { row in
+                    HStack(spacing: 12) {
+                        Text(dayLabel(row.day))
+                            .font(.body.weight(.bold))
+                            .frame(width: 76, alignment: .leading)
+                        Text(row.hours)
+                        Spacer(minLength: 4)
+                        Text(row.status == .new ? "NEW" : "CHANGED")
+                            .font(.caption2.weight(.heavy))
+                            .foregroundStyle(row.status == .new ? Theme.primary : Theme.warning)
+                    }
+                }
+            } header: {
+                Text("From your photo · \(range(review.rows))")
+            }
+
+            ForEach(review.rows.filter { $0.status == .changed }) { row in
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(dayLabel(row.day)) was \(row.was ?? "")").font(.body.weight(.bold))
+                        Text("The photo says \(row.hours). It'll use the photo.")
+                            .font(.footnote)
+                    }
+                    .listRowBackground(Theme.primarySoft)
+                }
+            }
+
+            Section {
+                Button {
+                    store.save(review.merged)
+                    Haptics.success()
+                    dismiss()
+                } label: {
+                    Text("Add these shifts")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+
+            Section {
+                Text("Days before \(firstDay(review.rows)) stay exactly as they were: your past shifts are your history. Days after stay too. Only the days above are added or changed.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            } header: {
+                Text("What it never touches")
+            }
+        }
+    }
+
+    private func dayLabel(_ key: String) -> String {
+        guard let date = Habits.date(fromKey: key, calendar: .current) else { return key }
+        return date.formatted(.dateTime.weekday(.abbreviated).day())
+    }
+
+    private func firstDay(_ rows: [SchedulePhoto.Row]) -> String {
+        guard let key = rows.first?.day, let date = Habits.date(fromKey: key, calendar: .current) else { return "these" }
+        return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    /// "Dec 21 – 27"
+    private func range(_ rows: [SchedulePhoto.Row]) -> String {
+        guard let first = rows.first?.day, let last = rows.last?.day,
+              let a = Habits.date(fromKey: first, calendar: .current),
+              let b = Habits.date(fromKey: last, calendar: .current) else { return "" }
+        if first == last { return a.formatted(.dateTime.month(.abbreviated).day()) }
+        return "\(a.formatted(.dateTime.month(.abbreviated).day())) – \(b.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+}

@@ -141,3 +141,53 @@ extension Schedules {
         }
     }
 }
+
+extension Schedules {
+    /// "💼 34 hours this week · 5 shifts · Off Wed and Sun" (38.2): one area's stretches
+    /// in the 7 days from `weekStart`.
+    struct WeekTotal: Equatable {
+        var minutes: Int
+        var shifts: Int
+        /// Weekdays (1 = Sunday) with nothing, Monday first.
+        var offWeekdays: [Int]
+        /// The earliest start before 7 AM, if any: "Saturday is an early one".
+        var earlyDay: Date?
+    }
+
+    static func weekTotal(_ schedules: [Schedule], area: Item.Area, weekStart: Date, calendar: Calendar) -> WeekTotal {
+        let start = calendar.startOfDay(for: weekStart)
+        var total = WeekTotal(minutes: 0, shifts: 0, offWeekdays: [], earlyDay: nil)
+        for offset in 0..<7 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+            let hours = schedules
+                .filter { $0.deletedAt == nil && $0.area == area }
+                .flatMap { Self.hours($0, on: day, calendar: calendar) }
+            if hours.isEmpty {
+                total.offWeekdays.append(calendar.component(.weekday, from: day))
+                continue
+            }
+            for h in hours {
+                total.shifts += 1
+                total.minutes += h.end > h.start ? h.end - h.start : h.end + 24 * 60 - h.start
+                if h.start < 7 * 60, total.earlyDay == nil { total.earlyDay = day }
+            }
+        }
+        total.offWeekdays.sort { order($0) < order($1) }
+        return total
+    }
+
+    /// "34 hours" / "7½ hours"
+    static func hoursText(_ minutes: Int) -> String {
+        let whole = minutes / 60, half = minutes % 60 >= 30
+        let text = half ? "\(whole)½" : "\(whole)"
+        return whole == 1 && !half ? "1 hour" : "\(text) hours"
+    }
+
+    /// "Off Wed and Sun", "Off Sun", "" when nothing is off or everything is.
+    static func offText(_ weekdays: [Int]) -> String {
+        guard !weekdays.isEmpty, weekdays.count < 7 else { return "" }
+        let names = weekdays.map { dayLetters[$0 - 1] }
+        if names.count == 1 { return "Off \(names[0])" }
+        return "Off \(names.dropLast().joined(separator: ", ")) and \(names.last!)"
+    }
+}

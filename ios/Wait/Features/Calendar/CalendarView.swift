@@ -3,6 +3,12 @@ import SwiftUI
 /// The Calendar tab: Month, Week and 3 Day, for seeing my time. One header for all
 /// three ("Dec 6 – 12  ‹ ›  Today"). Swipe sideways to move; "Today" jumps back.
 /// The mode is remembered; the first time it follows "How do you plan?".
+/// The Calendar's All / Personal / Work / School filter (38.1, 38.2). Remembered.
+/// It only filters this screen: friends never see my schedule.
+enum CalendarArea {
+    static let key = "calendarAreaFilter"
+}
+
 struct CalendarView: View {
     enum Mode: String, CaseIterable, Identifiable {
         case month, week, threeDay
@@ -36,6 +42,8 @@ struct CalendarView: View {
     @State private var answering: AnswerNeeded?
     /// "Got a work schedule? 📸": once, with no hours set up yet.
     @AppStorage("calendarScheduleTipSeen") private var scheduleTipSeen = false
+    @AppStorage(CalendarArea.key) private var areaRaw = ""
+    @AppStorage(Areas.enabledKey) private var areasOn = false
 
     private let calendar = Calendar.current
 
@@ -72,6 +80,17 @@ struct CalendarView: View {
             VStack(spacing: 0) {
                 header
 
+                if !chipAreas.isEmpty {
+                    areaChips
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                }
+                if let area = Item.Area(rawValue: shownArea), area != .personal, !store.typedSchedules.isEmpty {
+                    weekTotalCard(area)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                }
+
                 if showsScheduleTip {
                     scheduleTip
                         .padding(.horizontal, 16)
@@ -100,6 +119,10 @@ struct CalendarView: View {
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
         }
+        // An area that isn't offered any more (its hours deleted): back to All everywhere.
+        .onChange(of: chipAreas, initial: true) { _, _ in
+            if shownArea != areaRaw { areaRaw = "" }
+        }
         // The floating + (39.4, drawn in RootView) starts on the day I'm looking at.
         .onChange(of: AppRouter.shared.addTap) { _, tap in
             if tap?.screen == .calendar { adding = AddStart(day: selected) }
@@ -120,6 +143,64 @@ struct CalendarView: View {
             AnswerSheet(answer: answer)
                 .environment(store)
         }
+    }
+
+    // MARK: Personal / Work / School
+
+    /// The chips: once I have work or school hours, or tag things with areas.
+    private var chipAreas: [Item.Area] {
+        let scheduled = Set(store.typedSchedules.filter { $0.deletedAt == nil }.map(\.area))
+        let tagged = areasOn && AreaFilter.offered(store.items)
+        guard !scheduled.isEmpty || tagged else { return [] }
+        let plate = Set(AreaFilter.areas(for: SetupAnswers.current().plate))
+        return Item.Area.allCases.filter { $0 == .personal || plate.contains($0) || scheduled.contains($0) }
+    }
+
+    /// "" = All. Falls back to All when that area isn't offered any more.
+    private var shownArea: String {
+        guard let area = Item.Area(rawValue: areaRaw), chipAreas.contains(area) else { return "" }
+        return areaRaw
+    }
+
+    private var areaChips: some View {
+        ChipPicker(
+            options: [""] + chipAreas.map(\.rawValue),
+            selection: Binding(get: { shownArea }, set: { areaRaw = $0 }),
+            label: { raw in
+                switch Item.Area(rawValue: raw) {
+                case .personal: "🏠 Personal"
+                case .work: "💼 Work"
+                case .school: "🎓 School"
+                case nil: "All"
+                }
+            })
+    }
+
+    /// "💼 34 hours this week · 5 shifts", "Off Wed and Sun. Saturday is an early one." (38.2)
+    private func weekTotalCard(_ area: Item.Area) -> some View {
+        let weekStart = calendar.dateInterval(of: .weekOfYear, for: selected)?.start ?? selected
+        let total = Schedules.weekTotal(store.typedSchedules, area: area, weekStart: weekStart, calendar: calendar)
+        let thisWeek = calendar.isDate(weekStart, equalTo: now, toGranularity: .weekOfYear)
+        let emoji = area == .school ? "🎓" : "💼"
+        let unit = area == .school ? (total.shifts == 1 ? "class" : "classes") : (total.shifts == 1 ? "shift" : "shifts")
+        var note = Schedules.offText(total.offWeekdays)
+        if let early = total.earlyDay {
+            note += (note.isEmpty ? "" : ". ") + "\(early.formatted(.dateTime.weekday(.wide))) is an early one."
+        }
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(total.shifts == 0
+                 ? "\(emoji) Nothing \(thisWeek ? "this week" : "that week")"
+                 : "\(emoji) \(Schedules.hoursText(total.minutes)) \(thisWeek ? "this week" : "that week") · \(total.shifts) \(unit)")
+                .font(.subheadline.weight(.bold))
+            if !note.isEmpty, total.shifts > 0 {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: Tip
@@ -284,11 +365,13 @@ private struct MonthModeView: View {
     let new: (Date) -> Void
 
     @Environment(ItemStore.self) private var store
+    @AppStorage(CalendarArea.key) private var areaRaw = ""
+    private var monthArea: String { Item.Area(rawValue: areaRaw) == nil ? "" : areaRaw }
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
     var body: some View {
-        let byDay = grid.itemsByDay(store.calendarItems(answers: AnswerNeeded.current().map(\.item)), calendar: calendar)
+        let byDay = grid.itemsByDay(AreaFilter.apply(store.calendarItems(answers: AnswerNeeded.current().map(\.item)), monthArea), calendar: calendar)
         let dayItems = byDay[selected] ?? []
 
         List {
@@ -471,6 +554,7 @@ private final class DayCache {
     private var items: [Item] = []
     private var answers: [Item] = []
     private var dayStart = -1
+    private var area = ""
     private var loaded = false
     /// The phone's calendar, read again (CalendarService.version).
     private var phoneVersion = -1
@@ -479,17 +563,18 @@ private final class DayCache {
     /// How I plan, read once per update (work bands depend on it).
     var planning: SetupAnswers.Planning = .inBetween
 
-    func refresh(_ store: ItemStore, dayStart: Int, answers: [Item]) {
+    func refresh(_ store: ItemStore, dayStart: Int, answers: [Item], area: String = "") {
         let items = store.items
         let version = CalendarService.shared.version
         guard !loaded || items != self.items || answers != self.answers || dayStart != self.dayStart
-                || version != phoneVersion else { return }
+                || version != phoneVersion || area != self.area else { return }
         loaded = true
+        self.area = area
         self.items = items
         self.answers = answers
         phoneVersion = version
         self.dayStart = dayStart
-        source = store.calendarItems(answers: answers)
+        source = AreaFilter.apply(store.calendarItems(answers: answers), area)
         days = [:]
     }
 
@@ -581,6 +666,9 @@ private struct DayColumnsView: View {
     /// Hidden for the moment it takes to scroll to the right hour, so it never jumps.
     @State private var positioned = false
     @AppStorage(Areas.enabledKey) private var areasOn = false
+    @AppStorage(CalendarArea.key) private var areaRaw = ""
+    /// The area picked in the header ("" = all); the header falls back to All by itself.
+    private var shownArea: String { Item.Area(rawValue: areaRaw) == nil ? "" : areaRaw }
     /// About a year each way from today, built once.
     @State private var allDays: [Date]
 
@@ -617,7 +705,7 @@ private struct DayColumnsView: View {
         GeometryReader { geometry in
             let columnWidth = max((geometry.size.width - gutter) / CGFloat(count), 24)
             let dayStart = store.dayHours().start
-            let _ = cache.refresh(store, dayStart: dayStart, answers: AnswerNeeded.current().map(\.item))
+            let _ = cache.refresh(store, dayStart: dayStart, answers: AnswerNeeded.current().map(\.item), area: shownArea)
             let _ = { cache.planning = SetupAnswers.current().planning }()
             let showsAllDay = hasAllDay
             let headerHeight: CGFloat = showsAllDay ? 92 : 52
@@ -1084,7 +1172,8 @@ private struct DayColumnsView: View {
 
     @ViewBuilder
     private func blockLayer(_ block: CalendarLayout.Block, day: Date, width: CGFloat) -> some View {
-        let columnWidth = width / CGFloat(block.columns)
+        let inset = workInset(block, day: day, width: width)
+        let columnWidth = (width - inset) / CGFloat(block.columns)
         let blockWidth = max(columnWidth - 2, 8)
         let isDragged = drag.map { $0.block.id == block.id && calendar.isDate($0.day, inSameDayAs: day) } ?? false
         let isMoving = isDragged && drag?.isMove == true
@@ -1119,7 +1208,7 @@ private struct DayColumnsView: View {
             }
             .scaleEffect(isMoving ? 1.04 : 1)
             .shadow(color: .black.opacity(isMoving ? 0.3 : 0), radius: 10, y: 6)
-            .offset(x: spot.x + 1, y: CGFloat(spot.start) / 60 * hourHeight)
+            .offset(x: spot.x + inset + 1, y: CGFloat(spot.start) / 60 * hourHeight)
             // Glides from one 15-minute spot (or day) to the next instead of jumping.
             .animation(.snappy(duration: 0.18), value: spot.x)
             .animation(.snappy(duration: 0.18), value: spot.start)
@@ -1351,38 +1440,50 @@ private struct DayColumnsView: View {
         withAnimation { self.undo = nil }
     }
 
-    /// Work and school hours behind the plans: a labeled band for by-the-hour
-    /// planners, a faint one in between, nothing for messy ones.
+    /// Work and school hours behind the plans (38.7): work a solid block in the theme's
+    /// boldest color, school softer with a stripe, each in the color picked for it (38.8).
+    /// For every way of planning; plans still sit on top.
     @ViewBuilder
     private func workBands(_ day: Date, width: CGFloat) -> some View {
-        let planning = cache.planning
-        if planning != .messy, !store.typedSchedules.isEmpty,
+        let schedules = store.typedSchedules
+        if shownArea != Item.Area.personal.rawValue, !schedules.isEmpty,
            let next = calendar.date(byAdding: .day, value: 1, to: day) {
-            let strong = planning == .byTheHour
-            ForEach(Array(Schedules.blocks(store.typedSchedules, from: day, to: next, calendar: calendar).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(workBlocks(on: day, schedules).enumerated()), id: \.offset) { _, block in
                 let start = max(block.start, day), end = min(block.end, next)
                 let top = CGFloat(start.timeIntervalSince(day) / 3600) * hourHeight
                 let height = CGFloat(end.timeIntervalSince(start) / 3600) * hourHeight
-                Rectangle()
-                    .fill(Theme.secondaryText.opacity(strong ? 0.12 : 0.06))
-                    .overlay(alignment: .topLeading) {
-                        if strong && !compact {
-                            Text(block.name)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Theme.secondaryText)
-                                .padding(.horizontal, 4)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(Theme.secondaryText.opacity(strong ? 0.35 : 0.15)).frame(width: 2)
-                    }
-                    .frame(width: width, height: max(height, 0))
-                    .offset(y: top)
+                let look = schedules.first { $0.id == block.scheduleId }
+                    .map { ScheduleLook.of($0, among: schedules) } ?? .bold
+                ScheduleBlockShape(
+                    look: look,
+                    title: "\(block.area == .school ? "🎓" : "💼") \(block.name)",
+                    detail: compact ? "" : "\(block.start.formatted(date: .omitted, time: .shortened)) – \(block.end.formatted(date: .omitted, time: .shortened))",
+                    showsWords: height > 24)
+                    .frame(width: max(width - 2, 0), height: max(height - 1, 0))
+                    .offset(x: 1, y: top)
                     .allowsHitTesting(false)
                     .accessibilityLabel("\(block.name) hours")
             }
         }
+    }
+
+    /// Work and school stretches on a day, for the area shown.
+    private func workBlocks(on day: Date, _ schedules: [Schedule]) -> [Schedules.Block] {
+        guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
+        let area = Item.Area(rawValue: shownArea)
+        return Schedules.blocks(schedules, from: day, to: next, calendar: calendar)
+            .filter { area == nil || $0.area == area }
+    }
+
+    /// A plan on top of work or school moves over a little, so the hours still show
+    /// beside it (38.1). Not in Week: the columns are too narrow.
+    private func workInset(_ block: CalendarLayout.Block, day: Date, width: CGFloat) -> CGFloat {
+        guard !compact, block.columns == 1, shownArea != Item.Area.personal.rawValue else { return 0 }
+        let overlaps = workBlocks(on: day, store.typedSchedules).contains { work in
+            let start = Int(work.start.timeIntervalSince(day) / 60), end = Int(work.end.timeIntervalSince(day) / 60)
+            return block.start < end && block.end > start
+        }
+        return overlaps ? width * 0.3 : 0
     }
 
     /// Usual habit times I asked to see ("Show on my calendar"): a soft labeled band,
