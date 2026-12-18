@@ -52,7 +52,7 @@ struct FriendAskSendCard: View {
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                 } else {
-                    Text(friend.letsMeAdd == true ? "💕 Goes straight on their list" : "👋 \(friend.displayName) gets an ask first")
+                    Text(friend.letsMeAdd == true ? "✅ Goes straight on their list" : "👋 \(friend.displayName) gets an ask first")
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
@@ -219,7 +219,7 @@ struct FriendAskSettings: View {
                 })
             ) {
                 Text("👋 Ask first").tag(false)
-                Text("💕 Straight on").tag(true)
+                Text("✅ Straight on").tag(true)
             }
             .pickerStyle(.segmented)
             if let problem {

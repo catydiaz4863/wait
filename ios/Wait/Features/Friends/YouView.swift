@@ -309,7 +309,7 @@ struct YouView: View {
         return Section {
             HStack(spacing: 8) {
                 tile("👥", friends.friends.count, "Friends") { scroller.scrollTo(Spot.friends, anchor: .top) }
-                tile("💞", store.circles.count, "Circles") { scroller.scrollTo(Spot.circles, anchor: .top) }
+                tile("🔒", store.circles.count, "Circles") { scroller.scrollTo(Spot.circles, anchor: .top) }
                 tile("🗳", plans, "Plans") { scroller.scrollTo(Spot.plans, anchor: .top) }
                 tile("📍", places.count, "Places") { scroller.scrollTo(Spot.places, anchor: .top) }
             }
@@ -334,7 +334,7 @@ struct YouView: View {
         .accessibilityLabel("\(count) \(title)")
     }
 
-    /// 💞 My circles: the first few, then all of them (35.1).
+    /// 🔒 My circles: the first few, then all of them (35.1).
     @ViewBuilder
     private var circlesSection: some View {
         if !friends.friends.isEmpty {
@@ -359,11 +359,11 @@ struct YouView: View {
                 NavigationLink {
                     CirclesView()
                 } label: {
-                    Text(store.circles.isEmpty ? "💞 Make a circle" : "See all circles")
+                    Text(store.circles.isEmpty ? "🔒 Make a circle" : "See all circles")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primary)
                 }
             } header: {
-                Text("💞 My circles")
+                Text("🔒 My circles")
             } footer: {
                 if store.circles.isEmpty { Text("Groups of friends to invite in one tap. Only you see them.") }
             }

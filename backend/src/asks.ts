@@ -85,7 +85,7 @@ export async function sendAsk(
   const name = await nameOf(env, accountId);
   const from = { id: accountId, name };
   await push(env, [ask.to], state === "added"
-    ? { title: `${name} added to your list 💕`, body: ask.title, from }
+    ? { title: `${name} added to your list ✅`, body: ask.title, from }
     : { title: `${name} asked you something 👋`, body: ask.title, from });
   return Response.json({ state });
 }
