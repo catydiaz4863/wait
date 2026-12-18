@@ -491,8 +491,14 @@ final class Friends {
     }
 
     enum AskError: LocalizedError {
-        case tooMany
-        var errorDescription: String? { "They already have 5 open things from you. Wait till they finish one." }
+        case tooMany, noNudgesLeft, finished
+        var errorDescription: String? {
+            switch self {
+            case .tooMany: return "They already have 5 open things from you. Wait till they finish one."
+            case .noNudgesLeft: return "You've nudged 3 times already. That's the most, so it doesn't feel like pestering."
+            case .finished: return "They already finished or dropped it."
+            }
+        }
     }
 
     /// Sends it. "added" means it went straight on their list; "asked", they'll get an ask.
@@ -526,6 +532,37 @@ final class Friends {
         }
     }
 
+    /// 👋 the friend about what I asked: about it, or just a wave. 3 in all.
+    func nudgeAsk(_ ask: FriendAsk, just: Bool) async throws {
+        struct Response: Decodable { let nudges: Int }
+        let (data, code) = try await send("v1/asks/nudge", encodable: NudgeBody(id: ask.id, just: just))
+        switch code {
+        case 200:
+            let nudges = (try? JSONDecoder().decode(Response.self, from: data).nudges) ?? FriendAsk.maxNudges
+            if let index = asksFromMe.firstIndex(where: { $0.id == ask.id }) { asksFromMe[index].nudges = nudges }
+        case 429:
+            if let index = asksFromMe.firstIndex(where: { $0.id == ask.id }) { asksFromMe[index].nudges = FriendAsk.maxNudges }
+            throw AskError.noNudgesLeft
+        case 409:
+            await loadAsks()
+            throw AskError.finished
+        case 403: throw FriendError.notFriends
+        default: throw FriendError.server(code)
+        }
+    }
+
+    /// I don't need it anymore: it's off their list too.
+    func dropAsk(_ ask: FriendAsk) async throws {
+        let (_, code) = try await send("v1/asks/drop", body: ["id": ask.id])
+        switch code {
+        case 200: if let index = asksFromMe.firstIndex(where: { $0.id == ask.id }) { asksFromMe[index].state = .cancelled }
+        case 409:
+            await loadAsks()
+            throw AskError.finished
+        default: throw FriendError.server(code)
+        }
+    }
+
     /// Whether what this friend sends me goes straight on my list.
     func setStraightOn(_ on: Bool, for friend: Friend) async throws {
         let (_, code) = try await send("v1/friends/trust", encodable: TrustBody(id: friend.id, straightOn: on))
@@ -535,6 +572,7 @@ final class Friends {
 
 
     private struct TrustBody: Encodable { let id: String; let straightOn: Bool }
+    private struct NudgeBody: Encodable { let id: String; let just: Bool }
 
     private func setState(_ state: FriendAsk.State, of id: String) {
         if let index = asksToMe.firstIndex(where: { $0.id == id }) { asksToMe[index].state = state }
@@ -559,6 +597,8 @@ final class Friends {
             case .answer(let id, let answer):
                 guard (try? await self.answer(id, answer)) != nil else { continue }
                 setState(answer == "done" ? .done : .removed, of: id)
+            case .remove(let id):
+                if let item = store.items.first(where: { $0.id == id }) { store.delete(item) }
             }
         }
         // Only ones still around need remembering.

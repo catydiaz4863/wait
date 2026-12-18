@@ -6,6 +6,8 @@ struct HomeView: View {
 
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
+    /// A request I sent a friend, tapped on Home (32.7).
+    @State private var openAsk: FriendAsk?
     @State private var showsDone = false
     /// "You may have missed 2 things" opened.
     @State private var showsMissed = false
@@ -117,6 +119,11 @@ struct HomeView: View {
 
                 comingUpSection(HomeFocus.comingUp(due: agenda.due, plans: plans), planning: planning)
 
+                // What I asked friends to do (32.6): until they answer, then until it's done.
+                if shownArea.isEmpty || shownArea == Item.Area.personal.rawValue {
+                    WaitingOnFriendsSections(open: $openAsk)
+                }
+
                 if !agenda.waiting.isEmpty {
                     Section {
                         ForEach(agenda.waiting) { item in
@@ -156,6 +163,9 @@ struct HomeView: View {
         }
         .onAppear { catchUpTips() }
         .onChange(of: now) { refreshInsight() }
+        .sheet(item: $openAsk) { ask in
+            FriendAskPage(askId: ask.id)
+        }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)

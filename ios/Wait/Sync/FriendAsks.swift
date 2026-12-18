@@ -9,8 +9,15 @@ struct FriendAsk: Codable, Equatable, Identifiable {
         case asked
         /// On their list.
         case added
-        case declined, done, removed
+        case declined, done
+        /// They'd accepted it, then dropped it.
+        case removed
+        /// I (the sender) dropped it: off their list too.
+        case cancelled
     }
+
+    /// 👋 nudges per ask, in all (backend MAX_NUDGES).
+    static let maxNudges = 3
 
     let id: String
     /// The other person: who sent it (to me) or who it's for (from me).
@@ -20,6 +27,18 @@ struct FriendAsk: Codable, Equatable, Identifiable {
     let startsAt: String?
     let precision: String
     var state: State
+    /// 👋 nudges I've sent about it (from me only).
+    var nudges: Int? = nil
+    /// When I asked.
+    var createdAt: String? = nil
+
+    var nudgesLeft: Int { max(0, Self.maxNudges - (nudges ?? 0)) }
+
+    /// What a 👋 says, exactly as they get it (backend nudgeText).
+    func nudgeText(just: Bool) -> String {
+        if just { return "👋" }
+        return state == .asked ? "Did you see my request: \(title)?" : "Any news on: \(title)?"
+    }
 
     var start: Date? { startsAt.flatMap(FriendAsk.parseDate) }
 
@@ -30,9 +49,10 @@ struct FriendAsk: Codable, Equatable, Identifiable {
         switch state {
         case .asked: return "Waiting"
         case .added: return "On their list"
-        case .declined: return "Passed"
+        case .declined: return "Said no"
         case .done: return "Done ✓"
-        case .removed: return "Removed"
+        case .removed: return "Dropped"
+        case .cancelled: return "You dropped it"
         }
     }
 
@@ -91,11 +111,18 @@ enum AskSync {
         case make(Item)
         /// Tell the sender: "done" (checked off) or "removed" (deleted or dropped).
         case answer(id: String, answer: String)
+        /// The sender dropped it: take it off my list (if I haven't done it).
+        case remove(id: String)
     }
 
     /// - made: asks I've already put on my list once, so a deleted one isn't put back.
     static func steps(toMe: [FriendAsk], items: [Item], made: Set<String>) -> [Step] {
         var steps: [Step] = []
+        for ask in toMe where ask.state == .cancelled {
+            if let item = items.first(where: { $0.id == ask.id }), item.status == .open || item.status == .waiting {
+                steps.append(.remove(id: ask.id))
+            }
+        }
         for ask in toMe where ask.state == .added {
             if let item = items.first(where: { $0.id == ask.id }) {
                 switch item.status {

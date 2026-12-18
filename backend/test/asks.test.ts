@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "../src/index";
 import { sha256Hex } from "../src/auth";
-import { MAX_OPEN, parseAsk } from "../src/asks";
+import { MAX_NUDGES, MAX_OPEN, parseAsk } from "../src/asks";
 import { makeD1 } from "./d1";
 
 let env: Env;
@@ -113,17 +113,17 @@ describe("asking a friend", () => {
     // Only Angel can answer.
     expect((await call("cat", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "add" })).status).toBe(404);
     expect((await call("angel", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "add" })).body).toEqual({ state: "added" });
-    expect(pushedTo("cat")).toEqual([]);
+    expect(pushedTo("cat")).toEqual([{ title: "Angel accepted 👍", body: "Call the landlord · Angel will plan it" }]);
     expect((await call("angel", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "done" })).body).toEqual({ state: "done" });
-    expect(pushedTo("cat")).toEqual([{ title: "Angel did it ✅", body: "Call the landlord" }]);
+    expect(pushedTo("cat").at(-1)).toEqual({ title: "Angel did it ✅", body: "Call the landlord" });
     // Can't go backwards.
     expect((await call("angel", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "removed" })).status).toBe(409);
   });
 
-  it("No thanks is quiet", async () => {
+  it("No thanks tells the sender once", async () => {
     await call("cat", "POST", "/v1/asks", landlord());
     expect((await call("angel", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "decline" })).body).toEqual({ state: "declined" });
-    expect(pushedTo("cat")).toEqual([]);
+    expect(pushedTo("cat")).toEqual([{ title: "Angel said no 🙅", body: "Call the landlord" }]);
     expect((await call("cat", "GET", "/v1/asks")).body.fromMe[0].state).toBe("declined");
   });
 
@@ -140,9 +140,40 @@ describe("asking a friend", () => {
     expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat added to your list 💕", body: "Pick up the cake" });
     // He can still take it off.
     expect((await call("angel", "POST", "/v1/asks/answer", { id: "ask-cake-2", answer: "removed" })).body).toEqual({ state: "removed" });
+    expect(pushedTo("cat").at(-1)).toEqual({ title: "Angel accepted, then dropped it 🚫", body: "Pick up the cake · it won't get done" });
 
     expect((await call("angel", "POST", "/v1/friends/trust", { id: "stranger", straightOn: true })).status).toBe(404);
     expect((await call("angel", "POST", "/v1/friends/trust", { id: "cat", straightOn: "yes" })).status).toBe(400);
+  });
+
+  it(`👋 nudges: only the sender, while it's open, ${MAX_NUDGES} in all`, async () => {
+    await call("cat", "POST", "/v1/asks", landlord());
+    expect((await call("angel", "POST", "/v1/asks/nudge", { id: "ask-landlord-1" })).status).toBe(404);
+    expect((await call("cat", "POST", "/v1/asks/nudge", { id: "ask-landlord-1" })).body).toEqual({ nudges: 1 });
+    expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat 👋", body: "Did you see my request: Call the landlord?" });
+    await call("angel", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "add" });
+    expect((await call("cat", "POST", "/v1/asks/nudge", { id: "ask-landlord-1" })).body).toEqual({ nudges: 2 });
+    expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat 👋", body: "Any news on: Call the landlord?" });
+    expect((await call("cat", "POST", "/v1/asks/nudge", { id: "ask-landlord-1", just: true })).body).toEqual({ nudges: 3 });
+    expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat 👋", body: "👋" });
+    const before = pushedTo("angel").length;
+    expect((await call("cat", "POST", "/v1/asks/nudge", { id: "ask-landlord-1" })).status).toBe(429);
+    expect(pushedTo("angel")).toHaveLength(before);
+    expect((await call("cat", "GET", "/v1/asks")).body.fromMe[0].nudges).toBe(3);
+    // Finished: no more.
+    await call("angel", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "done" });
+    expect((await call("cat", "POST", "/v1/asks/nudge", { id: "ask-landlord-1" })).status).toBe(409);
+  });
+
+  it("the sender can drop it: quietly off both, once it's open", async () => {
+    await call("cat", "POST", "/v1/asks", landlord());
+    const before = pushedTo("angel").length;
+    expect((await call("angel", "POST", "/v1/asks/drop", { id: "ask-landlord-1" })).status).toBe(404);
+    expect((await call("cat", "POST", "/v1/asks/drop", { id: "ask-landlord-1" })).body).toEqual({ state: "cancelled" });
+    expect((await call("cat", "POST", "/v1/asks/drop", { id: "ask-landlord-1" })).body).toEqual({ state: "cancelled" });
+    expect(pushedTo("angel")).toHaveLength(before);
+    expect((await call("angel", "GET", "/v1/asks")).body.toMe[0].state).toBe("cancelled");
+    expect((await call("angel", "POST", "/v1/asks/answer", { id: "ask-landlord-1", answer: "add" })).status).toBe(409);
   });
 
   it(`stops at ${MAX_OPEN} open ones per friend`, async () => {

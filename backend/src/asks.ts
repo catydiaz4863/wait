@@ -5,6 +5,8 @@
 //   GET  /v1/asks                → {toMe, fromMe}                                  (auth)
 //   POST /v1/asks                {id, to, title, startsAt?, precision} → {state}   (auth)
 //   POST /v1/asks/answer         {id, answer: add|decline|done|removed}            (auth)
+//   POST /v1/asks/nudge          {id, just?} → 👋 them about it, MAX_NUDGES in all  (auth, sender)
+//   POST /v1/asks/drop           {id} → I don't need it anymore: off their list too  (auth, sender)
 //   POST /v1/friends/trust       {id, straightOn} → what that friend sends me goes straight on, or not (auth)
 //
 // Only friends can send. At most MAX_OPEN open ones from one person to another.
@@ -15,15 +17,18 @@ import { sendPush, type PushSender } from "./push";
 
 /** Open asks (waiting or on their list) one person can have with another. */
 export const MAX_OPEN = 5;
-/** Finished ones (done, declined, removed) are dropped after this many days. */
+/** 👋 nudges per ask, in all: enough to remind, not to pester. */
+export const MAX_NUDGES = 3;
+/** Finished ones (done, declined, removed, cancelled) are dropped after this many days. */
 const KEEP_DAYS = 14;
 const PRECISIONS = ["none", "day", "exact"] as const;
 type Precision = (typeof PRECISIONS)[number];
-export type AskState = "asked" | "added" | "declined" | "done" | "removed";
+/** cancelled: the sender dropped it. removed: the person it was for dropped it. */
+export type AskState = "asked" | "added" | "declined" | "done" | "removed" | "cancelled";
 
 type AskRow = {
   id: string; from_id: string; to_id: string; title: string; starts_at: string | null;
-  precision: Precision; state: AskState; updated_at: string;
+  precision: Precision; state: AskState; updated_at: string; nudges: number;
 };
 
 export type NewAsk = { id: string; to: string; title: string; startsAt: string | null; precision: Precision };
@@ -105,33 +110,83 @@ export async function answerAsk(
   if (!rule.from.includes(ask.state)) return Response.json({ error: "too_late", state: ask.state }, { status: 409 });
   await env.DB.prepare("UPDATE friend_ask SET state = ?1, updated_at = ?2 WHERE id = ?3")
     .bind(rule.to, now.toISOString(), body.id).run();
-  // Only "done" pings the sender; a no or a removal shows quietly on their phone.
-  if (rule.to === "done") {
-    const name = await nameOf(env, accountId);
-    await push(env, [ask.from_id], { title: `${name} did it ✅`, body: ask.title, from: { id: accountId, name } });
-  }
+  // The sender hears once how it went: accepted, done, a no, or accepted and then dropped.
+  const name = await nameOf(env, accountId);
+  const from = { id: accountId, name };
+  const told: Record<string, { title: string; body: string } | undefined> = {
+    added: { title: `${name} accepted 👍`, body: `${ask.title} · ${name} will plan it` },
+    done: { title: `${name} did it ✅`, body: ask.title },
+    declined: { title: `${name} said no 🙅`, body: ask.title },
+    removed: { title: `${name} accepted, then dropped it 🚫`, body: `${ask.title} · it won't get done` },
+  };
+  const message = told[rule.to];
+  if (message) await push(env, [ask.from_id], { ...message, from });
   return Response.json({ state: rule.to });
 }
 
 export async function listAsks(env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
   const cutoff = new Date(now.getTime() - KEEP_DAYS * 86_400_000).toISOString();
   await env.DB.prepare(
-    "DELETE FROM friend_ask WHERE (from_id = ?1 OR to_id = ?1) AND state IN ('declined', 'done', 'removed') AND updated_at < ?2",
+    "DELETE FROM friend_ask WHERE (from_id = ?1 OR to_id = ?1) AND state IN ('declined', 'done', 'removed', 'cancelled') AND updated_at < ?2",
   ).bind(accountId, cutoff).run();
   const rows = await env.DB.prepare(
-    `SELECT k.id, k.from_id, k.to_id, k.title, k.starts_at, k.precision, k.state, k.updated_at,
+    `SELECT k.id, k.from_id, k.to_id, k.title, k.starts_at, k.precision, k.state, k.created_at, k.updated_at, k.nudges,
             f.name AS from_name, t.name AS to_name
      FROM friend_ask k LEFT JOIN account f ON f.id = k.from_id LEFT JOIN account t ON t.id = k.to_id
      WHERE k.from_id = ?1 OR k.to_id = ?1 ORDER BY k.created_at`,
-  ).bind(accountId).all<AskRow & { from_name: string | null; to_name: string | null }>();
-  const shape = (row: AskRow, person: string, name: string | null) => ({
+  ).bind(accountId).all<AskRow & { created_at: string; from_name: string | null; to_name: string | null }>();
+  const shape = (row: AskRow & { created_at: string }, person: string, name: string | null) => ({
     id: row.id, person, name: name ?? "A friend", title: row.title, startsAt: row.starts_at,
-    precision: row.precision, state: row.state, updatedAt: row.updated_at,
+    precision: row.precision, state: row.state, createdAt: row.created_at, updatedAt: row.updated_at, nudges: row.nudges ?? 0,
   });
   return Response.json({
     toMe: rows.results.filter((r) => r.to_id === accountId).map((r) => shape(r, r.from_id, r.from_name)),
     fromMe: rows.results.filter((r) => r.from_id === accountId).map((r) => shape(r, r.to_id, r.to_name)),
   });
+}
+
+/** What a 👋 says: about the ask, or just a wave. The phone shows the same words first. */
+export function nudgeText(title: string, state: AskState, just: boolean): string {
+  if (just) return "👋";
+  return state === "asked" ? `Did you see my request: ${title}?` : `Any news on: ${title}?`;
+}
+
+/** 👋 the person I asked, while it's open: MAX_NUDGES times in all. Only the sender. */
+export async function nudgeAsk(
+  request: Request, env: FriendsEnv, accountId: string, push: PushSender = sendPush, now = new Date(),
+): Promise<Response> {
+  const body = (await readJson(request)) as { id?: unknown; just?: unknown } | null;
+  if (typeof body?.id !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
+  const ask = await env.DB.prepare("SELECT to_id, title, state, nudges FROM friend_ask WHERE id = ?1 AND from_id = ?2")
+    .bind(body.id, accountId).first<{ to_id: string; title: string; state: AskState; nudges: number }>();
+  if (!ask) return Response.json({ error: "not_found" }, { status: 404 });
+  if (ask.state !== "asked" && ask.state !== "added") return Response.json({ error: "too_late", state: ask.state }, { status: 409 });
+  if (!(await areFriends(env, accountId, ask.to_id))) return Response.json({ error: "not_friends" }, { status: 403 });
+  if (ask.nudges >= MAX_NUDGES) return Response.json({ error: "no_nudges_left", nudges: ask.nudges }, { status: 429 });
+  // Counted first, so two taps at once can't go over.
+  const counted = await env.DB.prepare(
+    "UPDATE friend_ask SET nudges = nudges + 1, updated_at = ?1 WHERE id = ?2 AND nudges < ?3",
+  ).bind(now.toISOString(), body.id, MAX_NUDGES).run();
+  if ((counted.meta?.changes ?? 0) === 0) return Response.json({ error: "no_nudges_left", nudges: MAX_NUDGES }, { status: 429 });
+  const name = await nameOf(env, accountId);
+  await push(env, [ask.to_id], {
+    title: `${name} 👋`, body: nudgeText(ask.title, ask.state, body.just === true), from: { id: accountId, name },
+  });
+  return Response.json({ nudges: ask.nudges + 1 });
+}
+
+/** I don't need it anymore: it's off their list too, quietly. Only the sender, while it's open. */
+export async function dropAsk(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
+  const body = (await readJson(request)) as { id?: unknown } | null;
+  if (typeof body?.id !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
+  const ask = await env.DB.prepare("SELECT state FROM friend_ask WHERE id = ?1 AND from_id = ?2")
+    .bind(body.id, accountId).first<{ state: AskState }>();
+  if (!ask) return Response.json({ error: "not_found" }, { status: 404 });
+  if (ask.state === "cancelled") return Response.json({ state: "cancelled" });
+  if (ask.state !== "asked" && ask.state !== "added") return Response.json({ error: "too_late", state: ask.state }, { status: 409 });
+  await env.DB.prepare("UPDATE friend_ask SET state = 'cancelled', updated_at = ?1 WHERE id = ?2")
+    .bind(now.toISOString(), body.id).run();
+  return Response.json({ state: "cancelled" });
 }
 
 /** Whether what this friend sends me goes straight on my list. */

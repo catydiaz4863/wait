@@ -24,7 +24,7 @@ import { block, handleReport, listReports, report, unblock } from "./block";
 import { freeOf, pictureOf, saveBlocks, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
-import { answerAsk, listAsks, sendAsk, setTrust } from "./asks";
+import { answerAsk, dropAsk, listAsks, nudgeAsk, sendAsk, setTrust } from "./asks";
 import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, setVibe, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { privacyPage, supportPage, type PagesEnv } from "./pages";
@@ -161,6 +161,8 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "GET /v1/asks": (_request, env, id) => listAsks(env, id),
   "POST /v1/asks": (request, env, id) => sendAsk(request, env, id),
   "POST /v1/asks/answer": (request, env, id) => answerAsk(request, env, id),
+  "POST /v1/asks/nudge": (request, env, id) => nudgeAsk(request, env, id),
+  "POST /v1/asks/drop": (request, env, id) => dropAsk(request, env, id),
   "POST /v1/shares": (request, env, id) => createShare(request, env, id),
   "POST /v1/shares/invite": (request, env, id) => inviteToShare(request, env, id),
   "POST /v1/shares/answer": (request, env, id) => answerShare(request, env, id),
