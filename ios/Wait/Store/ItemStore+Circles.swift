@@ -7,7 +7,7 @@ extension ItemStore {
     func save(_ circle: FriendCircle) {
         var changed = circle
         changed.name = Self.nonEmpty(circle.name) ?? "My circle"
-        changed.emoji = Self.nonEmpty(circle.emoji) ?? "⭕️"
+        changed.emoji = Self.nonEmpty(circle.emoji) ?? "🔒"
         var seen = Set<String>()
         changed.members = circle.members.filter { seen.insert($0).inserted }
         changed.updatedAt = Date()

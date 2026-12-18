@@ -7,7 +7,7 @@ import GRDB
 struct FriendCircle: Identifiable, Equatable, Codable {
     var id: String = UUID().uuidString
     var name: String
-    var emoji: String = "⭕️"
+    var emoji: String = "🔒"
     /// Friend ids. Someone who isn't my friend anymore is skipped (see `friends(in:)`).
     var members: [String] = []
     var createdAt: Date = Date()
@@ -15,7 +15,7 @@ struct FriendCircle: Identifiable, Equatable, Codable {
     var deletedAt: Date?
 
     /// The emoji row on "New circle".
-    static let emojis = ["⭕️", "🏡", "💼", "⚽️", "🎮", "🎓", "🍻", "✨"]
+    static let emojis = ["🔒", "🏡", "💼", "⚽️", "🎮", "🎓", "🍻", "✨"]
 
     /// Members who are still my friends, in circle order.
     func friendIds(among friends: Set<String>) -> [String] {

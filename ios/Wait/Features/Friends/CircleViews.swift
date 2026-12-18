@@ -27,7 +27,7 @@ struct CirclesView: View {
                 Button {
                     editing = FriendCircle(name: "", emoji: FriendCircle.emojis[0])
                 } label: {
-                    Text("⭕️ New circle").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                    Text("🔒 New circle").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
