@@ -164,7 +164,7 @@ struct FriendAskSendCard: View {
     private func sentText(_ ask: FriendAsk, friend: Friends.Friend) -> String {
         switch ask.state {
         case .asked: return "Sent. \(friend.displayName) will get an ask"
-        case .added: return "Sent. It's on \(friend.displayName)'s list"
+        case .added: return "Sent. \(friend.displayName) will plan it"
         default: return ask.stateText
         }
     }

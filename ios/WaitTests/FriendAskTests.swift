@@ -21,6 +21,31 @@ final class FriendAskTests: XCTestCase {
         XCTAssertEqual(AskSync.steps(toMe: [ask(.added)], items: [item], made: ["ask-1"]), [])
     }
 
+    func testTheSenderDroppedItSoItComesOffMyList() {
+        let item = AskSync.item(for: ask(.added))
+        XCTAssertEqual(AskSync.steps(toMe: [ask(.cancelled)], items: [item], made: ["ask-1"]), [.remove(id: "ask-1")])
+        var done = item
+        done.status = .done
+        XCTAssertEqual(AskSync.steps(toMe: [ask(.cancelled)], items: [done], made: ["ask-1"]), [])  // already did it
+        XCTAssertEqual(AskSync.steps(toMe: [ask(.cancelled)], items: [], made: []), [])  // never on my list
+    }
+
+    func testNudgesAndWhatTheySay() {
+        var waiting = ask(.asked)
+        XCTAssertEqual(waiting.nudgesLeft, 3)
+        XCTAssertEqual(waiting.nudgeText(just: false), "Did you see my request: Call the landlord?")
+        XCTAssertEqual(waiting.nudgeText(just: true), "👋")
+        waiting.nudges = 3
+        XCTAssertEqual(waiting.nudgesLeft, 0)
+        var planned = ask(.added, precision: "none", startsAt: nil)
+        XCTAssertEqual(planned.nudgeText(just: false), "Any news on: Call the landlord?")
+        XCTAssertEqual(FriendAskPage.status(planned), "Accepted · no time set")
+        planned.nudges = 3
+        XCTAssertEqual(FriendAskPage.status(planned), "Accepted · nudged 3 times")
+        waiting.createdAt = "2026-12-15T15:00:00.000Z"
+        XCTAssertTrue(FriendAskPage.status(waiting).hasPrefix("Not accepted yet · asked Dec 1"), FriendAskPage.status(waiting))
+    }
+
     func testAnAskWaitingForAnAnswerIsNotOnMyList() {
         XCTAssertEqual(AskSync.steps(toMe: [ask(.asked), ask(.declined, id: "ask-2")], items: [], made: []), [])
     }

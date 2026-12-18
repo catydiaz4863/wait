@@ -47,8 +47,10 @@ extension Inbox {
         for ask in asksFromMe {
             let said: (String, String)?
             switch ask.state {
+            case .added: said = ("👍", "accepted")
             case .done: said = ("✅", "did")
-            case .declined: said = ("👋", "passed on")
+            case .declined: said = ("🙅", "said no to")
+            case .removed: said = ("🚫", "accepted, then dropped")
             default: said = nil
             }
             guard let said else { continue }

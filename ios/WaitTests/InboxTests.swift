@@ -174,6 +174,14 @@ final class InboxTests: XCTestCase {
             "👍 Maya is in for Secret Santa", "✅ Sam did Grab dog food",
         ])
         // On Maya's plan, Maya made it: only Angel's answer is news.
+        let answers = [FriendAsk.State.added, .declined, .removed, .cancelled].map {
+            FriendAsk(id: "b-\($0.rawValue)", person: "angel", name: "Angel", title: "Fix the fence", startsAt: nil,
+                      precision: "none", state: $0)
+        }
+        XCTAssertEqual(Inbox.newsCandidates(shares: [], asksFromMe: answers).map(\.sentence), [
+            "👍 Angel accepted Fix the fence", "🙅 Angel said no to Fix the fence",
+            "🚫 Angel accepted, then dropped Fix the fence",
+        ])
         let hers = Inbox.newsCandidates(shares: [plan("s3", mine: false, angel: "declined")], asksFromMe: [])
         XCTAssertEqual(hers.map(\.sentence), ["👋 Angel can't make Secret Santa"])
     }

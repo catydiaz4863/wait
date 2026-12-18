@@ -63,6 +63,8 @@ final class DemoFriends {
                       startsAt: nil, precision: "none", state: .asked),
             FriendAsk(id: "demo-ask-reservation", person: Self.sam, name: "Sam", title: "Book a table for Saturday",
                       startsAt: nil, precision: "none", state: .added),
+            FriendAsk(id: "demo-ask-jobinfo", person: Self.leo, name: "Leo", title: "Send the job info",
+                      startsAt: nil, precision: "none", state: .added, nudges: 3),
         ]
     }
 
@@ -135,6 +137,16 @@ final class DemoFriends {
                 default: asksToMe.remove(at: index)
                 }
             }
+        case "v1/asks/nudge":
+            guard let index = asksFromMe.firstIndex(where: { $0.id == id }) else { return status(404) }
+            guard asksFromMe[index].isOpen else { return status(409) }
+            guard asksFromMe[index].nudgesLeft > 0 else { return status(429) }
+            asksFromMe[index].nudges = (asksFromMe[index].nudges ?? 0) + 1
+            return json(["nudges": asksFromMe[index].nudges ?? 1])
+        case "v1/asks/drop":
+            guard let index = asksFromMe.firstIndex(where: { $0.id == id }) else { return status(404) }
+            asksFromMe[index].state = .cancelled
+            return json(["state": "cancelled"])
         case "v1/shares/nudge":
             return json(["left": 2])
         default:
@@ -164,8 +176,9 @@ final class DemoFriends {
     private func wire(_ ask: FriendAsk) -> [String: Any] {
         var out: [String: Any] = [
             "id": ask.id, "person": ask.person, "name": ask.name, "title": ask.title,
-            "precision": ask.precision, "state": ask.state.rawValue,
+            "precision": ask.precision, "state": ask.state.rawValue, "nudges": ask.nudges ?? 0,
         ]
+        if let created = ask.createdAt { out["createdAt"] = created }
         if let start = ask.startsAt { out["startsAt"] = start }
         return out
     }
