@@ -60,6 +60,7 @@ final class SharedPlansTests: XCTestCase {
 
     func testTheDraftBecomesWhatTheServerWants() {
         var draft = SharedPlanDraft.starter
+        draft.dayIsSet = false  // a poll, not a set day
         draft.title = "  Posada "
         draft.questions[0].options = [.init(label: "Sat 19", value: "2026-12-19"), .init(label: "Sun 20", value: "2026-12-20")]
         draft.questions[1].options = [.init(label: "7 PM", value: "19:00", voters: ["x"]), .init(label: "8 PM", value: "20:00")]
