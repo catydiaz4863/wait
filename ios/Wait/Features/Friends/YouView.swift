@@ -124,6 +124,9 @@ struct YouView: View {
                 .background(Theme.background)
             }
             .navigationBarTitleDisplayMode(.inline)
+            // A solid strip behind ⚙️ and Done, so the page never shows through them (39.6).
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .refreshable {
                 await friends.load()
                 await SharedPlans.shared.load()
@@ -205,13 +208,13 @@ struct YouView: View {
                     Button {
                         showingPicture = true
                     } label: {
-                        Avatar(name: myName, id: "me", size: 72)
+                        Avatar(name: myName, id: "me", size: 104)
                             .overlay(alignment: .bottomTrailing) {
                                 Image(systemName: "camera.fill")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Theme.onPrimary)
-                                    .frame(width: 24, height: 24)
-                                    .background(Theme.primary, in: Circle())
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Theme.text)
+                                    .frame(width: 32, height: 32)
+                                    .background(Theme.surfaceSecondary, in: Circle())
                                     .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                             }
                     }
@@ -222,34 +225,27 @@ struct YouView: View {
                         editingName = true
                     } label: {
                         HStack(spacing: 6) {
-                            Text(myName).font(.title2.weight(.heavy))
-                            Image(systemName: "pencil").font(.footnote.weight(.bold)).opacity(0.8)
+                            Text(myName).font(.title.weight(.heavy))
+                                .foregroundStyle(Theme.text)
+                            Image(systemName: "pencil").font(.footnote.weight(.bold))
+                                .foregroundStyle(Theme.secondaryText)
                         }
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.white)
                     .accessibilityLabel("\(myName), change the name friends see")
                     if let myCode = friends.myCode {
                         ShareLink(item: "Add me on wait.: my friend code is \(myCode)") {
                             Text("Code \(myCode) · tap to share")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.9))
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
                         }
                         .buttonStyle(.plain)
                     }
                     VibeBadge()
                 }
-                .padding(.vertical, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 6)
                 .frame(maxWidth: .infinity)
-                .background {
-                    ZStack {
-                        PlanLook.gradient
-                        RadialGradient(colors: [.white.opacity(0.3), .clear], center: UnitPoint(x: 0.85, y: 0.1),
-                                       startRadius: 0, endRadius: 160)
-                        Sparkles()
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             } else {

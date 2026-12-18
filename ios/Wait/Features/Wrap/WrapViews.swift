@@ -376,10 +376,10 @@ struct VibeBadge: View {
             } label: {
                 Text("\(badge.vibe.emoji) \(badge.vibe.name) · \(badge.label)")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.onPrimarySoft)
+                    .foregroundStyle(Theme.text)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5)
-                    .background(Theme.primarySoft, in: Capsule())
+                    .background(Theme.surfaceSecondary, in: Capsule())
             }
             .buttonStyle(.borderless)
             .sheet(isPresented: $showsSettings) {
