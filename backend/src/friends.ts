@@ -170,6 +170,16 @@ export async function addFriend(
     .bind(code).first<{ id: string; name: string | null }>();
   if (!other) return Response.json({ error: "not_found" }, { status: 404 });
   if (other.id === accountId) return Response.json({ error: "own_code" }, { status: 400 });
+  return requestFriend(env, accountId, other, push, now);
+}
+
+/**
+ * Asks someone to be friends, once I know who they are (their code, or a plan we're both on).
+ * If they already asked me, it's a yes.
+ */
+export async function requestFriend(
+  env: FriendsEnv, accountId: string, other: { id: string; name: string | null }, push: PushSender = sendPush, now = new Date(),
+): Promise<Response> {
   // Blocked: to them my code looks like it doesn't exist; I'm told I blocked them.
   if (await isBlocked(env, accountId, other.id)) {
     return (await iBlocked(env, accountId, other.id))

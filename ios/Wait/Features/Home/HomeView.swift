@@ -84,6 +84,9 @@ struct HomeView: View {
 
                 topCard(next: Today.next(store.items + store.phoneEvents, now: now), planning: planning)
 
+                // Shared plans waiting on my vote (34.25).
+                YourVoteSection()
+
                 // My calendar: access off, a lost work calendar, or a plan whose event changed.
                 CalendarChangeCard()
 
@@ -1009,6 +1012,11 @@ struct ComingUpRow: View {
                 }
             }
             Spacer(minLength: 0)
+            // A shared plan: who's going (34.25).
+            if let plan = SharedPlans.shared.plan(forItem: item.id) {
+                let others = plan.going.filter { $0.accountId != Account.shared.accountId }
+                FaceStack(people: others.map { (id: $0.accountId ?? $0.id, name: $0.name) }, size: 22, limit: 3)
+            }
         }
         .font(.subheadline)
         .foregroundStyle(Theme.secondaryText)

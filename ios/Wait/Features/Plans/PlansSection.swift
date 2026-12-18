@@ -5,6 +5,7 @@ import SwiftUI
 struct PlansSection: View {
     @State private var plans = SharedPlans.shared
     @State private var making = false
+    @State private var opened: OpenPlan?
 
     var body: some View {
         if plans.isAvailable {
@@ -22,15 +23,16 @@ struct PlansSection: View {
                 NewPlanView()
             }
             .task { await plans.load() }
+            .sheet(item: $opened) { PlanView(planId: $0.id) }
 
             if !plans.hosting.isEmpty {
                 Section("You’re hosting") {
-                    ForEach(plans.hosting) { PlanRow(plan: $0) }
+                    ForEach(plans.hosting) { plan in Button { opened = OpenPlan(id: plan.id) } label: { PlanRow(plan: plan) } }
                 }
             }
             if !plans.joined.isEmpty {
                 Section("You’re on") {
-                    ForEach(plans.joined) { PlanRow(plan: $0) }
+                    ForEach(plans.joined) { plan in Button { opened = OpenPlan(id: plan.id) } label: { PlanRow(plan: plan) } }
                 }
             }
         }
@@ -77,6 +79,104 @@ struct PlanRow: View {
             let round = plan.mode == .rounds && plan.rounds > 1 ? "Round \(plan.round) of \(plan.rounds)" : "Voting"
             if needsMe { return "\(round) · your vote" }
             return "\(round) · \(plan.voters.count) voted"
+        }
+    }
+}
+
+/// A plan to open in a sheet.
+struct OpenPlan: Identifiable, Hashable {
+    let id: String
+}
+
+/// Home's "🗳 YOUR VOTE" card (34.25): polls still open that I'm on, the ones waiting on
+/// my vote first. Tap to open the plan.
+struct YourVoteSection: View {
+    @State private var plans = SharedPlans.shared
+    @State private var opened: OpenPlan?
+
+    private var shown: [SharedPlan] {
+        let open = plans.plans.filter { $0.state == .voting || ($0.state == .stuck && $0.isHost) }
+        return open.filter { !$0.iVotedOnOpen } + open.filter { $0.iVotedOnOpen }
+    }
+
+    var body: some View {
+        if plans.isAvailable, !shown.isEmpty {
+            Section {
+                ForEach(shown) { plan in
+                    Button { opened = OpenPlan(id: plan.id) } label: { row(plan) }
+                        .buttonStyle(.plain)
+                }
+            } header: {
+                Text("🗳 YOUR VOTE · \(shown.count)")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .listRowBackground(Theme.surface)
+            .sheet(item: $opened) { PlanView(planId: $0.id) }
+        }
+    }
+
+    private func row(_ plan: SharedPlan) -> some View {
+        let needsMe = plan.state == .voting && !plan.iVotedOnOpen
+        return HStack(spacing: 10) {
+            Avatar(name: plan.host.name, id: plan.host.id, size: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plan.fullTitle).font(.body.weight(.bold)).foregroundStyle(Theme.text)
+                Text(detail(plan, needsMe: needsMe)).font(.footnote).foregroundStyle(Theme.secondaryText).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if needsMe {
+                Text("Vote")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.onPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(Theme.primary, in: Capsule())
+            } else {
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Cat's asking · 📅 Which day? · ends Fri", "✅ You voted · round 2 soon".
+    private func detail(_ plan: SharedPlan, needsMe: Bool) -> String {
+        let who = plan.isHost ? "You’re asking" : "\(plan.host.name)’s asking"
+        if plan.state == .stuck { return "No clear win · your pick" }
+        if !needsMe {
+            return plan.round < plan.rounds ? "✅ You voted · round \(plan.round + 1) soon" : "✅ You voted"
+        }
+        let question = plan.openQuestions.first.map { "\($0.kind.icon) \($0.text)" }
+        return [who, question, PlanText.ends(plan.deadline)].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// On a shared plan's details (34.27): who's going, my answer, and a way into the plan.
+struct SharedPlanBlock: View {
+    let itemId: String
+    @State private var plans = SharedPlans.shared
+    @State private var opened: OpenPlan?
+
+    var body: some View {
+        if let plan = plans.plan(forItem: itemId) {
+            Button { opened = OpenPlan(id: plan.id) } label: {
+                HStack(spacing: 12) {
+                    FaceStack(people: plan.going.map { (id: $0.accountId ?? $0.id, name: $0.name) }, size: 28, limit: 4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("🗳 \(plan.isHost ? "Your" : "\(plan.host.name)’s") shared plan")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        Text("\(plan.going.count) going\(plan.maybe.isEmpty ? "" : " · \(plan.maybe.count) maybe") · RSVP, who’s going")
+                            .font(.footnote).foregroundStyle(Theme.secondaryText)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondaryText)
+                }
+                .padding(14)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .sheet(item: $opened) { PlanView(planId: $0.id) }
         }
     }
 }

@@ -349,3 +349,19 @@ describe("the guest page", () => {
     expect((await worker.fetch(new Request("https://wait.test/p/%3Cscript%3Ealert(1)%3C%2Fscript%3E"), env)).status).toBe(404);
   });
 });
+
+describe("going too, not friends yet", () => {
+  it("asks someone on the same plan to be friends, and no one else", async () => {
+    await call("cat", "POST", "/v1/plans", posada());
+    expect((await call("leo", "POST", "/v1/plans/befriend", { id: "plan-posada-1", who: "a:angel" })).status).toBe(404);
+    expect((await call("angel", "POST", "/v1/plans/befriend", { id: "plan-posada-1", who: "a:leo" })).status).toBe(404);
+    expect((await call("angel", "POST", "/v1/plans/befriend", { id: "plan-posada-1", who: "g:x" })).status).toBe(400);
+    pushes = [];
+    const asked = await call("angel", "POST", "/v1/plans/befriend", { id: "plan-posada-1", who: "a:maya" });
+    expect(asked.body.requested.id).toBe("maya");
+    expect(pushedTo("maya")).toEqual([{ title: "Friend request", body: "Angel wants to be friends" }]);
+    // Maya asking back is a yes.
+    const back = await call("maya", "POST", "/v1/plans/befriend", { id: "plan-posada-1", who: "a:angel" });
+    expect(back.body.friend.id).toBe("angel");
+  });
+});

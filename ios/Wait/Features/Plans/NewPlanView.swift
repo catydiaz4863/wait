@@ -283,7 +283,7 @@ private struct NewPlanWhat: View {
 }
 
 /// Adding one option: a day from the calendar, a time, or words.
-private struct AddOptionSheet: View {
+struct AddOptionSheet: View {
     let kind: SharedPlan.Kind
     let onAdd: (SharedPlan.Option) -> Void
     @Environment(\.dismiss) private var dismiss
