@@ -24,7 +24,7 @@
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
 
 import { block, handleReport, listReports, report, unblock } from "./block";
-import { freeOf, pictureOf, saveBlocks, setFreeShare, setPicture } from "./freetime";
+import { answerSee, askToSee, freeOf, pictureOf, saveBlocks, setFreeOff, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
 import { answerAsk, dropAsk, listAsks, nudgeAsk, sendAsk, setTrust } from "./asks";
@@ -198,7 +198,10 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/shares/nudges": setScheduledNudges,
   "POST /v1/push/token": savePushToken,
   "POST /v1/cards": saveCards,
-  "POST /v1/free/share": setFreeShare,
+  "POST /v1/free/share": (request, env, id) => setFreeShare(request, env, id),
+  "POST /v1/free/off": setFreeOff,
+  "POST /v1/free/ask": (request, env, id) => askToSee(request, env, id),
+  "POST /v1/free/answer": (request, env, id) => answerSee(request, env, id),
   "POST /v1/free/blocks": (request, env, id) => saveBlocks(request, env, id),
   "POST /v1/free/of": (request, env, id) => freeOf(request, env, id),
   "POST /v1/picture": setPicture,

@@ -217,7 +217,7 @@ const OUTPUT_SCHEMA = {
       description: "Work/school hours to add or change, one line each (see Work & school schedules)",
     },
     habitActions: { type: "array", items: { type: "string" }, description: "Habits to make or change, one line each (see Habits)" },
-    findTime: { type: "string", description: "When they ask when they're free for something: one line (see Finding a time), else empty" },
+    findTime: { type: "string", description: "When they ask when they (or they and friends) are free, or when a friend works: one line (see Finding a time), else empty" },
     summary: { type: "string" },
     question: { type: "string" },
     answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
@@ -327,7 +327,7 @@ const CaptureOutput = z.object({
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
   scheduleActions: z.array(z.string().max(4000)).max(10).default([]),
   habitActions: z.array(z.string().max(500)).max(10).default([]),
-  findTime: z.string().max(300).default(""),
+  findTime: z.string().max(600).default(""),
   summary: z.string(),
   question: z.string(),
   answer: z.string(),
@@ -699,6 +699,8 @@ Finding a time ("when am I free?")
 - "When can I do groceries this week?", "when am I free saturday?", "find me time for a 2 hour study session", "cuándo puedo ir al gym mañana?": they want options, not a decision. Set findTime and don't add the thing to actions. The app looks at their schedule and work hours and shows 3 times to tap.
 - findTime: "title | minutes | from | to | part": what it's for (their words, short; empty if they just asked when they're free), about how long in minutes (60 if no idea), the first and last day to look (YYYY-MM-DD; this week = today to Sunday; no day said = today to 6 days from now), and morning, afternoon, evening or empty. "Groceries | 45 | 2026-12-10 | 2026-12-13 | " / " | 60 | 2026-12-12 | 2026-12-12 | evening".
 - answer: one short line to go above the times ("Here are a few times around work:"). Otherwise findTime is "".
+- With friends: add two more fields, "… | with | look". with: who, comma-separated, a friend's spelling or the group exactly as they said it ("Angel", "Angel, Maya", "the crew"); empty for just them. look: empty to find a time together, "work" for when someone works ("when does Angel work this week?"), "free" for when someone is free or to see their calendar ("is Maya free friday?", "can I see Jordan's?"). The app checks only what each friend shares with them and says so; never guess anyone's times, and never put them in answer.
+  "find a time for me and the crew this weekend" → " | 60 | 2026-12-19 | 2026-12-20 |  | the crew | " / "when does Angel work this week?" → " | 60 | 2026-12-17 | 2026-12-20 |  | Angel | work".
 
 Shared plans (polls)
 - Only when the app knows them (features include "polls"). When they plan something with a group (friends' names, "the girls", "everyone", "the family") and the day, time or place is still open ("sometime dec 19 to 23", "this weekend or next", "need to pick a day", "let's vote"), offer it as a shared plan everyone votes on: fill poll and leave actions [].
@@ -1347,14 +1349,20 @@ export function cleanHabitActions(actions: (HabitAction | null)[], habits: Known
 
 // MARK: - Finding a time
 
-export type FindTime = { title: string; minutes: number; from: string; to: string; part: "" | "morning" | "afternoon" | "evening" | "night" };
+export type FindTime = {
+  title: string; minutes: number; from: string; to: string; part: "" | "morning" | "afternoon" | "evening" | "night";
+  /** Friends or a group, as said ("Angel", "the crew"): the phone matches them to what each shares. */
+  with: string[];
+  /** "" find a time together, "work" when they work, "free" when they're free. */
+  look: "" | "work" | "free";
+};
 
 /** "Groceries | 45 | 2026-12-10 | 2026-12-13 | evening" → what the phone looks for. Null if empty or unreadable;
  *  days are kept between today and two weeks out. */
 export function parseFindTime(line: string, today: string): FindTime | null {
   const parts = line.split("|").map((part) => part.trim());
   if (parts.length < 4) return null;
-  const [title, minutes, from, to, part = ""] = parts;
+  const [title, minutes, from, to, part = "", people = "", look = ""] = parts;
   if (!DATE.test(from) || !DATE.test(to)) return null;
   const last = addDays(today, 13);
   const start = from < today ? today : from > last ? last : from;
@@ -1366,6 +1374,8 @@ export function parseFindTime(line: string, today: string): FindTime | null {
     from: start,
     to: end,
     part: (["morning", "afternoon", "evening", "night"] as const).find((p) => p === part.toLowerCase()) ?? "",
+    with: [...new Set(people.split(",").map((name) => name.trim().slice(0, 60)).filter(Boolean))].slice(0, 10),
+    look: (["work", "free"] as const).find((l) => l === look.toLowerCase()) ?? "",
   };
 }
 

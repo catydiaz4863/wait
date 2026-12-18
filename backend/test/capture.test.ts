@@ -352,11 +352,17 @@ group("reading the reply", () => {
 group("finding a time", () => {
   it("reads what to look for, kept to the next two weeks", () => {
     expect(parseFindTime("Groceries | 45 | 2026-12-10 | 2026-12-13 | Evening", "2026-12-10"))
-      .toEqual({ title: "Groceries", minutes: 45, from: "2026-12-10", to: "2026-12-13", part: "evening" });
+      .toEqual({ title: "Groceries", minutes: 45, from: "2026-12-10", to: "2026-12-13", part: "evening", with: [], look: "" });
     expect(parseFindTime(" | x | 2026-12-01 | 2027-03-01 | ", "2026-12-10"))
-      .toEqual({ title: "", minutes: 60, from: "2026-12-10", to: "2026-12-23", part: "" });
+      .toEqual({ title: "", minutes: 60, from: "2026-12-10", to: "2026-12-23", part: "", with: [], look: "" });
     expect(parseFindTime("", "2026-12-10")).toBeNull();
     expect(parseFindTime("Gym | 60 | soon | later", "2026-12-10")).toBeNull();
+  });
+  it("reads who it's with and whether it's about when they work", () => {
+    expect(parseFindTime(" | 60 | 2026-12-12 | 2026-12-13 |  | the crew, Angel, Angel | ", "2026-12-10"))
+      .toMatchObject({ with: ["the crew", "Angel"], look: "" });
+    expect(parseFindTime(" | 60 | 2026-12-10 | 2026-12-13 |  | Angel | Work", "2026-12-10")).toMatchObject({ with: ["Angel"], look: "work" });
+    expect(parseFindTime(" | 60 | 2026-12-10 | 2026-12-13 |  | Maya | maybe", "2026-12-10")).toMatchObject({ look: "" });
   });
 });
 

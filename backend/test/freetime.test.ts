@@ -46,28 +46,103 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("share when I'm free", () => {
-  it("is off until I turn it on, and then only the friend I picked sees it", async () => {
+  it("is on as free and busy between friends, and each one can turn it off", async () => {
     const work: [number, number] = [now() + hours(2), now() + hours(10)];
-    // Not sharing: my phone's busy times aren't kept.
-    expect((await call("jenny", "POST", "/v1/free/blocks", { blocks: [work] })).body).toEqual({ ok: true, kept: false });
-    expect((await call("cat", "POST", "/v1/free/of", { id: "jenny" })).body).toEqual({ shared: false, blocks: [] });
-    expect((await call("cat", "GET", "/v1/friends")).body.friends[0]).toMatchObject({ sharesFree: false, iShareFree: false });
+    expect((await call("cat", "GET", "/v1/friends")).body.friends[0]).toMatchObject({ sharesFree: true, iShareFree: true, freeLevel: "busy", myFreeLevel: "busy" });
+    expect((await call("jenny", "POST", "/v1/free/blocks", { blocks: [work] })).body).toMatchObject({ ok: true, kept: true });
+    expect((await call("cat", "POST", "/v1/free/of", { id: "jenny" })).body).toMatchObject({ shared: true, level: "busy", blocks: [work] });
 
-    expect((await call("jenny", "POST", "/v1/free/share", { id: "cat", on: true })).status).toBe(200);
-    expect((await call("jenny", "POST", "/v1/free/blocks", { blocks: [work] })).body).toEqual({ ok: true, kept: true });
-    expect((await call("cat", "POST", "/v1/free/of", { id: "jenny" })).body).toMatchObject({ shared: true, blocks: [work] });
-    expect((await call("cat", "GET", "/v1/friends")).body.friends[0]).toMatchObject({ sharesFree: true, iShareFree: false });
-    expect((await call("jenny", "GET", "/v1/friends")).body.friends[0]).toMatchObject({ sharesFree: false, iShareFree: true });
+    // Jenny stops for Cat only: Cat sees nothing, Jenny still sees Cat's.
+    expect((await call("jenny", "POST", "/v1/free/share", { id: "cat", level: "none" })).status).toBe(200);
+    expect((await call("cat", "POST", "/v1/free/of", { id: "jenny" })).body).toEqual({ shared: false, level: "none", blocks: [] });
+    expect((await call("jenny", "POST", "/v1/free/of", { id: "cat" })).body.shared).toBe(true);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM busy_block WHERE account_id = 'jenny'").first("n")).toBe(0);
 
-    // Cat didn't share back, so Jenny sees nothing of Cat's.
-    expect((await call("jenny", "POST", "/v1/free/of", { id: "cat" })).body.shared).toBe(false);
-    // Someone who isn't a friend can't turn it on or look.
-    expect((await call("jenny", "POST", "/v1/free/share", { id: "stranger", on: true })).status).toBe(404);
+    // Someone who isn't a friend can't be picked or look.
+    expect((await call("jenny", "POST", "/v1/free/share", { id: "stranger", level: "busy" })).status).toBe(404);
     expect((await call("stranger", "POST", "/v1/free/of", { id: "jenny" })).body.shared).toBe(false);
+    expect((await call("jenny", "POST", "/v1/free/share", { id: "cat", level: "everything" })).status).toBe(400);
+  });
+
+  it("turned all off: nobody sees anything, new friends neither, until it's back on", async () => {
+    await call("jenny", "POST", "/v1/free/blocks", { blocks: [[now() + hours(1), now() + hours(2)]] });
+    expect((await call("jenny", "POST", "/v1/free/off", { off: true })).body).toEqual({ ok: true, off: true });
+    expect((await call("jenny", "GET", "/v1/friends")).body.me.freeOff).toBe(true);
+    expect((await call("cat", "POST", "/v1/free/of", { id: "jenny" })).body.shared).toBe(false);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM busy_block").first("n")).toBe(0);
+    expect((await call("jenny", "POST", "/v1/free/blocks", { blocks: [[now() + hours(1), now() + hours(2)]] })).body.kept).toBe(false);
+
+    await befriend("stranger", "jenny");
+    expect((await call("stranger", "POST", "/v1/free/of", { id: "jenny" })).body.shared).toBe(false);
+    // Jenny still sees the new friend's: their choice, not Jenny's.
+    expect((await call("jenny", "GET", "/v1/friends")).body.friends.find((f: any) => f.id === "stranger").freeLevel).toBe("busy");
+
+    await call("jenny", "POST", "/v1/free/off", { off: false });
+    expect((await call("stranger", "GET", "/v1/friends")).body.friends[0].freeLevel).toBe("busy");
+    expect((await call("cat", "GET", "/v1/friends")).body.friends[0].freeLevel).toBe("busy");
+  });
+
+  it("gives each friend only what their level allows", async () => {
+    const t = now();
+    const blocks = [[t + hours(1), t + hours(9), 1], [t + hours(10), t + hours(11), 3, "Dinner with Maya"], [t + hours(12), t + hours(13)]];
+    await call("cat", "POST", "/v1/free/blocks", { blocks });
+    // Free and busy: just times.
+    expect((await call("jenny", "POST", "/v1/free/of", { id: "cat" })).body.blocks)
+      .toEqual([[t + hours(1), t + hours(9)], [t + hours(10), t + hours(11)], [t + hours(12), t + hours(13)]]);
+    // Nobody could see more, so more wasn't even kept.
+    expect(await env.DB.prepare("SELECT blocks FROM busy_block WHERE account_id = 'cat'").first("blocks")).not.toContain("Dinner");
+
+    await call("cat", "POST", "/v1/free/share", { id: "jenny", level: "work" });
+    await call("cat", "POST", "/v1/free/blocks", { blocks });
+    expect((await call("jenny", "POST", "/v1/free/of", { id: "cat" })).body)
+      .toMatchObject({ level: "work", blocks: [[t + hours(1), t + hours(9), 1], [t + hours(10), t + hours(11)], [t + hours(12), t + hours(13)]] });
+
+    await call("cat", "POST", "/v1/free/share", { id: "jenny", level: "all" });
+    await call("cat", "POST", "/v1/free/blocks", { blocks });
+    expect((await call("jenny", "POST", "/v1/free/of", { id: "cat" })).body.blocks).toEqual(blocks);
+    expect((await call("jenny", "GET", "/v1/friends")).body.friends[0].freeLevel).toBe("all");
+  });
+
+  it("asks to see more: a plain push, then For 1 hour, Always, Not now or Decline", async () => {
+    const ask = () => call("cat", "POST", "/v1/free/ask", { id: "jenny", level: "work" });
+    const answer = (a: string) => call("jenny", "POST", "/v1/free/answer", { id: "cat", answer: a });
+    expect((await ask()).body).toEqual({ ok: true });
+    expect((await call("jenny", "GET", "/v1/friends")).body.freeAsks).toEqual([{ id: "cat", level: "work" }]);
+    // Asking again while it waits sends nothing new.
+    await ask();
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM free_ask").first("n")).toBe(1);
+
+    expect((await answer("hour")).status).toBe(200);
+    expect((await call("jenny", "GET", "/v1/friends")).body.freeAsks).toEqual([]);
+    const friend = (await call("cat", "GET", "/v1/friends")).body.friends[0];
+    expect(friend.freeLevel).toBe("work");
+    const mine = (await call("jenny", "GET", "/v1/friends")).body.friends[0];
+    expect(mine).toMatchObject({ myFreeLevel: "work", myFreeAlways: "busy" });
+    expect(mine.myFreeUntil).toBeDefined();
+    // An hour later it's back to free and busy by itself.
+    await env.DB.prepare("UPDATE free_share SET temp_until = '2000-01-01T00:00:00.000Z'").run();
+    expect((await call("cat", "POST", "/v1/free/of", { id: "jenny" })).body.level).toBe("busy");
+
+    // Decline: no new ask for 30 days, and Cat can't tell.
+    await env.DB.prepare("UPDATE free_ask SET answered_at = '2000-01-01T00:00:00.000Z'").run();
+    await ask();
+    expect((await answer("decline")).status).toBe(200);
+    expect((await ask()).body).toEqual({ ok: true });
+    expect((await call("jenny", "GET", "/v1/friends")).body.freeAsks).toEqual([]);
+    expect((await answer("always")).status).toBe(404);
+
+    // Later, Always: it stays.
+    await env.DB.prepare("UPDATE free_ask SET answered_at = '2000-01-01T00:00:00.000Z'").run();
+    await ask();
+    await answer("always");
+    expect((await call("cat", "POST", "/v1/free/of", { id: "jenny" })).body.level).toBe("work");
+    // Already sees that much: nothing to ask.
+    await ask();
+    expect((await call("jenny", "GET", "/v1/friends")).body.freeAsks).toEqual([]);
+    expect((await call("stranger", "POST", "/v1/free/ask", { id: "jenny", level: "work" })).status).toBe(404);
   });
 
   it("deletes my busy times once nobody sees them", async () => {
-    await call("jenny", "POST", "/v1/free/share", { id: "cat", on: true });
     await call("jenny", "POST", "/v1/free/blocks", { blocks: [[now() + hours(1), now() + hours(2)]] });
     await call("jenny", "POST", "/v1/free/share", { id: "cat", on: false });
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM busy_block").first("n")).toBe(0);
@@ -95,6 +170,12 @@ describe("share when I'm free", () => {
     expect(cleanBlocks([[t + 10, t]], at)).toBeNull();
     expect(cleanBlocks([["a", "b"]], at)).toBeNull();
     expect(cleanBlocks("nope", at)).toBeNull();
+    // Labels stay apart; a title only on a plan, and short.
+    expect(cleanBlocks([[t + 10, t + 50, 1], [t + 20, t + 60, 3, "  Dinner   out "]], at))
+      .toEqual([[t + 10, t + 50, 1], [t + 20, t + 60, 3, "Dinner out"]]);
+    expect(cleanBlocks([[t + 10, t + 50, 1, "Work"]], at)).toBeNull();
+    expect(cleanBlocks([[t + 10, t + 50, 9]], at)).toBeNull();
+    expect((cleanBlocks([[t + 10, t + 50, 3, "x".repeat(200)]], at)![0] as any)[3]).toHaveLength(60);
   });
 });
 
