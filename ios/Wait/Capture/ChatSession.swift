@@ -203,7 +203,11 @@ final class ChatSession {
             }
             parts.append("(Habits logged: " + lines.joined(separator: "; ") + ".)")
         }
-        if let free = result.freeTimes {
+        if let free = result.freeTimes, !free.with.isEmpty {
+            // Friends' times stay on the phone: only that the app showed them.
+            parts.append("(The app checked " + free.with.joined(separator: ", ")
+                         + " on the phone, using only what each shares. Their times aren't shown to you.)")
+        } else if let free = result.freeTimes {
             let times = free.options.map { $0.formatted(date: .abbreviated, time: .shortened) }
             parts.append("(The app offered free times" + (free.title.isEmpty ? "" : " for \(free.title)") + ": "
                          + (times.isEmpty ? "none found" : times.joined(separator: ", ")) + ". Tapping one adds it.)")

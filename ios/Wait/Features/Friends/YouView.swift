@@ -85,13 +85,13 @@ struct YouView: View {
                                     FreeTimeSettingsView()
                                 } label: {
                                     LabeledContent {
-                                        Text(friends.sharesFreeWithAnyone ? "On" : "Off")
+                                        Text(friends.freeOff ? "Off" : "On")
                                     } label: {
-                                        Text("📅 Share when I'm free")
+                                        Text("📅 Sharing my time")
                                     }
                                 }
                             } footer: {
-                                Text("Optional. Friends you pick see busy or free, never what or where.")
+                                Text("Friends see when you're free and busy. Pick more or less for each one, or turn it off.")
                             }
                         }
                         if !friends.blocked.isEmpty {
@@ -433,7 +433,12 @@ struct YouView: View {
                     Avatar(name: request.displayName, id: request.id)
                     Text(request.displayName).font(.body.weight(.semibold))
                     Spacer()
-                    Button("Accept") { act { try await friends.accept(request) } }
+                    Button("Accept") {
+                        act {
+                            try await friends.accept(request)
+                            AppRouter.shared.freeQuestion = request.id
+                        }
+                    }
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
@@ -501,6 +506,7 @@ struct YouView: View {
                 note = "Request sent to \(friend.displayName). You're friends once they accept."
             case .friends(let friend):
                 note = "\(friend.displayName) and you are friends now."
+                AppRouter.shared.freeQuestion = friend.id
             }
         }
     }
@@ -511,6 +517,8 @@ struct Avatar: View {
     let name: String
     let id: String
     var size: CGFloat = 34
+    /// Shown next to other friends: the color picked so nobody looks alike (40.2).
+    var color: UIColor?
 
     var body: some View {
         if let picture = Pictures.shared.image(for: id) {
@@ -526,7 +534,7 @@ struct Avatar: View {
                 .font(.system(size: size * 0.44, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .background(Color(uiColor: FriendFace.color(for: id)), in: Circle())
+                .background(Color(uiColor: color ?? FriendFace.color(for: id)), in: Circle())
                 .accessibilityHidden(true)
         }
     }

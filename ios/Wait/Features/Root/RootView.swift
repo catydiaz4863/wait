@@ -162,6 +162,20 @@ struct RootView: View {
             SchedulePhotoSheet(scheduleId: target.id)
                 .environment(store)
         }
+        // "👀 Angel wants to see your work schedule" tapped (40.7 → 40.9).
+        .sheet(item: Binding(
+            get: { router.freeAsk.map(PhotoTarget.init) },
+            set: { router.freeAsk = $0?.id })
+        ) { target in
+            FreeAskSheet(friendId: target.id)
+        }
+        // Just became friends: what can they see (40.6)?
+        .sheet(item: Binding(
+            get: { router.freeQuestion.map(PhotoTarget.init) },
+            set: { router.freeQuestion = $0?.id })
+        ) { target in
+            FreeLevelQuestion(friendId: target.id)
+        }
         .fullScreenCover(isPresented: $router.showsWakeChat) {
             WakeUpChatView()
         }

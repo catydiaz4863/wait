@@ -44,6 +44,11 @@ struct CalendarView: View {
     @AppStorage("calendarScheduleTipSeen") private var scheduleTipSeen = false
     @AppStorage(CalendarArea.key) private var areaRaw = ""
     @AppStorage(Areas.enabledKey) private var areasOn = false
+    /// "👥 See with…" (40.1): while anyone is picked, one day with a column each.
+    @State private var seeWith = SeeWith()
+    @State private var seeDay: Date
+    @State private var pickingPeople = false
+    @State private var friends = Friends.shared
 
     private let calendar = Calendar.current
 
@@ -51,7 +56,10 @@ struct CalendarView: View {
         self.now = now
         _grid = State(initialValue: MonthGrid(containing: now))
         _selected = State(initialValue: Calendar.current.startOfDay(for: now))
+        _seeDay = State(initialValue: Calendar.current.startOfDay(for: now))
     }
+
+    private var seeing: Bool { !seeWith.isEmpty }
 
     /// Mine opens the editor; a calendar event from the phone opens its read-only sheet.
     private func open(_ item: Item) {
@@ -80,39 +88,13 @@ struct CalendarView: View {
             VStack(spacing: 0) {
                 header
 
-                if !chipAreas.isEmpty {
-                    areaChips
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
-                }
-                if let area = Item.Area(rawValue: shownArea), area != .personal, !store.typedSchedules.isEmpty {
-                    weekTotalCard(area)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
-                }
-
-                if showsScheduleTip {
-                    scheduleTip
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 10)
+                if seeing {
+                    SeeWithDayView(
+                        picks: $seeWith, day: $seeDay, now: now,
+                        new: { adding = $0 }, edit: { pickingPeople = true })
                         .transition(.opacity)
-                }
-
-                // Week and 3 Day are one timeline that only changes its column width, so
-                // switching between them keeps the scroll; Month crossfades in and out.
-                ZStack {
-                    if mode == .month {
-                        MonthModeView(
-                            now: now, grid: $grid, selected: $selected,
-                            open: open, new: { adding = AddStart(day: $0) })
-                            .transition(.opacity)
-                    } else {
-                        DayColumnsView(
-                            count: mode == .week ? 7 : 3, firstDay: $selected, now: now,
-                            open: open,
-                            new: { adding = AddStart(time: $0, minutes: $1) })
-                            .transition(.opacity)
-                    }
+                } else {
+                    calendarBody
                 }
             }
             .background(Theme.background)
@@ -125,7 +107,13 @@ struct CalendarView: View {
         }
         // The floating + (39.4, drawn in RootView) starts on the day I'm looking at.
         .onChange(of: AppRouter.shared.addTap) { _, tap in
-            if tap?.screen == .calendar { adding = AddStart(day: selected) }
+            if tap?.screen == .calendar { adding = AddStart(day: seeing ? seeDay : selected) }
+        }
+        .sheet(isPresented: $pickingPeople) {
+            SeeWithPicker(start: seeWith) { picks in
+                withAnimation(.snappy) { seeWith = picks }
+            }
+            .environment(store)
         }
         .sheet(item: $phoneEvent) { event in
             CalendarEventSheet(item: event)
@@ -143,6 +131,71 @@ struct CalendarView: View {
             AnswerSheet(answer: answer)
                 .environment(store)
         }
+    }
+
+    /// Month, Week or 3 Day, with the area chips and "👥 See with…" on top.
+    @ViewBuilder
+    private var calendarBody: some View {
+        if !chipAreas.isEmpty || offersSeeWith {
+            HStack(spacing: 8) {
+                if !chipAreas.isEmpty { areaChips }
+                if offersSeeWith { seeWithButton }
+                if chipAreas.isEmpty { Spacer(minLength: 0) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        if let area = Item.Area(rawValue: shownArea), area != .personal, !store.typedSchedules.isEmpty {
+            weekTotalCard(area)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+        }
+
+        if showsScheduleTip {
+            scheduleTip
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+                .transition(.opacity)
+        }
+
+        // Week and 3 Day are one timeline that only changes its column width, so
+        // switching between them keeps the scroll; Month crossfades in and out.
+        ZStack {
+            if mode == .month {
+                MonthModeView(
+                    now: now, grid: $grid, selected: $selected,
+                    open: open, new: { adding = AddStart(day: $0) })
+                    .transition(.opacity)
+            } else {
+                DayColumnsView(
+                    count: mode == .week ? 7 : 3, firstDay: $selected, now: now,
+                    open: open,
+                    new: { adding = AddStart(time: $0, minutes: $1) })
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    // MARK: See with…
+
+    /// Only once I have friends: nothing to pick otherwise.
+    private var offersSeeWith: Bool { friends.isAvailable && !friends.friends.isEmpty }
+
+    private var seeWithButton: some View {
+        Button {
+            pickingPeople = true
+            Haptics.tap()
+        } label: {
+            Text("👥 See with…")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(Theme.surface, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.border))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 
     // MARK: Personal / Work / School
@@ -266,6 +319,7 @@ struct CalendarView: View {
             .buttonStyle(.plain)
             .foregroundStyle(Theme.primary)
 
+            if !seeing {
             Picker("View", selection: Binding(get: { mode.rawValue }, set: { raw in
                 guard let new = Mode(rawValue: raw), new != mode else { return }
                 // The day and the view change together, in one smooth step.
@@ -279,6 +333,7 @@ struct CalendarView: View {
                 }
             }
             .pickerStyle(.segmented)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
@@ -288,6 +343,11 @@ struct CalendarView: View {
 
     /// "December 2026", "Dec 6 – 12", "Today – Fri, Dec 11".
     private var title: String {
+        if seeing {
+            return calendar.isDate(seeDay, inSameDayAs: now)
+                ? "Today · " + seeDay.formatted(.dateTime.month(.abbreviated).day())
+                : seeDay.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        }
         switch mode {
         case .month:
             return grid.month.formatted(.dateTime.month(.wide).year())
@@ -322,6 +382,16 @@ struct CalendarView: View {
 
     /// ‹ ›: a month, a week, or 3 days.
     private func step(_ direction: Int) {
+        if seeing {
+            // Friends share the coming week, so ‹ › stays in it.
+            let days = SeeWith.days(from: now, calendar: calendar)
+            let index = days.firstIndex { calendar.isDate($0, inSameDayAs: seeDay) } ?? 0
+            let next = min(max(index + direction, 0), days.count - 1)
+            guard next != index else { return }
+            withAnimation(.snappy) { seeDay = days[next] }
+            Haptics.light()
+            return
+        }
         switch mode {
         case .month:
             withAnimation(.snappy) {
@@ -343,6 +413,10 @@ struct CalendarView: View {
 
     /// "Today": the week view starts at the week's first day, the others at today.
     private func jump(to date: Date) {
+        if seeing {
+            withAnimation(.snappy) { seeDay = calendar.startOfDay(for: date) }
+            return
+        }
         let day = mode == .week
             ? CalendarLayout.weekStart(for: date, calendar: calendar)
             : calendar.startOfDay(for: date)

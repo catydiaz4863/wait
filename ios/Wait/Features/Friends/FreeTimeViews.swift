@@ -1,98 +1,63 @@
 import SwiftUI
 
-// "Share when I'm free": off until I turn it on, and I pick who. Friends see busy or
-// free, never what or where. A friend's times show only on their page (and as "free
-// too" in Ideas), never in my Calendar tab. See Logic/FreeTime.swift.
+// Seeing time with friends (mock section 40). Friends see free and busy by default;
+// each person picks per friend, or turns it all off. Friends' times show on their page,
+// in Calendar's "👥 See with…" (only while picked), in Ideas and in chat.
+// See Logic/FreeTime.swift.
 
 // MARK: - Settings
 
-/// You → Share when I'm free.
+/// Settings › Sharing my time (40.8).
 struct FreeTimeSettingsView: View {
     @State private var friends = Friends.shared
-    @AppStorage(FreeTime.onKey) private var on = false
-    @AppStorage(FreeTime.countsCalendarKey) private var countsCalendar = false
+    @AppStorage(FreeTime.countsCalendarKey) private var countsCalendar = true
     @State private var problem: String?
-    @State private var now = Date()
 
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: Binding(get: { on }, set: setOn)) {
+                Toggle(isOn: Binding(get: { !friends.freeOff }, set: { on in act { try await friends.setFreeOff(!on) } })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("📅 Share when I'm free")
-                        Text("Friends you pick see busy or free. Never what or where.")
+                        Text("Friends see when I'm free")
+                        Text("Starts as Free and busy for every friend")
                             .font(.footnote)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
-            }
-            if on {
-                Section {
-                    if friends.friends.isEmpty {
-                        Text("Add friends first, with their code.")
+                Toggle(isOn: Binding(get: { countsCalendar }, set: { value in
+                    countsCalendar = value
+                    FreeTimeShare.shared.refresh(force: true)
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Phone calendar counts as busy")
+                        Text("Only the times leave your phone, never the names")
+                            .font(.footnote)
                             .foregroundStyle(Theme.secondaryText)
                     }
-                    ForEach(friends.friends) { friend in
-                        Toggle(isOn: Binding(
-                            get: { friend.iShareFree == true },
-                            set: { value in act { try await friends.setSharesFree(value, with: friend) } })
-                        ) {
-                            HStack(spacing: 12) {
-                                Avatar(name: friend.displayName, id: friend.id)
-                                Text(friend.displayName)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Who can see it")
-                } footer: {
-                    if let problem { Text(problem).foregroundStyle(Theme.error) }
                 }
-                Section {
-                    WeekGrid(theirs: FreeTimeShare.shared.myBusy(now: now), mine: nil, now: now)
-                        .padding(.vertical, 6)
-                } header: {
-                    Text("What they see")
-                } footer: {
-                    Text("Next 7 days, 8 AM – 10 PM. Filled = busy.")
+            } footer: {
+                if let problem { Text(problem).foregroundStyle(Theme.error) }
+            }
+            Section("Each friend") {
+                if friends.friends.isEmpty {
+                    Text("Add friends first, with their code.")
+                        .foregroundStyle(Theme.secondaryText)
                 }
-                Section {
-                    Toggle(isOn: Binding(get: { countsCalendar }, set: { value in
-                        countsCalendar = value
-                        FreeTimeShare.shared.refresh(force: true)
-                    })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Count my calendar as busy")
-                            Text("Only “busy” goes out, never the event.")
-                                .font(.footnote)
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                    }
-                } footer: {
-                    Text("Your plans and work or school hours always count. Turn this off any time: they stop seeing it right away.")
+                ForEach(friends.friends) { friend in
+                    FriendLevelRow(friend: friend, problem: $problem)
                 }
+            }
+            Section("Never shared") {
+                Text("To-dos, lists, habits · names of phone calendar events · where you'll be · who's invited")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .navigationTitle("Share when I'm free")
+        .navigationTitle("Sharing my time")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            await friends.load()
-            if friends.sharesFreeWithAnyone { on = true }
-            now = Date()
-        }
-    }
-
-    /// Off: nobody sees it anymore, and the server deletes it.
-    private func setOn(_ value: Bool) {
-        withAnimation { on = value }
-        guard !value else { return }
-        act {
-            for friend in friends.friends where friend.iShareFree == true {
-                try await friends.setSharesFree(false, with: friend)
-            }
-        }
+        .task { await friends.load() }
     }
 
     private func act(_ work: @escaping () async throws -> Void) {
@@ -108,6 +73,53 @@ struct FreeTimeSettingsView: View {
     }
 }
 
+/// A friend and what they see of me, as a menu: "Angel · Work and school ›".
+struct FriendLevelRow: View {
+    let friend: Friends.Friend
+    @Binding var problem: String?
+    var showsFace = true
+
+    var body: some View {
+        Menu {
+            Picker("What \(friend.displayName) sees", selection: Binding(
+                get: { friend.myChosenLevel },
+                set: { level in
+                    problem = nil
+                    Task {
+                        do {
+                            try await Friends.shared.setLevel(level, with: friend)
+                            Haptics.light()
+                        } catch {
+                            problem = error.localizedDescription
+                        }
+                    }
+                })
+            ) {
+                ForEach([FreeTime.Level.none, .busy, .work, .all]) { level in
+                    Text(level.title).tag(level)
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                if showsFace { Avatar(name: friend.displayName, id: friend.id) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(showsFace ? friend.displayName : "What \(friend.displayName) sees")
+                        .foregroundStyle(Theme.text)
+                    if let until = friend.myFreeUntilDate, friend.myLevel > friend.myChosenLevel {
+                        Text("\(friend.myLevel.short) until \(until.formatted(date: .omitted, time: .shortened))")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Spacer()
+                Text(friend.myChosenLevel.short + " ›")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+}
+
 // MARK: - A friend's page
 
 /// Tapping a friend in You: what we share, when we're both free, and their week.
@@ -118,13 +130,13 @@ struct FriendView: View {
     @State private var friends = Friends.shared
     @State private var asking: FreeTime.Block?
     @State private var asked: Set<Date> = []
+    @State private var askedMore: Set<String> = []
     @State private var problem: String?
     @State private var removing = false
     /// Kept as it was when I tapped, since blocking takes them off my friends list.
     @State private var blocking: Friends.Friend?
     @State private var reporting: Friends.Friend?
     @State private var now = Date()
-    @AppStorage(FreeTime.onKey) private var sharingOn = false
 
     private var friend: Friends.Friend? { friends.friend(friendId) }
 
@@ -132,23 +144,13 @@ struct FriendView: View {
         Form {
             if let friend {
                 header(friend)
-                if friend.sharesFree == true {
+                if friend.theirLevel != .none {
                     bothFreeSection(friend)
                 }
                 Section {
-                    Toggle(isOn: Binding(
-                        get: { friend.iShareFree == true },
-                        set: { value in
-                            if value { sharingOn = true }
-                            act { try await friends.setSharesFree(value, with: friend) }
-                        })
-                    ) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Share my free time with \(friend.displayName)")
-                            Text("Busy or free only. Never what or where.")
-                                .font(.footnote)
-                                .foregroundStyle(Theme.secondaryText)
-                        }
+                    FriendLevelRow(friend: friend, problem: $problem, showsFace: false)
+                    if friend.theirLevel < .all {
+                        askMore(friend)
                     }
                     FriendAskSettings(friend: friend)
                         .padding(.vertical, 4)
@@ -238,8 +240,8 @@ struct FriendView: View {
                         .padding(.vertical, 5)
                         .background(Theme.primarySoft, in: Capsule())
                 }
-                if friend.sharesFree == true {
-                    Text("🗓️ Shares free time with you")
+                if friend.theirLevel != .none {
+                    Text("🗓️ Shares \(friend.theirLevel.short.lowercased()) with you")
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                 }
@@ -307,6 +309,27 @@ struct FriendView: View {
         }
     }
 
+    /// "👀 Ask to see more": one level up at a time. Looks the same whatever they answer.
+    @ViewBuilder
+    private func askMore(_ friend: Friends.Friend) -> some View {
+        let next: FreeTime.Level = friend.theirLevel == .none ? .busy : friend.theirLevel == .busy ? .work : .all
+        if askedMore.contains(friend.id) {
+            Label("Asked \(friend.displayName)", systemImage: "checkmark")
+                .foregroundStyle(Theme.secondaryText)
+        } else {
+            Button {
+                act {
+                    try await friends.askToSee(next, of: friend)
+                    askedMore.insert(friend.id)
+                }
+            } label: {
+                Label(next == .busy ? "Ask to see when they're free"
+                      : next == .work ? "Ask to see their work schedule" : "Ask to see their calendar",
+                      systemImage: "eye")
+            }
+        }
+    }
+
     private func ask(in block: FreeTime.Block) {
         guard let friend else { return }
         let plan = FreeTime.hangOut(with: friend.displayName, in: block)
@@ -359,7 +382,7 @@ struct FriendWeekView: View {
                     .padding(.vertical, 6)
                 legend(name)
             } footer: {
-                Text("Next 7 days, 8 AM – 10 PM. Only here, on \(name)'s page. Your Calendar tab never shows anyone else.")
+                Text("Next 7 days, 8 AM – 10 PM. To see it next to your own day, use 👥 See with… in Calendar.")
             }
         }
         .scrollContentBackground(.hidden)

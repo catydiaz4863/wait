@@ -13,6 +13,10 @@ struct FindTimeWire: Decodable, Equatable {
     var to: String
     /// "", "morning", "afternoon", "evening", "night"
     var part: String
+    /// Friends or a circle, as said ("Angel", "the crew"): worked out on the phone (40.5).
+    var with: [String]? = nil
+    /// "" a time together, "work" when they work, "free" when they're free.
+    var look: String? = nil
 }
 
 /// Times to pick from, for one thing (or just "free").
@@ -21,6 +25,13 @@ struct FreeTimes: Equatable {
     var title: String
     var minutes: Int
     var options: [Date]
+    /// With friends (40.5): names as said. Their times are found on the phone from what
+    /// they share with me, and never go back to the AI.
+    var with: [String] = []
+    var look: String = ""
+    var from: Date?
+    var to: Date?
+    var part: String = ""
 }
 
 extension CaptureMapper {
@@ -42,6 +53,12 @@ extension CaptureMapper {
         }
         let window = PartOfDay(rawValue: wire.part).map { Slotting.window(for: $0) } ?? hours
         let minutes = min(max(wire.minutes, 5), 480)
+        let with = (wire.with ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !with.isEmpty {
+            return FreeTimes(title: wire.title.trimmingCharacters(in: .whitespacesAndNewlines), minutes: minutes,
+                             options: [], with: with, look: wire.look ?? "", from: days.first ?? from, to: to,
+                             part: wire.part)
+        }
         let options = Slotting.options(minutes: minutes, days: days, window: window, among: items,
                                        count: freeTimeCount, now: now, calendar: calendar)
         return FreeTimes(title: wire.title.trimmingCharacters(in: .whitespacesAndNewlines), minutes: minutes,

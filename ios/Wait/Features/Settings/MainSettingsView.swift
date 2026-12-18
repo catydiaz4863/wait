@@ -63,7 +63,7 @@ struct SettingsView: View {
                         LocationSettingsView()
                     }
                     if Friends.shared.isAvailable {
-                        row("Share when I'm free", "person.2", Friends.shared.sharesFreeWithAnyone ? "On" : "Off") {
+                        row("Sharing my time", "person.2", Friends.shared.freeOff ? "Off" : "On") {
                             FreeTimeSettingsView()
                         }
                     }

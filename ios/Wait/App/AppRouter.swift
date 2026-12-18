@@ -23,6 +23,10 @@ final class AppRouter {
     var schedulePhoto: String?
     /// The floating + tapped on Home or the Calendar (39.4): that tab opens Add.
     var addTap: AddTap?
+    /// "👀 Angel wants to see your work schedule" tapped (40.7): that friend's id, for the answer sheet (40.9).
+    var freeAsk: String?
+    /// Just became friends (40.6): what they can see of me. That friend's id.
+    var freeQuestion: String?
     /// The list on screen, if one is open, so the chat knows "eggs" go on it.
     var openList: OpenList?
 

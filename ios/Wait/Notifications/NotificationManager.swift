@@ -231,6 +231,17 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         DispatchQueue.main.async {
             let userInfo = response.notification.request.content.userInfo
 
+            // "👀 Angel wants to see your work schedule": answered in the app (40.9).
+            if response.notification.request.content.categoryIdentifier == "FREE_ASK",
+               let from = (userInfo["from"] as? [String: Any])?["id"] as? String {
+                MainActor.assumeIsolated {
+                    AppRouter.shared.freeAsk = from
+                    Task { await Friends.shared.load() }
+                }
+                completionHandler()
+                return
+            }
+
             // A shared plan: a button runs in the background, a tap opens the plan.
             if let planId = userInfo["planId"] as? String {
                 self.handlePlanResponse(response, planId: planId, who: userInfo["who"] as? String, completion: completionHandler)

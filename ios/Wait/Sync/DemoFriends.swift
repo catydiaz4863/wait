@@ -16,8 +16,11 @@ final class DemoFriends {
         var color: UIColor
         var straightOn = false
         var letsMeAdd = false
-        var sharesFree = false
-        var iShareFree = false
+        /// What they let me see, and what I let them see (section 40).
+        var theirLevel: FreeTime.Level = .busy
+        var myLevel: FreeTime.Level = .busy
+        var myAlways: FreeTime.Level = .busy
+        var myUntil: Date?
         var vibe: String?
         var vibeLabel: String?
         var hasPicture = true
@@ -36,6 +39,8 @@ final class DemoFriends {
     private var blocked: [Person] = []
     private var asksToMe: [FriendAsk] = []
     private var asksFromMe: [FriendAsk] = []
+    private var freeOff = false
+    private var freeAsks: [[String: String]] = []
 
     private init() { reset() }
 
@@ -44,15 +49,18 @@ final class DemoFriends {
         let month = now.formatted(.dateTime.month(.wide))
         friends = [
             Person(id: Self.maya, name: "Maya", emoji: "🌻", color: UIColor(red: 1.0, green: 0.86, blue: 0.55, alpha: 1),
-                   sharesFree: true, iShareFree: true, vibe: "social", vibeLabel: month),
+                   theirLevel: .work, vibe: "social", vibeLabel: month),
             Person(id: Self.sam, name: "Sam", emoji: "🎧", color: UIColor(red: 0.62, green: 0.80, blue: 1.0, alpha: 1),
-                   straightOn: true, letsMeAdd: true, sharesFree: true, iShareFree: true, vibe: "home", vibeLabel: month),
+                   straightOn: true, letsMeAdd: true, theirLevel: .all, vibe: "home", vibeLabel: month),
             Person(id: Self.leo, name: "Leo", emoji: "🌵", color: UIColor(red: 0.70, green: 0.90, blue: 0.70, alpha: 1),
-                   vibe: "hustler", vibeLabel: month, hasPicture: false),
+                   theirLevel: .none, vibe: "hustler", vibeLabel: month, hasPicture: false),
         ]
         requests = [Person(id: Self.priya, name: "Priya", emoji: "🌙", color: UIColor(red: 0.85, green: 0.75, blue: 1.0, alpha: 1))]
         sent = [Person(id: Self.jordan, name: "Jordan", emoji: "⚡️", color: .systemOrange, hasPicture: false)]
         blocked = []
+        freeOff = false
+        // Maya asked to see my work schedule (answer it from the inbox or the notification).
+        freeAsks = [["id": Self.maya, "level": "work"]]
         let evening = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
         asksToMe = [
             FriendAsk(id: "demo-ask-dogfood", person: Self.sam, name: "Sam", title: "Grab dog food on the way home",
@@ -75,8 +83,8 @@ final class DemoFriends {
         switch path {
         case "v1/friends" where method == "GET":
             return json([
-                "me": ["name": myName, "code": "CAT-7Q4", "pictureRev": 0],
-                "friends": friends.map(wire), "requests": requests.map(wire),
+                "me": ["name": myName, "code": "CAT-7Q4", "pictureRev": 0, "freeOff": freeOff],
+                "friends": friends.map(wire), "requests": requests.map(wire), "freeAsks": freeAsks,
                 "sent": sent.map(wire), "blocked": blocked.map { ["id": $0.id, "name": $0.name] },
             ])
         case "v1/friends/name":
@@ -88,7 +96,9 @@ final class DemoFriends {
             return json(["requested": wire(person)])
         case "v1/friends/accept":
             guard let index = requests.firstIndex(where: { $0.id == id }) else { return status(404) }
-            let person = requests.remove(at: index)
+            var person = requests.remove(at: index)
+            person.myLevel = freeOff ? .none : .busy
+            person.myAlways = person.myLevel
             friends.append(person)
             return json(["friend": wire(person)])
         case "v1/friends/decline":
@@ -108,10 +118,33 @@ final class DemoFriends {
         case "v1/friends/trust":
             update(id) { $0.straightOn = input["straightOn"] as? Bool ?? false }
         case "v1/free/share":
-            update(id) { $0.iShareFree = input["on"] as? Bool ?? false }
+            let level = (input["level"] as? String).flatMap(FreeTime.Level.init(rawValue:))
+                ?? ((input["on"] as? Bool ?? false) ? .busy : .none)
+            update(id) { $0.myLevel = level; $0.myAlways = level; $0.myUntil = nil }
+            if level != .none { freeOff = false }
+        case "v1/free/off":
+            freeOff = input["off"] as? Bool ?? false
+            for index in friends.indices {
+                if freeOff { friends[index].myLevel = .none; friends[index].myAlways = .none; friends[index].myUntil = nil }
+                else if friends[index].myLevel == .none { friends[index].myLevel = .busy; friends[index].myAlways = .busy }
+            }
+        case "v1/free/ask":
+            return json(["ok": true])  // pretend friends never answer
+        case "v1/free/answer":
+            guard let ask = freeAsks.first(where: { $0["id"] == id }) else { return status(404) }
+            freeAsks.removeAll { $0["id"] == id }
+            let level = ask["level"].flatMap(FreeTime.Level.init(rawValue:)) ?? .busy
+            switch input["answer"] as? String {
+            case "always": update(id) { $0.myLevel = max($0.myLevel, level); $0.myAlways = $0.myLevel; $0.myUntil = nil }
+            case "hour": update(id) { $0.myLevel = max($0.myLevel, level); $0.myUntil = now.addingTimeInterval(3600) }
+            default: break
+            }
         case "v1/free/of":
-            guard let person = friends.first(where: { $0.id == id }), person.sharesFree else { return json(["shared": false, "blocks": []]) }
-            return json(["shared": true, "blocks": FreeTime.wire(busy(of: person.id, now: now, calendar: calendar))])
+            guard let person = friends.first(where: { $0.id == id }), person.theirLevel != .none else {
+                return json(["shared": false, "level": "none", "blocks": []])
+            }
+            let blocks = FreeTime.wire(busy(of: person.id, now: now, calendar: calendar), level: person.theirLevel)
+            return json(["shared": true, "level": person.theirLevel.rawValue, "blocks": blocks.map(\.json)])
         case "v1/picture/of":
             guard let person = (friends + requests + sent).first(where: { $0.id == id }), person.hasPicture,
                   let data = Self.avatar(person.emoji, person.color) else { return json(["data": NSNull()]) }
@@ -166,8 +199,11 @@ final class DemoFriends {
         var out: [String: Any] = [
             "id": person.id, "name": person.name, "pictureRev": person.hasPicture ? 1 : 0,
             "straightOn": person.straightOn, "letsMeAdd": person.letsMeAdd,
-            "sharesFree": person.sharesFree, "iShareFree": person.iShareFree,
+            "sharesFree": person.theirLevel != .none, "iShareFree": person.myLevel != .none,
+            "freeLevel": person.theirLevel.rawValue, "myFreeLevel": person.myLevel.rawValue,
+            "myFreeAlways": person.myAlways.rawValue,
         ]
+        if let until = person.myUntil { out["myFreeUntil"] = SyncWire.string(from: until) }
         if let vibe = person.vibe { out["vibe"] = vibe }
         if let label = person.vibeLabel { out["vibeLabel"] = label }
         return out
@@ -183,7 +219,7 @@ final class DemoFriends {
         return out
     }
 
-    /// A believable week: Maya works days, Sam has evening plans, both free this weekend.
+    /// A believable week: Maya works days, Sam has a job and evening plans, both free this weekend.
     private func busy(of id: String, now: Date, calendar: Calendar) -> [FreeTime.Block] {
         let today = calendar.startOfDay(for: now)
         var blocks: [FreeTime.Block] = []
@@ -191,16 +227,16 @@ final class DemoFriends {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
             let weekday = calendar.component(.weekday, from: day)
             let weekend = weekday == 1 || weekday == 7
-            func block(_ from: Int, _ to: Int) {
+            func block(_ from: Int, _ to: Int, _ kind: FreeTime.Kind = .busy, _ title: String? = nil) {
                 guard let start = calendar.date(bySettingHour: from, minute: 0, second: 0, of: day),
                       let end = calendar.date(bySettingHour: to, minute: 0, second: 0, of: day) else { return }
-                blocks.append(FreeTime.Block(start: start, end: end))
+                blocks.append(FreeTime.Block(start: start, end: end, kind: kind, title: title))
             }
             if id == Self.maya {
-                if !weekend { block(9, 17) } else { block(11, 13) }
+                if !weekend { block(9, 17, .work) } else { block(11, 13, .plan, "Brunch") }
             } else if !weekend {
-                block(8, 16)
-                if offset % 2 == 1 { block(19, 21) }
+                block(8, 16, .work)
+                if offset % 2 == 1 { block(19, 21, .plan, "Climbing") }
             }
         }
         return blocks
