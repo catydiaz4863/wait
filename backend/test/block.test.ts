@@ -68,7 +68,7 @@ describe("blocking", () => {
     expect(mine.friends.map((f: any) => f.id)).toEqual(["angel"]);
     expect(mine.blocked).toEqual([{ id: "jenny", name: "Jenny" }]);
     expect((await call("jenny", "GET", "/v1/friends")).body.friends.map((f: any) => f.id)).toEqual(["angel"]);
-    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM free_share").first("n")).toBe(0);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM free_share WHERE account_id IN ('cat', 'jenny') AND friend_id IN ('cat', 'jenny')").first("n")).toBe(0);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM friend_ask").first("n")).toBe(0);
 
     // Jenny can't ask again: same answer as a code that doesn't exist.

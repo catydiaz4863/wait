@@ -62,6 +62,8 @@ export async function block(request: Request, env: FriendsEnv, accountId: string
       .bind(accountId, id),
     env.DB.prepare("DELETE FROM friend_ask WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
       .bind(accountId, id),
+    env.DB.prepare("DELETE FROM free_ask WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
+      .bind(accountId, id),
     env.DB.prepare("DELETE FROM share_nudge WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
       .bind(accountId, id),
   ];
