@@ -47,7 +47,7 @@ extension ItemStore {
                         WHERE deletedAt IS NULL
                         """,
                     arguments: [stamp, stamp])
-                for table in ["itemList", "listEntry", "memory", "habit", "habitCheck", "schedule"] {
+                for table in ["itemList", "listEntry", "memory", "habit", "habitCheck", "schedule", "friendCircle"] {
                     try db.execute(
                         sql: "UPDATE \(table) SET deletedAt = ?, updatedAt = ?, needsSync = 1 WHERE deletedAt IS NULL",
                         arguments: [stamp, stamp])

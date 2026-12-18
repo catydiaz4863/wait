@@ -142,6 +142,7 @@ enum SyncWire {
         let habit: Habit?
         let habitCheck: HabitCheck?
         let schedule: Schedule?
+        let circle: FriendCircle?
 
         private enum CodingKeys: String, CodingKey { case kind, data }
 
@@ -154,6 +155,7 @@ enum SyncWire {
             habit = kind == "habit" ? try? c.decode(Habit.self, forKey: .data) : nil
             habitCheck = kind == "habitCheck" ? try? c.decode(HabitCheck.self, forKey: .data) : nil
             schedule = kind == "schedule" ? try? c.decode(Schedule.self, forKey: .data) : nil
+            circle = kind == "circle" ? try? c.decode(FriendCircle.self, forKey: .data) : nil
         }
     }
 
@@ -185,10 +187,33 @@ enum SyncWire {
         var habits: [Habit] { records?.compactMap(\.habit) ?? [] }
         var habitChecks: [HabitCheck] { records?.compactMap(\.habitCheck) ?? [] }
         var schedules: [Schedule] { records?.compactMap(\.schedule) ?? [] }
+        var circles: [FriendCircle] { records?.compactMap(\.circle) ?? [] }
     }
 
     static func request(since: Int, pending: PendingChanges) -> Request {
-        Request(
+        // Built step by step: one long `+` chain is slow for the compiler.
+        var records: [RecordPush] = []
+        records += pending.lists.map { RecordPush(kind: "list", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0) }
+        records += pending.entries.map {
+            RecordPush(kind: "listEntry", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0)
+        }
+        records += pending.memories.map {
+            RecordPush(kind: "memory", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0)
+        }
+        records += pending.habits.map { RecordPush(kind: "habit", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0) }
+        records += pending.habitChecks.map {
+            RecordPush(kind: "habitCheck", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0)
+        }
+        records += pending.schedules.map {
+            RecordPush(kind: "schedule", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0)
+        }
+        records += pending.circles.map {
+            RecordPush(kind: "circle", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0)
+        }
+        var shares: [SharePush] = pending.sharedItems.map { SharePush.event($0, known: pending.knownEvents[$0.id]) }
+        shares += pending.sharedLists.map { SharePush.list($0) }
+        shares += pending.sharedEntries.map { SharePush.entry($0) }
+        return Request(
             since: since,
             items: pending.items.map { item in
                 ItemPush(
@@ -198,22 +223,8 @@ enum SyncWire {
                     item: item)
             },
             events: pending.events.map { EventPush(id: $0.id, itemId: $0.itemId, event: $0) },
-            records: pending.lists.map { list in
-                RecordPush(kind: "list", id: list.id, updatedAt: list.updatedAt, deletedAt: list.deletedAt, data: list)
-            } + pending.entries.map { entry in
-                RecordPush(kind: "listEntry", id: entry.id, updatedAt: entry.updatedAt, deletedAt: entry.deletedAt, data: entry)
-            } + pending.memories.map { memory in
-                RecordPush(kind: "memory", id: memory.id, updatedAt: memory.updatedAt, deletedAt: memory.deletedAt, data: memory)
-            } + pending.habits.map { habit in
-                RecordPush(kind: "habit", id: habit.id, updatedAt: habit.updatedAt, deletedAt: habit.deletedAt, data: habit)
-            } + pending.habitChecks.map { check in
-                RecordPush(kind: "habitCheck", id: check.id, updatedAt: check.updatedAt, deletedAt: check.deletedAt, data: check)
-            } + pending.schedules.map { schedule in
-                RecordPush(kind: "schedule", id: schedule.id, updatedAt: schedule.updatedAt, deletedAt: schedule.deletedAt, data: schedule)
-            },
-            shares: pending.sharedItems.map { SharePush.event($0, known: pending.knownEvents[$0.id]) }
-                + pending.sharedLists.map { SharePush.list($0) }
-                + pending.sharedEntries.map { SharePush.entry($0) })
+            records: records,
+            shares: shares)
     }
 
     // MARK: - Dates

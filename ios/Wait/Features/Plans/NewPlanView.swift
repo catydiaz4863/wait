@@ -468,35 +468,28 @@ private struct NewPlanInvite: View {
     @State private var problem: String?
 
     var body: some View {
+        if !CircleText.usable(ItemStore.shared.circles, available: friends.friends).isEmpty {
+            PlanCard(title: nil) {
+                CircleChips(selected: $draft.invite, available: friends.friends)
+            }
+        }
         PlanCard(title: nil) {
-            Text("FRIENDS ON WAIT.").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+            Text(draft.invite.isEmpty ? "FRIENDS ON WAIT." : "FRIENDS ON WAIT. · \(draft.invite.count) PICKED")
+                .font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
             if friends.friends.isEmpty {
                 Text("No friends yet. Add them with their code in You, or share the link below.")
                     .font(.subheadline).foregroundStyle(Theme.secondaryText)
             } else {
-                FlowLayout(spacing: 10) {
+                FlowLayout(spacing: 4) {
                     ForEach(friends.friends) { friend in
-                        let on = draft.invite.contains(friend.id)
-                        Button {
-                            if on { draft.invite.remove(friend.id) } else { draft.invite.insert(friend.id) }
-                        } label: {
-                            VStack(spacing: 3) {
-                                Avatar(name: friend.displayName, id: friend.id, size: 40)
-                                    .overlay(Circle().stroke(on ? Theme.primary : .clear, lineWidth: 3).padding(-3))
-                                    .overlay(alignment: .bottomTrailing) {
-                                        if on {
-                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.primary)
-                                                .background(Circle().fill(Theme.surface))
-                                        }
-                                    }
-                                Text(friend.displayName).font(.caption2).foregroundStyle(Theme.text).lineLimit(1)
-                            }
-                            .frame(width: 52)
+                        FriendToggle(friend: friend, on: draft.invite.contains(friend.id)) {
+                            if draft.invite.contains(friend.id) { draft.invite.remove(friend.id) } else { draft.invite.insert(friend.id) }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(friend.displayName)
-                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
+                }
+                if let note = CircleChips.leftOut(selected: draft.invite, available: friends.friends,
+                                                  circles: ItemStore.shared.circles) {
+                    Text(note).font(.caption).foregroundStyle(Theme.secondaryText)
                 }
             }
         }

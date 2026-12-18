@@ -71,6 +71,21 @@ struct YouView: View {
                     if !friends.friends.isEmpty {
                         Section {
                             NavigationLink {
+                                CirclesView()
+                            } label: {
+                                LabeledContent {
+                                    Text(store.circles.isEmpty ? "" : "\(store.circles.count)")
+                                } label: {
+                                    Text("💞 My circles")
+                                }
+                            }
+                        } footer: {
+                            Text("Groups of friends to invite in one tap. Only you see them.")
+                        }
+                    }
+                    if !friends.friends.isEmpty {
+                        Section {
+                            NavigationLink {
                                 FreeTimeSettingsView()
                             } label: {
                                 LabeledContent {
@@ -424,6 +439,11 @@ struct FriendPicker: View {
                         NavigationLink("Add friends") { YouView(showsSettingsButton: false) }
                     }
                 } else {
+                    if !CircleText.usable(ItemStore.shared.circles, available: choices).isEmpty {
+                        Section {
+                            CircleChips(selected: $selected, available: choices)
+                        }
+                    }
                     Section {
                         ForEach(choices) { friend in
                             Button {

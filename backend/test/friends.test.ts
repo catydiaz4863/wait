@@ -310,3 +310,16 @@ describe("helpers", () => {
     expect(push.body.from).toEqual({ id: "cat", name: "Cat" });
   });
 });
+
+describe("circles", () => {
+  it("go to my own backup only, and friends never see them", async () => {
+    await befriend("cat", "angel");
+    const circle = { kind: "circle", id: "girls", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id: "girls", name: "Girls", emoji: "💅", members: ["angel"] } };
+    expect((await call("cat", "POST", "/v1/sync", { since: 0, items: [], events: [], records: [circle], shares: [] })).status).toBe(200);
+    const mine = (await call("cat", "POST", "/v1/sync", { since: 0, items: [], events: [], records: [], shares: [] })).body;
+    expect(mine.records.map((r: any) => [r.kind, r.data.name])).toEqual([["circle", "Girls"]]);
+    const theirs = (await call("angel", "POST", "/v1/sync", { since: 0, items: [], events: [], records: [], shares: [] })).body;
+    expect(theirs.records).toEqual([]);
+    expect(JSON.stringify(theirs)).not.toContain("Girls");
+  });
+});
