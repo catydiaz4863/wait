@@ -763,9 +763,31 @@ export const rsvpPlan: Handler = async (request, env, accountId, push = sendPush
   if (accountId !== p.plan.host_id) {
     const name = await nameOf(env, accountId);
     await tellHostRsvp(env, p, name, rsvp, { id: accountId, name }, push);
+    // Going, and can't see the address yet: the host is asked for it.
+    if (rsvp === "yes" && !me.wants_address && !(await canSeeAddress(env, p, accountId))) await wantAddress(env, p, me, push);
   }
   return Response.json({ plan: await view(env, p, accountId) });
 };
+
+async function wantAddress(env: PlansEnv, p: Loaded, me: MemberRow, push: PushSender) {
+  await env.DB.prepare("UPDATE plan_member SET wants_address = 1 WHERE plan_id = ?1 AND account_id = ?2").bind(p.plan.id, me.account_id).run();
+  me.wants_address = 1;
+  const name = await nameOf(env, me.account_id);
+  await push(env, [p.plan.host_id], {
+    title: `📍 ${name} wants the address`, body: `${name} isn't your friend yet.`, planId: p.plan.id,
+    from: { id: me.account_id, name }, category: "PLAN_ADDRESS", who: voterOf(me.account_id),
+  });
+}
+
+async function guestWantsAddress(env: PlansEnv, p: Loaded, guest: GuestRow, push: PushSender) {
+  if (guest.wants_address || guest.address_ok || p.plan.address_mode === "everyone" || !p.plan.address) return;
+  await env.DB.prepare("UPDATE plan_guest SET wants_address = 1 WHERE id = ?1").bind(guest.id).run();
+  guest.wants_address = 1;
+  await push(env, [p.plan.host_id], {
+    title: `📍 ${guest.name} wants the address`, body: `${guest.name} is a guest.`, planId: p.plan.id,
+    category: "PLAN_ADDRESS", who: `g:${guest.id}`,
+  });
+}
 
 export const askAddress: Handler = async (request, env, accountId, push = sendPush) => {
   const b = await body(request);
@@ -773,15 +795,7 @@ export const askAddress: Handler = async (request, env, accountId, push = sendPu
   if (!p) return notFound();
   if (await canSeeAddress(env, p, accountId)) return Response.json({ plan: await view(env, p, accountId) });
   const me = p.members.find((m) => m.account_id === accountId)!;
-  if (!me.wants_address) {
-    await env.DB.prepare("UPDATE plan_member SET wants_address = 1 WHERE plan_id = ?1 AND account_id = ?2").bind(p.plan.id, accountId).run();
-    me.wants_address = 1;
-    const name = await nameOf(env, accountId);
-    await push(env, [p.plan.host_id], {
-      title: `📍 ${name} wants the address`, body: `${name} isn't your friend yet.`, planId: p.plan.id,
-      from: { id: accountId, name }, category: "PLAN_ADDRESS", who: voterOf(accountId),
-    });
-  }
+  if (!me.wants_address) await wantAddress(env, p, me, push);
   return Response.json({ plan: await view(env, p, accountId) });
 };
 
@@ -1099,6 +1113,7 @@ export const guestRsvp: GuestRoute = async (request, env, token, push, now) => {
     await env.DB.prepare("UPDATE plan_guest SET rsvp = ?1 WHERE id = ?2").bind(rsvp, guest.id).run();
     guest.rsvp = rsvp;
     await tellHostRsvp(env, p, guest.name, rsvp, undefined, push);
+    if (rsvp === "yes") await guestWantsAddress(env, p, guest, push);
   }
   return Response.json({ secret, code: guest.code, plan: guestView(p, await nameOf(env, p.plan.host_id), guest) });
 };
@@ -1109,14 +1124,7 @@ export const guestAddress: GuestRoute = async (request, env, token, push) => {
   if (!p) return notFound();
   const guest = await guestBySecret(env, p, b?.secret);
   if (!guest) return notFound();
-  if (!guest.wants_address && !guest.address_ok && p.plan.address_mode !== "everyone") {
-    await env.DB.prepare("UPDATE plan_guest SET wants_address = 1 WHERE id = ?1").bind(guest.id).run();
-    guest.wants_address = 1;
-    await push(env, [p.plan.host_id], {
-      title: `📍 ${guest.name} wants the address`, body: `${guest.name} is a guest.`, planId: p.plan.id,
-      category: "PLAN_ADDRESS", who: `g:${guest.id}`,
-    });
-  }
+  await guestWantsAddress(env, p, guest, push);
   return Response.json({ plan: guestView(p, await nameOf(env, p.plan.host_id), guest) });
 };
 

@@ -18,6 +18,7 @@
 //   POST /v1/crashes    → a crash or hang report, not linked to anyone (auth; see crashes.ts)
 //   /v1/plans…          → shared plans: polls in rounds, then RSVP (auth; see plans.ts)
 //   /v1/link/<token>…   → the same plan for guests with the link (no auth; see plans.ts)
+//   GET  /p/<token>     → the page guests open from the group chat (no auth; see guestpage.ts)
 //
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
@@ -33,6 +34,7 @@ import { privacyPage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
+import { guestPage } from "./guestpage";
 import { guestRoute, listPlans, PLAN_ROUTES, tickPlans } from "./plans";
 import {
   announce, answerShare, createShare, inviteToShare, nudgeNow, parseShareRows, pullShares, setScheduledNudges,
@@ -100,6 +102,10 @@ export default {
         console.error("wait. sign-in error", error);
         return Response.json({ error: "server_error" }, { status: 500 });
       }
+    }
+
+    if (request.method === "GET" && url.pathname.startsWith("/p/")) {
+      return guestPage(url.pathname.slice(3)) ?? new Response("Not found", { status: 404 });
     }
 
     if (url.pathname.startsWith("/v1/link/")) {
