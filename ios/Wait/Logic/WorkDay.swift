@@ -212,7 +212,7 @@ enum WorkDay {
     /// "You usually get it on Sundays. Snap it and wait. fills in your shifts."
     static func askBody(addDays: [Int]) -> String {
         guard let usual = usualAddDay(addDays) else { return "Snap it and wait. fills in your shifts." }
-        let name = Calendar(identifier: .gregorian).weekdaySymbols[usual - 1]
+        let name = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][usual - 1]
         return "You usually get it on \(name)s. Snap it and wait. fills in your shifts."
     }
 
