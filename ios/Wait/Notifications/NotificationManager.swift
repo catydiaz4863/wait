@@ -121,9 +121,17 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             Self.action(.done, "Made it ✓"), Self.action(.missed, "Missed it"),
         ])
 
+        // Shared plans, for the host (34.22). The server picks the category.
+        let auto = UNNotificationAction(identifier: PlanAction.automatic.rawValue, title: "✨ Automatic", options: [])
+        let next = UNNotificationAction(identifier: PlanAction.nextRound.rawValue, title: "⏭ Next round", options: [])
+        let approve = UNNotificationAction(identifier: PlanAction.approve.rawValue, title: "📍 Approve", options: [])
+        let planTip = Self.category(.planTip, [auto, next])
+        let planNext = Self.category(.planNext, [next])
+        let planAddress = Self.category(.planAddress, [approve])
+
         center.setNotificationCategories([
             checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
-            wakeOffer, wakeTap, wakeType, madeIt, maybe,
+            wakeOffer, wakeTap, wakeType, madeIt, maybe, planTip, planNext, planAddress,
         ])
     }
 
@@ -197,6 +205,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         DispatchQueue.main.async {
             let userInfo = response.notification.request.content.userInfo
 
+            // A shared plan: a button runs in the background, a tap opens the plan.
+            if let planId = userInfo["planId"] as? String {
+                self.handlePlanResponse(response, planId: planId, who: userInfo["who"] as? String, completion: completionHandler)
+                return
+            }
+
             // Real items (M2+). Spike notifications carry no "source".
             if userInfo["source"] as? String == "item", let itemID = userInfo["itemID"] as? String {
                 self.handleItemResponse(response, itemID: itemID, completion: completionHandler)
@@ -248,6 +262,35 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 }
             } else {
                 completionHandler()
+            }
+        }
+    }
+
+    /// The buttons on shared plan notifications (34.22), or a tap that opens the plan.
+    private func handlePlanResponse(
+        _ response: UNNotificationResponse, planId: String, who: String?, completion: @escaping () -> Void
+    ) {
+        MainActor.assumeIsolated {
+            let action = PlanAction(rawValue: response.actionIdentifier)
+            guard let action else {
+                if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                    AppRouter.shared.openPlan = OpenPlan(id: planId)
+                }
+                completion()
+                return
+            }
+            Task { @MainActor in
+                let plans = SharedPlans.shared
+                await plans.load()
+                if let plan = plans.plan(planId) {
+                    switch action {
+                    case .automatic: try? await plans.setAdvance(plan, .auto)
+                    case .nextRound: try? await plans.nextRound(plan)
+                    case .approve:
+                        if let who, let person = plan.person(who) { try? await plans.approveAddress(for: person, in: plan) }
+                    }
+                }
+                completion()
             }
         }
     }
@@ -375,4 +418,11 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         @unknown default: return "unknown"
         }
     }
+}
+
+/// Buttons on shared plan notifications.
+enum PlanAction: String {
+    case automatic = "PLAN_AUTOMATIC"
+    case nextRound = "PLAN_NEXT_ROUND"
+    case approve = "PLAN_APPROVE"
 }

@@ -137,6 +137,8 @@ struct CaptureResult {
     var proposal = false
     /// Short replies to tap ("Both", "Just study").
     var choices: [String] = []
+    /// "🗳 Make it a shared plan": the New plan screen, filled in (34.24).
+    var poll: SharedPlanDraft? = nil
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool {
@@ -207,6 +209,33 @@ enum CaptureService {
         var thinking = false
         /// Short replies to tap while talking it through ("Both", "Just study").
         var choices: [String] = []
+        /// A group plan with things still open, offered as a shared plan (34.24).
+        var poll: PollWire? = nil
+    }
+
+    /// "Posada", with the days and times to vote on.
+    struct PollWire: Decodable, Equatable {
+        struct Question: Decodable, Equatable {
+            let kind: String
+            let text: String
+            let options: [SharedPlan.Option]
+        }
+        let title: String
+        let emoji: String
+        let questions: [Question]
+
+        /// The New plan screen, filled in (34.10).
+        var draft: SharedPlanDraft? {
+            var draft = SharedPlanDraft()
+            draft.title = title
+            if !emoji.isEmpty { draft.emoji = emoji }
+            draft.questions = questions.compactMap { question in
+                guard let kind = SharedPlan.Kind(rawValue: question.kind), question.options.count >= 2 else { return nil }
+                return .init(kind: kind, text: question.text, options: question.options.map { .init(label: $0.label, value: $0.value) })
+            }
+            draft.inRounds = draft.questions.count > 1
+            return draft.questions.isEmpty || title.isEmpty ? nil : draft
+        }
     }
 
     /// "seafood restaurant", for the plan at `action` (-1: none).
@@ -290,6 +319,7 @@ enum CaptureService {
         let discover: DiscoverWire?
         let thinking: Bool?
         let choices: [String]?
+        let poll: PollWire?
     }
 
     private struct ErrorBody: Decodable {
@@ -326,7 +356,8 @@ enum CaptureService {
                 images: images.map { SharedImage(data: $0.base64EncodedString()) },
                 history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire,
                 schedules: schedules.wire, mode: mode,
-                screen: screen.wire(lists: lists), friends: friends))
+                screen: screen.wire(lists: lists),
+                features: SharedPlans.shared.isAvailable ? ["thinking", "polls"] : ["thinking"], friends: friends))
 
         let data: Data
         let response: URLResponse
@@ -354,7 +385,7 @@ enum CaptureService {
             remember: decoded.remember ?? [], forget: decoded.forget ?? [],
             habitChecks: decoded.habitChecks ?? [], habitActions: decoded.habitActions ?? [], scheduleActions: decoded.scheduleActions ?? [],
             findTime: decoded.findTime, discover: decoded.discover,
-            thinking: decoded.thinking ?? false, choices: decoded.choices ?? [])
+            thinking: decoded.thinking ?? false, choices: decoded.choices ?? [], poll: decoded.poll)
     }
 }
 
@@ -734,6 +765,7 @@ enum CaptureMapper {
             scheduleChanges: scheduleChanges(plan.scheduleActions, context: schedules, now: now, calendar: calendar),
             discover: discover)
         out.friendAsks = friendAsks
+        out.poll = plan.poll?.draft
         if plan.thinking { thinkingItThrough(&out, choices: plan.choices) }
         return out
     }

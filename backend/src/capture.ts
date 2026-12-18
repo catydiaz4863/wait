@@ -130,7 +130,7 @@ const ITEM_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "habitActions", "findTime", "summary", "question", "answer", "answerRefs", "thinking", "choices"],
+  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "habitActions", "findTime", "summary", "question", "answer", "answerRefs", "thinking", "choices", "poll"],
   properties: {
     actions: {
       type: "array",
@@ -224,6 +224,40 @@ const OUTPUT_SCHEMA = {
     answerRefs: { type: "array", items: { type: "string" }, description: "Refs of the items the answer is about" },
     thinking: { type: "boolean", description: "True when talking it through (see Thinking it through): actions are only a proposal" },
     choices: { type: "array", items: { type: "string" }, description: "While thinking, or with an answer that offers something: up to 3 short replies they can tap, else []" },
+    poll: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "emoji", "questions"],
+      description: "A group plan with the day/time/place still open, offered as a shared plan to vote on (see Shared plans); title \"\" for none",
+      properties: {
+        title: { type: "string" },
+        emoji: { type: "string" },
+        questions: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["kind", "text", "options"],
+            properties: {
+              kind: { type: "string", description: "One of: day, time, place, other" },
+              text: { type: "string", description: "\"Which day?\", \"What time?\", \"Where?\"" },
+              options: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["label", "value"],
+                  properties: {
+                    label: { type: "string", description: "\"Sat 19\", \"10 AM\", \"Marlowe's\"" },
+                    value: { type: "string", description: "day: YYYY-MM-DD; time: HH:MM 24-hour; else empty" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   },
 } as const;
 
@@ -300,7 +334,42 @@ const CaptureOutput = z.object({
   answerRefs: z.array(z.string()).max(30),
   thinking: z.boolean().catch(false).default(false),
   choices: z.array(z.string()).catch([]).default([]),
+  poll: z.object({
+    title: z.string().max(80),
+    emoji: z.string().max(16),
+    questions: z.array(z.object({
+      kind: z.string(),
+      text: z.string().max(120),
+      options: z.array(z.object({ label: z.string().max(80), value: z.string().max(20) })).max(20),
+    })).max(6),
+  }).catch({ title: "", emoji: "", questions: [] }).default({ title: "", emoji: "", questions: [] }),
 });
+
+export type PollOffer = { title: string; emoji: string; questions: { kind: string; text: string; options: { label: string; value?: string }[] }[] };
+
+/** A shared plan to offer (34.24): only for apps that know them, with 2-12 good options per question. */
+export function cleanPoll(poll: z.infer<typeof CaptureOutput>["poll"], features: string[]): PollOffer | null {
+  if (!features.includes("polls")) return null;
+  const title = poll.title.trim().slice(0, 80);
+  if (!title) return null;
+  const questions = poll.questions.slice(0, 4).flatMap((q) => {
+    if (!["day", "time", "place", "other"].includes(q.kind)) return [];
+    const seen = new Set<string>();
+    const options = q.options.flatMap((o) => {
+      const label = o.label.trim().slice(0, 60);
+      const value = o.value.trim();
+      if (!label || seen.has(label)) return [];
+      if (q.kind === "day" && !DATE.test(value)) return [];
+      if (q.kind === "time" && !TIME.test(value)) return [];
+      seen.add(label);
+      return [q.kind === "day" || q.kind === "time" ? { label, value } : { label }];
+    }).slice(0, 12);
+    const text = q.text.trim() || ({ day: "Which day?", time: "What time?", place: "Where?" } as Record<string, string>)[q.kind] || "";
+    return options.length >= 2 && text ? [{ kind: q.kind, text, options }] : [];
+  });
+  if (questions.length === 0) return null;
+  return { title, emoji: [...poll.emoji.trim()].slice(0, 4).join(""), questions };
+}
 
 /** What the phone sends about each open item (no notes: they stay on the phone). */
 const ExistingItem = z.object({
@@ -631,6 +700,13 @@ Finding a time ("when am I free?")
 - findTime: "title | minutes | from | to | part": what it's for (their words, short; empty if they just asked when they're free), about how long in minutes (60 if no idea), the first and last day to look (YYYY-MM-DD; this week = today to Sunday; no day said = today to 6 days from now), and morning, afternoon, evening or empty. "Groceries | 45 | 2026-12-10 | 2026-12-13 | " / " | 60 | 2026-12-12 | 2026-12-12 | evening".
 - answer: one short line to go above the times ("Here are a few times around work:"). Otherwise findTime is "".
 
+Shared plans (polls)
+- Only when the app knows them (features include "polls"). When they plan something with a group (friends' names, "the girls", "everyone", "the family") and the day, time or place is still open ("sometime dec 19 to 23", "this weekend or next", "need to pick a day", "let's vote"), offer it as a shared plan everyone votes on: fill poll and leave actions [].
+- poll.title: the plan's name, short ("Posada"); poll.emoji: one emoji that fits. questions: only what's still open, in the order it gets decided: day, then time, then place. Day options: each day they named or each day in the range (at most 7), label like "Sat 19", value YYYY-MM-DD. Time options: from what they said ("morning": 9 AM, 10 AM, 11 AM), label like "10 AM", value HH:MM. Place options only if they named a few. 2 options at least per question.
+- summary: one short line asking if they want everyone to vote ("Sounds fun 🎄 Want everyone to vote on it?"). The app shows "🗳 Make it a shared plan" and "Just add it to my calendar" under it, so no choices.
+- If they say just add it ("just add it", "put it on my calendar", "no poll"), add it like any plan and leave poll.title "".
+- Everything else: poll.title is "" and questions [].
+
 Thinking it through
 - Most messages are clear: add, change or answer right away, with thinking false. "dentist tuesday at 3" just gets added.
 - When they're unsure or thinking out loud ("gym or study tonight?", "help me plan my weekend", "where do I start this week?", "should I go to the party or rest?", "idk what to do first"), set thinking true and talk it through in answer: 2-4 short, warm sentences built on their real schedule, work & school hours, deadlines and habits. Give at most 3 options, or ask one question back. Not a lecture: just enough to decide.
@@ -799,6 +875,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     answerRefs: [...new Set(output.answerRefs)].filter((ref) => body.items.some((item) => item.ref === ref)),
     thinking: output.thinking,
     choices: keptChoices(output),
+    poll: cleanPoll(output.poll, body.features ?? []),
     usage: { model: message.model, costUsd: Math.round(costMicro / 100) / 10_000 },
   });
 }

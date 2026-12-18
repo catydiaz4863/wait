@@ -79,6 +79,12 @@ enum NotificationCategory: String {
     case madeIt = "WAIT_MADE_IT"
     /// I'm going · Skip it (a maybe plan, a couple of days before)
     case maybe = "WAIT_MAYBE"
+    /// ✨ Automatic · ⏭ Next round (a shared plan I move along, running low on time; from the server)
+    case planTip = "PLAN_TIP"
+    /// ⏭ Next round (everyone on wait. voted on my shared plan; from the server)
+    case planNext = "PLAN_NEXT"
+    /// 📍 Approve (someone wants my shared plan's address; from the server)
+    case planAddress = "PLAN_ADDRESS"
 }
 
 struct PlannedNotification: Equatable {

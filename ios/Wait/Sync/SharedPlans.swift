@@ -331,6 +331,8 @@ struct SharedPlan: Codable, Equatable, Identifiable {
     let nudgesLeft: Int?
     let me: Me
 
+    /// The server counts rounds from 0; people count from 1.
+    var roundNumber: Int { round + 1 }
     var fullTitle: String { emoji.isEmpty ? title : "\(title) \(emoji)" }
     var openQuestions: [Question] { questions.filter(\.open) }
     func myVotes(_ question: Question) -> [Int] { me.votes[String(question.idx)] ?? [] }
