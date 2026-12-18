@@ -154,6 +154,14 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
+        // "📸 Snap it" on the next-schedule ask (38.5).
+        .sheet(item: Binding(
+            get: { router.schedulePhoto.map(PhotoTarget.init) },
+            set: { router.schedulePhoto = $0?.id })
+        ) { target in
+            SchedulePhotoSheet(scheduleId: target.id)
+                .environment(store)
+        }
         .fullScreenCover(isPresented: $router.showsWakeChat) {
             WakeUpChatView()
         }

@@ -350,7 +350,8 @@ enum WakeUps {
         wakes.compactMap { wake in
             var wake = wake
             if wake.eventAt.addingTimeInterval(6 * 3600) < now { return nil }
-            guard wake.itemId != WakeUp.practiceId else { return wake }
+            // A practice run, or a shift (not an item: its time comes from the schedule).
+            guard wake.itemId != WakeUp.practiceId, !wake.itemId.hasPrefix(WorkDay.shiftPrefix) else { return wake }
             let inSession = wake.startedAt != nil && wake.finishedAt == nil
             guard let item = items.first(where: { $0.id == wake.itemId }),
                   item.status == .open || item.status == .waiting,

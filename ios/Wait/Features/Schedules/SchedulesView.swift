@@ -1,46 +1,150 @@
 import SwiftUI
 
-/// You → Work & school hours: every schedule, each opening its editor.
+/// My schedule (38.6): every work and school schedule, adding from a photo, and its
+/// reminders. From my profile, and Settings → Work & school.
 struct SchedulesView: View {
     @Environment(ItemStore.self) private var store
     @State private var editing: Schedule?
+    @State private var photoFor: PhotoTarget?
+    @State private var pickingPhoto = false
+    @AppStorage(WorkDay.nightBeforeKey) private var nightBefore = true
+    @AppStorage(WorkDay.earlyWakeKey) private var earlyWake = true
+    @AppStorage(WorkDay.askNextKey) private var askNext = true
+
+    private var mine: [Schedule] { store.schedules.filter { $0.deletedAt == nil } }
 
     var body: some View {
         Form {
             Section {
-                ForEach(store.schedules) { schedule in
+                ForEach(mine) { schedule in
                     Button {
                         editing = schedule
                     } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(schedule.name)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(Theme.text)
-                            Text(Schedules.summary(schedule))
-                                .font(.footnote)
+                        HStack(spacing: 12) {
+                            Text(schedule.area == .school ? "🎓" : "💼").font(.title3)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(schedule.name)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Theme.text)
+                                Text(line(schedule))
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                            Spacer(minLength: 0)
+                            Circle()
+                                .fill(ScheduleLook.of(schedule, among: mine).fill)
+                                .frame(width: 14, height: 14)
+                                .accessibilityHidden(true)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Theme.secondaryText)
                         }
                     }
                 }
                 .onDelete { offsets in
-                    for index in offsets { store.deleteSchedule(store.schedules[index]) }
-                }
-                Button {
-                    editing = Schedule(name: "Work")
-                } label: {
-                    Label("Add a schedule", systemImage: "plus")
+                    for index in offsets { store.deleteSchedule(mine[index]) }
                 }
             } footer: {
-                Text("Optional. wait. plans around these, understands \"after work\" or \"after school\", and gives you a heads-up when something lands on them. You can also just tell wait. your hours, or send it a screenshot of your schedule.")
+                if mine.isEmpty {
+                    Text("Optional. wait. plans around these, understands \"after work\" or \"after school\", and gives you a heads-up the night before.")
+                }
+            }
+
+            Section {
+                HStack(spacing: 10) {
+                    Button {
+                        if mine.count == 1, let only = mine.first { photoFor = PhotoTarget(id: only.id) }
+                        else if mine.isEmpty { editing = Schedule(name: "Work") }
+                        else { pickingPhoto = true }
+                    } label: {
+                        Label("Add from a photo", systemImage: "camera")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    .confirmationDialog("Which schedule?", isPresented: $pickingPhoto, titleVisibility: .visible) {
+                        ForEach(mine) { schedule in
+                            Button(schedule.name) { photoFor = PhotoTarget(id: schedule.id) }
+                        }
+                    }
+                    Button {
+                        editing = Schedule(name: "Work")
+                    } label: {
+                        Label("Add hours", systemImage: "pencil")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.primarySoft, in: Capsule())
+                            .foregroundStyle(Theme.onPrimarySoft)
+                    }
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+
+            Section {
+                Toggle(isOn: $nightBefore) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("The night before I work")
+                        Text("“Work tomorrow · 9 – 5”").font(.footnote).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Toggle(isOn: $earlyWake) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Wake-up offer for early ones")
+                        Text("Before 7 AM").font(.footnote).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Toggle(isOn: $askNext) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Ask for my next schedule")
+                        Text("When your shifts run out").font(.footnote).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            } header: {
+                Text("Reminders")
+            } footer: {
+                Text("Also in Settings → Work & school. Friends never see your schedule unless you share free time (busy or free only).")
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .navigationTitle("Work & school hours")
+        .navigationTitle("My schedule")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    editing = Schedule(name: "Work")
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Add a schedule")
+            }
+        }
+        .onChange(of: nightBefore) { NotificationScheduler.shared.reschedule(items: store.items) }
+        .onChange(of: earlyWake) { NotificationScheduler.shared.reschedule(items: store.items) }
+        .onChange(of: askNext) { NotificationScheduler.shared.reschedule(items: store.items) }
         .sheet(item: $editing) { schedule in
             ScheduleEditorView(schedule: schedule)
         }
+        .sheet(item: $photoFor) { target in
+            SchedulePhotoSheet(scheduleId: target.id)
+                .environment(store)
+        }
+    }
+
+    /// "Shifts · next week not added yet", "Shifts until Sat, Dec 26", "Mon–Fri 9 AM – 5 PM".
+    private func line(_ schedule: Schedule) -> String {
+        guard schedule.kind == .changing else { return Schedules.summary(schedule) }
+        let today = Calendar.current.startOfDay(for: Date())
+        guard let lastKey = WorkDay.lastShiftDay(schedule),
+              let last = Habits.date(fromKey: lastKey, calendar: .current), last >= today else {
+            return "Shifts · none coming up"
+        }
+        let days = Calendar.current.dateComponents([.day], from: today, to: last).day ?? 0
+        if days < 7 { return "Shifts · next week not added yet" }
+        return "Shifts until \(last.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))"
     }
 }
 
@@ -121,6 +225,8 @@ struct ScheduleEditorView: View {
                     Text(Schedules.summary(schedule))
                 }
 
+                colorSection
+
                 switch schedule.kind {
                 case .weekly: weekly
                 case .rotation: rotation
@@ -176,6 +282,62 @@ struct ScheduleEditorView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: Color (38.8)
+
+    /// The look it has now: picked, or the default for its kind.
+    private var look: ScheduleLook {
+        let others = store.schedules.filter { $0.id != schedule.id } + [schedule]
+        return ScheduleLook.of(schedule, among: others)
+    }
+
+    private var colorSection: some View {
+        Section {
+            HStack(spacing: 0) {
+                ForEach(ScheduleLook.allCases) { option in
+                    let isOn = option == look
+                    Button {
+                        schedule.color = option.rawValue
+                        Haptics.tap()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Circle()
+                                .fill(option.fill)
+                                .overlay { if !option.isSolid { Circle().strokeBorder(option.stripe, lineWidth: 3) } }
+                                .frame(width: 40, height: 40)
+                                .padding(3)
+                                .overlay { if isOn { Circle().strokeBorder(Theme.text, lineWidth: 2) } }
+                            Text(option.label)
+                                .font(.caption2)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(option.label)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+            ScheduleBlockShape(
+                look: look,
+                title: "\(schedule.area == .school ? "🎓" : "💼") \(schedule.name.isEmpty ? schedule.area.title : schedule.name)",
+                detail: previewHours)
+                .frame(height: 56)
+                .accessibilityHidden(true)
+        } header: {
+            Text("Color on your calendar")
+        } footer: {
+            Text("All from your theme, so they always match. Switch themes and it follows along. Work starts Bold, school Soft, and a second job Strong, so two jobs look different.")
+        }
+    }
+
+    private var previewHours: String {
+        switch schedule.kind {
+        case .weekly: sortedWeek.first.map { Schedules.clock($0.start, $0.end) } ?? ""
+        case .rotation: schedule.rotation.map { Schedules.clock($0.start, $0.end) } ?? ""
+        case .changing: schedule.shifts.first.map { Schedules.clock($0.start, $0.end) } ?? ""
         }
     }
 

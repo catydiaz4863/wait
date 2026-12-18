@@ -38,7 +38,8 @@ final class NotificationScheduler {
             phone: store.phoneEvents, phoneReminders: store.phoneAlerts,
             wrapWeekly: WrapSettings.frequency == .weeklyAndMonthly,
             wrapMonthly: WrapSettings.frequency != .off,
-            invited: invited, answers: answers)
+            invited: invited, answers: answers,
+            workReminders: ScheduleNotes.reminders(for: store.typedSchedules))
         // Plus nudges friends set for me, within iOS's limit on pending notifications.
         let nudges = ShareNudges.planned(shares: store.shares, items: items, now: now)
         let plan = nudges.isEmpty ? planned

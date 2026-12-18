@@ -28,6 +28,9 @@ enum CheckInAction: String {
     case rsvpYes = "WAIT_RSVP_YES"
     case rsvpMaybe = "WAIT_RSVP_MAYBE"
     case rsvpNo = "WAIT_RSVP_NO"
+    /// "📸 Snap it" / "Not yet" on the next-schedule ask (38.5).
+    case snapSchedule = "WAIT_SNAP_SCHEDULE"
+    case notYet = "WAIT_NOT_YET"
 
     /// The answer a button gives, for the RSVP buttons.
     var rsvp: SharedPlan.Rsvp? {
@@ -146,8 +149,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let planNext = Self.category(.planNext, [next])
         let planAddress = Self.category(.planAddress, [approve])
 
+        // "📸 Got next week's schedule?" Snap it opens the app on the camera.
+        let scheduleAsk = Self.category(.scheduleAsk, [
+            UNNotificationAction(identifier: CheckInAction.snapSchedule.rawValue, title: "📸 Snap it", options: [.foreground]),
+            Self.action(.notYet, "Not yet"),
+        ])
+
         center.setNotificationCategories([
-            checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
+            scheduleAsk, checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
             wakeOffer, wakeTap, wakeType, madeIt, maybe, rsvp, planTip, planNext, planAddress,
         ])
     }
@@ -337,6 +346,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
             return
         }
+        // A work or school shift (38.4) or the next-schedule ask (38.5): not items.
+        if itemID.hasPrefix(WorkDay.shiftPrefix) || itemID.hasPrefix(WorkReminders.askPrefix) {
+            Task { @MainActor in
+                Self.applyToSchedule(action: action, id: itemID, store: store)
+                NotificationScheduler.shared.reschedule(items: store.items) { completion?() }
+            }
+            return
+        }
         store.runMaintenance()
         guard let item = store.items.first(where: { $0.id == itemID }) else {
             completion?()
@@ -379,6 +396,33 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
         NotificationScheduler.shared.reschedule(items: store.items) {
             completion?()
+        }
+    }
+
+    /// Wake me up / No thanks on an early shift; Snap it / Not yet on the ask for my next
+    /// schedule. Tapping the notification itself opens My schedule's photo flow for an ask.
+    @MainActor
+    private static func applyToSchedule(action: String, id: String, store: ItemStore) {
+        if id.hasPrefix(WorkReminders.askPrefix) {
+            let scheduleId = String(id.dropFirst(WorkReminders.askPrefix.count))
+            switch action {
+            case CheckInAction.notYet.rawValue: ScheduleNotes.sayNotYet(scheduleId)
+            case CheckInAction.snapSchedule.rawValue, UNNotificationDefaultActionIdentifier:
+                AppRouter.shared.schedulePhoto = scheduleId
+            default: break
+            }
+            return
+        }
+        switch action {
+        case CheckInAction.wakeMe.rawValue:
+            guard let item = WorkDay.standIn(id: id, schedules: store.typedSchedules, now: Date(), calendar: .current)
+            else { return }
+            AppRouter.shared.wakeSetupItemId = id
+            Task { await WakeUpCenter.shared.set(for: item) }
+        case CheckInAction.noThanks.rawValue:
+            ScheduleNotes.decline(id)
+        default:
+            break
         }
     }
 

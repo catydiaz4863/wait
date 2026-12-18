@@ -71,6 +71,8 @@ enum NotificationCategory: String {
     case habitLogged = "WAIT_HABIT_LOGGED"
     /// Wake me up ⏰ · No thanks (the night before an important morning plan)
     case wakeOffer = "WAIT_WAKE_OFFER"
+    /// "📸 Got next week's schedule?": Snap it / Not yet.
+    case scheduleAsk = "WAIT_SCHEDULE_ASK"
     /// I'm up 👀 · 5 more min 😩 (the first, sleepy check-ins)
     case wakeTap = "WAIT_WAKE_TAP"
     /// Reply (later check-ins: a typed answer)
@@ -131,7 +133,8 @@ enum NotificationPlanner {
         wrapWeekly: Bool = false,
         wrapMonthly: Bool = false,
         invited: Set<String> = [],
-        answers: [AnswerNeeded] = []
+        answers: [AnswerNeeded] = [],
+        workReminders: WorkReminders = WorkReminders()
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -157,7 +160,13 @@ enum NotificationPlanner {
         }
 
         planned += RsvpNotes.nudges(answers, now: now, calendar: calendar)
-        planned += shiftHeadsUps(schedules, today: today, rules: rules, calendar: calendar)
+        planned += WorkDay.nightBefore(
+            schedules, today: today, days: rules.daysAhead, sweepHour: rules.sweepHour, sweepMinute: rules.sweepMinute,
+            wakes: wakeUps, nightBefore: workReminders.nightBefore, earlyWake: workReminders.earlyWake, calendar: calendar)
+            .filter { $0.fireDate > now }
+        if workReminders.askNext {
+            planned += nextScheduleAsks(schedules, reminders: workReminders, now: now, calendar: calendar)
+        }
         planned += wraps(items: items, now: now, weekly: wrapWeekly, monthly: wrapMonthly, calendar: calendar)
         planned += calendarReminders(phone, wanted: phoneReminders, now: now, horizon: horizon, rules: rules,
                                      calendar: calendar)
@@ -365,37 +374,22 @@ enum NotificationPlanner {
 
     // MARK: - Work days
 
-    /// "You're working today · Hospital 7 AM – 7 PM" for hours that change (shifts,
-    /// rotations, a one-off change): at the morning brief if that's at least an hour
-    /// before it starts, else the evening before. Same-every-week hours need no reminder.
-    static func shiftHeadsUps(
-        _ schedules: [Schedule], today: Date, rules: NotificationRules, calendar: Calendar
+    /// "📸 Got next week's schedule?" (38.5), for each schedule that changes week to week.
+    static func nextScheduleAsks(
+        _ schedules: [Schedule], reminders: WorkReminders, now: Date, calendar: Calendar
     ) -> [PlannedNotification] {
-        var out: [PlannedNotification] = []
-        for offset in 0...rules.daysAhead {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
-            let key = dayKey(day, calendar: calendar)
-            for schedule in schedules where schedule.deletedAt == nil {
-                let changed = schedule.shifts.contains { $0.day == key }
-                guard schedule.kind != .weekly || changed,
-                      let hours = Schedules.hours(schedule, on: day, calendar: calendar).min(by: { $0.start < $1.start }),
-                      let start = calendar.date(byAdding: .minute, value: hours.start, to: day),
-                      let briefAt = calendar.date(bySettingHour: rules.briefHour, minute: rules.briefMinute, second: 0, of: day),
-                      let eveningBefore = calendar.date(byAdding: .day, value: -1, to: day)
-                          .flatMap({ calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: $0) })
-                else { continue }
-                let inMorning = briefAt <= start.addingTimeInterval(-60 * 60)
-                let when = inMorning ? "today" : "tomorrow"
-                out.append(PlannedNotification(
-                    id: "\(idPrefix)shift.\(schedule.id).\(key)",
-                    kind: .shift,
-                    fireDate: inMorning ? briefAt : eveningBefore,
-                    title: schedule.area == .school ? "School \(when)" : "You're working \(when)",
-                    body: "\(schedule.name) · \(Schedules.clock(hours.start, hours.end))",
-                    itemID: nil))
-            }
+        schedules.compactMap { schedule in
+            let adds = reminders.addDays[schedule.id] ?? []
+            guard let at = WorkDay.askAt(schedule, addDays: adds, notYetOn: reminders.notYet[schedule.id], now: now,
+                                         askHour: WorkReminders.askHour, calendar: calendar) else { return nil }
+            return PlannedNotification(
+                id: "\(idPrefix)schedask.\(schedule.id)",
+                kind: .shift, fireDate: at,
+                title: "📸 Got next week’s schedule?",
+                body: WorkDay.askBody(addDays: adds),
+                itemID: "\(WorkReminders.askPrefix)\(schedule.id)",
+                category: .scheduleAsk)
         }
-        return out
     }
 
     // MARK: - Calendar events
