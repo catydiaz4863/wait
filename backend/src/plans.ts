@@ -10,6 +10,7 @@
 //   POST /v1/plans/vote           {id, votes: {questionIdx: [optionIdx]}}         (auth)
 //   POST /v1/plans/rsvp           {id, rsvp: yes|maybe|no}                        (auth)
 //   POST /v1/plans/address        {id} → ask the host for the address              (auth)
+//   POST /v1/plans/befriend       {id, who: "a:…"} → a friend request to someone on the plan (auth)
 //   POST /v1/plans/leave          {id}                                             (auth)
 //   POST /v1/plans/next           {id} → close this round now                      (auth, host)
 //   POST /v1/plans/decide         {id, idx?, how: top|top3|pick|options, option?, options?} (auth, host)
@@ -44,7 +45,7 @@
 // - Only the host hears who RSVPed what and who wants the address.
 
 import { isBlocked } from "./block";
-import { areFriends, cleanName, nameOf, readJson, type FriendsEnv } from "./friends";
+import { areFriends, cleanName, nameOf, readJson, requestFriend, type FriendsEnv } from "./friends";
 import { sendPush, type PushMessage, type PushSender } from "./push";
 import { sha256Hex } from "./auth";
 
@@ -959,6 +960,18 @@ export const removeFromPlan: Handler = async (request, env, accountId) => {
   return Response.json({ plan: await view(env, (await load(env, p.plan.id))!, accountId) });
 };
 
+/** "+ Add friend" for someone going too (34.21): only people on the same plan, no code needed. */
+export const befriendOnPlan: Handler = async (request, env, accountId, push = sendPush, now = new Date()) => {
+  const b = await body(request);
+  const p = await mine(env, b?.id, accountId);
+  const who = parseWho(b?.who);
+  if (!p) return notFound();
+  if (!who?.account || who.account === accountId) return bad();
+  const other = p.members.find((m) => m.account_id === who.account);
+  if (!other) return notFound();
+  return requestFriend(env, accountId, { id: other.account_id, name: other.name }, push, now);
+};
+
 export const approveAddress: Handler = async (request, env, accountId) => {
   const b = await body(request);
   const p = await hosted(env, b?.id, accountId);
@@ -1249,6 +1262,7 @@ export const PLAN_ROUTES: Record<string, Handler> = {
   "POST /v1/plans/vote": votePlan,
   "POST /v1/plans/rsvp": rsvpPlan,
   "POST /v1/plans/address": askAddress,
+  "POST /v1/plans/befriend": befriendOnPlan,
   "POST /v1/plans/leave": leavePlan,
   "POST /v1/plans/next": nextRound,
   "POST /v1/plans/decide": decidePlan,

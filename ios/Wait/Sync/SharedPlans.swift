@@ -115,6 +115,20 @@ final class SharedPlans {
 
     func askAddress(_ plan: SharedPlan) async throws { try await planCall("v1/plans/address", IdBody(id: plan.id)) }
 
+    /// "+ Add friend" for someone on the same plan (34.21): a friend request, no code needed.
+    func befriend(_ person: SharedPlan.Person, on plan: SharedPlan) async throws {
+        struct Body: Encodable { let id: String; let who: String }
+        let (_, code) = try await send("v1/plans/befriend", encodable: Body(id: plan.id, who: person.id))
+        try check(code)
+        await Friends.shared.load()
+    }
+
+    /// The shared plan an item on my calendar came from.
+    func plan(forItem itemId: String) -> SharedPlan? {
+        guard itemId.hasPrefix("shared-") else { return nil }
+        return plans.first { itemId.hasPrefix(PlanCalendar.prefix($0.id)) }
+    }
+
     func leave(_ plan: SharedPlan) async throws {
         let (_, code) = try await send("v1/plans/leave", encodable: IdBody(id: plan.id))
         try check(code)
