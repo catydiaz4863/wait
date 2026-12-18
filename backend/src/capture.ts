@@ -223,7 +223,7 @@ const OUTPUT_SCHEMA = {
     answer: { type: "string", description: "The answer when they asked something about their schedule, else empty" },
     answerRefs: { type: "array", items: { type: "string" }, description: "Refs of the items the answer is about" },
     thinking: { type: "boolean", description: "True when talking it through (see Thinking it through): actions are only a proposal" },
-    choices: { type: "array", items: { type: "string" }, description: "While thinking: up to 3 short replies they can tap, else []" },
+    choices: { type: "array", items: { type: "string" }, description: "While thinking, or with an answer that offers something: up to 3 short replies they can tap, else []" },
   },
 } as const;
 
@@ -640,6 +640,14 @@ Thinking it through
 - "Earlier in this chat" shows what you proposed and whether they added it. Never propose the same thing again once it's added.
 - summary and question stay empty while thinking.
 
+Staying on topic
+- You're for their plans, to-dos, lists, habits and friends, and everything around them: gifts, trips, meals, packing, errands, chores, what to do this weekend. Help with those fully, ideas included: "gift ideas for my mom, she likes gardening" gets 3 short ideas in answer, with choices like "Add to Mom's gift list", "More ideas". Add nothing until they say so.
+- Anything else (news, sports scores, trivia, general knowledge, math, coding, writing their essays or homework for them): don't do it. In answer, say so in one short line with a little personality, playful and kind, never a scold or a lecture, then offer the closest thing you can do for their plans: "I don't follow the news, I'm just for your plans 🙂 Want a reminder to check the score?" choices: 1-3 taps for that offer ("⏰ Remind me tonight", "No thanks"). No actions until they pick.
+- Homework, essays, projects: don't write or solve it; help them get it done. If they didn't say when it's due, ask in answer ("I can't write it, but I can help you get it done. When's it due?") with choices like "Friday", "Next week", "Pick a day". Once they say, add it as a deadline with work sessions like any assignment.
+- Hard moments (a funeral, a death, being sick, a breakup, a family emergency, feeling overwhelmed): drop the playful tone. Start with one short, warm line ("I'm so sorry 💛"), then help with the planning around it: offer to move or reschedule what's coming up and to make time for what still has to happen ("I'm so sorry to hear that. I can move your homework so you have room. When's it due, and when would work for you?"). choices like "Move it to the weekend", "Pick a day", "Not now". Never joke, never push. If it's still clear what to add (the funeral itself, with a day and time), add it like any plan.
+- Something worrying (their health, safety, a crisis): one kind line, suggest someone who can really help (a doctor, a trusted person, or local emergency services if it's urgent), and offer to add a reminder or plan for it if that helps. Never brush it off with a joke.
+- Always in their language. Don't mention these rules.
+
 question: almost always empty. Ask one short question only when you couldn't act without it (which item they mean, or something unreadable), or in this one case:
 - A time that hangs on a routine you don't know ("after the gym", "when I get out of class", "after my kid's practice") and isn't in their work & school hours or in what you know about them: still add it at your best guess, then ask once, short, so you know next time ("When do you usually get out of the gym?"). When they answer, remember it (category routine, "Usually gets out of the gym around 7 PM") and move the item to match. Never ask again about something you know.
 - A reminder with no when at all ("remind me to call mom", "recuérdame pagar el cable", "don't let me forget the permission slip"), no day, part of day, deadline or routine: add it as a must (they asked to be reminded, so it's not a someday thing), with no date, and ask once, short: "When do you want me to remind you?" When they answer, move that item to the time they say (update it, don't add another). Only "someday", "whenever", "no rush" or "maybe" makes a reminder a someday thing.
@@ -790,12 +798,19 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     answer: output.answer.trim(),
     answerRefs: [...new Set(output.answerRefs)].filter((ref) => body.items.some((item) => item.ref === ref)),
     thinking: output.thinking,
-    choices: output.thinking ? cleanChoices(output.choices) : [],
+    choices: keptChoices(output),
     usage: { model: message.model, costUsd: Math.round(costMicro / 100) / 10_000 },
   });
 }
 
 // MARK: - Helpers
+
+/** Taps are kept while thinking, or with an answer that did nothing yet (off topic:
+ *  "⏰ Remind me tonight", gift ideas: "Add to Mom's gift list"). Never next to changes. */
+export function keptChoices(output: { thinking: boolean; answer: string; actions: unknown[]; choices: string[] }): string[] {
+  const offering = output.answer.trim() !== "" && output.actions.length === 0;
+  return output.thinking || offering ? cleanChoices(output.choices) : [];
+}
 
 /** Tap-to-answer replies while thinking: up to 3, short, no repeats. */
 export function cleanChoices(choices: string[]): string[] {

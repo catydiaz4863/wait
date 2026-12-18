@@ -10,7 +10,7 @@ import {
   cleanActions,
   cleanActionsWithIndex,
   cleanFriendNames,
-  cleanChoices,
+  cleanChoices, keptChoices,
   cleanDiscover,
   cleanHabitChecks,
   cleanScheduleActions,
@@ -392,6 +392,14 @@ group("thinking it through", () => {
       "Both", "Just study", "Saturday instead",
     ]);
     expect(cleanChoices(["x".repeat(41)])).toEqual([]);
+  });
+
+  it("keeps taps for an answer that offers something, not next to changes", () => {
+    const offTopic = { thinking: false, answer: "I don't follow the news 🙂 Want a reminder?", actions: [], choices: ["⏰ Remind me tonight", "No thanks"] };
+    expect(keptChoices(offTopic)).toEqual(["⏰ Remind me tonight", "No thanks"]);
+    expect(keptChoices({ ...offTopic, answer: "" })).toEqual([]);
+    expect(keptChoices({ ...offTopic, actions: [{}] })).toEqual([]);
+    expect(keptChoices({ ...offTopic, actions: [{}], thinking: true })).toEqual(["⏰ Remind me tonight", "No thanks"]);
   });
 });
 
