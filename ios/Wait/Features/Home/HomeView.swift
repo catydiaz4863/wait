@@ -164,6 +164,11 @@ struct HomeView: View {
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await LiveRefresh.now() }
+            // Room so the last row scrolls clear of the floating + (39.4, drawn in RootView).
+            .contentMargins(.bottom, AddButton.floatingRoom, for: .scrollContent)
+        }
+        .onChange(of: AppRouter.shared.addTap) { _, tap in
+            if tap?.screen == .home { adding = AddStart() }
         }
         .task(id: store.items) {
             refreshInsight()
@@ -529,7 +534,6 @@ struct HomeView: View {
                     .buttonStyle(.borderless)
                     .tourTarget(.you)
                     .accessibilityLabel("You, friends and Settings")
-                    AddButton { adding = AddStart() }
                 }
                 // Today, at a glance: a big date tile, then the greeting. The date is said once.
                 HStack(alignment: .center, spacing: 14) {
@@ -559,8 +563,13 @@ struct HomeView: View {
                                 selection: Binding(get: { shownArea }, set: { areaFilter = $0 }),
                                 label: { Item.Area(rawValue: $0)?.title ?? "All" })
                         }
+                        if showsSparkle && !showsChips {
+                            // On its own: a pill with words, where the filters would go (39.1).
+                            WhatNowButton(wide: true) { showsWhatNow = true }
+                                .padding(.leading, 12)
+                        }
                         Spacer(minLength: 0)
-                        if showsSparkle {
+                        if showsSparkle && showsChips {
                             WhatNowButton { showsWhatNow = true }
                                 .padding(.trailing, 12)
                         }

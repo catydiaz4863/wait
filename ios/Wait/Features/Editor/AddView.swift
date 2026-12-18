@@ -10,16 +10,22 @@ struct AddStart: Identifiable {
 
 /// The round + on Home and the Calendar (37.1).
 struct AddButton: View {
+    /// Big and round, floating bottom right above the tabs (39.4).
+    var floating = false
     let action: () -> Void
 
+    /// Space left under a list so its last row can scroll clear of the floating +.
+    static let floatingRoom: CGFloat = 84
+
     var body: some View {
+        let size: CGFloat = floating ? 58 : 44
         Button(action: action) {
             Image(systemName: "plus")
-                .font(.title3.weight(.semibold))
+                .font(floating ? .title.weight(.semibold) : .title3.weight(.semibold))
                 .foregroundStyle(Theme.onPrimary)
-                .frame(width: 44, height: 44)
+                .frame(width: size, height: size)
                 .background(Theme.primary, in: Circle())
-                .shadow(color: .black.opacity(0.18), radius: 4, y: 3)
+                .shadow(color: .black.opacity(floating ? 0.3 : 0.18), radius: floating ? 10 : 4, y: floating ? 6 : 3)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Add something")

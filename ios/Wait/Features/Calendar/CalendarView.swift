@@ -100,6 +100,10 @@ struct CalendarView: View {
             .foregroundStyle(Theme.text)
             .toolbar(.hidden, for: .navigationBar)
         }
+        // The floating + (39.4, drawn in RootView) starts on the day I'm looking at.
+        .onChange(of: AppRouter.shared.addTap) { _, tap in
+            if tap?.screen == .calendar { adding = AddStart(day: selected) }
+        }
         .sheet(item: $phoneEvent) { event in
             CalendarEventSheet(item: event)
                 .environment(store)
@@ -177,8 +181,6 @@ struct CalendarView: View {
                         .overlay(Capsule().strokeBorder(Theme.outline))
                         .foregroundStyle(Theme.onPrimarySoft)
                 }
-                AddButton { adding = AddStart(day: selected) }
-                    .padding(.leading, 6)
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.primary)

@@ -2,16 +2,28 @@ import SwiftUI
 
 /// "✨" at the end of Home's filter chips: every day or only on free days (Settings →
 /// How you plan). The chat has "✨ What should I do?" every day as a starter.
+/// With no filters in that row it says what it does: "✨ What should I do?" (39.1).
 struct WhatNowButton: View {
+    var wide = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text("✨")
-                .font(.title3)
-                .frame(width: 44, height: 44)
-                .background(WhatNowSheet.sparkle, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.primary.opacity(0.15)))
+            if wide {
+                Text("✨ What should I do?")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 40)
+                    .background(Theme.surface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
+            } else {
+                Text("✨")
+                    .font(.title3)
+                    .frame(width: 44, height: 44)
+                    .background(WhatNowSheet.sparkle, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.primary.opacity(0.15)))
+            }
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("What should I do?")

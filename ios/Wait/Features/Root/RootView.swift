@@ -104,6 +104,18 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             UndoPill().padding(.bottom, Self.buttonLift + 76)
         }
+        // The + floats bottom right on Home and the Calendar, above the tabs (39.4).
+        // Drawn here so the soft fade under the tabs never covers it.
+        .overlay(alignment: .bottomTrailing) {
+            if tab == .home || tab == .calendar {
+                AddButton(floating: true) {
+                    router.addTap = AppRouter.AddTap(screen: tab == .calendar ? .calendar : .home)
+                }
+                .padding(.trailing, 20)
+                .padding(.bottom, Self.buttonLift + 80)
+                .transition(.opacity)
+            }
+        }
         .task(id: idleKey) { await waitThenHint() }
         .overlay(alignment: .top) {
             if store.isTesting && !hidesTestTag {
