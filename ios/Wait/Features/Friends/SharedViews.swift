@@ -8,7 +8,6 @@ struct SharedEventBlock: View {
     @Environment(ItemStore.self) private var store
     @State private var friends = Friends.shared
     @State private var picking = false
-    @State private var confirmsLeave = false
     @State private var problem: String?
 
     private var share: Share? { store.share(for: item.id) }
@@ -26,7 +25,10 @@ struct SharedEventBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let share, share.isGoing, !share.others.isEmpty {
-                peopleCard(share)
+                // Someone else's: who's going is on the RSVP card above (36.2).
+                if share.members.first(where: { $0.id == share.createdBy })?.me != false {
+                    peopleCard(share)
+                }
                 if item.status == .open, isUpcoming {
                     ForEach(share.others.filter(\.isGoing)) { member in
                         NudgeCard(share: share, member: member)
@@ -38,11 +40,7 @@ struct SharedEventBlock: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                if share.members.first(where: { $0.id == share.createdBy })?.me == false {
-                    Button("I can't make it anymore") { confirmsLeave = true }
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                }
+
             } else if canShare {
                 Button {
                     picking = true
@@ -61,16 +59,6 @@ struct SharedEventBlock: View {
             FriendPicker(title: "Invite to \(item.title)", excluded: Set(share?.others.filter { !$0.hasDeclined }.map(\.id) ?? [])) { ids in
                 try await friends.share(item, with: ids)
             }
-        }
-        .confirmationDialog("Leave \(item.title)?", isPresented: $confirmsLeave, titleVisibility: .visible) {
-            Button("I can't make it", role: .destructive) {
-                guard let share else { return }
-                Task {
-                    do { try await friends.answer(share, going: false) } catch { problem = error.localizedDescription }
-                }
-            }
-        } message: {
-            Text("It comes off your calendar and stays on theirs.")
         }
         .alert("Hmm", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}

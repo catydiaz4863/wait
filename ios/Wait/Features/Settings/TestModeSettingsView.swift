@@ -69,6 +69,15 @@ struct TestModeSettingsView: View {
                     } label: {
                         Label("Erase test data", systemImage: "trash")
                     }
+                        .confirmationDialog("Erase all test data?", isPresented: $confirmsErase, titleVisibility: .visible) {
+                            Button("Erase test data", role: .destructive) {
+                                store.eraseEverything()
+                                filledSample = false
+                                Haptics.success()
+                            }
+                        } message: {
+                            Text("Everything in test mode goes. Your real data isn't touched.")
+                        }
                 } footer: {
                     Text("Only test mode's copy. Your real data isn't touched.")
                 }
@@ -78,14 +87,5 @@ struct TestModeSettingsView: View {
         .background(Theme.background)
         .navigationTitle("Test mode")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Erase all test data?", isPresented: $confirmsErase, titleVisibility: .visible) {
-            Button("Erase test data", role: .destructive) {
-                store.eraseEverything()
-                filledSample = false
-                Haptics.success()
-            }
-        } message: {
-            Text("Everything in test mode goes. Your real data isn't touched.")
-        }
     }
 }

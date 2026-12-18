@@ -121,6 +121,15 @@ final class ItemStore {
         }
     }
 
+    /// Can't go / didn't go (36.5): kept on the calendar crossed out, off Home, no reminders.
+    func crossOut(_ item: Item) {
+        mutate(item, event: .dropped) { item in
+            item.status = .dropped
+            item.crossedOut = true
+            item.nextCheckAt = nil
+        }
+    }
+
     /// "Missed it" after a plan: it's dropped, and "Reschedule …" goes on my to-dos.
     func missed(_ item: Item) {
         drop(item)
@@ -131,6 +140,7 @@ final class ItemStore {
         mutate(item, event: .reopened) { item in
             item.status = item.kind == .loop ? .waiting : .open
             item.completedAt = nil
+            item.crossedOut = nil
         }
     }
 

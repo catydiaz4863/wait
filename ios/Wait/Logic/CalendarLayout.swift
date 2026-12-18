@@ -49,7 +49,7 @@ enum CalendarLayout {
         var day = Day(date: dayStart)
         var blocks: [Block] = []
 
-        for item in items where item.status != .dropped && item.deletedAt == nil {
+        for item in items where item.showsOnCalendar {
             guard let span = item.daySpan(in: calendar), span.first <= dayStart, span.last >= dayStart else { continue }
             if isAllDay(item) {
                 day.allDay.append(item)
@@ -133,7 +133,7 @@ enum CalendarLayout {
         let first = calendar.startOfDay(for: start)
         guard let last = calendar.date(byAdding: .day, value: count - 1, to: first) else { return [] }
         var byDay: [Date: [Item]] = [:]
-        for item in items where item.status != .dropped && item.deletedAt == nil {
+        for item in items where item.showsOnCalendar {
             guard let span = item.daySpan(in: calendar), span.last >= first, span.first <= last else { continue }
             var day = max(span.first, first)
             while day <= min(span.last, last) {

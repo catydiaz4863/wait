@@ -292,6 +292,13 @@ final class AppDatabase {
             }
         }
 
+        // Can't go / didn't go, kept crossed out on the calendar (see Item.crossedOut).
+        migrator.registerMigration("v20-crossed-out") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "crossedOut", .boolean)
+            }
+        }
+
         return migrator
     }
 }

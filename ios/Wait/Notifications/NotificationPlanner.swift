@@ -79,6 +79,8 @@ enum NotificationCategory: String {
     case madeIt = "WAIT_MADE_IT"
     /// I'm going · Skip it (a maybe plan, a couple of days before)
     case maybe = "WAIT_MAYBE"
+    /// ✅ Yes · 🤔 Maybe · ❌ Can't go (a friend's event or an occasion, 36.4)
+    case rsvp = "WAIT_RSVP"
     /// ✨ Automatic · ⏭ Next round (a shared plan I move along, running low on time; from the server)
     case planTip = "PLAN_TIP"
     /// ⏭ Next round (everyone on wait. voted on my shared plan; from the server)
@@ -89,7 +91,7 @@ enum NotificationCategory: String {
 
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, due, reminder, checkIn, resurface, shift, keep, tomorrow, maybe, wrap
+        case brief, sweep, due, reminder, checkIn, resurface, shift, keep, tomorrow, maybe, wrap, answer
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -127,7 +129,9 @@ enum NotificationPlanner {
         phone: [Item] = [],
         phoneReminders: [String: [Int]] = [:],
         wrapWeekly: Bool = false,
-        wrapMonthly: Bool = false
+        wrapMonthly: Bool = false,
+        invited: Set<String> = [],
+        answers: [AnswerNeeded] = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -152,6 +156,7 @@ enum NotificationPlanner {
             }
         }
 
+        planned += RsvpNotes.nudges(answers, now: now, calendar: calendar)
         planned += shiftHeadsUps(schedules, today: today, rules: rules, calendar: calendar)
         planned += wraps(items: items, now: now, weekly: wrapWeekly, monthly: wrapMonthly, calendar: calendar)
         planned += calendarReminders(phone, wanted: phoneReminders, now: now, horizon: horizon, rules: rules,
@@ -162,6 +167,11 @@ enum NotificationPlanner {
             let time = start.formatted(date: .omitted, time: .shortened)
             let title = tagged(item)
 
+            // A maybe on a friend's event or an occasion: reminded nearer the day (36.4).
+            if item.firmness == .tentative && invited.contains(item.id) {
+                planned += RsvpNotes.maybe(item, now: now, calendar: calendar)
+                continue
+            }
             // A maybe plan gets one soft ask instead of reminders. "I'm going" makes it real.
             if item.kind == .plan && item.firmness == .tentative {
                 if let ask = maybeAsk(item, now: now, calendar: calendar) { planned.append(ask) }
@@ -331,7 +341,7 @@ enum NotificationPlanner {
             case .sweep, .tomorrow: planned[index].group = .sweep
             case .due, .reminder, .keep, .checkIn:
                 planned[index].group = planned[index].itemID.flatMap { groups[$0] }
-            case .resurface, .shift, .maybe, .wrap: break
+            case .resurface, .shift, .maybe, .wrap, .answer: break
             }
         }
 

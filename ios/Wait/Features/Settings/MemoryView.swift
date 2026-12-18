@@ -103,6 +103,10 @@ struct MemoryView: View {
                 Toggle("Learn from what I tell you", isOn: $learns)
                 if !store.memories.isEmpty {
                     Button("Forget everything", role: .destructive) { confirmsForgetAll = true }
+                        .confirmationDialog("Forget everything wait. knows about you?", isPresented: $confirmsForgetAll,
+                                            titleVisibility: .visible) {
+                            Button("Forget everything", role: .destructive) { store.forgetAll() }
+                        }
                 }
             } footer: {
                 Text("wait. uses these to understand you: who \"my sister\" is, when you're usually free, what you like. They're sent with what you tell the chat, like your schedule. wait. never keeps health, money or other sensitive details unless you ask it to.")
@@ -123,10 +127,6 @@ struct MemoryView: View {
             MemoryEditor(memory: Memory(text: "", source: .me)) { new in
                 store.remember(new.text, category: new.category, source: .me)
             }
-        }
-        .confirmationDialog("Forget everything wait. knows about you?", isPresented: $confirmsForgetAll,
-                            titleVisibility: .visible) {
-            Button("Forget everything", role: .destructive) { store.forgetAll() }
         }
     }
 

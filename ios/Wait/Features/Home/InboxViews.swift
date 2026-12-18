@@ -38,7 +38,8 @@ final class InboxState {
 
     /// Everything waiting on me right now, most important first.
     func entries(store: ItemStore, friends: Friends, now: Date) -> [InboxEntry] {
-        Inbox.entries(requests: friends.requests, invites: store.invites, asks: friends.asksToMe,
+        // Event invites have their own card up top: ⏳ Answer needed (36.3).
+        Inbox.entries(requests: friends.requests, invites: store.invites.filter { $0.kind != .event }, asks: friends.asksToMe,
                       now: now, calendar: .current)
             .filter { !pendingNo.contains($0.id) }
     }

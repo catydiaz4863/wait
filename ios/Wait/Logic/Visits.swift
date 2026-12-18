@@ -34,7 +34,7 @@ enum Visits {
         var nudges: [Nudge] = []
         if place.mode == .ask, let habit = habit(for: place, in: habits), !loggedToday.contains(habit.id) {
             nudges.append(Nudge(
-                kind: .habit, after: habitStay,
+                kind: .habit, after: place.habitStay,
                 title: "\(habit.emoji) At \(place.name)?",
                 body: "Log \(habit.name) for today?",
                 habitId: habit.id))
@@ -85,12 +85,19 @@ enum Visits {
         return names.contains { matches(place, store: $0) }
     }
 
+    /// Within about 150 m.
+    static func isNear(_ a: Place, _ b: Place) -> Bool {
+        let dLat = (a.latitude - b.latitude) * 111_000
+        let dLon = (a.longitude - b.longitude) * 111_000 * cos(b.latitude * .pi / 180)
+        return (dLat * dLat + dLon * dLon).squareRoot() < 150
+    }
+
     /// On leaving: the habit to log for me, when the place logs on its own, I stayed
     /// long enough and it isn't logged yet today.
     static func autoLog(
         at place: MyPlace, stayed: TimeInterval, habits: [Habit], loggedToday: Set<String>
     ) -> Habit? {
-        guard place.mode == .auto, stayed >= habitStay,
+        guard place.mode == .auto, stayed >= place.habitStay,
               let habit = habit(for: place, in: habits), !loggedToday.contains(habit.id) else { return nil }
         return habit
     }

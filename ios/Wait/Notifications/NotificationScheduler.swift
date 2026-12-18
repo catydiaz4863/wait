@@ -23,19 +23,29 @@ final class NotificationScheduler {
         }
         // Friends I share my free time with see the change (only busy or free).
         Task { @MainActor in FreeTimeShare.shared.refresh() }
+        // Friends' events and occasions on my calendar, and invites still waiting on me (36.4).
+        // (They live on the main thread; called from elsewhere, maybes get the usual ask.)
+        let (invited, answers): (Set<String>, [AnswerNeeded]) = Thread.isMainThread
+            ? MainActor.assumeIsolated {
+                (Set(items.filter { PlanCalendar.isOccasion($0) || store.share(for: $0.id) != nil }.map(\.id)),
+                 AnswerNeeded.current(now: now))
+            }
+            : ([], [])
         let planned = NotificationPlanner.plan(
             items: items, now: now, lists: store.lists, entries: store.entries, memories: store.memories,
             wakeUps: WakeUpCenter.itemIds(), schedules: store.typedSchedules,
             answered: KeepRemindingAnswers.answered(),
             phone: store.phoneEvents, phoneReminders: store.phoneAlerts,
             wrapWeekly: WrapSettings.frequency == .weeklyAndMonthly,
-            wrapMonthly: WrapSettings.frequency != .off)
+            wrapMonthly: WrapSettings.frequency != .off,
+            invited: invited, answers: answers)
         // Plus nudges friends set for me, within iOS's limit on pending notifications.
         let nudges = ShareNudges.planned(shares: store.shares, items: items, now: now)
         let plan = nudges.isEmpty ? planned
             : Array((planned + nudges).sorted { $0.fireDate < $1.fireDate }.prefix(NotificationRules.standard.maxPending))
         let plannedIDs = Set(plan.map(\.id))
         let openItemIDs = Set(items.filter { $0.status == .open || $0.status == .waiting }.map(\.id))
+            .union(answers.map(\.id))
         let prefix = NotificationPlanner.idPrefix
 
         center.getPendingNotificationRequests { pending in
@@ -86,7 +96,7 @@ final class NotificationScheduler {
                 .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
                 .first
         case .tomorrow: preview = NotificationPlanner.tomorrow(items: items, at: now)
-        case .due, .reminder, .checkIn, .shift, .keep, .maybe, .wrap: preview = nil
+        case .due, .reminder, .checkIn, .shift, .keep, .maybe, .wrap, .answer: preview = nil
         }
         let planned = preview ?? PlannedNotification(
             id: "", kind: kind, fireDate: now,

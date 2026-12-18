@@ -52,6 +52,16 @@ struct BackupSettingsView: View {
                         Button("Disconnect", role: .destructive) {
                             confirmsDisconnect = true
                         }
+                            .confirmationDialog("Stop backing up?", isPresented: $confirmsDisconnect, titleVisibility: .visible) {
+                                Button("Disconnect", role: .destructive) {
+                                    sync.configure(nil)
+                                    urlText = ""
+                                    tokenText = ""
+                                    showsConnection = false
+                                }
+                            } message: {
+                                Text("Your stuff stays on this phone and in the backup. It just stops syncing.")
+                            }
                     }
                 }
             }
@@ -75,6 +85,11 @@ struct BackupSettingsView: View {
                     } label: {
                         Label("Erase all my data…", systemImage: "trash")
                     }
+                        .confirmationDialog("Erase all your data?", isPresented: $confirmsErase, titleVisibility: .visible) {
+                            Button("Erase everything", role: .destructive) { confirmsEraseAgain = true }
+                        } message: {
+                            Text("Every plan, to-do, list, habit and memory, on this phone and in your backup. Export your data first if you might want it.")
+                        }
                 } header: {
                     Text("Start fresh")
                 } footer: {
@@ -90,21 +105,6 @@ struct BackupSettingsView: View {
             urlText = sync.config?.baseURL.absoluteString ?? ""
             tokenText = sync.config?.token ?? ""
             exportURL = try? store.writeExportFile()
-        }
-        .confirmationDialog("Stop backing up?", isPresented: $confirmsDisconnect, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) {
-                sync.configure(nil)
-                urlText = ""
-                tokenText = ""
-                showsConnection = false
-            }
-        } message: {
-            Text("Your stuff stays on this phone and in the backup. It just stops syncing.")
-        }
-        .confirmationDialog("Erase all your data?", isPresented: $confirmsErase, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { confirmsEraseAgain = true }
-        } message: {
-            Text("Every plan, to-do, list, habit and memory, on this phone and in your backup. Export your data first if you might want it.")
         }
         .alert("Really start fresh?", isPresented: $confirmsEraseAgain) {
             Button("Erase everything", role: .destructive) {

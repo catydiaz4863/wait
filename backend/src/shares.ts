@@ -5,7 +5,7 @@
 //
 //   POST /v1/shares          {kind, id, rows, invite: [friendId], summary?}  share it   (auth)
 //   POST /v1/shares/invite   {groupId, friendId, summary?}  invite (or re-invite)     (auth)
-//   POST /v1/shares/answer   {groupId, going}               going / can't make it     (auth)
+//   POST /v1/shares/answer   {groupId, answer: yes|maybe|no} (or old {going})          (auth)
 //   POST /v1/shares/nudge    {groupId, to, text}            a right-now nudge (max 3) (auth)
 //   POST /v1/shares/nudges   {groupId, to, minutesBefore}   scheduled nudges          (auth)
 //
@@ -191,7 +191,7 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
   const rows = await env.DB.prepare(
     `SELECT r.kind, r.id, r.group_id, r.data, r.deleted_at FROM share_row r
      JOIN share_member m ON m.group_id = r.group_id AND m.account_id = ?1
-     WHERE (m.status = 'going' OR (m.status = 'invited' AND r.kind <> 'listEntry'))
+     WHERE (m.status = 'going' OR (m.status IN ('invited', 'maybe') AND r.kind <> 'listEntry'))
        AND (r.rev > ?2 OR m.rev > ?2) ORDER BY r.rev`,
   ).bind(accountId, since).all<{ kind: RowKind; id: string; group_id: string; data: string; deleted_at: string | null }>();
 
@@ -321,16 +321,24 @@ export async function inviteToShare(
   return Response.json({ ok: true });
 }
 
-/** Going, or can't make it (also later: "I can't go anymore"). */
+/** Yes, maybe, or can't go (36.2). Changed anytime, even after saying no. Maybe is for events only. */
 export async function answerShare(
   request: Request, env: FriendsEnv, accountId: string, push: PushSender = sendPush, now = new Date(),
 ): Promise<Response> {
   const body = (await readJson(request)) as Record<string, unknown> | null;
   const groupId = body?.groupId;
-  if (typeof groupId !== "string" || typeof body?.going !== "boolean") return Response.json({ error: "bad_request" }, { status: 400 });
+  const answer = body?.answer === "yes" || body?.answer === "maybe" || body?.answer === "no" ? body.answer
+    : typeof body?.going === "boolean" ? (body.going ? "yes" : "no") : null;
+  if (typeof groupId !== "string" || !answer) return Response.json({ error: "bad_request" }, { status: 400 });
   const status = await memberStatus(env, groupId, accountId);
-  if (status !== "invited" && status !== "going") return Response.json({ error: "not_invited" }, { status: 403 });
-  const next = body.going ? "going" : "declined";
+  if (!status || !["invited", "going", "maybe", "declined"].includes(status)) {
+    return Response.json({ error: "not_invited" }, { status: 403 });
+  }
+  const next = answer === "yes" ? "going" : answer === "maybe" ? "maybe" : "declined";
+  if (next === "maybe") {
+    const kind = await env.DB.prepare("SELECT kind FROM share_group WHERE id = ?1").bind(groupId).first<string>("kind");
+    if (kind !== "event") return Response.json({ error: "bad_request" }, { status: 400 });
+  }
   if (next === status) return Response.json({ ok: true });
 
   const { rev, bump } = await nextRevision(env);
@@ -345,7 +353,7 @@ export async function answerShare(
     const name = await nameOf(env, accountId);
     const title = titleOf(await mainRow(env, groupId)) ?? "your plan";
     await push(env, others, {
-      title: body.going ? `${name} is in` : `${name} can't make it`,
+      title: next === "going" ? `${name} is in` : next === "maybe" ? `${name} might come` : `${name} can't make it`,
       body: title,
       groupId,
       from: { id: accountId, name },
