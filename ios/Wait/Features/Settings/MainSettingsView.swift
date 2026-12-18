@@ -224,7 +224,19 @@ struct AccountView: View {
             if account.isRequired {
                 Section {
                     Button("Sign out") { confirmsSignOut = true }
+                        .confirmationDialog("Sign out?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+                            Button("Sign out", role: .destructive) {
+                                leave { await account.signOut() }
+                            }
+                        } message: {
+                            Text("This phone gets cleared. Everything comes back when you sign in again.")
+                        }
                     Button("Delete my account…", role: .destructive) { confirmsDelete = true }
+                        .confirmationDialog("Delete your account?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                            Button("Delete account", role: .destructive) { confirmsDeleteAgain = true }
+                        } message: {
+                            Text("Every plan, list, habit and memory, in your account and on this phone.")
+                        }
                     if let accountProblem {
                         Text(accountProblem)
                             .font(.footnote)
@@ -240,18 +252,6 @@ struct AccountView: View {
         .background(Theme.background)
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Sign out?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) {
-                leave { await account.signOut() }
-            }
-        } message: {
-            Text("This phone gets cleared. Everything comes back when you sign in again.")
-        }
-        .confirmationDialog("Delete your account?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button("Delete account", role: .destructive) { confirmsDeleteAgain = true }
-        } message: {
-            Text("Every plan, list, habit and memory, in your account and on this phone.")
-        }
         .alert("Really delete everything?", isPresented: $confirmsDeleteAgain) {
             Button("Delete forever", role: .destructive) {
                 leave {

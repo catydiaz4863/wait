@@ -157,6 +157,16 @@ struct ListDetailView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
+                .confirmationDialog("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                    Button("Delete list", role: .destructive) {
+                        store.delete(list)
+                        dismiss()
+                    }
+                } message: {
+                    if store.isShared(list.id) {
+                        Text("It's shared: this deletes it for everyone on it.")
+                    }
+                }
             }
         }
         .alert("Rename list", isPresented: $renaming) {
@@ -169,16 +179,6 @@ struct ListDetailView: View {
                 store.update(renamed)
             }
             Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button("Delete list", role: .destructive) {
-                store.delete(list)
-                dismiss()
-            }
-        } message: {
-            if store.isShared(list.id) {
-                Text("It's shared: this deletes it for everyone on it.")
-            }
         }
         .sheet(isPresented: $sharing) {
             ListShareSheet(list: list)

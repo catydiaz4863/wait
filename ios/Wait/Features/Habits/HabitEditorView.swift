@@ -31,6 +31,9 @@ struct HabitEditorView: View {
     @State private var usualEnd = 19 * 60
     @State private var usualDays: Set<Int> = []
     @State private var onCalendar = false
+    /// "✅ Log it when I'm here" (35.6), and how long I have to stay.
+    @State private var logsHere = false
+    @State private var stayMinutes = 20
 
     static let suggestions = ["🏋️", "🏃", "🚶", "🧘", "💧", "🪴", "📖", "✍️",
                               "🦷", "💊", "🛏️", "🥗", "🧹", "🎸", "☀️", "📵"]
@@ -102,12 +105,33 @@ struct HabitEditorView: View {
                         PlaceMapPreview(place: place, height: 140)
                             .listRowInsets(EdgeInsets())
                     }
+                    if chosenPlace != nil {
+                        Toggle(isOn: $logsHere.animation()) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("✅ Log it when I’m here").font(.body.weight(.semibold))
+                                Text("Checks it off when you’ve been there a while.")
+                                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                        .listRowBackground(Theme.surface)
+                        if logsHere {
+                            Picker("Stay at least", selection: $stayMinutes) {
+                                ForEach(MyPlace.stayChoices, id: \.self) { Text("\($0) min").tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            .listRowBackground(Theme.surface)
+                        }
+                    }
                 } header: {
                     Text("Where?")
                 } footer: {
-                    Text(place == nil
-                         ? "Pick a place from the list to get directions in one tap."
-                         : "To have wait. notice when you're here: Settings → Location → My places, then add it there.")
+                    if let chosenPlace {
+                        Text(logsHere
+                             ? "Turning it on saves \(chosenPlace.name) to My places for you. Your location stays on your phone."
+                             : "Pick “Log it when I’m here” and wait. checks it off for you.")
+                    } else {
+                        Text("Pick a place from the list to get directions in one tap.")
+                    }
                 }
 
                 Section {
@@ -163,6 +187,14 @@ struct HabitEditorView: View {
                 if existing != nil {
                     Section {
                         Button("Delete habit", role: .destructive) { confirmsDelete = true }
+                            .confirmationDialog("Delete \(trimmedName)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                                Button("Delete", role: .destructive) {
+                                    if let existing { store.deleteHabit(existing) }
+                                    dismiss()
+                                }
+                            } message: {
+                                Text("It leaves Home. Its history stays in your backup.")
+                            }
                             .listRowBackground(Theme.surface)
                     }
                 }
@@ -181,14 +213,6 @@ struct HabitEditorView: View {
                         .disabled(trimmedName.isEmpty)
                 }
             }
-            .confirmationDialog("Delete \(trimmedName)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    if let existing { store.deleteHabit(existing) }
-                    dismiss()
-                }
-            } message: {
-                Text("It leaves Home. Its history stays in your backup.")
-            }
         }
         .tint(Theme.primary)
         .onAppear {
@@ -203,6 +227,10 @@ struct HabitEditorView: View {
             usualEnd = existing.usualEnd ?? usualEnd
             usualDays = Set(existing.usualDays ?? [])
             onCalendar = existing.onCalendar ?? false
+            if let linked = MyPlaces.load().first(where: { $0.habitId == existing.id && $0.mode == .auto }) {
+                logsHere = true
+                stayMinutes = linked.stayMinutes ?? 20
+            }
         }
     }
 
@@ -237,6 +265,24 @@ struct HabitEditorView: View {
         whereText.trimmingCharacters(in: .whitespaces).isEmpty ? nil : place
     }
 
+    /// "Log it when I'm here": saved to My places (and only then asks for location).
+    private func savePlace(for habitId: String) {
+        let before = MyPlaces.load()
+        let wasOn = before.contains { $0.habitId == habitId }
+        let on = logsHere && chosenPlace != nil
+        guard on || wasOn else { return }
+        var after = MyPlaces.logging(habitId: habitId, emoji: emoji, at: chosenPlace, on: on,
+                                     stayMinutes: stayMinutes, in: before)
+        if on, let saved = after.first(where: { $0.habitId == habitId }) {
+            // Turns My places on and asks iOS for location, the first time.
+            after.removeAll { $0.id == saved.id }
+            MyPlaces.tag(saved, in: &after)
+        } else {
+            MyPlaces.save(after)
+            PlaceWatcher.shared.refresh()
+        }
+    }
+
     private func save() {
         if var habit = existing {
             habit.name = trimmedName
@@ -245,11 +291,13 @@ struct HabitEditorView: View {
             habit.place = chosenPlace
             details(&habit)
             store.update(habit)
+            savePlace(for: habit.id)
         } else if var habit = store.addHabit(name: trimmedName, emoji: emoji, perWeek: perWeek, place: chosenPlace) {
             details(&habit)
             if habit.usualPlace != nil || habit.usualStart != nil || habit.usualDays != nil || habit.onCalendar != nil {
                 store.update(habit)
             }
+            savePlace(for: habit.id)
         }
         Haptics.success()
         dismiss()

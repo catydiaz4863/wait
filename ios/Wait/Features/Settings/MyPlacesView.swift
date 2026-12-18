@@ -52,10 +52,12 @@ struct MyPlacesSection: View {
 
     private func summary(_ place: MyPlace) -> String {
         var parts: [String] = []
-        if let habit = store.habits.first(where: { $0.id == place.habitId }) {
-            parts.append(place.mode == .auto ? "Logs \(habit.name)" : "Asks to log \(habit.name)")
+        if let habit = store.habits.first(where: { $0.id == place.habitId && $0.deletedAt == nil }) {
+            parts.append(place.mode == .auto
+                         ? "✅ Logs \(habit.name)" + (place.stayMinutes.map { " · stays \($0) min" } ?? "")
+                         : "Asks to log \(habit.name)")
         }
-        if let shop = place.store { parts.append("What to buy at \(shop)") }
+        if let shop = place.store { parts.append("🔔 What to buy at \(shop)") }
         return parts.isEmpty ? place.place.label : parts.joined(separator: " · ")
     }
 
@@ -292,5 +294,33 @@ struct MyPlaceEditor: View {
         onSave(saved)
         Haptics.success()
         dismiss()
+    }
+}
+
+/// My places as its own page, from my profile (35.5). Still in Settings → Location too.
+struct MyPlacesPage: View {
+    @State private var places = MyPlaces.load()
+    @State private var editing: MyPlaceEditor.Target?
+
+    var body: some View {
+        Form {
+            MyPlacesSection(places: $places, editing: $editing)
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("What each place does").font(.subheadline.weight(.semibold))
+                    Text("✅ logs a habit · 🔔 reminds you. Set them up from the habit or the to-do, and they show here.")
+                        .font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+                .padding(.vertical, 2)
+            } footer: {
+                Text("🔒 Your location stays on your phone. Places are never sent anywhere.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .myPlacesEditor($editing, places: $places)
+        .navigationTitle("My places")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { places = MyPlaces.load() }
     }
 }

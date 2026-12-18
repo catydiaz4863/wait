@@ -275,8 +275,9 @@ struct ItemDetailView: View {
                     .confirmationDialog(hasStarted ? "Didn’t go to \(item.title)?" : "Can’t go to \(item.title)?",
                                         isPresented: $asksCantGo, titleVisibility: .visible) {
                         Button("Keep it, crossed out") { keepCrossedOut() }
-                        Button("Take it off", role: .destructive) { confirmsDrop = true }
+                        Button("Take it off", role: .destructive) { takeOff() }
                     }
+                    .modifier(dropDialog)
                 } else {
                     Button {
                         confirmsDrop = true
@@ -284,6 +285,7 @@ struct ItemDetailView: View {
                         actionLabel("Drop it", "minus.circle", tinted: false)
                     }
                     .buttonStyle(.plain)
+                    .modifier(dropDialog)
                 }
             } else if isCrossed {
                 // Crossed out (36.5): back on, or gone for good.
@@ -320,33 +322,34 @@ struct ItemDetailView: View {
         .padding(.top, 10)
         .padding(.bottom, 8)
         .background(Theme.background)
-        .confirmationDialog(
-            item.kind == .plan ? "Can't make \(item.title)?" : "Drop \(item.title)?",
-            isPresented: $confirmsDrop, titleVisibility: .visible
-        ) {
-            Button(item.kind == .plan ? "Yes, take it off" : "Drop it", role: .destructive) {
-                if let share = store.share(for: item.id), share.isGoing, !share.others.isEmpty {
-                    // Shared: tell everyone on it, the same as "I can't make it anymore".
-                    let share = share
-                    let dropped = item
-                    Task {
-                        // Offline: at least off my plans; I can still leave it from its details later.
-                        do { try await Friends.shared.answer(share, going: false) } catch { store.drop(dropped) }
-                    }
-                } else {
-                    store.drop(item)
-                }
-                Haptics.success()
-                dismiss()
+    }
+
+    /// "Drop it?" / "Can't make it?", right by the button that asked (35.7).
+    private var dropDialog: DropDialog {
+        let shared = store.share(for: item.id).flatMap { $0.isGoing && !$0.others.isEmpty ? $0 : nil }
+        return DropDialog(
+            isPresented: $confirmsDrop,
+            title: item.kind == .plan ? "Can’t make \(item.title)?" : "Drop \(item.title)?",
+            button: item.kind == .plan ? "Yes, take it off" : "Drop it",
+            message: shared.map { "\($0.others.map(\.displayName).joined(separator: ", ")) will see you can’t make it. It stays on their plans." }
+                ?? "It comes off your plans and its reminders stop.",
+            perform: takeOff)
+    }
+
+    /// Off my plans. Shared: everyone on it sees I can't make it.
+    private func takeOff() {
+        if let share = store.share(for: item.id), share.isGoing, !share.others.isEmpty {
+            let share = share
+            let dropped = item
+            Task {
+                // Offline: at least off my plans; I can still leave it from its details later.
+                do { try await Friends.shared.answer(share, .no, keep: false) } catch { store.drop(dropped) }
             }
-            Button("Keep it", role: .cancel) {}
-        } message: {
-            if let share = store.share(for: item.id), share.isGoing, !share.others.isEmpty {
-                Text("\(share.others.map(\.displayName).joined(separator: ", ")) will see you can't make it. It stays on their plans.")
-            } else {
-                Text("It comes off your plans and its reminders stop.")
-            }
+        } else {
+            store.drop(item)
         }
+        Haptics.success()
+        dismiss()
     }
 
     /// Someone else's event or occasion I was invited to: answered with the RSVP card.
@@ -579,6 +582,24 @@ struct FlowLayout: Layout {
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
             x += size.width + spacing
             row = max(row, size.height)
+        }
+    }
+}
+
+/// A "Drop it?" that opens from the button it's on, not the middle of the screen (35.7).
+struct DropDialog: ViewModifier {
+    @Binding var isPresented: Bool
+    let title: String
+    let button: String
+    let message: String
+    let perform: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(title, isPresented: $isPresented, titleVisibility: .visible) {
+            Button(button, role: .destructive, action: perform)
+            Button("Keep it", role: .cancel) {}
+        } message: {
+            Text(message)
         }
     }
 }

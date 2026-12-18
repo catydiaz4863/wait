@@ -18,6 +18,8 @@ struct YouView: View {
     @State private var removing: Friends.Friend?
     @State private var showingPicture = false
     @State private var showsSettings = false
+    /// My places, read when the profile opens (they live on this phone only).
+    @State private var places = MyPlaces.load()
     /// Off when You is opened from inside Settings.
     private let showsSettingsButton: Bool
 
@@ -27,105 +29,100 @@ struct YouView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if !friends.isAvailable {
-                    Section {
-                        Text("Friends need you signed in.")
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                } else {
-                    meSection
-                    codeSection
-                    PlansSection()
-                    if !friends.requests.isEmpty || !friends.sent.isEmpty {
-                        requestsSection
-                    }
-                    if !friends.friends.isEmpty {
-                        Section("Friends") {
-                            ForEach(friends.friends) { friend in
-                                NavigationLink {
-                                    FriendView(friendId: friend.id)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        Avatar(name: friend.displayName, id: friend.id)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(friend.displayName).font(.body.weight(.semibold))
-                                            Text(sharedCount(with: friend))
-                                                .font(.footnote)
-                                                .foregroundStyle(Theme.secondaryText)
-                                            if let vibe = friend.vibeText {
-                                                Text(vibe)
-                                                    .font(.footnote.weight(.semibold))
-                                                    .foregroundStyle(Theme.primary)
+            ScrollViewReader { scroller in
+                Form {
+                    if !friends.isAvailable {
+                        Section {
+                            Text("Friends need you signed in.")
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    } else {
+                        meSection
+                        tilesSection(scroller)
+                        codeSection
+                        circlesSection
+                        PlansSection()
+                            .id(Spot.plans)
+                        placesSection
+                        scheduleSection
+                        if !friends.requests.isEmpty || !friends.sent.isEmpty {
+                            requestsSection
+                        }
+                        if !friends.friends.isEmpty {
+                            Section {
+                                ForEach(friends.friends) { friend in
+                                    NavigationLink {
+                                        FriendView(friendId: friend.id)
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Avatar(name: friend.displayName, id: friend.id)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(friend.displayName).font(.body.weight(.semibold))
+                                                Text(sharedCount(with: friend))
+                                                    .font(.footnote)
+                                                    .foregroundStyle(Theme.secondaryText)
+                                                if let vibe = friend.vibeText {
+                                                    Text(vibe)
+                                                        .font(.footnote.weight(.semibold))
+                                                        .foregroundStyle(Theme.primary)
+                                                }
                                             }
                                         }
                                     }
+                                    .padding(.vertical, 4)
+                                    .swipeActions {
+                                        Button("Remove", role: .destructive) { removing = friend }
+                                    }
                                 }
-                                .padding(.vertical, 4)
-                                .swipeActions {
-                                    Button("Remove", role: .destructive) { removing = friend }
-                                }
+                            } header: {
+                                Text("Friends")
                             }
+                            .id(Spot.friends)
                         }
-                    }
-                    if !friends.friends.isEmpty {
-                        Section {
-                            NavigationLink {
-                                CirclesView()
-                            } label: {
-                                LabeledContent {
-                                    Text(store.circles.isEmpty ? "" : "\(store.circles.count)")
+                        if !friends.friends.isEmpty {
+                            Section {
+                                NavigationLink {
+                                    FreeTimeSettingsView()
                                 } label: {
-                                    Text("💞 My circles")
+                                    LabeledContent {
+                                        Text(friends.sharesFreeWithAnyone ? "On" : "Off")
+                                    } label: {
+                                        Text("📅 Share when I'm free")
+                                    }
                                 }
+                            } footer: {
+                                Text("Optional. Friends you pick see busy or free, never what or where.")
                             }
-                        } footer: {
-                            Text("Groups of friends to invite in one tap. Only you see them.")
                         }
-                    }
-                    if !friends.friends.isEmpty {
-                        Section {
-                            NavigationLink {
-                                FreeTimeSettingsView()
-                            } label: {
-                                LabeledContent {
-                                    Text(friends.sharesFreeWithAnyone ? "On" : "Off")
+                        if !friends.blocked.isEmpty {
+                            Section {
+                                NavigationLink {
+                                    BlockedView()
                                 } label: {
-                                    Text("📅 Share when I'm free")
+                                    LabeledContent {
+                                        Text("\(friends.blocked.count)")
+                                    } label: {
+                                        Text("🚫 Blocked")
+                                    }
                                 }
                             }
-                        } footer: {
-                            Text("Optional. Friends you pick see busy or free, never what or where.")
                         }
-                    }
-                    if !friends.blocked.isEmpty {
                         Section {
-                            NavigationLink {
-                                BlockedView()
-                            } label: {
-                                LabeledContent {
-                                    Text("\(friends.blocked.count)")
-                                } label: {
-                                    Text("🚫 Blocked")
-                                }
+                            Label {
+                                Text("Friends see nothing but what you share, one thing at a time. No phone numbers or contacts: just the code.")
+                            } icon: {
+                                Image(systemName: "lock")
+                                    .foregroundStyle(Theme.secondaryText)
                             }
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                            .listRowBackground(Color.clear)
                         }
-                    }
-                    Section {
-                        Label {
-                            Text("Friends see nothing but what you share, one thing at a time. No phone numbers or contacts: just the code.")
-                        } icon: {
-                            Image(systemName: "lock")
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
-                        .listRowBackground(Color.clear)
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(Theme.background)
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.background)
             .navigationBarTitleDisplayMode(.inline)
             .refreshable {
                 await friends.load()
@@ -158,6 +155,7 @@ struct YouView: View {
                 await friends.load()
                 name = friends.myName ?? ""
             }
+            .onAppear { places = MyPlaces.load() }
             .alert("Add a friend", isPresented: $addingFriend) {
                 TextField("Their code, like K7M-4QX", text: $code)
                     .textInputAutocapitalization(.characters)
@@ -194,6 +192,7 @@ struct YouView: View {
                 Text("Things you already share stay shared. You can add each other again with your codes.")
             }
         }
+        .environment(store)
         .tint(Theme.primary)
     }
 
@@ -218,22 +217,41 @@ struct YouView: View {
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Your picture")
-                    Text(myName)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(Theme.text)
-                    VibeBadge()
                     Button {
                         name = myName
                         editingName = true
                     } label: {
-                        Text("The name friends see · ") + Text("Edit").foregroundStyle(Theme.primary).bold()
+                        HStack(spacing: 6) {
+                            Text(myName).font(.title2.weight(.heavy))
+                            Image(systemName: "pencil").font(.footnote.weight(.bold)).opacity(0.8)
+                        }
                     }
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondaryText)
                     .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .accessibilityLabel("\(myName), change the name friends see")
+                    if let myCode = friends.myCode {
+                        ShareLink(item: "Add me on wait.: my friend code is \(myCode)") {
+                            Text("Code \(myCode) · tap to share")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    VibeBadge()
                 }
+                .padding(.vertical, 20)
                 .frame(maxWidth: .infinity)
+                .background {
+                    ZStack {
+                        PlanLook.gradient
+                        RadialGradient(colors: [.white.opacity(0.3), .clear], center: UnitPoint(x: 0.85, y: 0.1),
+                                       startRadius: 0, endRadius: 160)
+                        Sparkles()
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
                 .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             } else {
                 HStack {
                     TextField("What should friends call you?", text: $name)
@@ -274,13 +292,6 @@ struct YouView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                if let myCode = friends.myCode {
-                    Text("Your code is \(myCode). Friends type it in, or you send it.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                }
                 if let note {
                     Text(note)
                         .font(.footnote)
@@ -290,6 +301,132 @@ struct YouView: View {
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        }
+    }
+
+    /// Where a tile jumps to.
+    private enum Spot: Hashable { case friends, circles, plans, places }
+
+    /// Friends · Circles · Plans · Places, with how many (35.1).
+    private func tilesSection(_ scroller: ScrollViewProxy) -> some View {
+        let plans = SharedPlans.shared.plans.filter { $0.state != .cancelled }.count
+        return Section {
+            HStack(spacing: 8) {
+                tile("👥", friends.friends.count, "Friends") { scroller.scrollTo(Spot.friends, anchor: .top) }
+                tile("💞", store.circles.count, "Circles") { scroller.scrollTo(Spot.circles, anchor: .top) }
+                tile("🗳", plans, "Plans") { scroller.scrollTo(Spot.plans, anchor: .top) }
+                tile("📍", places.count, "Places") { scroller.scrollTo(Spot.places, anchor: .top) }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        }
+    }
+
+    private func tile(_ emoji: String, _ count: Int, _ title: String, _ go: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation { go() }
+        } label: {
+            VStack(spacing: 2) {
+                Text(emoji).font(.title3)
+                Text("\(count)").font(.headline.weight(.heavy)).foregroundStyle(Theme.text)
+                Text(title).font(.caption2.weight(.semibold)).foregroundStyle(Theme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("\(count) \(title)")
+    }
+
+    /// 💞 My circles: the first few, then all of them (35.1).
+    @ViewBuilder
+    private var circlesSection: some View {
+        if !friends.friends.isEmpty {
+            Section {
+                ForEach(store.circles.prefix(3)) { circle in
+                    let people = CircleText.people(in: circle, friends: friends.friends)
+                    NavigationLink {
+                        CirclesView()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(circle.emoji).font(.title3)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(circle.name).font(.body.weight(.semibold))
+                                Text(people.isEmpty ? "Nobody yet" : CircleText.join(people.map(\.displayName)))
+                                    .font(.footnote).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            FaceStack(people: people.map { (id: $0.id, name: $0.displayName) }, size: 22, limit: 3)
+                        }
+                    }
+                }
+                NavigationLink {
+                    CirclesView()
+                } label: {
+                    Text(store.circles.isEmpty ? "💞 Make a circle" : "See all circles")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primary)
+                }
+            } header: {
+                Text("💞 My circles")
+            } footer: {
+                if store.circles.isEmpty { Text("Groups of friends to invite in one tap. Only you see them.") }
+            }
+            .id(Spot.circles)
+        }
+    }
+
+    /// 📍 My places, right from my profile (35.5).
+    private var placesSection: some View {
+        Section {
+            ForEach(places.prefix(3)) { place in
+                NavigationLink {
+                    MyPlacesPage()
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(place.emoji).font(.title3)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(place.name).font(.body.weight(.semibold))
+                            Text(placeSummary(place)).font(.footnote).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            NavigationLink {
+                MyPlacesPage()
+            } label: {
+                Text(places.isEmpty ? "📍 Add a place" : "See all places")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primary)
+            }
+        } header: {
+            Text("📍 My places")
+        } footer: {
+            if places.isEmpty { Text("Log the gym when you’re there, or get your list at the store. Your location stays on your phone.") }
+        }
+        .id(Spot.places)
+    }
+
+    private func placeSummary(_ place: MyPlace) -> String {
+        if let habit = store.habits.first(where: { $0.id == place.habitId && $0.deletedAt == nil }) {
+            return place.mode == .auto ? "Logs “\(habit.name)” when you’re there" : "Asks to log “\(habit.name)”"
+        }
+        if let shop = place.store { return "Your list when you’re at \(shop)" }
+        return place.place.label
+    }
+
+    /// 🗓 My schedule: work or school hours, here with me, not buried in Settings.
+    private var scheduleSection: some View {
+        Section {
+            NavigationLink {
+                SchedulesView()
+            } label: {
+                LabeledContent {
+                    Text(store.schedules.isEmpty ? "Add" : "\(store.schedules.count)")
+                } label: {
+                    Text("🗓 My schedule")
+                }
+            }
+        } footer: {
+            Text("Work or school hours. They show on your calendar and Home.")
         }
     }
 
