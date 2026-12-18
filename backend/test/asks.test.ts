@@ -137,7 +137,7 @@ describe("asking a friend", () => {
     // Cat sees it too, so her send card can say "goes straight on his list".
     expect((await call("cat", "GET", "/v1/friends")).body.friends[0]).toMatchObject({ id: "angel", letsMeAdd: true });
     expect((await call("cat", "POST", "/v1/asks", landlord({ id: "ask-cake-2", title: "Pick up the cake" }))).body).toEqual({ state: "added" });
-    expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat added to your list 💕", body: "Pick up the cake" });
+    expect(pushedTo("angel").at(-1)).toEqual({ title: "Cat added to your list ✅", body: "Pick up the cake" });
     // He can still take it off.
     expect((await call("angel", "POST", "/v1/asks/answer", { id: "ask-cake-2", answer: "removed" })).body).toEqual({ state: "removed" });
     expect(pushedTo("cat").at(-1)).toEqual({ title: "Angel accepted, then dropped it 🚫", body: "Pick up the cake · it won't get done" });

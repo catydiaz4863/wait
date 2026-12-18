@@ -27,7 +27,7 @@ struct CirclesView: View {
                 Button {
                     editing = FriendCircle(name: "", emoji: FriendCircle.emojis[0])
                 } label: {
-                    Text("💞 New circle").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                    Text("⭕️ New circle").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
@@ -312,7 +312,7 @@ enum CircleText {
         circle.members.compactMap { id in friends.first { $0.id == id } }
     }
 
-    /// "💅 Girls · 4 of 5" when I untapped someone, else "💅 Girls".
+    /// "🏀 The crew · 4 of 5" when I untapped someone, else "🏀 The crew".
     static func chip(_ circle: FriendCircle, members: Int, picked: Int, on: Bool) -> String {
         let base = "\(circle.emoji) \(circle.name)"
         return on && picked < members ? "\(base) · \(picked) of \(members)" : base

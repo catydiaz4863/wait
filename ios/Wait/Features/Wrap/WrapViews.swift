@@ -178,7 +178,7 @@ struct WrapView: View {
                 .font(.system(size: 38, weight: .heavy))
             stat("✅", "\(stats.done)", stats.done == 1 ? "thing done" : "things done")
             if let person = stats.topPerson {
-                stat("💕", "\(person.times) times", "you saw \(person.name)")
+                stat("🤝", "\(person.times) times", "you saw \(person.name)")
             } else if stats.plans > 0 {
                 stat("📅", "\(stats.plans)", stats.plans == 1 ? "plan" : "plans")
             }
