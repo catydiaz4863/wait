@@ -87,16 +87,32 @@ final class ShareTests: XCTestCase {
     }
 
     func testSayingNoOrCancellingTakesItOffThisPhone() throws {
+        // "Take it off" (36.6): gone from this phone.
         store.applyShares(groups: [group("date", status: "going")], rows: [try eventRow("date")])
-        store.applyShares(groups: [group("date", status: "declined")], rows: [])
+        store.applyShares(groups: [group("date", status: "declined")], rows: [], keepCantGo: false)
         XCTAssertTrue(store.items.isEmpty)
-        XCTAssertNil(store.share(for: "date"))
         XCTAssertTrue(store.pendingChanges().items.isEmpty)
         XCTAssertTrue(store.pendingChanges().sharedItems.isEmpty)
 
         store.applyShares(groups: [group("movie", status: "going")], rows: [try eventRow("movie")])
         store.applyShares(groups: [group("movie", status: "going", cancelled: true)], rows: [])
         XCTAssertTrue(store.items.isEmpty)
+        XCTAssertNil(store.share(for: "movie"))
+    }
+
+    func testCantGoKeepsItCrossedOutAndICanChangeMyMind() throws {
+        store.applyShares(groups: [group("date", status: "going")], rows: [try eventRow("date")])
+        store.applyShares(groups: [group("date", status: "declined")], rows: [], keepCantGo: true)
+        XCTAssertEqual(store.items.map(\.crossedOut), [true])
+        XCTAssertEqual(store.items.first?.status, .dropped)
+        XCTAssertTrue(store.items[0].showsOnCalendar)
+        // Still known, so I can say yes again without a new invite.
+        XCTAssertNotNil(store.share(for: "date"))
+        XCTAssertTrue(store.pendingChanges().sharedItems.isEmpty)
+
+        store.applyShares(groups: [group("date", status: "maybe")], rows: [])
+        XCTAssertNil(store.items.first?.crossedOut)
+        XCTAssertEqual(store.items.first?.firmness, .tentative)
     }
 
     func testASharedListAndItsEntries() throws {
