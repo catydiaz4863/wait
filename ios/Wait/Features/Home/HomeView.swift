@@ -89,6 +89,9 @@ struct HomeView: View {
                 // Shared plans waiting on my vote (34.25).
                 YourVoteSection()
 
+                // Friends' events and occasions waiting on my answer (36.3).
+                AnswerNeededSection(now: now)
+
                 // My calendar: access off, a lost work calendar, or a plan whose event changed.
                 CalendarChangeCard()
 

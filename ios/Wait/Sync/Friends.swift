@@ -406,33 +406,45 @@ final class Friends {
 
     /// Going, or can't make it (also later, to leave it).
     func answer(_ share: Share, going: Bool) async throws {
-        let (_, code) = try await send("v1/shares/answer", encodable: Answer(groupId: share.id, going: going))
+        try await answer(share, going ? .yes : .no)
+    }
+
+    /// Yes, maybe or can't go (36.2), changed anytime. `keep`: a can't-go stays on my
+    /// calendar crossed out (nil: my setting). The sync confirms it.
+    func answer(_ share: Share, _ rsvp: SharedPlan.Rsvp, keep: Bool? = nil) async throws {
+        let (_, code) = try await send(
+            "v1/shares/answer", encodable: Answer(groupId: share.id, answer: rsvp.rawValue, going: rsvp == .yes))
         guard code == 200 else { throw FriendError.server(code) }
-        if isDemo, going {
+        let status = rsvp == .yes ? "going" : rsvp == .maybe ? "maybe" : "declined"
+        let members = share.members.map { member in
+            var member = member
+            if member.me { member.status = status }
+            return member
+        }
+        if isDemo, rsvp != .no {
             // No server to send the plan: it goes on my calendar from here.
             var joined = share
-            joined.myStatus = "going"
-            joined.members = joined.members.map { member in
-                var member = member
-                if member.me { member.status = "going" }
-                return member
-            }
+            joined.myStatus = status
+            joined.members = members
             store.updateShare(joined)
             if let event = share.event, !store.items.contains(where: { $0.id == event.id }) {
-                store.add([event.newItem], detail: "shared")
+                var item = event.newItem
+                if rsvp == .maybe { item.firmness = .tentative }
+                store.add([item], detail: "shared")
             }
             return
         }
-        if !going {
-            // Gone from here right away; the sync confirms it.
-            store.applyShares(groups: [SyncWire.RemoteGroup(
-                id: share.id, kind: share.kind.rawValue, createdBy: share.createdBy, cancelled: false,
-                myStatus: "declined", members: share.members, nudgesForMe: [], myNudges: [])], rows: [])
-        }
+        // Shown right away; the sync confirms it.
+        store.applyShares(groups: [SyncWire.RemoteGroup(
+            id: share.id, kind: share.kind.rawValue, createdBy: share.createdBy, cancelled: false,
+            myStatus: status, members: members, nudgesForMe: rsvp == .yes ? share.nudgesForMe : [],
+            myNudges: share.myNudges)], rows: [],
+            keepCantGo: keep ?? CantGo.keepsWithoutAsking)
         await sync.sync()
     }
 
-    private struct Answer: Encodable { let groupId: String; let going: Bool }
+    /// The old field (`going`) too, for a backend from before maybe.
+    private struct Answer: Encodable { let groupId: String; let answer: String; let going: Bool }
 
     // MARK: - Nudges
 

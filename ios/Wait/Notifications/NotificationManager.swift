@@ -24,6 +24,20 @@ enum CheckInAction: String {
     case onMyWay = "WAIT_ON_MY_WAY"
     /// "I'm going" on a maybe plan: it becomes a real plan.
     case going = "WAIT_GOING"
+    /// Yes · Maybe · Can't go on a friend's event or an occasion (36.4).
+    case rsvpYes = "WAIT_RSVP_YES"
+    case rsvpMaybe = "WAIT_RSVP_MAYBE"
+    case rsvpNo = "WAIT_RSVP_NO"
+
+    /// The answer a button gives, for the RSVP buttons.
+    var rsvp: SharedPlan.Rsvp? {
+        switch self {
+        case .rsvpYes: return .yes
+        case .rsvpMaybe: return .maybe
+        case .rsvpNo: return .no
+        default: return nil
+        }
+    }
 
     static func label(for identifier: String) -> String {
         switch identifier {
@@ -98,6 +112,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         // "Not now" just closes it: "How'd today go?" stays on Home.
         let sweep = Self.category(.sweep, [talk, Self.action(.notNow, "Not now")])
         let maybe = Self.category(.maybe, [Self.action(.going, "I'm going"), Self.action(.drop, "Skip it")])
+        let rsvp = Self.category(.rsvp, [
+            Self.action(.rsvpYes, "✅ Yes"), Self.action(.rsvpMaybe, "🤔 Maybe"), Self.action(.rsvpNo, "❌ Can't go"),
+        ])
 
         // My places.
         let sweepTalk = Self.category(.sweepTalk, [talk])
@@ -131,7 +148,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
         center.setNotificationCategories([
             checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
-            wakeOffer, wakeTap, wakeType, madeIt, maybe, planTip, planNext, planAddress,
+            wakeOffer, wakeTap, wakeType, madeIt, maybe, rsvp, planTip, planNext, planAddress,
         ])
     }
 
@@ -309,6 +326,17 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// A button on a notification or a big card, for one item. Then re-plans notifications.
     func apply(action: String, itemID: String, note: String? = nil, completion: (() -> Void)? = nil) {
         let store = ItemStore.shared
+        // Yes · Maybe · Can't go: the answer goes to the host (and nobody's there to ask,
+        // so Can't go follows my setting, "Ask every time" keeping it).
+        if let answer = CheckInAction(rawValue: action)?.rsvp {
+            Task { @MainActor in
+                if let source = RsvpNotes.source(forItem: itemID) {
+                    try? await RsvpCard.send(answer, to: source)
+                }
+                NotificationScheduler.shared.reschedule(items: store.items) { completion?() }
+            }
+            return
+        }
         store.runMaintenance()
         guard let item = store.items.first(where: { $0.id == itemID }) else {
             completion?()

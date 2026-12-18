@@ -43,11 +43,42 @@ final class SharedPlansTests: XCTestCase {
         XCTAssertEqual(PlanCalendar.steps([posada], items: [], made: ["shared-p1-"]), [])
     }
 
-    func testSayingNoTakesItOff() throws {
+    func testSayingNoTakesItOffIfIdRatherNotKeepIt() throws {
         guard case .make(let item) = PlanCalendar.steps([try plan()], items: [], made: []).first else { return XCTFail() }
-        XCTAssertEqual(PlanCalendar.steps([try plan(rsvp: "no")], items: [item], made: ["shared-p1-"]), [.remove(item.id)])
-        XCTAssertEqual(PlanCalendar.steps([try plan(rsvp: "no")], items: [], made: ["shared-p1-"]), [.forget("shared-p1-")])
+        let no = try plan(rsvp: "no")
+        XCTAssertEqual(PlanCalendar.steps([no], items: [item], made: ["shared-p1-"], keepCantGo: false), [.remove(item.id)])
+        XCTAssertEqual(PlanCalendar.steps([no], items: [], made: ["shared-p1-"], keepCantGo: false), [.forget("shared-p1-")])
         XCTAssertEqual(PlanCalendar.steps([try plan(state: "cancelled")], items: [item], made: ["shared-p1-"]), [.remove(item.id)])
+    }
+
+    func testCantGoStaysCrossedOut() throws {
+        guard case .make(let item) = PlanCalendar.steps([try plan()], items: [], made: []).first else { return XCTFail() }
+        guard case .update(let crossed) = PlanCalendar.steps([try plan(rsvp: "no")], items: [item], made: ["shared-p1-"]).first
+        else { return XCTFail("expected it crossed out") }
+        XCTAssertEqual(crossed.status, .dropped)
+        XCTAssertEqual(crossed.crossedOut, true)
+        XCTAssertTrue(crossed.showsOnCalendar)
+        // Going after all: back on.
+        guard case .update(let back) = PlanCalendar.steps([try plan()], items: [crossed], made: ["shared-p1-"]).first
+        else { return XCTFail("expected it back") }
+        XCTAssertEqual(back.status, .open)
+        XCTAssertNil(back.crossedOut)
+        // Can't go before it was ever on: it shows up crossed out.
+        guard case .make(let fresh) = PlanCalendar.steps([try plan(rsvp: "no")], items: [], made: []).first
+        else { return XCTFail("expected a crossed-out plan") }
+        XCTAssertEqual(fresh.crossedOut, true)
+        // Cancelled: gone, even crossed out.
+        XCTAssertEqual(PlanCalendar.steps([try plan(state: "cancelled")], items: [crossed], made: ["shared-p1-"]), [.remove(crossed.id)])
+    }
+
+    func testMaybeIsAMaybePlanAndNoAnswerIsNotOnTheCalendarYet() throws {
+        guard case .make(let maybe) = PlanCalendar.steps([try plan(rsvp: "maybe")], items: [], made: []).first
+        else { return XCTFail("expected a maybe") }
+        XCTAssertEqual(maybe.firmness, .tentative)
+        XCTAssertEqual(PlanCalendar.steps([try plan(rsvp: nil)], items: [], made: []), [])
+        guard case .update(let going) = PlanCalendar.steps([try plan()], items: [maybe], made: ["shared-p1-"]).first
+        else { return XCTFail("expected going") }
+        XCTAssertEqual(going.firmness, .locked)
     }
 
     func testAMovedPlanMovesOnMyCalendar() throws {

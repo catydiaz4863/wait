@@ -36,6 +36,7 @@ extension Inbox {
                 switch member.status {
                 case "going": said = ("👍", isList ? "joined" : "is in for")
                 case "declined": said = ("👋", isList ? "passed on" : "can't make")
+                case "maybe": said = ("🤔", "might come to")
                 default: said = nil
                 }
                 guard let said else { continue }

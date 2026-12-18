@@ -40,12 +40,14 @@ extension ItemStore {
 
     /// Takes in what the backend sent about shared things. Groups first (who's on what,
     /// my answer), then the rows: the event's shared fields, a list and its entries.
-    func applyShares(groups: [SyncWire.RemoteGroup], rows: [SyncWire.RemoteShareRow]) {
+    /// `keepCantGo`: an event I can't go to stays on my calendar crossed out (36.1).
+    func applyShares(groups: [SyncWire.RemoteGroup], rows: [SyncWire.RemoteShareRow],
+                     keepCantGo: Bool = CantGo.keepsWithoutAsking) {
         guard !groups.isEmpty || !rows.isEmpty else { return }
         do {
             try database.dbQueue.write { db in
                 for group in groups {
-                    try Self.apply(group, db)
+                    try Self.apply(group, db, keepCantGo: keepCantGo)
                 }
                 for row in rows {
                     try Self.apply(row, db, now: clock())
@@ -58,10 +60,10 @@ extension ItemStore {
         onChange?(items)
     }
 
-    private static func apply(_ group: SyncWire.RemoteGroup, _ db: Database) throws {
+    private static func apply(_ group: SyncWire.RemoteGroup, _ db: Database, keepCantGo: Bool) throws {
         guard let kind = Share.Kind(rawValue: group.kind) else { return }
-        // Cancelled, or I said no: it leaves this phone (it stays on theirs).
-        if group.cancelled || group.myStatus == "declined" {
+        // Cancelled, or I said no to a list: it leaves this phone (it stays on theirs).
+        if group.cancelled || (group.myStatus == "declined" && kind == .list) {
             try removeLocalCopy(id: group.id, kind: kind, db)
             try Share.deleteOne(db, key: group.id)
             return
@@ -75,16 +77,61 @@ extension ItemStore {
         share.nudgesForMe = group.nudgesForMe
         share.myNudges = group.myNudges
         try share.save(db)
+        guard kind == .event else { return }
+
+        // My answer, on my copy of the event (36.1). No answer yet: the calendar shows
+        // an outline from the invite itself, so there's no copy.
+        switch group.myStatus {
+        case "declined":
+            // Kept so I can change my answer later. My copy stays, crossed out, or goes.
+            if keepCantGo { try crossOut(id: share.id, event: share.event, db) } else { try removeLocalCopy(id: share.id, kind: .event, db) }
+        case "going", "maybe":
+            guard var local = try Item.fetchOne(db, key: share.id), local.deletedAt == nil else { return }
+            let before = local
+            if local.crossedOut == true {
+                local.crossedOut = nil
+                local.status = .open
+            }
+            local.firmness = group.myStatus == "maybe" ? .tentative : (local.firmness == .tentative ? .locked : local.firmness)
+            guard local != before else { return }
+            try local.update(db)
+            try db.execute(sql: "UPDATE item SET needsSync = 0 WHERE id = ?", arguments: [local.id])
+        default:
+            break
+        }
+    }
+
+    /// Can't go: my copy stays crossed out. Never on my calendar yet: it shows up crossed
+    /// out. Taken off by me: it stays off.
+    private static func crossOut(id: String, event: SharedEvent?, _ db: Database) throws {
+        if var local = try Item.fetchOne(db, key: id) {
+            guard local.deletedAt == nil, local.crossedOut != true else { return }
+            local.status = .dropped
+            local.crossedOut = true
+            local.nextCheckAt = nil
+            try local.update(db)
+        } else if let event {
+            var item = event.newItem
+            item.status = .dropped
+            item.crossedOut = true
+            try item.insert(db)
+            try ItemEvent(itemId: item.id, kind: .created, detail: "shared").insert(db)
+        } else {
+            return
+        }
+        try db.execute(sql: "UPDATE item SET needsSync = 0 WHERE id = ?", arguments: [id])
     }
 
     private static func apply(_ row: SyncWire.RemoteShareRow, _ db: Database, now: Date) throws {
         guard var share = try Share.fetchOne(db, key: row.groupId) else { return }
         let going = share.isGoing
+        let maybe = share.myStatus == "maybe"
 
         if let event = row.event {
             share.event = event
             try share.save(db)
-            guard going else { return }
+            // Going or maybe: on my calendar (a maybe as a maybe plan).
+            guard going || maybe else { return }
             if row.deleted {
                 try removeLocalCopy(id: share.id, kind: .event, db)
                 try Share.deleteOne(db, key: share.id)
@@ -96,7 +143,9 @@ extension ItemStore {
                 local.deletedAt = nil
                 try local.update(db)
             } else {
-                try event.newItem.insert(db)
+                var item = event.newItem
+                if maybe { item.firmness = .tentative }
+                try item.insert(db)
                 try ItemEvent(itemId: event.id, kind: .created, detail: "shared").insert(db)
             }
             try db.execute(sql: "UPDATE item SET needsSync = 0 WHERE id = ?", arguments: [event.id])

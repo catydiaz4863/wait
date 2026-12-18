@@ -221,6 +221,23 @@ describe("a shared event", () => {
     expect((await call("cat", "POST", "/v1/shares/invite", { groupId: "date-night", friendId: "angel" })).status).toBe(429);
   });
 
+  it("maybe: sees the event, can't edit it, and can change the answer anytime, even after a no (36.2)", async () => {
+    await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] });
+    expect((await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", answer: "maybe" })).status).toBe(200);
+    expect(pushedTo("cat").at(-1)).toEqual({ title: "Angel might come", body: "Date night" });
+    let pull = (await sync("angel", 0)).body;
+    expect(pull.shares.groups[0].myStatus).toBe("maybe");
+    expect(pull.shares.rows.map((r: any) => r.data.title)).toEqual(["Date night"]);
+    await sync("angel", pull.cursor, [{ ...event({ title: "Hacked" }), updatedAt: "2026-12-11T11:00:00.000Z" }]);
+    expect((await sync("cat", 0)).body.shares.rows[0].data.title).toBe("Date night");
+
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", answer: "no" });
+    expect((await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", answer: "yes" })).status).toBe(200);
+    pull = (await sync("angel", 0)).body;
+    expect(pull.shares.groups[0].myStatus).toBe("going");
+    expect((await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", answer: "sure" })).status).toBe(400);
+  });
+
   it("cancelled by either: gone for everyone", async () => {
     await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] });
     await call("angel", "POST", "/v1/shares/answer", { groupId: "date-night", going: true });

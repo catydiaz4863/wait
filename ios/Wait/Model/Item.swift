@@ -92,6 +92,9 @@ struct Item: Identifiable, Equatable, Codable {
     /// "Keep reminding me": every this many minutes (15, 30 or 60) until I answer.
     /// Nil = off.
     var keepReminding: Int?
+    /// Can't go / didn't go, kept on my calendar crossed out (36.1, 36.5). Its status is
+    /// dropped, so it's off Home and gets no reminders; only the calendar shows it.
+    var crossedOut: Bool?
 
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
@@ -99,6 +102,11 @@ struct Item: Identifiable, Equatable, Codable {
     /// Set when deleted. Deleted items stay in the database (hidden) so the
     /// delete can sync to the backup.
     var deletedAt: Date?
+}
+
+extension Item {
+    /// On the calendar: anything not dropped, and dropped events kept crossed out.
+    var showsOnCalendar: Bool { deletedAt == nil && (status != .dropped || crossedOut == true) }
 }
 
 // Sync state lives in a `needsSync` column only: it is never part of the

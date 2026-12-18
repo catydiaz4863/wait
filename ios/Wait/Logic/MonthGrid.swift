@@ -38,7 +38,7 @@ struct MonthGrid {
         guard let firstDay = days.first, let lastDay = days.last else { return [:] }
         var result: [Date: [Item]] = [:]
 
-        for item in items where item.status != .dropped && item.deletedAt == nil {
+        for item in items where item.showsOnCalendar {
             guard let span = item.daySpan(in: calendar) else { continue }
             var day = max(span.first, firstDay)
             let last = min(span.last, lastDay)

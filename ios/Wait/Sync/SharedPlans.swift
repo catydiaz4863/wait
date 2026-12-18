@@ -108,8 +108,16 @@ final class SharedPlans {
         try await planCall("v1/plans/vote", Body(id: plan.id, votes: Dictionary(uniqueKeysWithValues: votes.map { (String($0.key), $0.value) })))
     }
 
-    func rsvp(_ plan: SharedPlan, _ answer: SharedPlan.Rsvp) async throws {
+    /// Yes, maybe or can't go. `keep`: a can't-go stays on my calendar crossed out
+    /// (nil: my setting); false takes it off ("Remove from my calendar").
+    func rsvp(_ plan: SharedPlan, _ answer: SharedPlan.Rsvp, keep: Bool? = nil) async throws {
         struct Body: Encodable { let id: String; let rsvp: String }
+        if answer == .no, !(keep ?? CantGo.keepsWithoutAsking) {
+            PlanCalendar.takeOff(plan.id, store: store)
+        } else if answer != .no {
+            // Taken off before: going (or maybe) puts it back.
+            PlanCalendar.allowAgain(plan.id)
+        }
         try await planCall("v1/plans/rsvp", Body(id: plan.id, rsvp: answer.rawValue))
     }
 

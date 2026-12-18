@@ -14,6 +14,9 @@ struct ItemDetailView: View {
 
     private var item: Item { store.items.first { $0.id == itemId } ?? fallback }
     @State private var confirmsDrop = false
+    /// "Ask every time" (36.6): keep it crossed out, or take it off.
+    @State private var asksCantGo = false
+    @State private var confirmsDelete = false
     private var isOpen: Bool { item.status == .open || item.status == .waiting }
 
     /// How tall it all is, so the sheet can fit it (see ItemEditorView).
@@ -26,6 +29,10 @@ struct ItemDetailView: View {
                     header
                     infoCard
                     WakeUpRow(item: item)
+                    if let rsvpSource {
+                        // Someone else's: Yes · Maybe · Can't go, changed anytime (36.2).
+                        RsvpCard(source: rsvpSource) { dismiss() }
+                    }
                     SharedEventBlock(item: item)
                     SharedPlanBlock(itemId: item.id)
                     sessionsBlock
@@ -90,6 +97,7 @@ struct ItemDetailView: View {
         if Areas.enabled, let area = item.area, area != .personal { tags.append(area.title) }
         switch item.status {
         case .done: tags.append("Done ✓")
+        case .dropped where isCrossed: tags.append(rsvpSource != nil ? "Can’t go" : hasStarted ? "Didn’t go" : "Can’t go")
         case .dropped: tags.append("Dropped")
         default: break
         }
@@ -255,14 +263,55 @@ struct ItemDetailView: View {
                 }
                 if item.repeatRule != nil {
                     action("Skip", "forward.end") { store.drop(item) }
+                } else if rsvpSource != nil {
+                    // Answered with the card above.
+                    EmptyView()
+                } else if item.kind == .plan {
+                    Button { cantGo() } label: {
+                        actionLabel(hasStarted ? "Didn’t go" : "Can’t go", "minus.circle", tinted: false)
+                    }
+                    .buttonStyle(.plain)
+                    // Right by the button, not in the middle of the screen (35.7).
+                    .confirmationDialog(hasStarted ? "Didn’t go to \(item.title)?" : "Can’t go to \(item.title)?",
+                                        isPresented: $asksCantGo, titleVisibility: .visible) {
+                        Button("Keep it, crossed out") { keepCrossedOut() }
+                        Button("Take it off", role: .destructive) { confirmsDrop = true }
+                    }
                 } else {
                     Button {
                         confirmsDrop = true
                     } label: {
-                        actionLabel(item.kind == .plan ? "Can't go" : "Drop it", "minus.circle", tinted: false)
+                        actionLabel("Drop it", "minus.circle", tinted: false)
                     }
                     .buttonStyle(.plain)
                 }
+            } else if isCrossed {
+                // Crossed out (36.5): back on, or gone for good.
+                if let rsvpSource {
+                    Button {
+                        Task { try? await RsvpCard.send(.yes, to: rsvpSource) }
+                        Haptics.success()
+                        dismiss()
+                    } label: { actionLabel("Going after all", "arrow.uturn.backward", tinted: true) }
+                    .buttonStyle(.plain)
+                } else {
+                    action("Bring back", "arrow.uturn.backward", tinted: true) { store.reopen(item) }
+                }
+                Button { confirmsDelete = true } label: { actionLabel("Delete", "trash", tinted: false) }
+                    .buttonStyle(.plain)
+                    .confirmationDialog("Delete \(item.title)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) {
+                            if let rsvpSource {
+                                Task { try? await RsvpCard.send(.no, to: rsvpSource, keep: false) }
+                            } else {
+                                store.delete(item)
+                            }
+                            Haptics.success()
+                            dismiss()
+                        }
+                    } message: {
+                        Text("It comes off your calendar.")
+                    }
             } else {
                 action("Bring back", "arrow.uturn.backward", tinted: true) { store.reopen(item) }
             }
@@ -298,6 +347,49 @@ struct ItemDetailView: View {
                 Text("It comes off your plans and its reminders stop.")
             }
         }
+    }
+
+    /// Someone else's event or occasion I was invited to: answered with the RSVP card.
+    private var rsvpSource: AnswerNeeded.Source? {
+        if let plan = SharedPlans.shared.plan(forItem: item.id), !plan.isHost, plan.state == .decided {
+            return .plan(plan.id)
+        }
+        if let share = store.share(for: item.id), share.kind == .event, !share.others.isEmpty,
+           share.members.first(where: { $0.id == share.createdBy })?.me == false {
+            return .share(share.id)
+        }
+        return nil
+    }
+
+    private var isCrossed: Bool { item.crossedOut == true }
+
+    /// Started already: "Didn't go" (36.5), not "Can't go".
+    private var hasStarted: Bool {
+        guard let start = item.startAt else { return false }
+        return start <= Date()
+    }
+
+    /// Can't go / Didn't go on my own plan, the way my setting says (36.6).
+    private func cantGo() {
+        switch CantGo.current {
+        case .keep: keepCrossedOut()
+        case .remove: confirmsDrop = true
+        case .ask: asksCantGo = true
+        }
+    }
+
+    private func keepCrossedOut() {
+        if let share = store.share(for: item.id), share.isGoing, !share.others.isEmpty {
+            let share = share
+            let kept = item
+            Task {
+                do { try await Friends.shared.answer(share, .no, keep: true) } catch { store.crossOut(kept) }
+            }
+        } else {
+            store.crossOut(item)
+        }
+        Haptics.success()
+        dismiss()
     }
 
     /// A plan with a time that hasn't started: nothing to mark done yet.

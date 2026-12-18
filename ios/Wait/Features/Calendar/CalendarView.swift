@@ -32,6 +32,8 @@ struct CalendarView: View {
     @State private var adding: AddStart?
     /// A calendar event from the phone: its own read-only sheet.
     @State private var phoneEvent: Item?
+    /// An invite I haven't answered (the outline, 36.1): Yes · Maybe · Can't go.
+    @State private var answering: AnswerNeeded?
     /// "Got a work schedule? 📸": once, with no hours set up yet.
     @AppStorage("calendarScheduleTipSeen") private var scheduleTipSeen = false
 
@@ -45,7 +47,9 @@ struct CalendarView: View {
 
     /// Mine opens the editor; a calendar event from the phone opens its read-only sheet.
     private func open(_ item: Item) {
-        if CalendarMirror.isEvent(item) {
+        if AnswerNeeded.isStandIn(item) {
+            answering = AnswerNeeded.current(now: now).first { $0.id == item.id }
+        } else if CalendarMirror.isEvent(item) {
             phoneEvent = item
         } else {
             editorTarget = .edit(store.seriesItem(for: item))
@@ -106,6 +110,10 @@ struct CalendarView: View {
         }
         .sheet(item: $adding) { start in
             AddView(start: start)
+                .environment(store)
+        }
+        .sheet(item: $answering) { answer in
+            AnswerSheet(answer: answer)
                 .environment(store)
         }
     }
@@ -278,7 +286,7 @@ private struct MonthModeView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
     var body: some View {
-        let byDay = grid.itemsByDay(store.calendarItems(), calendar: calendar)
+        let byDay = grid.itemsByDay(store.calendarItems(answers: AnswerNeeded.current().map(\.item)), calendar: calendar)
         let dayItems = byDay[selected] ?? []
 
         List {
@@ -309,11 +317,29 @@ private struct MonthModeView: View {
                         .listRowBackground(Theme.surface)
                 }
                 ForEach(dayItems) { item in
-                    ItemRowView(item: item, now: now, showsDay: false,
-                                links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
-                        ItemRowActions.toggleDone(item, store: store)
+                    if AnswerNeeded.isStandIn(item) {
+                        // Not mine yet: tap to answer (36.1).
+                        Button { open(item) } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                                    Text("⏳ Needs your answer").font(.footnote.weight(.semibold)).foregroundStyle(Theme.primary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .listRowBackground(Theme.surface)
+                    } else {
+                        ItemRowView(item: item, now: now, showsDay: false,
+                                    links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
+                            ItemRowActions.toggleDone(item, store: store)
+                        }
+                        .itemRowActions(item, store: store) { open(item) }
                     }
-                    .itemRowActions(item, store: store) { open(item) }
                 }
                 Button {
                     new(selected)
@@ -342,7 +368,7 @@ private struct MonthModeView: View {
     private func dayCell(_ day: Date, items: [Item]) -> some View {
         let isSelected = day == selected
         let isToday = calendar.isDate(day, inSameDayAs: now)
-        let pending = items.filter { $0.status != .done }
+        let pending = items.filter { $0.status != .done && $0.crossedOut != true }
             .sorted { dotRank($0) < dotRank($1) }
 
         return Button {
@@ -366,9 +392,14 @@ private struct MonthModeView: View {
 
                 HStack(spacing: 3) {
                     ForEach(0..<min(pending.count, 3), id: \.self) { index in
-                        Circle()
-                            .fill(dotColor(pending[index]))
-                            .frame(width: 5, height: 5)
+                        if AnswerNeeded.isStandIn(pending[index]) {
+                            // Not answered yet: an empty ring, like the outline in Week.
+                            Circle().strokeBorder(Theme.primary, lineWidth: 1.2).frame(width: 5, height: 5)
+                        } else {
+                            Circle()
+                                .fill(dotColor(pending[index]))
+                                .frame(width: 5, height: 5)
+                        }
                     }
                 }
                 .frame(height: 5)
@@ -436,6 +467,7 @@ private final class ScrollTracker {
 /// layout. Starts over whenever my items or my day's hours change.
 private final class DayCache {
     private var items: [Item] = []
+    private var answers: [Item] = []
     private var dayStart = -1
     private var loaded = false
     /// The phone's calendar, read again (CalendarService.version).
@@ -445,15 +477,17 @@ private final class DayCache {
     /// How I plan, read once per update (work bands depend on it).
     var planning: SetupAnswers.Planning = .inBetween
 
-    func refresh(_ store: ItemStore, dayStart: Int) {
+    func refresh(_ store: ItemStore, dayStart: Int, answers: [Item]) {
         let items = store.items
         let version = CalendarService.shared.version
-        guard !loaded || items != self.items || dayStart != self.dayStart || version != phoneVersion else { return }
+        guard !loaded || items != self.items || answers != self.answers || dayStart != self.dayStart
+                || version != phoneVersion else { return }
         loaded = true
         self.items = items
+        self.answers = answers
         phoneVersion = version
         self.dayStart = dayStart
-        source = store.calendarItems()
+        source = store.calendarItems(answers: answers)
         days = [:]
     }
 
@@ -581,7 +615,7 @@ private struct DayColumnsView: View {
         GeometryReader { geometry in
             let columnWidth = max((geometry.size.width - gutter) / CGFloat(count), 24)
             let dayStart = store.dayHours().start
-            let _ = cache.refresh(store, dayStart: dayStart)
+            let _ = cache.refresh(store, dayStart: dayStart, answers: AnswerNeeded.current().map(\.item))
             let _ = { cache.planning = SetupAnswers.current().planning }()
             let showsAllDay = hasAllDay
             let headerHeight: CGFloat = showsAllDay ? 92 : 52
@@ -776,7 +810,7 @@ private struct DayColumnsView: View {
         let from = calendar.date(byAdding: .day, value: -14, to: firstDay) ?? firstDay
         let to = calendar.date(byAdding: .day, value: count + 14, to: firstDay) ?? firstDay
         return cache.source.contains { item in
-            guard item.status != .dropped, CalendarLayout.isAllDay(item),
+            guard item.showsOnCalendar, CalendarLayout.isAllDay(item),
                   let span = item.daySpan(in: calendar) else { return false }
             return span.last >= from && span.first <= to
         }
@@ -897,8 +931,11 @@ private struct DayColumnsView: View {
             ForEach(day.allDay.prefix(day.allDay.count > 2 ? 1 : 2)) { item in
                 Button { open(item) } label: {
                     let phoneColor = CalendarService.shared.color(of: item).map { Color(hex: $0) }
-                    Text(item.title)
+                    let pending = AnswerNeeded.isStandIn(item)
+                    let crossed = item.crossedOut == true
+                    Text(pending ? "⏳ " + item.title : item.title)
                         .font(.system(size: compact ? 9 : 11, weight: .semibold))
+                        .strikethrough(crossed)
                         .lineLimit(1)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 2)
@@ -911,10 +948,14 @@ private struct DayColumnsView: View {
                                     .fill(phoneColor).frame(width: 3)
                             }
                         }
-                        .background(phoneColor != nil ? Theme.surface : (item.kind == .plan ? Theme.primary : Theme.primarySoft),
+                        .background(pending ? Theme.background : crossed ? Theme.surfaceSecondary
+                                    : phoneColor != nil ? Theme.surface : (item.kind == .plan ? Theme.primary : Theme.primarySoft),
                                     in: RoundedRectangle(cornerRadius: 4))
-                        .foregroundStyle(phoneColor != nil ? Theme.text : (item.kind == .plan ? Theme.onPrimary : Theme.text))
-                        .opacity(item.status == .done ? 0.5 : 1)
+                        .overlay { if pending { RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.primary, lineWidth: 1.5) } }
+                        .overlay { if item.firmness == .tentative && !crossed && !pending { MaybeStripes().clipShape(RoundedRectangle(cornerRadius: 4)) } }
+                        .foregroundStyle(pending || crossed || phoneColor != nil ? Theme.text
+                                         : (item.kind == .plan ? Theme.onPrimary : Theme.text))
+                        .opacity(item.status == .done ? 0.5 : crossed ? 0.55 : 1)
                 }
                 .buttonStyle(.plain)
             }
@@ -1092,7 +1133,7 @@ private struct DayColumnsView: View {
     /// Only real times stretch; a copy of a later repeat doesn't.
     private func canStretch(_ block: CalendarLayout.Block) -> Bool {
         block.item.timePrecision == .exact && !Repeats.isProjection(block.item) && block.item.repeatRule == nil
-            && !CalendarMirror.isEvent(block.item)
+            && !CalendarMirror.isEvent(block.item) && !AnswerNeeded.isStandIn(block.item)
     }
 
     private func stretchDot(_ block: CalendarLayout.Block, day: Date, edge: CalendarDrag.Edge) -> some View {
@@ -1134,6 +1175,13 @@ private struct DayColumnsView: View {
                 }
                 return
             }
+            if AnswerNeeded.isStandIn(block.item) {
+                if undo == nil {
+                    withAnimation { undo = UndoMove(message: "Answer it first: tap to say if you’re going",
+                                                    restore: [], remove: []) }
+                }
+                return
+            }
             if Repeats.isProjection(block.item) {
                 if undo == nil {
                     withAnimation { undo = UndoMove(message: "Move the next one, or open it to change them all",
@@ -1151,7 +1199,8 @@ private struct DayColumnsView: View {
             holding = false
             heldUntil = Date().addingTimeInterval(0.3)
             drag = nil
-            guard let value, !Repeats.isProjection(block.item), !CalendarMirror.isEvent(block.item) else { return }
+            guard let value, !Repeats.isProjection(block.item), !CalendarMirror.isEvent(block.item),
+                  !AnswerNeeded.isStandIn(block.item) else { return }
             let translation = value.globalTranslation
             let minutes = CalendarDrag.snapped(Double(translation.height / hourHeight * 60))
             let days = CalendarDrag.days(Double(translation.width), columnWidth: Double(width))
@@ -1396,8 +1445,24 @@ private struct BlockView: View {
     private var isDone: Bool { item.status == .done }
     private var isSoft: Bool { block.softLabel != nil }
     /// From an occasion: a sparkly block with faces and who's going (37.9).
-    private var isOccasion: Bool { PlanCalendar.isOccasion(item) }
+    private var isOccasion: Bool { PlanCalendar.isOccasion(item) && !isCrossed }
     private var occasion: SharedPlan? { isOccasion ? SharedPlans.shared.plan(forItem: item.id) : nil }
+    /// An invite I haven't answered: just an outline (36.1).
+    private var isPending: Bool { AnswerNeeded.isStandIn(item) }
+    /// Can't go or didn't go, kept crossed out (36.1, 36.5).
+    private var isCrossed: Bool { item.crossedOut == true }
+    /// A maybe: striped (36.1).
+    private var isMaybe: Bool { item.firmness == .tentative && !isCrossed && !isPending }
+    /// The little word on top: ⏳ ANSWER, 🤔 MAYBE, CAN'T GO or DIDN'T GO.
+    private var rsvpTag: String? {
+        if isPending { return "⏳ ANSWER" }
+        if isMaybe { return "🤔 MAYBE" }
+        if isCrossed {
+            let theirs = PlanCalendar.isOccasion(item) || ItemStore.shared.share(for: item.id) != nil
+            return theirs ? "CAN’T GO" : "DIDN’T GO"
+        }
+        return nil
+    }
     /// Work or school, when areas are on.
     private var area: Item.Area? {
         guard areasOn, let area = item.area, area != .personal else { return nil }
@@ -1410,6 +1475,8 @@ private struct BlockView: View {
     }
 
     private var fill: Color {
+        if isPending { return Theme.background }
+        if isCrossed { return Theme.surfaceSecondary }
         if isSoft || phoneColor != nil { return Theme.surface }
         if area != nil { return isPlan ? Theme.complementary : Theme.complementarySoft }
         return isPlan ? Theme.primary : Theme.primarySoft
@@ -1417,6 +1484,7 @@ private struct BlockView: View {
 
     private var ink: Color {
         if isOccasion { return .white }
+        if isPending || isCrossed { return Theme.text }
         if isSoft || phoneColor != nil { return Theme.text }
         if area != nil { return Theme.onComplementary }
         return isPlan ? Theme.onPrimary : Theme.text
@@ -1429,6 +1497,13 @@ private struct BlockView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 1) {
+            if let rsvpTag, height >= 30 {
+                Text(rsvpTag)
+                    .font(.system(size: compact ? 7 : 8, weight: .heavy))
+                    .tracking(0.3)
+                    .foregroundStyle(isPending ? Theme.primary : Theme.text)
+                    .lineLimit(1)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 if let area {
                     Image(systemName: area.symbol)
@@ -1437,7 +1512,7 @@ private struct BlockView: View {
                 }
                 Text(isOccasion ? "🎊 " + item.title : item.title)
                     .font(.system(size: compact ? 10 : 12, weight: isOccasion ? .bold : .semibold))
-                    .strikethrough(isDone)
+                    .strikethrough(isDone || isCrossed)
                     .lineLimit(titleLines)
                     .minimumScaleFactor(compact ? 0.85 : 1)
             }
@@ -1480,6 +1555,9 @@ private struct BlockView: View {
         if let info = CalendarService.shared.info(of: item) { text += ", from " + CalendarMirror.tag(info) }
         if let area { text += ", " + area.title }
         if isDone { text += ", done" }
+        if isPending { text += ", needs your answer" }
+        if isMaybe { text += ", maybe" }
+        if isCrossed { text += PlanCalendar.isOccasion(item) || ItemStore.shared.share(for: item.id) != nil ? ", can’t go" : ", didn’t go" }
         return text
     }
 
@@ -1501,7 +1579,9 @@ private struct BlockView: View {
 
     @ViewBuilder
     private var dashes: some View {
-        if isSoft {
+        if isPending {
+            shape.strokeBorder(Theme.primary, lineWidth: 2)
+        } else if isSoft {
             // No real time yet: dashed, so it doesn't look like a fixed slot.
             shape.strokeBorder(accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
         }
@@ -1529,13 +1609,34 @@ private struct BlockView: View {
                         .padding(4)
                 }
             }
+            .overlay { if isMaybe { MaybeStripes().clipShape(shape).allowsHitTesting(false) } }
             .overlay { dashes }
             .overlay(alignment: .leading) { stripe }
             .foregroundStyle(ink)
-            .opacity(isDone ? 0.5 : 1)
+            .opacity(isDone ? 0.5 : isCrossed ? 0.55 : 1)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel(label)
+    }
+}
+
+/// Thin diagonal stripes on a maybe (36.1).
+struct MaybeStripes: View {
+    var color: Color = Theme.text
+
+    var body: some View {
+        Canvas { context, size in
+            var path = Path()
+            let gap: CGFloat = 7
+            var x = -size.height
+            while x < size.width {
+                path.move(to: CGPoint(x: x, y: size.height))
+                path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                x += gap
+            }
+            context.stroke(path, with: .color(color.opacity(0.12)), lineWidth: 2)
+        }
+        .accessibilityHidden(true)
     }
 }
 

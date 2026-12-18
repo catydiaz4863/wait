@@ -1,7 +1,8 @@
 import Foundation
 
-/// A decided shared plan goes on my calendar when I'm going (34.27), and comes off when
-/// I'm not, or it's cancelled. It's an ordinary plan on my list, with its own id, so it
+/// A decided shared plan goes on my calendar when I'm going or maybe (34.27, 36.1), stays
+/// crossed out when I can't go (unless I'd rather it come off), and comes off when it's
+/// cancelled. It's an ordinary plan on my list, with its own id, so it
 /// shows on Home and the calendar like everything else. Made once: if I delete it, it
 /// stays deleted.
 @MainActor
@@ -24,31 +25,44 @@ enum PlanCalendar {
         case forget(String)
     }
 
-    /// What should change, given my plans and what's on my list.
-    static func steps(_ plans: [SharedPlan], items: [Item], made: Set<String>) -> [Step] {
+    /// What should change, given my plans and what's on my list (36.1):
+    /// - Yes: a plan on my calendar. Maybe: the same, as a maybe (striped, a soft ask).
+    /// - Can't go: crossed out and off Home (`keepCantGo`), or off my calendar.
+    /// - No answer yet: nothing here; the calendar shows it as an outline to answer.
+    static func steps(_ plans: [SharedPlan], items: [Item], made: Set<String>, keepCantGo: Bool = true) -> [Step] {
         var steps: [Step] = []
         for plan in plans {
             let id = prefix(plan.id)
             let existing = items.first { $0.id.hasPrefix(id) && $0.deletedAt == nil }
-            guard plan.state == .decided, plan.me.rsvp == .yes, var wanted = item(for: plan) else {
-                if let existing, existing.status == .open { steps.append(.remove(existing.id)) }
-                if existing == nil, made.contains(id), plan.state != .decided || plan.me.rsvp != .yes { steps.append(.forget(id)) }
+            let answer = plan.me.rsvp
+            let keepsNo = answer == .no && keepCantGo
+            guard plan.state == .decided, answer == .yes || answer == .maybe || keepsNo, var wanted = item(for: plan) else {
+                if let existing, existing.status == .open || existing.crossedOut == true { steps.append(.remove(existing.id)) }
+                if existing == nil, made.contains(id) { steps.append(.forget(id)) }
                 continue
             }
+            if answer == .maybe { wanted.firmness = .tentative }
+            if keepsNo {
+                wanted.status = .dropped
+                wanted.crossedOut = true
+            }
             if let existing {
-                wanted.createdAt = existing.createdAt
-                wanted.status = existing.status
-                wanted.reminders = existing.reminders
-                if existing.title != wanted.title || existing.startAt != wanted.startAt || existing.endAt != wanted.endAt
-                    || existing.timePrecision != wanted.timePrecision || existing.location != wanted.location {
-                    var changed = existing
-                    changed.title = wanted.title
-                    changed.startAt = wanted.startAt
-                    changed.endAt = wanted.endAt
-                    changed.timePrecision = wanted.timePrecision
-                    changed.location = wanted.location
-                    steps.append(.update(changed))
+                var changed = existing
+                changed.title = wanted.title
+                changed.startAt = wanted.startAt
+                changed.endAt = wanted.endAt
+                changed.timePrecision = wanted.timePrecision
+                changed.location = wanted.location
+                changed.firmness = wanted.firmness
+                if keepsNo {
+                    changed.status = .dropped
+                    changed.crossedOut = true
+                } else if existing.crossedOut == true {
+                    // Going again after Can't go: back on, like new.
+                    changed.status = .open
+                    changed.crossedOut = nil
                 }
+                if changed != existing { steps.append(.update(changed)) }
             } else if !made.contains(id) {
                 steps.append(.make(wanted))
             }
@@ -56,28 +70,25 @@ enum PlanCalendar {
         return steps
     }
 
-    static func item(for plan: SharedPlan) -> Item? {
-        guard let start = plan.start else { return nil }
-        var item = Item(title: plan.fullTitle)
-        item.id = prefix(plan.id) + String(UUID().uuidString.prefix(8)).lowercased()
-        item.kind = .plan
-        item.importance = .must
-        item.firmness = .locked
-        item.startAt = start.date
-        if start.allDay {
-            item.timePrecision = .day
-        } else {
-            item.timePrecision = .exact
-            item.endAt = start.date.addingTimeInterval(length)
-        }
-        item.location = plan.address ?? plan.final.place?.label
-        item.note = plan.isHost ? "Your occasion 🎊" : "\(plan.host.name)'s occasion 🎊"
-        return item
+    /// "Take it off": off my calendar, and it doesn't come back crossed out.
+    static func takeOff(_ planId: String, store: ItemStore) {
+        let id = prefix(planId)
+        if let item = store.items.first(where: { $0.id.hasPrefix(id) }) { store.delete(item) }
+        var made = Set(UserDefaults.standard.stringArray(forKey: madeKey) ?? [])
+        made.insert(id)
+        UserDefaults.standard.set(Array(made), forKey: madeKey)
+    }
+
+    /// Going again after taking it off: it can go back on.
+    static func allowAgain(_ planId: String) {
+        var made = Set(UserDefaults.standard.stringArray(forKey: madeKey) ?? [])
+        guard made.remove(prefix(planId)) != nil else { return }
+        UserDefaults.standard.set(Array(made), forKey: madeKey)
     }
 
     static func reconcile(_ plans: [SharedPlan], store: ItemStore) {
         var made = Set(UserDefaults.standard.stringArray(forKey: madeKey) ?? [])
-        for step in steps(plans, items: store.items, made: made) {
+        for step in steps(plans, items: store.items, made: made, keepCantGo: CantGo.keepsWithoutAsking) {
             switch step {
             case .make(let item):
                 store.add([item], detail: "shared plan")

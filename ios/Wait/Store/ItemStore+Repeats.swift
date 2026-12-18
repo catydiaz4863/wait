@@ -37,10 +37,11 @@ extension ItemStore {
         }
     }
 
-    /// Items plus read-only copies of what repeats, for the calendar (about a year ahead).
-    func calendarItems(now: Date = Date(), calendar: Calendar = .current) -> [Item] {
+    /// Items plus read-only copies of what repeats, for the calendar (about a year ahead),
+    /// and `answers`: stand-ins for invites I haven't answered (see AnswerNeeded).
+    func calendarItems(now: Date = Date(), calendar: Calendar = .current, answers: [Item] = []) -> [Item] {
         let end = calendar.date(byAdding: .day, value: 400, to: now) ?? now
-        return items + Repeats.projections(items, through: end, calendar: calendar) + phoneEvents
+        return items + Repeats.projections(items, through: end, calendar: calendar) + phoneEvents + answers
     }
 
     /// The real item behind a calendar copy (or the item itself).
