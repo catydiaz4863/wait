@@ -14,6 +14,7 @@
 // once everyone's on accounts.
 
 import { revokeAppleSignIn, type AppleRevokeEnv } from "./apple";
+import { accountPlanStatements } from "./plans";
 
 export interface AuthEnv extends AppleRevokeEnv {
   DB: D1Database;
@@ -192,6 +193,8 @@ export async function deleteAccount(
     env.DB.prepare("DELETE FROM share_member WHERE group_id NOT IN (SELECT group_id FROM share_member WHERE status = 'going')").bind(),
     env.DB.prepare("DELETE FROM share_nudge WHERE group_id NOT IN (SELECT id FROM share_group WHERE id IN (SELECT group_id FROM share_member))").bind(),
     env.DB.prepare("DELETE FROM share_group WHERE id NOT IN (SELECT group_id FROM share_member)").bind(),
+    // Shared plans: the ones I host go (with their guests); I'm off the rest.
+    ...accountPlanStatements(env, id),
     env.DB.prepare("DELETE FROM push_token WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM card_token WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM live_card WHERE account_id = ?1").bind(id),
