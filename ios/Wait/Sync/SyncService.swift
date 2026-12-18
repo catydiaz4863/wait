@@ -216,7 +216,7 @@ final class SyncService {
             store.applyRemote(
                 items: response.items, events: response.events, lists: response.lists, entries: response.entries,
                 memories: response.memories, habits: response.habits, habitChecks: response.habitChecks,
-                schedules: response.schedules)
+                schedules: response.schedules, circles: response.circles)
             if let shares = response.shares {
                 store.applyShares(groups: shares.groups, rows: shares.rows)
             }

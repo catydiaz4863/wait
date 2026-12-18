@@ -179,6 +179,7 @@ final class Friends {
         sent.removeAll { $0.id == friend.id }
         freeTimes[friend.id] = nil
         Pictures.shared.forget(friend.id)
+        store.removeFromCircles(friend.id)
     }
 
     // MARK: - Blocking (see backend/src/block.ts)
@@ -194,6 +195,7 @@ final class Friends {
         asksFromMe.removeAll { $0.person == person.id }
         freeTimes[person.id] = nil
         Pictures.shared.forget(person.id)
+        store.removeFromCircles(person.id)
         if !blocked.contains(where: { $0.id == person.id }) {
             blocked.append(Friend(id: person.id, name: person.name))
         }

@@ -27,6 +27,8 @@ final class ItemStore {
     private(set) var habitChecks: [HabitCheck] = []
     /// Work and school hours (deleted ones left out). See ItemStore+Schedules.
     private(set) var schedules: [Schedule] = []
+    /// My circles of friends (deleted ones left out). See ItemStore+Circles.
+    private(set) var circles: [FriendCircle] = []
     /// Events and lists shared with friends: who's on them, invites, nudges. See ItemStore+Shares.
     private(set) var shares: [Share] = []
 
@@ -64,6 +66,9 @@ final class ItemStore {
                     try Schedule.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                     try Share.fetchAll(db)
                 )
+            }
+            circles = try database.dbQueue.read { db in
+                try FriendCircle.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
             }
         } catch {
             print("wait.: failed to load items: \(error)")

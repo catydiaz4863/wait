@@ -278,6 +278,20 @@ final class AppDatabase {
             }
         }
 
+        // My circles of friends (see FriendCircle). Only I see them.
+        migrator.registerMigration("v19-circles") { db in
+            try db.create(table: "friendCircle") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("emoji", .text).notNull()
+                t.column("members", .text).notNull()  // JSON array of friend ids
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+        }
+
         return migrator
     }
 }
