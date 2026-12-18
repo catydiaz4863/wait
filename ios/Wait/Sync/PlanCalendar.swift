@@ -13,6 +13,8 @@ enum PlanCalendar {
     /// Each plan's item starts with this. A new one gets a new ending, because a deleted
     /// item keeps its id (so the delete reaches the backup).
     static func prefix(_ planId: String) -> String { "shared-\(planId)-" }
+    /// On my calendar from an occasion: it gets the sparkle (37.9).
+    static func isOccasion(_ item: Item) -> Bool { item.id.hasPrefix("shared-") }
 
     enum Step: Equatable {
         case make(Item)
@@ -69,7 +71,7 @@ enum PlanCalendar {
             item.endAt = start.date.addingTimeInterval(length)
         }
         item.location = plan.address ?? plan.final.place?.label
-        item.note = plan.isHost ? "Your shared plan" : "\(plan.host.name)'s shared plan"
+        item.note = plan.isHost ? "Your occasion 🎊" : "\(plan.host.name)'s occasion 🎊"
         return item
     }
 

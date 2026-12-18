@@ -13,11 +13,14 @@ struct NewPlanView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var plans = SharedPlans.shared
+    /// From the Add form: "‹ Event" goes back to a plain event instead of Cancel.
+    private let onBack: (() -> Void)?
 
     enum Step { case what, timing, invite }
 
-    init(draft: SharedPlanDraft = .starter) {
+    init(draft: SharedPlanDraft = .starter, onBack: (() -> Void)? = nil) {
         _draft = State(initialValue: draft)
+        self.onBack = onBack
     }
 
     var body: some View {
@@ -37,13 +40,16 @@ struct NewPlanView: View {
                 .padding(16)
             }
             .background(Theme.background)
-            .navigationTitle(step == .invite ? "Invite" : "New plan")
+            .navigationTitle(step == .invite ? "Invite" : "New occasion")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if step == .timing {
                         Button { step = .what } label: { Image(systemName: "chevron.left") }
                             .accessibilityLabel("Back")
+                    } else if step == .what, let onBack {
+                        Button { onBack() } label: { Label("Event", systemImage: "chevron.left").labelStyle(.titleAndIcon) }
+                            .accessibilityLabel("Back to a plain event")
                     } else if step == .what {
                         Button("Cancel") { dismiss() }
                     }
@@ -57,6 +63,11 @@ struct NewPlanView: View {
     @ViewBuilder
     private var button: some View {
         switch step {
+        case .what where draft.dayIsSet:
+            Button(busy ? "One sec…" : "Next: who’s invited →") { make() }
+                .buttonStyle(FunButtonStyle())
+                .disabled(!draft.isReady || busy)
+                .opacity(draft.isReady ? 1 : 0.5)
         case .what:
             Button("Next: how long →") { step = .timing }
                 .buttonStyle(FunButtonStyle())
@@ -116,9 +127,11 @@ struct NewPlanView: View {
 }
 
 extension SharedPlanDraft {
-    /// A new plan: which day, then what time, with no options yet.
+    /// A new occasion: the day set (37.6). "Let them vote" starts with which day, then
+    /// what time, with no options yet.
     static var starter: SharedPlanDraft {
         var draft = SharedPlanDraft()
+        draft.dayIsSet = true
         draft.questions = [
             .init(kind: .day, text: "Which day?", options: []),
             .init(kind: .time, text: "What time?", options: []),
@@ -145,21 +158,71 @@ private struct NewPlanWhat: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        hero
+
+        Text("When is it?").font(.system(size: 17, weight: .heavy)).padding(.horizontal, 4)
+        HStack(spacing: 8) {
+            ChoiceTile(icon: "📅", title: "Day’s set", detail: "You pick it. They RSVP.",
+                       selected: draft.dayIsSet) { draft.dayIsSet = true }
+            ChoiceTile(icon: "🗳", title: "Let them vote", detail: "Options for the day, time or place.",
+                       selected: !draft.dayIsSet) { draft.dayIsSet = false }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+
+        if draft.dayIsSet {
+            OccasionWhenWhere(draft: $draft)
+        } else {
+            votingSetup
+        }
+    }
+
+    /// The sparkly top (37.6): the name, and the emoji to tap and change.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("", text: $draft.title, prompt: Text("Name it: Posada, Ski trip…").foregroundStyle(.white.opacity(0.7)), axis: .vertical)
+                .font(.system(size: 26, weight: .black))
+                .textInputAutocapitalization(.words)
+                .padding(.trailing, 64)
+            Text(draft.dayIsSet ? "🎊 An occasion · tap the emoji to change it" : "🗳 They vote · \(voteLine)")
+                .font(.subheadline)
+                .opacity(0.95)
+        }
+        .foregroundStyle(.white)
+        .tint(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background {
+            ZStack {
+                PlanLook.gradient
+                RadialGradient(colors: [.white.opacity(0.35), .clear], center: UnitPoint(x: 0.85, y: 0.15), startRadius: 0, endRadius: 140)
+                Sparkles()
+            }
+        }
+        .overlay(alignment: .topTrailing) {
             Menu {
                 ForEach(Self.emojis, id: \.self) { emoji in Button(emoji) { draft.emoji = emoji } }
             } label: {
-                Text(draft.emoji).font(.system(size: 30))
+                Text(draft.emoji.isEmpty ? "🎉" : draft.emoji)
+                    .font(.system(size: 46))
+                    .rotationEffect(.degrees(12))
+                    .shadow(color: .black.opacity(0.25), radius: 4, y: 3)
+                    .padding(10)
             }
             .accessibilityLabel("Change the emoji")
-            TextField("Name it: Posada, Ski trip…", text: $draft.title)
-                .font(.system(size: 22, weight: .black))
-                .textInputAutocapitalization(.words)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
 
+    /// "day first, then time".
+    private var voteLine: String {
+        let names = draft.questions.map { Self.short($0).lowercased() }
+        guard let first = names.first else { return "add a question" }
+        if names.count == 1 { return "on the \(first)" }
+        return draft.inRounds ? "\(first) first, then \(names[1])" : "all at once"
+    }
+
+    @ViewBuilder
+    private var votingSetup: some View {
         if draft.questions.count > 1 {
             Text("How should people vote?").font(.system(size: 17, weight: .heavy)).padding(.horizontal, 4)
             HStack(spacing: 8) {
@@ -496,7 +559,8 @@ private struct NewPlanInvite: View {
         PlanCard(title: nil) {
             Toggle(isOn: Binding(get: { live?.link != nil }, set: setLink)) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("🔗 Anyone with the link can vote").font(.body.weight(.semibold))
+                    Text(draft.dayIsSet ? "🔗 Anyone with the link can answer" : "🔗 Anyone with the link can vote")
+                        .font(.body.weight(.semibold))
                     Text("Off unless you turn it on. Can’t be searched.").font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
             }
@@ -539,6 +603,10 @@ private struct NewPlanInvite: View {
 
     /// "Hey y'all, vote on the posada date 🎄".
     static func message(for plan: SharedPlan) -> String {
+        if plan.mode == .rsvp {
+            let when = plan.summary.isEmpty ? "" : " · \(plan.summary)"
+            return "You’re invited: \(plan.fullTitle)\(when). Are you in?"
+        }
         let what = plan.openQuestions.first.map { $0.kind == .day ? "date" : $0.kind == .time ? "time" : "plan" } ?? "plan"
         return "Hey y’all, vote on the \(plan.title.lowercased()) \(what) \(plan.emoji)".trimmingCharacters(in: .whitespaces)
     }
@@ -549,5 +617,46 @@ private struct NewPlanInvite: View {
         Task {
             do { try await plans.setLink(plan, on: on) } catch { problem = error.localizedDescription }
         }
+    }
+}
+
+// MARK: - 37.6 Occasion with the day set: when and where
+
+private struct OccasionWhenWhere: View {
+    @Binding var draft: SharedPlanDraft
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("🗓").font(.system(size: 20)).frame(width: 26)
+                DatePicker("Day", selection: $draft.day, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                    .labelsHidden()
+                Spacer(minLength: 4)
+                if let time = draft.time {
+                    DatePicker("Time", selection: Binding(get: { time }, set: { draft.time = $0 }), displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                    Button { draft.time = nil } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("All day")
+                } else {
+                    Button("Add a time") {
+                        draft.time = WhenSelection.firstTime(on: draft.day, now: Date(), calendar: .current)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
+            }
+            .padding(.vertical, 10)
+            Divider()
+            HStack(spacing: 12) {
+                Text("📍").font(.system(size: 20)).frame(width: 26)
+                TextField("Where (optional)", text: $draft.place)
+            }
+            .padding(.vertical, 12)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }

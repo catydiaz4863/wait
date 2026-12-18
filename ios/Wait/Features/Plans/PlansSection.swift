@@ -13,11 +13,11 @@ struct PlansSection: View {
                 Button {
                     making = true
                 } label: {
-                    Label("New shared plan", systemImage: "checklist")
+                    Label("🎊 New occasion", systemImage: "sparkles")
                         .font(.body.weight(.semibold))
                 }
             } footer: {
-                Text("🗳 Vote on the day, time or place with friends, or anyone with a link.")
+                Text("A party, a trip, a posada: set the day or let friends vote. Anyone with a link can come too.")
             }
             .sheet(isPresented: $making, onDismiss: { Task { await plans.load() } }) {
                 NewPlanView()
@@ -164,7 +164,7 @@ struct SharedPlanBlock: View {
                 HStack(spacing: 12) {
                     FaceStack(people: plan.going.map { (id: $0.accountId ?? $0.id, name: $0.name) }, size: 28, limit: 4)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("🗳 \(plan.isHost ? "Your" : "\(plan.host.name)’s") shared plan")
+                        Text("🎊 \(plan.isHost ? "Your" : "\(plan.host.name)’s") occasion")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                         Text("\(plan.going.count) going\(plan.maybe.isEmpty ? "" : " · \(plan.maybe.count) maybe") · RSVP, who’s going")
                             .font(.footnote).foregroundStyle(Theme.secondaryText)

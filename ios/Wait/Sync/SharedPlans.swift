@@ -405,9 +405,16 @@ struct SharedPlanDraft: Equatable {
     var address = ""
     var area = ""
     var everyoneSeesAddress = false
+    /// 🎊 Occasion with the day set (37.6): no voting, people just answer Yes · Maybe · Can't go.
+    var dayIsSet = false
+    /// The set day, and its time (nil: all day). Used when `dayIsSet`.
+    var day = Calendar.current.startOfDay(for: Date())
+    var time: Date?
+    var place = ""
 
     var isReady: Bool {
-        !title.trimmingCharacters(in: .whitespaces).isEmpty && !questions.isEmpty
+        if dayIsSet { return !title.trimmingCharacters(in: .whitespaces).isEmpty }
+        return !title.trimmingCharacters(in: .whitespaces).isEmpty && !questions.isEmpty
             && questions.allSatisfy { $0.options.count >= 2 && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
@@ -421,6 +428,8 @@ struct SharedPlanDraft: Equatable {
         let address: String?
         let area: String?
         let addressMode: String
+        /// What's already decided (Day's set): day, time, place.
+        let fixed: [String: SharedPlan.Option]?
     }
 
     func wire(now: Date = Date(), timeZone: TimeZone = .current) -> Wire {
@@ -428,14 +437,37 @@ struct SharedPlanDraft: Equatable {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return value.isEmpty ? nil : value
         }
+        var fixed: [String: SharedPlan.Option]?
+        if dayIsSet {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            var set = ["day": SharedPlan.Option(label: AddDraft.dayLabel(day, calendar: calendar), value: Self.dayValue(day, calendar))]
+            if let time {
+                set["time"] = SharedPlan.Option(label: AddDraft.timeLabel(time, calendar: calendar), value: Self.timeValue(time, calendar))
+            }
+            if let place = clean(place) { set["place"] = SharedPlan.Option(label: String(place.prefix(60))) }
+            fixed = set
+        }
         return Wire(
             id: id, title: title.trimmingCharacters(in: .whitespacesAndNewlines), emoji: emoji,
-            mode: inRounds && questions.count > 1 ? "rounds" : "once", advance: automatic ? "auto" : "manual",
+            mode: dayIsSet ? "rsvp" : inRounds && questions.count > 1 ? "rounds" : "once", advance: automatic ? "auto" : "manual",
             endsAt: ISO8601DateFormatter.withFraction.string(from: now.addingTimeInterval(length)), tz: timeZone.identifier,
             expected: max(2, expected),
-            questions: questions.map { .init(kind: $0.kind.rawValue, text: $0.text, options: $0.options.map { .init(label: $0.label, value: $0.value) }) },
+            questions: dayIsSet ? [] : questions.map { .init(kind: $0.kind.rawValue, text: $0.text, options: $0.options.map { .init(label: $0.label, value: $0.value) }) },
             invite: invite.sorted(), link: link, address: clean(address), area: clean(area),
-            addressMode: everyoneSeesAddress ? "everyone" : "approve")
+            addressMode: everyoneSeesAddress ? "everyone" : "approve", fixed: fixed)
+    }
+
+    /// "2026-12-19" in that calendar.
+    static func dayValue(_ day: Date, _ calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// "19:00" in that calendar.
+    static func timeValue(_ time: Date, _ calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
     /// The rounds' dates, split like the server does (34.18): each round gets an even share.

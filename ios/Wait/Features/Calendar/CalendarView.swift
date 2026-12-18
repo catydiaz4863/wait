@@ -28,6 +28,8 @@ struct CalendarView: View {
     /// a day of the week in Week.
     @State private var selected: Date
     @State private var editorTarget: ItemEditorView.Target?
+    /// The + and tapping an empty spot (37.1): the simple Add form.
+    @State private var adding: AddStart?
     /// A calendar event from the phone: its own read-only sheet.
     @State private var phoneEvent: Item?
     /// "Got a work schedule? 📸": once, with no hours set up yet.
@@ -79,13 +81,13 @@ struct CalendarView: View {
                     if mode == .month {
                         MonthModeView(
                             now: now, grid: $grid, selected: $selected,
-                            open: open, new: { editorTarget = .newOn($0) })
+                            open: open, new: { adding = AddStart(day: $0) })
                             .transition(.opacity)
                     } else {
                         DayColumnsView(
                             count: mode == .week ? 7 : 3, firstDay: $selected, now: now,
                             open: open,
-                            new: { editorTarget = .newAt($0, minutes: $1) })
+                            new: { adding = AddStart(time: $0, minutes: $1) })
                             .transition(.opacity)
                     }
                 }
@@ -100,6 +102,10 @@ struct CalendarView: View {
         }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
+                .environment(store)
+        }
+        .sheet(item: $adding) { start in
+            AddView(start: start)
                 .environment(store)
         }
     }
@@ -163,6 +169,8 @@ struct CalendarView: View {
                         .overlay(Capsule().strokeBorder(Theme.outline))
                         .foregroundStyle(Theme.onPrimarySoft)
                 }
+                AddButton { adding = AddStart(day: selected) }
+                    .padding(.leading, 6)
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.primary)
@@ -1387,6 +1395,9 @@ private struct BlockView: View {
     private var isPlan: Bool { item.kind == .plan }
     private var isDone: Bool { item.status == .done }
     private var isSoft: Bool { block.softLabel != nil }
+    /// From an occasion: a sparkly block with faces and who's going (37.9).
+    private var isOccasion: Bool { PlanCalendar.isOccasion(item) }
+    private var occasion: SharedPlan? { isOccasion ? SharedPlans.shared.plan(forItem: item.id) : nil }
     /// Work or school, when areas are on.
     private var area: Item.Area? {
         guard areasOn, let area = item.area, area != .personal else { return nil }
@@ -1405,6 +1416,7 @@ private struct BlockView: View {
     }
 
     private var ink: Color {
+        if isOccasion { return .white }
         if isSoft || phoneColor != nil { return Theme.text }
         if area != nil { return Theme.onComplementary }
         return isPlan ? Theme.onPrimary : Theme.text
@@ -1423,8 +1435,8 @@ private struct BlockView: View {
                         .font(.system(size: compact ? 7 : 9, weight: .semibold))
                         .accessibilityHidden(true)
                 }
-                Text(item.title)
-                    .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                Text(isOccasion ? "🎊 " + item.title : item.title)
+                    .font(.system(size: compact ? 10 : 12, weight: isOccasion ? .bold : .semibold))
                     .strikethrough(isDone)
                     .lineLimit(titleLines)
                     .minimumScaleFactor(compact ? 0.85 : 1)
@@ -1448,6 +1460,12 @@ private struct BlockView: View {
                     .opacity(0.7)
                     .lineLimit(1)
             }
+            if height >= 76, !compact, let plan = occasion, !plan.going.isEmpty {
+                Text("✨ \(plan.going.count) going")
+                    .font(.system(size: 10, weight: .semibold))
+                    .opacity(0.9)
+                    .lineLimit(1)
+            }
             if height >= 84, !compact, let people = item.people, !people.isEmpty {
                 Text("With " + people.joined(separator: ", "))
                     .font(.system(size: 10))
@@ -1466,6 +1484,20 @@ private struct BlockView: View {
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 6, style: .continuous) }
+
+    @ViewBuilder
+    private var background: some View {
+        if isOccasion {
+            ZStack {
+                PlanLook.gradient
+                RadialGradient(colors: [.white.opacity(0.35), .clear], center: UnitPoint(x: 0.85, y: 0.15),
+                               startRadius: 0, endRadius: 80)
+            }
+            .clipShape(shape)
+        } else {
+            shape.fill(fill)
+        }
+    }
 
     @ViewBuilder
     private var dashes: some View {
@@ -1490,7 +1522,13 @@ private struct BlockView: View {
             .padding(.vertical, height < 20 ? 0 : 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
-            .background(fill, in: shape)
+            .background { background }
+            .overlay(alignment: .topTrailing) {
+                if let plan = occasion, height >= 40, !compact {
+                    FaceStack(people: plan.going.map { (id: $0.accountId ?? $0.id, name: $0.name) }, size: 18, limit: 3)
+                        .padding(4)
+                }
+            }
             .overlay { dashes }
             .overlay(alignment: .leading) { stripe }
             .foregroundStyle(ink)
