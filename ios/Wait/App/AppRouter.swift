@@ -16,6 +16,8 @@ final class AppRouter {
     var wakeSetupItemId: String?
     /// The chat, opened from the wait. button (see WaitButton).
     var capture: CaptureRequest?
+    /// A shared plan, opened from its notification.
+    var openPlan: OpenPlan?
     /// The list on screen, if one is open, so the chat knows "eggs" go on it.
     var openList: OpenList?
 

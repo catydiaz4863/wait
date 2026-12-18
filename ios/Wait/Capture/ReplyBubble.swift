@@ -47,6 +47,8 @@ struct ReplyBubble: View {
     @State private var myPlaces = MyPlaces.load()
     @State private var editingPlace: MyPlaceEditor.Target?
     @State private var tagged: Set<String> = []
+    /// "🗳 Make it a shared plan": the New plan screen it opens.
+    @State private var makingPlan: SharedPlanDraft?
 
     /// "🏋️ Gym logged for today · 2 of 3 this week"
     private func habitLine(_ change: HabitChange) -> String {
@@ -79,6 +81,8 @@ struct ReplyBubble: View {
                 } else if result.isEmpty && result.answer == nil && result.question == nil && result.freeTimes == nil {
                     Text("I didn't catch anything to add or change.")
                 }
+
+                if let poll = result.poll { pollCard(poll) }
 
                 cards(result.created.filter { $0.sessionFor == nil }.map { CardRow(item: $0, tag: "New", change: nil) })
                 cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
@@ -342,6 +346,36 @@ struct ReplyBubble: View {
         else { day = start.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) }
         guard let end = item.endAt, item.timePrecision == .exact, end > start else { return day }
         return "\(day) · until \(end.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// 34.24: a group plan with things still open. Make it a shared plan (34.10, filled in),
+    /// or just add it like any plan.
+    @ViewBuilder
+    private func pollCard(_ poll: SharedPlanDraft) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            PlanHero(title: poll.title, emoji: poll.emoji,
+                     subtitle: poll.questions.count > 1
+                        ? "🪜 In rounds · " + poll.questions.map { $0.kind.shortName }.joined(separator: ", then ")
+                        : "⚡ " + (poll.questions.first?.text ?? ""))
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(poll.questions) { question in
+                    Text("\(question.kind.icon) " + question.options.map(\.label).joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            if isLatest && !undone {
+                Button("🗳 Make it a shared plan") { makingPlan = poll }
+                    .buttonStyle(FunButtonStyle())
+                if let say {
+                    Button("Just add it to my calendar") { say("Just add it to my calendar") }
+                        .buttonStyle(PlainPlanButtonStyle())
+                }
+            }
+        }
+        .sheet(item: $makingPlan) { draft in
+            NewPlanView(draft: draft)
+        }
     }
 
     /// "Both", "Just study": tap to say it.

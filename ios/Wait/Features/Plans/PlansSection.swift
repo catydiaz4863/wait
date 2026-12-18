@@ -76,7 +76,7 @@ struct PlanRow: View {
         case .cancelled:
             return "Cancelled"
         case .voting:
-            let round = plan.mode == .rounds && plan.rounds > 1 ? "Round \(plan.round) of \(plan.rounds)" : "Voting"
+            let round = plan.mode == .rounds && plan.rounds > 1 ? "Round \(plan.roundNumber) of \(plan.rounds)" : "Voting"
             if needsMe { return "\(round) · your vote" }
             return "\(round) · \(plan.voters.count) voted"
         }
@@ -145,7 +145,7 @@ struct YourVoteSection: View {
         let who = plan.isHost ? "You’re asking" : "\(plan.host.name)’s asking"
         if plan.state == .stuck { return "No clear win · your pick" }
         if !needsMe {
-            return plan.round < plan.rounds ? "✅ You voted · round \(plan.round + 1) soon" : "✅ You voted"
+            return plan.roundNumber < plan.rounds ? "✅ You voted · round \(plan.roundNumber + 1) soon" : "✅ You voted"
         }
         let question = plan.openQuestions.first.map { "\($0.kind.icon) \($0.text)" }
         return [who, question, PlanText.ends(plan.deadline)].compactMap { $0 }.joined(separator: " · ")

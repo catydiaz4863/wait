@@ -108,11 +108,11 @@ struct PlanView: View {
         switch plan.state {
         case .voting:
             if plan.mode == .rounds, plan.rounds > 1, let question {
-                return "Round \(plan.round) of \(plan.rounds) · \(question.kind.icon) \(question.text)"
+                return "Round \(plan.roundNumber) of \(plan.rounds) · \(question.kind.icon) \(question.text)"
             }
             return "\(plan.isHost ? "You’re" : "\(plan.host.name)’s") asking · tap all that work"
         case .stuck:
-            return "Round \(plan.round) closed\(question.map { " · \($0.kind.icon) \($0.text)" } ?? "")"
+            return "Round \(plan.roundNumber) closed\(question.map { " · \($0.kind.icon) \($0.text)" } ?? "")"
         case .decided:
             return "🎉 Decided by vote"
         case .cancelled:
@@ -194,7 +194,7 @@ struct PlanView: View {
             Button("👋 Nudge · \(plan.nudgesLeft ?? 0) left") { run { try await plans.nudge(plan) } }
                 .buttonStyle(PlainPlanButtonStyle())
                 .disabled(busy || (plan.nudgesLeft ?? 0) == 0)
-            Button(plan.round < plan.rounds ? "Next round ⏭" : "Close the poll") { run { try await plans.nextRound(plan) } }
+            Button(plan.roundNumber < plan.rounds ? "Next round ⏭" : "Close the poll") { run { try await plans.nextRound(plan) } }
                 .buttonStyle(PlainPlanButtonStyle())
                 .disabled(busy)
         }
@@ -453,7 +453,19 @@ struct PlanView: View {
     }
 }
 
+extension SharedPlanDraft: Identifiable {}
+
 extension SharedPlan.Kind {
+    /// "day", "time", "place": for "day, then time".
+    var shortName: String {
+        switch self {
+        case .day: "day"
+        case .time: "time"
+        case .place: "place"
+        case .other: "the rest"
+        }
+    }
+
     var icon: String {
         switch self {
         case .day: "📅"
@@ -536,7 +548,14 @@ struct PlanPeopleSheet: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     }
-                    ForEach(shown(plan)) { person in row(person, in: plan) }
+                    ForEach(shown(plan)) { person in
+                        if isStranger(person) {
+                            NavigationLink { PlanPersonView(person: person, planId: plan.id) } label: { row(person, in: plan) }
+                                .listRowBackground(Theme.surface)
+                        } else {
+                            row(person, in: plan)
+                        }
+                    }
                     if let problem {
                         Text(problem).font(.footnote).foregroundStyle(Theme.error)
                     }
@@ -606,9 +625,14 @@ struct PlanPeopleSheet: View {
         return "✓ " + picked.joined(separator: ", ")
     }
 
+    /// On wait., on this plan, not me and not my friend (the host included).
+    private func isStranger(_ person: SharedPlan.Person) -> Bool {
+        guard let id = person.accountId, !person.guest, id != Account.shared.accountId else { return false }
+        return friends.friend(id) == nil
+    }
+
     private func row(_ person: SharedPlan.Person, in plan: SharedPlan) -> some View {
-        let mine = person.accountId != nil && person.accountId == Account.shared.accountId
-        let stranger = !person.guest && !person.host && !mine && person.accountId.map { friends.friend($0) == nil } == true
+        let stranger = isStranger(person)
         return HStack(spacing: 12) {
             Avatar(name: person.name, id: person.accountId ?? person.id, size: 36)
             VStack(alignment: .leading, spacing: 2) {
@@ -616,7 +640,7 @@ struct PlanPeopleSheet: View {
                     Text(person.name).font(.body.weight(.semibold))
                     if person.host { PlanTag(text: "HOST") }
                     if person.guest { PlanTag(text: "GUEST") }
-                    if stranger && plan.isHost { PlanTag(text: "NOT FRIENDS") }
+                    if stranger && !person.host { PlanTag(text: "NOT FRIENDS") }
                 }
                 Text(detail(person, in: plan) + (person.wantsAddress == true && person.addressOk != true ? " · wants the address" : ""))
                     .font(.footnote).foregroundStyle(Theme.secondaryText)
@@ -793,6 +817,68 @@ struct ChangeOptionsSheet: View {
             do {
                 try await plans.decide(plan, question: question.idx, .options(options))
                 dismiss()
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+}
+
+// MARK: - 34.9 Someone on the plan who isn't my friend
+
+struct PlanPersonView: View {
+    let person: SharedPlan.Person
+    let planId: String
+    @State private var plans = SharedPlans.shared
+    @State private var friends = Friends.shared
+    @State private var asked = false
+    @State private var blocking = false
+    @State private var reporting = false
+    @State private var problem: String?
+
+    private var asFriend: Friends.Friend { Friends.Friend(id: person.accountId ?? "", name: person.name) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Avatar(name: person.name, id: person.accountId ?? person.id, size: 96)
+                    .padding(.top, 20)
+                Text(person.name).font(.system(size: 28, weight: .black))
+                if let plan = plans.plan(planId) {
+                    Text("On \(plan.fullTitle) with you · not your friend")
+                        .font(.subheadline).foregroundStyle(Theme.secondaryText)
+                }
+                if asked || friends.sent.contains(where: { $0.id == person.accountId }) {
+                    Text("Friend request sent ✓")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Theme.surface, in: Capsule())
+                } else {
+                    Button("Add friend") { add() }.buttonStyle(FunButtonStyle())
+                }
+                HStack(spacing: 10) {
+                    Button("Block") { blocking = true }.buttonStyle(PlainPlanButtonStyle())
+                    Button("Report") { reporting = true }.buttonStyle(PlainPlanButtonStyle())
+                }
+                if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
+                Text("You both see each other on this plan. Until you’re friends, neither of you can add the other to plans, ask them to do things, or see their free time.")
+                    .font(.footnote).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
+            }
+            .padding(16)
+        }
+        .background(Theme.background)
+        .navigationTitle(person.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $blocking) { BlockSheet(person: asFriend) }
+        .sheet(isPresented: $reporting) { ReportSheet(person: asFriend) }
+    }
+
+    private func add() {
+        guard let plan = plans.plan(planId) else { return }
+        Task {
+            do {
+                try await plans.befriend(person, on: plan)
+                asked = true
             } catch {
                 problem = error.localizedDescription
             }

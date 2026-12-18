@@ -10,7 +10,7 @@ import {
   cleanActions,
   cleanActionsWithIndex,
   cleanFriendNames,
-  cleanChoices, keptChoices,
+  cleanChoices, keptChoices, cleanPoll,
   cleanDiscover,
   cleanHabitChecks,
   cleanScheduleActions,
@@ -438,3 +438,34 @@ group("friends' names", () => {
   });
 });
 
+
+group("shared plan offers (34.24)", () => {
+  const posada = {
+    title: " Posada ", emoji: "🎄",
+    questions: [
+      { kind: "day", text: "Which day?", options: [
+        { label: "Sat 19", value: "2026-12-19" }, { label: "Sun 20", value: "2026-12-20" }, { label: "Bad", value: "soon" },
+        { label: "Sat 19", value: "2026-12-19" },
+      ] },
+      { kind: "time", text: "", options: [{ label: "9 AM", value: "09:00" }, { label: "10 AM", value: "10:00" }] },
+      { kind: "place", text: "Where?", options: [{ label: "Marlowe's", value: "" }] },
+      { kind: "vibes", text: "Vibe?", options: [{ label: "a", value: "" }, { label: "b", value: "" }] },
+    ],
+  };
+
+  it("keeps good questions with 2+ options, for apps that know plans", () => {
+    expect(cleanPoll(posada, ["thinking", "polls"])).toEqual({
+      title: "Posada", emoji: "🎄",
+      questions: [
+        { kind: "day", text: "Which day?", options: [{ label: "Sat 19", value: "2026-12-19" }, { label: "Sun 20", value: "2026-12-20" }] },
+        { kind: "time", text: "What time?", options: [{ label: "9 AM", value: "09:00" }, { label: "10 AM", value: "10:00" }] },
+      ],
+    });
+  });
+
+  it("offers nothing to older apps, with no title, or with nothing to vote on", () => {
+    expect(cleanPoll(posada, ["thinking"])).toBeNull();
+    expect(cleanPoll({ ...posada, title: "" }, ["polls"])).toBeNull();
+    expect(cleanPoll({ ...posada, questions: [posada.questions[2]] }, ["polls"])).toBeNull();
+  });
+});

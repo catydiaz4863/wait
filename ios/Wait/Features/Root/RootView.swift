@@ -118,6 +118,9 @@ struct RootView: View {
                     .accessibilityLabel("Test mode is on")
             }
         }
+        .sheet(item: $router.openPlan) { plan in
+            PlanView(planId: plan.id)
+        }
         .fullScreenCover(item: $router.wrap) { request in
             WrapView(monthly: request.monthly)
         }
