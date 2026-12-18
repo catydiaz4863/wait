@@ -308,11 +308,13 @@ struct SeeWithDayView: View {
             }
             .padding(.horizontal, 16)
         }
+        // A sideways scroll takes all the height it can; keep it to one row of pills.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func columnNames(_ shown: [Friends.Friend], colors: [String: UIColor], width: CGFloat) -> some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: gutter)
+            Color.clear.frame(width: gutter, height: 1)
             Text("YOU")
                 .foregroundStyle(Theme.primary)
                 .frame(width: width)
@@ -327,6 +329,8 @@ struct SeeWithDayView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .padding(.bottom, 4)
+        // Only as tall as the names, so the hours start right under them.
+        .fixedSize(horizontal: false, vertical: true)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.border.opacity(0.6)).frame(height: 0.5) }
     }
 
