@@ -6,6 +6,8 @@ struct HomeView: View {
 
     @Environment(ItemStore.self) private var store
     @State private var editorTarget: ItemEditorView.Target?
+    /// The + (37.1): the simple Add form.
+    @State private var adding: AddStart?
     /// A request I sent a friend, tapped on Home (32.7).
     @State private var openAsk: FriendAsk?
     @State private var showsDone = false
@@ -171,6 +173,10 @@ struct HomeView: View {
         }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
+                .environment(store)
+        }
+        .sheet(item: $adding) { start in
+            AddView(start: start)
                 .environment(store)
         }
         .sheet(item: $phoneEvent) { event in
@@ -520,6 +526,7 @@ struct HomeView: View {
                     .buttonStyle(.borderless)
                     .tourTarget(.you)
                     .accessibilityLabel("You, friends and Settings")
+                    AddButton { adding = AddStart() }
                 }
                 // Today, at a glance: a big date tile, then the greeting. The date is said once.
                 HStack(alignment: .center, spacing: 14) {

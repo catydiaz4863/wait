@@ -365,7 +365,7 @@ struct ReplyBubble: View {
                 }
             }
             if isLatest && !undone {
-                Button("🗳 Make it a shared plan") { makingPlan = poll }
+                Button("🎊 Make it an occasion") { makingPlan = poll }
                     .buttonStyle(FunButtonStyle())
                 if let say {
                     Button("Just add it to my calendar") { say("Just add it to my calendar") }

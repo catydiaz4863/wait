@@ -37,7 +37,7 @@ final class SharedPlansTests: XCTestCase {
         XCTAssertEqual(item.timePrecision, .exact)
         XCTAssertEqual(item.endAt, item.startAt?.addingTimeInterval(PlanCalendar.length))
         XCTAssertEqual(item.location, "12 Elm St")
-        XCTAssertEqual(item.note, "Cat's shared plan")
+        XCTAssertEqual(item.note, "Cat's occasion 🎊")
         // There already: nothing. Deleted by me: stays deleted.
         XCTAssertEqual(PlanCalendar.steps([posada], items: [item], made: ["shared-p1-"]), [])
         XCTAssertEqual(PlanCalendar.steps([posada], items: [], made: ["shared-p1-"]), [])

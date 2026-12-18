@@ -365,3 +365,25 @@ describe("going too, not friends yet", () => {
     expect(back.body.friend.id).toBe("angel");
   });
 });
+
+describe("an occasion with the day set (37.6)", () => {
+  it("is decided right away: the host is going and friends just answer", async () => {
+    const made = await call("cat", "POST", "/v1/plans", {
+      id: "plan-posada-set", title: "Posada", emoji: "🎄", mode: "rsvp", advance: "auto",
+      endsAt: new Date(Date.now() + 7 * DAY).toISOString(), expected: 10, tz: "America/Chicago", questions: [],
+      fixed: { day: { label: "Sat, Dec 19", value: "2026-12-19" }, time: { label: "7 PM", value: "19:00" }, place: { label: "Marlowe’s" } },
+      invite: [], link: false, addressMode: "approve",
+    });
+    expect(made.status).toBe(200);
+    await call("cat", "POST", "/v1/plans/invite", { id: "plan-posada-set", friends: ["angel"] });
+    const mine = await plan("cat", "plan-posada-set");
+    expect(mine.state).toBe("decided");
+    expect(mine.me.rsvp).toBe("yes");
+    expect(mine.final.time.value).toBe("19:00");
+    expect(mine.final.place.label).toBe("Marlowe’s");
+    const theirs = await plan("angel", "plan-posada-set");
+    expect(theirs.questions).toEqual([]);
+    expect(theirs.me.rsvp).toBeNull();
+    expect((await call("angel", "POST", "/v1/plans/rsvp", { id: "plan-posada-set", rsvp: "maybe" })).status).toBe(200);
+  });
+});
