@@ -70,6 +70,25 @@ enum PlanCalendar {
         return steps
     }
 
+    static func item(for plan: SharedPlan) -> Item? {
+        guard let start = plan.start else { return nil }
+        var item = Item(title: plan.fullTitle)
+        item.id = prefix(plan.id) + String(UUID().uuidString.prefix(8)).lowercased()
+        item.kind = .plan
+        item.importance = .must
+        item.firmness = .locked
+        item.startAt = start.date
+        if start.allDay {
+            item.timePrecision = .day
+        } else {
+            item.timePrecision = .exact
+            item.endAt = start.date.addingTimeInterval(length)
+        }
+        item.location = plan.address ?? plan.final.place?.label
+        item.note = plan.isHost ? "Your occasion 🎊" : "\(plan.host.name)'s occasion 🎊"
+        return item
+    }
+
     /// "Take it off": off my calendar, and it doesn't come back crossed out.
     static func takeOff(_ planId: String, store: ItemStore) {
         let id = prefix(planId)
