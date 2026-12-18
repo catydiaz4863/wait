@@ -6,6 +6,12 @@ struct AddStart: Identifiable {
     var day: Date?
     var time: Date?
     var minutes: Int?
+    /// Friends already invited: a free spot tapped in "👥 See with…" (40.3).
+    var invite: [String] = []
+    /// They came from one of my circles (counts toward "Make this an occasion?").
+    var fromCircle = false
+    /// Under the time: "From the spot you tapped · you're both free".
+    var note: String?
 }
 
 /// The round + on Home and the Calendar (37.1).
@@ -46,12 +52,17 @@ struct AddView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var friends = Friends.shared
+    /// Under the time, until I change it (40.3).
+    private let whenNote: String?
     @FocusState private var titleFocused: Bool
     private let store = ItemStore.shared
 
     init(start: AddStart) {
-        _draft = State(initialValue: AddDraft(now: Date(), calendar: .current, on: start.day, at: start.time,
-                                              minutes: start.minutes))
+        var draft = AddDraft(now: Date(), calendar: .current, on: start.day, at: start.time, minutes: start.minutes)
+        draft.invite = Set(start.invite)
+        draft.usedCircle = start.fromCircle
+        _draft = State(initialValue: draft)
+        whenNote = start.note
     }
 
     var body: some View {
@@ -88,7 +99,8 @@ struct AddView: View {
                         if editingWhen { eventWhen }
                         fieldsCard {
                             if !editingWhen {
-                                AddField(icon: "🗓", placeholder: "When", value: draft.whenText(now: now, calendar: .current)) {
+                                AddField(icon: "🗓", placeholder: "When", value: draft.whenText(now: now, calendar: .current),
+                                         sub: whenNote) {
                                     withAnimation(.snappy) { editingWhen = true }
                                 }
                                 Divider()

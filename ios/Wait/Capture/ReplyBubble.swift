@@ -401,7 +401,9 @@ struct ReplyBubble: View {
     /// "When am I free?": up to three times; tapping one adds it there.
     @ViewBuilder
     private func freeTimes(_ free: FreeTimes) -> some View {
-        if free.options.isEmpty {
+        if !free.with.isEmpty {
+            FriendTimesView(free: free)
+        } else if free.options.isEmpty {
             Text("I couldn't find a free stretch then. Try other days?")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)

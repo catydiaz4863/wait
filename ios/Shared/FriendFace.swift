@@ -17,14 +17,39 @@ enum FriendFace {
         folder.appendingPathComponent(String(id.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(64)) + ".jpg")
     }
 
+    /// Bright and never from a theme (40.2), so a friend's color stands out next to mine.
+    /// White letters stay readable on each.
     static let colors: [UIColor] = [
-        UIColor(red: 0.79, green: 0.64, blue: 0.15, alpha: 1), UIColor(red: 0.62, green: 0.37, blue: 0.42, alpha: 1),
-        UIColor(red: 0.31, green: 0.53, blue: 0.45, alpha: 1), UIColor(red: 0.36, green: 0.45, blue: 0.70, alpha: 1),
-        UIColor(red: 0.72, green: 0.45, blue: 0.27, alpha: 1), UIColor(red: 0.52, green: 0.40, blue: 0.66, alpha: 1),
+        UIColor(red: 0.05, green: 0.65, blue: 0.63, alpha: 1), // teal
+        UIColor(red: 0.98, green: 0.45, blue: 0.09, alpha: 1), // orange
+        UIColor(red: 0.40, green: 0.64, blue: 0.05, alpha: 1), // green
+        UIColor(red: 0.18, green: 0.50, blue: 0.93, alpha: 1), // blue
+        UIColor(red: 0.88, green: 0.27, blue: 0.48, alpha: 1), // pink
+        UIColor(red: 0.49, green: 0.36, blue: 0.90, alpha: 1), // violet
+        UIColor(red: 0.85, green: 0.60, blue: 0.02, alpha: 1), // gold
+        UIColor(red: 0.90, green: 0.28, blue: 0.30, alpha: 1), // red
     ]
 
-    static func color(for id: String) -> UIColor {
-        colors[id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % colors.count]
+    static func index(for id: String) -> Int {
+        id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % colors.count
+    }
+
+    static func color(for id: String) -> UIColor { colors[index(for: id)] }
+
+    /// A color each for several friends shown together: their own, or the next free one
+    /// when two would match, so nobody on screen looks alike.
+    static func colors(for ids: [String]) -> [String: UIColor] {
+        var taken = Set<Int>()
+        var out: [String: UIColor] = [:]
+        for id in ids where out[id] == nil {
+            var index = index(for: id)
+            if taken.count < colors.count {
+                while taken.contains(index) { index = (index + 1) % colors.count }
+            }
+            taken.insert(index)
+            out[id] = colors[index]
+        }
+        return out
     }
 
     static func initial(_ name: String) -> String {

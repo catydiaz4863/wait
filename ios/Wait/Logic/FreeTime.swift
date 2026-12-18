@@ -1,8 +1,9 @@
 import Foundation
 
-/// "Share when I'm free": the busy times friends I picked can see (only start and end,
-/// never what or where), and the times we're both free. Off until I turn it on.
-/// Only ever shown on a friend's own page and in Ideas, never in my Calendar tab.
+/// Seeing time with friends (mock section 40): the busy times friends see of me, and
+/// the times we're both free. Friends see free and busy by default; each person picks
+/// per friend (Level) or turns it all off. Shown in Calendar's "👥 See with…", on a
+/// friend's page, in Ideas and in chat. To-dos, lists and habits are never named.
 /// See backend/src/freetime.ts.
 enum FreeTime {
     /// How far ahead: the coming week.
@@ -13,18 +14,121 @@ enum FreeTime {
     /// Shorter gaps than this aren't worth asking someone to hang out.
     static let minimumMinutes = 60
 
-    /// My own switch for the whole thing (who sees it lives on the server, per friend).
-    static let onKey = "freeTime.on"
-    /// Off by default: my calendar events count as busy only if I say so.
-    static let countsCalendarKey = "freeTime.countsCalendar"
+    /// On by default: my phone calendar's events count as busy (only the times leave the phone).
+    static let countsCalendarKey = "freeTime.calendarCounts"
     /// On a friend's week: lay my own busy times over theirs.
     static let compareKey = "freeTime.compare"
+
+    /// What a friend sees of me.
+    enum Level: String, Codable, CaseIterable, Identifiable, Comparable {
+        case none, busy, work, all
+        var id: String { rawValue }
+        private var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+        static func < (a: Level, b: Level) -> Bool { a.rank < b.rank }
+
+        /// Settings and the friend question (40.6, 40.8).
+        var title: String {
+            switch self {
+            case .none: "Nothing"
+            case .busy: "Free and busy"
+            case .work: "+ Work and school"
+            case .all: "Everything"
+            }
+        }
+        /// Shorter, for a row's value ("Work and school ›").
+        var short: String {
+            switch self {
+            case .none: "Nothing"
+            case .busy: "Free and busy"
+            case .work: "Work and school"
+            case .all: "Everything"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .none: "They can ask you later."
+            case .busy: "Just when you're busy. No names."
+            case .work: "Your shifts say “Work” or “School”."
+            case .all: "Names of plans you made in wait."
+            }
+        }
+        /// "wants to see your work schedule" (the ask, 40.7).
+        var asking: String {
+            switch self {
+            case .none, .busy: "wants to see when you're free"
+            case .work: "wants to see your work schedule"
+            case .all: "wants to see your calendar"
+            }
+        }
+    }
+
+    /// What a busy time is, when the friend may know.
+    enum Kind: Int, Codable, Equatable, Hashable {
+        case busy = 0, work = 1, school = 2, plan = 3
+    }
 
     struct Block: Equatable, Hashable, Identifiable {
         var start: Date
         var end: Date
-        var id: Date { start }
+        var kind: Kind = .busy
+        /// Only on a plan made in wait., only for friends who see Everything.
+        var title: String? = nil
+        var id: String { "\(start.timeIntervalSince1970)-\(end.timeIntervalSince1970)-\(kind.rawValue)" }
         var minutes: Int { Int(end.timeIntervalSince(start) / 60) }
+        var isPlain: Bool { kind == .busy && title == nil }
+
+        /// "💼 Work", "🎓 School", "🍝 Dinner", or "Busy".
+        var label: String {
+            switch kind {
+            case .work: return "💼 Work"
+            case .school: return "🎓 School"
+            case .plan: return title ?? "Busy"
+            case .busy: return "Busy"
+            }
+        }
+
+        /// Only what `level` may see.
+        func shown(to level: Level) -> Block {
+            switch level {
+            case .all: return self
+            case .work where kind == .work || kind == .school: return Block(start: start, end: end, kind: kind)
+            default: return Block(start: start, end: end)
+            }
+        }
+    }
+
+    /// One block as the server keeps it: [start, end], [start, end, kind] or [start, end, kind, title].
+    struct Wire: Codable, Equatable {
+        var start: Int
+        var end: Int
+        var kind: Int?
+        var title: String?
+
+        init(start: Int, end: Int, kind: Int? = nil, title: String? = nil) {
+            self.start = start
+            self.end = end
+            self.kind = kind
+            self.title = title
+        }
+
+        init(from decoder: Decoder) throws {
+            var box = try decoder.unkeyedContainer()
+            start = try box.decode(Int.self)
+            end = try box.decode(Int.self)
+            kind = box.isAtEnd ? nil : try box.decode(Int.self)
+            title = box.isAtEnd ? nil : try box.decode(String.self)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var box = encoder.unkeyedContainer()
+            try box.encode(start)
+            try box.encode(end)
+            if let kind { try box.encode(kind) }
+            if let kind, kind == Kind.plan.rawValue, let title { try box.encode(title) }
+        }
+
+        /// For JSONSerialization (test mode).
+        var json: [Any] { [start, end] + (kind.map { [$0] } ?? []) + (title.map { [$0] } ?? []) }
     }
 
     /// My busy times for the coming week, merged: plans and timed to-dos, plus whatever
@@ -38,11 +142,11 @@ enum FreeTime {
         return merged(blocks)
     }
 
-    /// Sorted, with overlapping and touching ones joined.
+    /// Sorted; overlapping and touching plain busy times joined (labeled ones stay apart).
     static func merged(_ blocks: [Block]) -> [Block] {
         var out: [Block] = []
-        for block in blocks.sorted(by: { $0.start < $1.start }) {
-            if let last = out.last, block.start <= last.end {
+        for block in blocks.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }) {
+            if let last = out.last, last.isPlain, block.isPlain, block.start <= last.end {
                 out[out.count - 1].end = max(last.end, block.end)
             } else {
                 out.append(block)
@@ -51,16 +155,24 @@ enum FreeTime {
         return out
     }
 
-    /// [[start, end], …] in whole seconds, as the server keeps them.
-    static func wire(_ blocks: [Block]) -> [[Int]] {
-        blocks.map { [Int($0.start.timeIntervalSince1970.rounded(.down)), Int($0.end.timeIntervalSince1970.rounded(.up))] }
+    /// What goes to the server, kept to what `level` (the most anyone sees) allows.
+    static func wire(_ blocks: [Block], level: Level = .busy) -> [Wire] {
+        merged(blocks.map { $0.shown(to: level) }).map { block in
+            Wire(start: Int(block.start.timeIntervalSince1970.rounded(.down)),
+                 end: Int(block.end.timeIntervalSince1970.rounded(.up)),
+                 kind: block.isPlain ? nil : block.kind.rawValue,
+                 title: block.kind == .plan ? block.title : nil)
+        }
     }
 
-    static func blocks(_ wire: [[Int]]) -> [Block] {
+    static func blocks(_ wire: [Wire]) -> [Block] {
         merged(wire.compactMap { pair in
-            guard pair.count == 2, pair[1] > pair[0] else { return nil }
-            return Block(start: Date(timeIntervalSince1970: TimeInterval(pair[0])),
-                         end: Date(timeIntervalSince1970: TimeInterval(pair[1])))
+            guard pair.end > pair.start else { return nil }
+            let kind = pair.kind.flatMap(Kind.init(rawValue:)) ?? .busy
+            let title = kind == .plan ? pair.title?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            return Block(start: Date(timeIntervalSince1970: TimeInterval(pair.start)),
+                         end: Date(timeIntervalSince1970: TimeInterval(pair.end)),
+                         kind: kind, title: title?.isEmpty == true ? nil : title)
         })
     }
 

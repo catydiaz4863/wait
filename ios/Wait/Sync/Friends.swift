@@ -21,10 +21,25 @@ final class Friends {
         var sharesFree: Bool?
         /// I share when I'm free with them.
         var iShareFree: Bool?
+        /// What they let me see now (section 40).
+        var freeLevel: FreeTime.Level?
+        /// What I let them see now, what it goes back to after a "For 1 hour", and when.
+        var myFreeLevel: FreeTime.Level?
+        var myFreeAlways: FreeTime.Level?
+        /// ISO time, as the server sends it.
+        var myFreeUntil: String?
         /// Their latest vibe ("social"), only if they show it to friends, and its label ("December").
         var vibe: String?
         var vibeLabel: String?
         var displayName: String { name ?? "A friend" }
+        /// What they let me see (older servers only said yes or no).
+        var theirLevel: FreeTime.Level { freeLevel ?? (sharesFree == true ? .busy : .none) }
+        /// What I let them see now.
+        var myLevel: FreeTime.Level { myFreeLevel ?? (iShareFree == true ? .busy : .none) }
+        /// What I picked for them, apart from a "For 1 hour".
+        var myChosenLevel: FreeTime.Level { myFreeAlways ?? myLevel }
+        /// When a "For 1 hour" ends.
+        var myFreeUntilDate: Date? { myFreeUntil.flatMap(SyncWire.date(from:)) }
         /// "🦋 Social Butterfly · December".
         var vibeText: String? {
             guard let vibe = vibe.flatMap(Wrap.Vibe.init(rawValue:)) else { return nil }
@@ -52,6 +67,15 @@ final class Friends {
     private(set) var myPictureRev = 0
     /// Friends' busy times, for those who share them with me, and when I got them.
     private(set) var freeTimes: [String: (blocks: [FreeTime.Block], loadedAt: Date)] = [:]
+    /// "Friends see when I'm free" is off: nobody sees anything.
+    private(set) var freeOff = false
+    /// "👀 Angel wants to see your work schedule", waiting for my answer.
+    private(set) var freeAsks: [FreeAsk] = []
+
+    struct FreeAsk: Codable, Equatable, Identifiable {
+        var id: String
+        var level: FreeTime.Level
+    }
 
     private let sync: SyncService
     private let store: ItemStore
@@ -92,12 +116,13 @@ final class Friends {
     // MARK: - Friends
 
     private struct ListResponse: Decodable {
-        struct Me: Decodable { let name: String?; let code: String; let pictureRev: Int? }
+        struct Me: Decodable { let name: String?; let code: String; let pictureRev: Int?; let freeOff: Bool? }
         let me: Me
         let friends: [Friend]
         let requests: [Friend]?
         let sent: [Friend]?
         let blocked: [Friend]?
+        let freeAsks: [FreeAsk]?
     }
 
     func load() async {
@@ -113,6 +138,8 @@ final class Friends {
         sent = response.sent ?? []
         blocked = response.blocked ?? []
         myPictureRev = response.me.pictureRev ?? 0
+        freeOff = response.me.freeOff ?? false
+        freeAsks = (response.freeAsks ?? []).filter { ask in friends.contains { $0.id == ask.id } }
         await Pictures.shared.update(revs: Dictionary(
             uniqueKeysWithValues: friends.map { ($0.id, $0.pictureRev ?? 0) } + [("me", myPictureRev)]))
         await loadAsks()
@@ -622,33 +649,85 @@ final class Friends {
 
     // MARK: - Free time (see FreeTime.swift)
 
-    /// Whether this friend sees when I'm busy or free.
-    func setSharesFree(_ on: Bool, with friend: Friend) async throws {
-        let (_, code) = try await send("v1/free/share", encodable: FreeShareBody(id: friend.id, on: on))
+    /// What this friend sees of me (40.6, 40.8).
+    func setLevel(_ level: FreeTime.Level, with friend: Friend) async throws {
+        let (_, code) = try await send("v1/free/share", encodable: ["id": friend.id, "level": level.rawValue])
         guard code == 200 else { throw code == 404 ? FriendError.notFriends : FriendError.server(code) }
-        if let index = friends.firstIndex(where: { $0.id == friend.id }) { friends[index].iShareFree = on }
+        if let index = friends.firstIndex(where: { $0.id == friend.id }) {
+            friends[index].myFreeLevel = level
+            friends[index].myFreeAlways = level
+            friends[index].myFreeUntil = nil
+            friends[index].iShareFree = level != .none
+        }
+        if level != .none { freeOff = false }
         FreeTimeShare.shared.refresh(force: true)
     }
 
-    private struct FreeShareBody: Encodable { let id: String; let on: Bool }
-
-    /// Anyone sees my free time.
-    var sharesFreeWithAnyone: Bool { friends.contains { $0.iShareFree == true } }
-
-    /// My busy times for the coming week. False when it didn't go through.
-    func uploadBusy(_ blocks: [[Int]]) async -> Bool {
-        guard isAvailable else { return false }
-        return (try? await send("v1/free/blocks", encodable: ["blocks": blocks]))?.1 == 200
+    /// Before section 40: on is free and busy, off is nothing.
+    func setSharesFree(_ on: Bool, with friend: Friend) async throws {
+        try await setLevel(on ? .busy : .none, with: friend)
     }
 
-    /// A friend's busy times, if they share them with me. Kept a few minutes.
+    /// "Friends see when I'm free" (40.8): off, nobody sees anything and nothing is kept;
+    /// back on, every friend sees free and busy.
+    func setFreeOff(_ off: Bool) async throws {
+        struct Body: Encodable { let off: Bool }
+        let (_, code) = try await send("v1/free/off", encodable: Body(off: off))
+        guard code == 200 else { throw FriendError.server(code) }
+        freeOff = off
+        for index in friends.indices {
+            if off {
+                friends[index].myFreeLevel = FreeTime.Level.none
+                friends[index].myFreeAlways = FreeTime.Level.none
+                friends[index].myFreeUntil = nil
+                friends[index].iShareFree = false
+            } else if friends[index].myLevel == .none {
+                friends[index].myFreeLevel = .busy
+                friends[index].myFreeAlways = .busy
+                friends[index].iShareFree = true
+            }
+        }
+        FreeTimeShare.shared.refresh(force: true)
+    }
+
+    /// "Ask to see more" (40.5, 40.7). Always looks the same, whatever they answered before.
+    func askToSee(_ level: FreeTime.Level, of friend: Friend) async throws {
+        let (_, code) = try await send("v1/free/ask", encodable: ["id": friend.id, "level": level.rawValue])
+        guard code == 200 else { throw code == 404 ? FriendError.notFriends : FriendError.server(code) }
+    }
+
+    enum FreeAnswer: String { case hour, always, notnow, decline }
+
+    /// For 1 hour · Always · Not now · Decline (40.9). They aren't told which.
+    func answer(_ ask: FreeAsk, _ answer: FreeAnswer) async throws {
+        let (_, code) = try await send("v1/free/answer", encodable: ["id": ask.id, "answer": answer.rawValue])
+        freeAsks.removeAll { $0.id == ask.id }
+        guard code == 200 || code == 404 else { throw FriendError.server(code) }
+        if answer == .hour || answer == .always { await load() }
+        FreeTimeShare.shared.refresh(force: true)
+    }
+
+    /// Anyone sees my free time.
+    var sharesFreeWithAnyone: Bool { friends.contains { $0.myLevel != .none } }
+
+    /// The most any friend sees of me now: no more than this leaves the phone.
+    var mostIShare: FreeTime.Level { friends.map(\.myLevel).max() ?? .none }
+
+    /// My busy times for the coming week. False when it didn't go through.
+    func uploadBusy(_ blocks: [FreeTime.Wire]) async -> Bool {
+        guard isAvailable else { return false }
+        struct Body: Encodable { let blocks: [FreeTime.Wire] }
+        return (try? await send("v1/free/blocks", encodable: Body(blocks: blocks)))?.1 == 200
+    }
+
+    /// A friend's busy times, as much as they share with me. Kept a few minutes.
     func loadFree(of friend: Friend, force: Bool = false) async {
-        guard friend.sharesFree == true else {
+        guard friend.theirLevel != .none else {
             freeTimes[friend.id] = nil
             return
         }
         if !force, let cached = freeTimes[friend.id], Date().timeIntervalSince(cached.loadedAt) < 10 * 60 { return }
-        struct Response: Decodable { let shared: Bool; let blocks: [[Int]] }
+        struct Response: Decodable { let shared: Bool; let blocks: [FreeTime.Wire] }
         guard let (data, code) = try? await send("v1/free/of", body: ["id": friend.id]), code == 200,
               let response = try? JSONDecoder().decode(Response.self, from: data) else { return }
         freeTimes[friend.id] = response.shared ? (FreeTime.blocks(response.blocks), Date()) : nil
@@ -657,7 +736,7 @@ final class Friends {
     /// Friends who share when they're free, with their busy times (loads what's missing).
     func freeFriends() async -> [(friend: Friend, busy: [FreeTime.Block])] {
         var out: [(Friend, [FreeTime.Block])] = []
-        for friend in friends where friend.sharesFree == true {
+        for friend in friends where friend.theirLevel != .none {
             await loadFree(of: friend)
             if let busy = freeTimes[friend.id]?.blocks { out.append((friend, busy)) }
         }
@@ -699,6 +778,8 @@ final class Friends {
         asksToMe = []
         asksFromMe = []
         freeTimes = [:]
+        freeOff = false
+        freeAsks = []
         myPictureRev = 0
     }
 

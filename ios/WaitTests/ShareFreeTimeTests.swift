@@ -25,7 +25,7 @@ final class ShareFreeTimeTests: XCTestCase {
         XCTAssertEqual(busy, [block(9, 12, 15)])
         // What goes out is numbers only: no titles, places or people.
         let wire = FreeTime.wire(busy)
-        XCTAssertEqual(wire, [[Int(at(9, 12).timeIntervalSince1970), Int(at(9, 15).timeIntervalSince1970)]])
+        XCTAssertEqual(wire, [FreeTime.Wire(start: Int(at(9, 12).timeIntervalSince1970), end: Int(at(9, 15).timeIntervalSince1970))])
         XCTAssertEqual(FreeTime.blocks(wire), busy)
     }
 

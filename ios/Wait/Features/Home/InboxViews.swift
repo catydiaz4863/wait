@@ -40,6 +40,7 @@ final class InboxState {
     func entries(store: ItemStore, friends: Friends, now: Date) -> [InboxEntry] {
         // Event invites have their own card up top: ⏳ Answer needed (36.3).
         Inbox.entries(requests: friends.requests, invites: store.invites.filter { $0.kind != .event }, asks: friends.asksToMe,
+                      sees: friends.freeAsks.compactMap { ask in friends.friend(ask.id).map { (ask, $0) } },
                       now: now, calendar: .current)
             .filter { !pendingNo.contains($0.id) }
     }
@@ -152,6 +153,7 @@ enum InboxActions {
         case .request: "Accept"
         case .invite(let share): share.kind == .list ? "Join" : "Going"
         case .ask: "Add it"
+        case .see: "Choose"
         }
     }
 
@@ -160,6 +162,7 @@ enum InboxActions {
         case .request: "Not now"
         case .invite(let share): share.kind == .list ? "No thanks" : "Can't make it"
         case .ask: "No thanks"
+        case .see: "Not now"
         }
     }
 
@@ -169,6 +172,7 @@ enum InboxActions {
         case .request(let friend): friend
         case .invite(let share): share.inviter.map { Friends.Friend(id: $0.id, name: $0.name) }
         case .ask(let ask): Friends.Friend(id: ask.person, name: ask.name)
+        case .see(_, let friend): friend
         }
     }
 
@@ -182,6 +186,8 @@ enum InboxActions {
             return [from, share.event?.whenText()].compactMap { $0 }.joined(separator: " · ")
         case .ask(let ask):
             return ["\(ask.name) asked you", ask.whenText()].compactMap { $0 }.joined(separator: " · ")
+        case .see(_, let friend):
+            return "👀 Now they see \(friend.myLevel.short.lowercased())"
         }
     }
 
@@ -190,11 +196,20 @@ enum InboxActions {
         let friends = Friends.shared
         switch entry.kind {
         case .request(let friend):
-            if yes { try await friends.accept(friend) } else { try await friends.decline(friend) }
+            if yes {
+                try await friends.accept(friend)
+                // One question: what can they see of my calendar (40.6)?
+                AppRouter.shared.freeQuestion = friend.id
+            } else {
+                try await friends.decline(friend)
+            }
         case .invite(let share):
             try await friends.answer(share, going: yes)
         case .ask(let ask):
             try await friends.answerAsk(ask, add: yes)
+        case .see(let ask, _):
+            // Choose opens the sheet (40.9), where they see what the friend would get.
+            if yes { AppRouter.shared.freeAsk = ask.id } else { try await friends.answer(ask, .notnow) }
         }
     }
 }
