@@ -16,6 +16,8 @@
 //   POST /v1/push/token → where to send this phone push notifications (auth; see push.ts)
 //   POST /v1/cards      → the next day's big lock-screen cards (auth; see cards.ts)
 //   POST /v1/crashes    → a crash or hang report, not linked to anyone (auth; see crashes.ts)
+//   /v1/plans…          → shared plans: polls in rounds, then RSVP (auth; see plans.ts)
+//   /v1/link/<token>…   → the same plan for guests with the link (no auth; see plans.ts)
 //
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
@@ -31,6 +33,7 @@ import { privacyPage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
+import { guestRoute, listPlans, PLAN_ROUTES, tickPlans } from "./plans";
 import {
   announce, answerShare, createShare, inviteToShare, nudgeNow, parseShareRows, pullShares, setScheduledNudges,
   shareStatements, type ShareRowPush,
@@ -99,6 +102,17 @@ export default {
       }
     }
 
+    if (url.pathname.startsWith("/v1/link/")) {
+      try {
+        const response = await guestRoute(request, env, url.pathname);
+        if (response) return response;
+      } catch (error) {
+        console.error("wait. link error", error);
+        return Response.json({ error: "server_error" }, { status: 500 });
+      }
+      return new Response("Not found", { status: 404 });
+    }
+
     if (url.pathname.startsWith("/v1/")) {
       const caller = await identify(request, env);
       if (!caller) {
@@ -129,6 +143,13 @@ export default {
         if (url.pathname === "/v1/places/details" && request.method === "POST") {
           return await placeDetails(request, env, caller.accountId);
         }
+        if (url.pathname === "/v1/plans" && request.method === "GET") {
+          return await listPlans(env, caller.accountId);
+        }
+        const planRoute = PLAN_ROUTES[`${request.method} ${url.pathname}`];
+        if (planRoute) {
+          return await planRoute(request, env, caller.accountId);
+        }
         const friendRoute = FRIEND_ROUTES[`${request.method} ${url.pathname}`];
         if (friendRoute) {
           return await friendRoute(request, env, caller.accountId);
@@ -142,9 +163,10 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 
-  // Every minute (the cron in wrangler.jsonc): big cards whose time came.
+  // Every minute (the cron in wrangler.jsonc): big cards whose time came, and shared plans' rounds.
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(sendDueCards(env).catch((error) => console.error("wait. cards cron failed", error)));
+    ctx.waitUntil(tickPlans(env).catch((error) => console.error("wait. plans cron failed", error)));
   },
 } satisfies ExportedHandler<Env>;
 

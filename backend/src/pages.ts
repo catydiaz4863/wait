@@ -13,7 +13,7 @@ export interface PagesEnv {
   SUPPORT_EMAIL?: string;
 }
 
-const UPDATED = "December 16, 2026";
+const UPDATED = "December 18, 2026";
 
 export function privacyPage(env: PagesEnv): Response {
   return page("Privacy", `
@@ -27,6 +27,7 @@ export function privacyPage(env: PagesEnv): Response {
 <li><b>Your account:</b> an id from Sign in with Apple. If Apple sends us your email, we don't save it.</li>
 <li><b>Your stuff:</b> plans, to-dos, lists, habits, work or school hours, and what wait. remembers about you, so it's backed up and on all your devices.</li>
 <li><b>Friends (optional):</b> the name friends see, your friend code, your picture if you add one, what you choose to share with them, and your free time if you turn that on (only busy or free, never what the plan is).</li>
+<li><b>Shared plans (optional):</b> a plan you make or are invited to, its questions and options, who's on it, their votes and RSVPs. Someone who only has the link gives a first name, and we keep it with a code, their votes and RSVP. It's all deleted 2 weeks after the plan is cancelled, or 90 days after it last changed.</li>
 <li><b>Notifications:</b> push tokens, so nudges from friends and lock-screen cards can reach you.</li>
 <li><b>Usage counts:</b> how much you used the AI each day, to keep costs fair.</li>
 <li><b>Crash reports:</b> if the app crashes or freezes, Apple's report of what broke (no account, no content), kept 30 days. Turn it off in Settings → Help.</li>

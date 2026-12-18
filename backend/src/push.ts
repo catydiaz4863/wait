@@ -25,6 +25,12 @@ export type PushMessage = {
   /** The friend it's from: the phone shows their face instead of the app's icon.
    *  Only their id (the phone already knows it) and the name it already shows. */
   from?: { id: string; name: string };
+  /** A shared plan it's about (plans.ts), so tapping it opens that plan. */
+  planId?: string;
+  /** Which buttons show when it's pressed and held (the app registers them). */
+  category?: string;
+  /** Who it's about ("a:<id>" or "g:<id>"), for a button like 📍 Approve. */
+  who?: string;
 };
 
 /** How pushes leave this Worker; replaced in tests. */
@@ -94,9 +100,12 @@ export function apnsPayload(message: PushMessage) {
       "content-available": 1,
       // The phone adds the friend's face before showing it (WaitNotify).
       ...(message.from ? { "mutable-content": 1 } : {}),
+      ...(message.category ? { category: message.category } : {}),
     },
     source: "friends",
     ...(message.groupId ? { groupId: message.groupId } : {}),
+    ...(message.planId ? { planId: message.planId } : {}),
+    ...(message.who ? { who: message.who } : {}),
     ...(message.from ? { from: { id: message.from.id, name: clip(message.from.name, 40) } } : {}),
   };
 }
