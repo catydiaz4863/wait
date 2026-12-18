@@ -36,6 +36,7 @@ final class RealityCheckTests: XCTestCase {
         let coffee = at("Coffee", 15, 30, until: (16, 0))
         let result = notes([coffee], among: [dentist])
         XCTAssertEqual(result.first?.moveId, coffee.id)  // the one I just added moves
+        XCTAssertEqual(result.first?.clashWith?.hasPrefix("\u{201C}Dentist\u{201D} ("), true)
         let times = RealityCheck.freeTimes(for: coffee, among: [dentist, coffee], hours: hours,
                                            now: now, calendar: calendar)
         XCTAssertFalse(times.isEmpty)
