@@ -14,6 +14,9 @@ struct CaptureView: View {
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
     var screen: ChatScreen = .home
+    /// How tall the chat sheet is, when it can be half or full: it goes full each time
+    /// I send, and otherwise stays wherever I drag it (the keyboard going away doesn't move it).
+    var detent: Binding<PresentationDetent>? = nil
 
     @Environment(ItemStore.self) private var store
     @Environment(SyncService.self) private var sync
@@ -92,6 +95,10 @@ struct CaptureView: View {
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: chat.messages.count) { _, _ in
+                    // I just said something: open all the way, so I see it and the answer.
+                    if case .mine = chat.messages.last?.kind, let detent, detent.wrappedValue != .large {
+                        withAnimation { detent.wrappedValue = .large }
+                    }
                     guard let last = chat.messages.last?.id else { return }
                     withAnimation { proxy.scrollTo(last, anchor: .bottom) }
                 }

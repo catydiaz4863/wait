@@ -14,6 +14,9 @@ struct RootView: View {
     @State private var lastTab: Tab = .home
     @State private var now = Date()
     @State private var router = AppRouter.shared
+    /// The chat sheet's height: full to type, half to talk (hold the button). Then it stays
+    /// where I put it, and goes full each time I send (see CaptureView.detent).
+    @State private var chatDetent: PresentationDetent = .large
     @AppStorage(TestMode.hidesTagKey) private var hidesTestTag = false
     @State private var account = Account.shared
     @AppStorage(SetupAnswers.doneKey) private var setupDone = false
@@ -25,6 +28,14 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// First the swipe-through, then signing in, then the four questions, then the app.
+    /// Talking (holding the button) opens it halfway, so I still see the screen; the rest full.
+    static func firstDetent(_ start: CaptureView.Start) -> PresentationDetent {
+        switch start {
+        case .voice, .recorded: return .medium
+        case .typing, .photos, .whatNow, .prefilled: return .large
+        }
+    }
+
     var body: some View {
         Group {
             if account.needsSignIn {
@@ -116,11 +127,15 @@ struct RootView: View {
                 .environment(SyncService.shared)
                 .presentationDragIndicator(.visible)
         }
+        .onChange(of: router.capture?.id) { _, id in
+            guard id != nil, let start = router.capture?.start else { return }
+            chatDetent = Self.firstDetent(start)
+        }
         .sheet(item: $router.capture) { request in
-            CaptureView(start: request.start, screen: request.screen)
+            CaptureView(start: request.start, screen: request.screen, detent: $chatDetent)
                 .environment(store)
                 .environment(SyncService.shared)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.medium, .large], selection: $chatDetent)
                 .presentationDragIndicator(.visible)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
