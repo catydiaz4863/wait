@@ -302,7 +302,11 @@ describe("the link and guests", () => {
     expect(seen.going).toBe(3); // Cat and Jen voted only on the day, and it won; Angel for both winners
     pushes = [];
     await call(null, "POST", `/v1/link/${token}/rsvp`, { name: "Ana", rsvp: "yes" });
-    expect(pushedTo("cat")).toEqual([{ title: "✅ Ana is going to Posada", body: "4 going · 0 maybe" }]);
+    // Going, and the address is Cat's to share: Cat is asked for it.
+    expect(pushedTo("cat")).toEqual([
+      { title: "✅ Ana is going to Posada", body: "4 going · 0 maybe" },
+      { title: "📍 Ana wants the address", body: "Ana is a guest." },
+    ]);
   });
 });
 
@@ -326,5 +330,22 @@ describe("going away", () => {
     later.setUTCMinutes(0);
     await tickPlans(env, later);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM plan_member").first("n")).toBe(0);
+  });
+});
+
+describe("the guest page", () => {
+  it("is served for a good link only, not searchable, and runs nothing from anywhere else", async () => {
+    const page = await worker.fetch(new Request("https://wait.test/p/abcdefghijklmnop1234"), env);
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('"abcdefghijklmnop1234"');
+    expect(page.headers.get("x-robots-tag")).toContain("noindex");
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    const csp = page.headers.get("content-security-policy")!;
+    const nonce = csp.match(/'nonce-([^']+)'/)![1];
+    expect(html).toContain(`<script nonce="${nonce}">`);
+    expect(csp).toContain("connect-src 'self'");
+    expect((await worker.fetch(new Request("https://wait.test/p/short"), env)).status).toBe(404);
+    expect((await worker.fetch(new Request("https://wait.test/p/%3Cscript%3Ealert(1)%3C%2Fscript%3E"), env)).status).toBe(404);
   });
 });
