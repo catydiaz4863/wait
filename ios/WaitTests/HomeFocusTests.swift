@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Wait
 
 /// What Home puts first. Now = Wed Dec 9 2026, 10:00.
@@ -73,5 +74,13 @@ final class CalendarModeTests: XCTestCase {
         XCTAssertEqual(CalendarView.defaultMode(.inBetween), .week)
         XCTAssertEqual(CalendarView.defaultMode(.messy), .month)
         XCTAssertEqual(CalendarView.Mode.allCases.map(\.label), ["Month", "Week", "3 Day"])
+    }
+}
+
+final class ChatSheetTests: XCTestCase {
+    func testTalkingOpensHalfwayTypingOpensFull() {
+        XCTAssertEqual(RootView.firstDetent(.voice), .medium)
+        XCTAssertEqual(RootView.firstDetent(.typing), .large)
+        XCTAssertEqual(RootView.firstDetent(.prefilled("hi")), .large)
     }
 }
