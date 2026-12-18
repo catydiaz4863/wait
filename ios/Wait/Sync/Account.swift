@@ -143,6 +143,7 @@ final class Account {
         Keychain.set(nil, for: Self.accountKey)
         Keychain.set(nil, for: Self.ownerKey)
         sync.signedOut()
+        SharedPlans.shared.signedOut()
     }
 
     /// Wipes this phone's copy (not the backup), so the next person starts clean.

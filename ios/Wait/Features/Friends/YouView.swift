@@ -36,6 +36,7 @@ struct YouView: View {
                 } else {
                     meSection
                     codeSection
+                    PlansSection()
                     if !friends.requests.isEmpty || !friends.sent.isEmpty {
                         requestsSection
                     }
@@ -111,7 +112,10 @@ struct YouView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationBarTitleDisplayMode(.inline)
-            .refreshable { await friends.load() }
+            .refreshable {
+                await friends.load()
+                await SharedPlans.shared.load()
+            }
             .navigationDestination(isPresented: $showingPicture) {
                 PictureView(name: friends.myName ?? "Me")
             }
