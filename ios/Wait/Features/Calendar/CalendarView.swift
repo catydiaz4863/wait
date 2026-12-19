@@ -49,6 +49,8 @@ struct CalendarView: View {
     @State private var seeDay: Date
     @State private var pickingPeople = false
     @State private var friends = Friends.shared
+    /// 1 or 2 days with friends (40.11).
+    @AppStorage(SeeWithLayout.daysKey) private var seeDays = 1
 
     private let calendar = Calendar.current
 
@@ -343,6 +345,10 @@ struct CalendarView: View {
 
     /// "December 2026", "Dec 6 – 12", "Today – Fri, Dec 11".
     private var title: String {
+        if seeing, seeDays == 2, let next = calendar.date(byAdding: .day, value: 1, to: seeDay) {
+            return seeDay.formatted(.dateTime.weekday(.abbreviated).day()) + " – "
+                + next.formatted(.dateTime.weekday(.abbreviated).day())
+        }
         if seeing {
             return calendar.isDate(seeDay, inSameDayAs: now)
                 ? "Today · " + seeDay.formatted(.dateTime.month(.abbreviated).day())
@@ -386,7 +392,7 @@ struct CalendarView: View {
             // Friends share the coming week, so ‹ › stays in it.
             let days = SeeWith.days(from: now, calendar: calendar)
             let index = days.firstIndex { calendar.isDate($0, inSameDayAs: seeDay) } ?? 0
-            let next = min(max(index + direction, 0), days.count - 1)
+            let next = SeeWith.clampedFirst(index + direction, showing: seeDays == 2 ? 2 : 1)
             guard next != index else { return }
             withAnimation(.snappy) { seeDay = days[next] }
             Haptics.light()

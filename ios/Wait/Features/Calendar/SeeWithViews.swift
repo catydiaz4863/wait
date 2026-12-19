@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// "👥 See with…" (40.1): pick as many friends and circles as I want. Friends who don't
 /// share with me can be asked instead.
@@ -198,11 +199,76 @@ struct SeeWithPill: View {
     }
 }
 
-/// One day with a column for me and one per person (40.2, 40.4). I stay in my theme;
+/// 1 or 2 days on screen (40.11), shared with the Calendar header. Remembered.
+enum SeeWithLayout {
+    static let daysKey = "seeWithDays"
+    static let fitsKey = "seeWithFitsDay"
+    static let hintKey = "seeWithPinchHintSeen"
+}
+
+/// How far the timeline has scrolled down, for the pinned names. Its own object so only
+/// the pinned parts redraw while scrolling.
+@Observable
+private final class SeeScroll {
+    var y: CGFloat = 0
+}
+
+private struct SeePinned: ViewModifier {
+    let scroll: SeeScroll
+
+    func body(content: Content) -> some View {
+        content.offset(y: max(0, scroll.y))
+    }
+}
+
+/// A pinch that knows which way the fingers were apart when it started: sideways
+/// changes how many days show, up and down zooms the hours.
+struct AxisPinch: UIGestureRecognizerRepresentable {
+    enum Event {
+        case began(sideways: Bool)
+        case changed(scale: CGFloat, sideways: Bool)
+        case ended(scale: CGFloat, sideways: Bool)
+    }
+
+    let onEvent: (Event) -> Void
+
+    final class Recognizer: UIPinchGestureRecognizer {
+        var sideways = false
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer() }
+
+    func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) {
+        switch recognizer.state {
+        case .began:
+            if recognizer.numberOfTouches >= 2, let view = recognizer.view {
+                let a = recognizer.location(ofTouch: 0, in: view)
+                let b = recognizer.location(ofTouch: 1, in: view)
+                recognizer.sideways = abs(a.x - b.x) > abs(a.y - b.y) * 1.2
+            } else {
+                recognizer.sideways = false
+            }
+            onEvent(.began(sideways: recognizer.sideways))
+        case .changed:
+            onEvent(.changed(scale: recognizer.scale, sideways: recognizer.sideways))
+        case .ended:
+            onEvent(.ended(scale: recognizer.scale, sideways: recognizer.sideways))
+        case .cancelled, .failed:
+            onEvent(.ended(scale: 1, sideways: recognizer.sideways))
+        default:
+            break
+        }
+    }
+}
+
+/// Days with a column for me and one per person (40.2, 40.4), moving like Week and
+/// 3 Day (40.10): up and down through the whole day, swipe a day at a time, pinch up and
+/// down to zoom, pinch sideways for 2 days side by side (40.11). I stay in my theme;
 /// each friend gets a bright color of their own. Times everyone is free light up, and
 /// tapping one opens the New form with the time filled in and them invited (40.3).
 struct SeeWithDayView: View {
     @Binding var picks: SeeWith
+    /// The first day on screen. Changes as I swipe; set it to move.
     @Binding var day: Date
     let now: Date
     let new: (AddStart) -> Void
@@ -210,15 +276,39 @@ struct SeeWithDayView: View {
 
     @Environment(ItemStore.self) private var store
     @State private var friends = Friends.shared
+    @AppStorage(SeeWithLayout.daysKey) private var dayCount = 1
+    @AppStorage(SeeWithLayout.fitsKey) private var fitsDay = false
+    @AppStorage(SeeWithLayout.hintKey) private var hintSeen = false
+    @AppStorage("calendarHourHeight") private var savedHourHeight: Double = 52
+    /// The Week view's own hours, if I picked them there.
+    @AppStorage("calendarMyHoursStart") private var myHoursStart = -1
+    @AppStorage("calendarMyHoursEnd") private var myHoursEnd = -1
+    @State private var hourHeight: CGFloat = 52
+    @State private var pinching = false
+    @State private var pinchBase: CGFloat = 52
+    /// The hour in the middle of the screen when a pinch started: it stays there.
+    @State private var pinchHour: CGFloat = 0
+    @State private var vertical = ScrollPosition(edge: .top)
+    @State private var visible: Date?
+    @State private var scroll = SeeScroll()
+    @State private var positioned = false
+    @State private var scrolling = false
+    @State private var hintFaded = false
 
     private let calendar = Calendar.current
-    private let hourHeight: CGFloat = 48
     private let gutter: CGFloat = 40
-    private var hours: Int { FreeTime.toHour - FreeTime.fromHour }
+    private static let maxHourHeight: CGFloat = 120
 
+    private var shownDays: Int { dayCount == 2 ? 2 : 1 }
+    private var days: [Date] { SeeWith.days(from: now, calendar: calendar) }
     private var circles: [FriendCircle] { store.circles.filter { $0.deletedAt == nil } }
     private var people: (shown: [Friends.Friend], left: [Friends.Friend]) {
         picks.people(friends: friends.friends, circles: circles)
+    }
+
+    private var myHours: MyHours {
+        if myHoursStart >= 0, myHoursEnd > myHoursStart { return MyHours.clamped(start: myHoursStart, end: myHoursEnd) }
+        return MyHours.from(store.schedules)
     }
 
     /// One thing on a column.
@@ -227,6 +317,8 @@ struct SeeWithDayView: View {
         let start: Date
         let end: Date
         let label: String
+        /// For thin columns (2 days): just 💼 or 🎓, else nothing.
+        let short: String
         let style: Style
         enum Style { case mine, myWork, busy, work, plan }
     }
@@ -234,9 +326,7 @@ struct SeeWithDayView: View {
     var body: some View {
         let shown = people.shown
         let colors = FriendFace.colors(for: shown.map(\.id))
-        let mine = myPieces()
         let busy = myBusy() + shown.flatMap { friends.freeTimes[$0.id]?.blocks ?? [] }
-        let bands = SeeWith.freeBands(busy: busy, day: day, now: now, calendar: calendar)
 
         VStack(spacing: 8) {
             pills(colors: colors)
@@ -248,32 +338,159 @@ struct SeeWithDayView: View {
                     .padding(.horizontal, 16)
             }
             GeometryReader { geo in
-                let width = max((geo.size.width - gutter - 8) / CGFloat(shown.count + 1), 40)
-                VStack(spacing: 0) {
-                    columnNames(shown, colors: colors, width: width)
-                    ScrollView {
-                        ZStack(alignment: .topLeading) {
-                            hourLines(width: geo.size.width)
-                            HStack(spacing: 0) {
-                                Color.clear.frame(width: gutter)
-                                column(mine, color: nil, width: width)
-                                ForEach(shown) { friend in
-                                    column(theirPieces(friend), color: colors[friend.id].map { Color(uiColor: $0) }, width: width)
+                let groupWidth = max((geo.size.width - gutter) / CGFloat(shownDays), 60)
+                let columnWidth = max(groupWidth / CGFloat(shown.count + 1), 12)
+                let compact = columnWidth < 46
+                let headerHeight: CGFloat = shownDays == 2 ? 46 : 24
+                let viewport = geo.size.height
+                let fitHeight = max((viewport - headerHeight - 1) / 24, 8)
+
+                ScrollView(.vertical) {
+                    HStack(alignment: .top, spacing: 0) {
+                        hourGutter(headerHeight: headerHeight, fitHeight: fitHeight, viewport: viewport)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 0) {
+                                ForEach(days, id: \.self) { day in
+                                    dayGroup(day, shown: shown, colors: colors, busy: busy, width: groupWidth,
+                                             columnWidth: columnWidth, compact: compact, headerHeight: headerHeight)
+                                        .id(day)
                                 }
                             }
-                            ForEach(bands) { band in
-                                bandView(band, friends: shown, width: width * CGFloat(shown.count + 1))
-                            }
+                            .scrollTargetLayout()
                         }
-                        .frame(height: hourHeight * CGFloat(hours) + 12, alignment: .top)
-                        .padding(.top, 8)
+                        .scrollTargetBehavior(.viewAligned)
+                        .scrollPosition(id: $visible, anchor: .leading)
+                        .onScrollPhaseChange { _, phase in
+                            scrolling = phase != .idle
+                            if phase == .idle, let first = visible, first != day { day = first }
+                        }
+                        .scrollDisabled(pinching)
                     }
                 }
+                .scrollPosition($vertical)
+                .scrollDisabled(pinching)
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top
+                } action: { _, scrolled in
+                    scroll.y = scrolled
+                }
+                .opacity(positioned ? 1 : 0)
+                .onAppear {
+                    visible = day
+                    hourHeight = fitsDay ? fitHeight : min(max(CGFloat(savedHourHeight), fitHeight), Self.maxHourHeight)
+                    if fitsDay {
+                        vertical.scrollTo(edge: .top)
+                    } else {
+                        // Opens at the time it is now (a later day: the morning).
+                        let hour = calendar.isDate(day, inSameDayAs: now) ? calendar.component(.hour, from: now) - 1 : 8
+                        vertical.scrollTo(y: CGFloat(max(hour, 0)) * hourHeight)
+                    }
+                    DispatchQueue.main.async {
+                        withAnimation(.easeOut(duration: 0.15)) { positioned = true }
+                    }
+                }
+                .onChange(of: fitHeight) { _, height in
+                    if fitsDay && !pinching { hourHeight = height }
+                    if hourHeight < height { hourHeight = height }
+                }
+                .contentShape(Rectangle())
+                .gesture(AxisPinch { event in
+                    pinched(event, fitHeight: fitHeight, viewport: viewport, headerHeight: headerHeight)
+                })
             }
         }
-        .task(id: shown.map(\.id)) {
-            for friend in shown { await friends.loadFree(of: friend) }
+        .overlay(alignment: .bottom) {
+            if !hintSeen, !hintFaded {
+                Button {
+                    withAnimation { hintSeen = true }
+                } label: {
+                    Label("Pinch sideways to see 2 days", systemImage: "arrow.left.and.right")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Theme.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.inputBorder))
+                        .foregroundStyle(Theme.text)
+                        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 110)
+                .accessibilityHint("Dismisses this tip")
+                .transition(.opacity)
+            }
         }
+        .task {
+            try? await Task.sleep(for: .seconds(6))
+            withAnimation(.easeOut(duration: 0.8)) { hintFaded = true }
+        }
+        .task(id: people.shown.map(\.id)) {
+            for friend in people.shown { await friends.loadFree(of: friend) }
+        }
+        .onChange(of: day) { _, first in
+            if !scrolling, visible != first { withAnimation(.snappy) { visible = first } }
+        }
+        .onChange(of: dayCount) {
+            // Same first day after switching between 1 and 2, unless 2 days would run
+            // past the week friends share.
+            let index = days.firstIndex { calendar.isDate($0, inSameDayAs: day) } ?? 0
+            let first = SeeWith.clampedFirst(index, showing: shownDays)
+            if first != index, days.indices.contains(first) { day = days[first] }
+            visible = day
+        }
+    }
+
+    // MARK: Pinch and zoom
+
+    private func pinched(_ event: AxisPinch.Event, fitHeight: CGFloat, viewport: CGFloat, headerHeight: CGFloat) {
+        switch event {
+        case .began(let sideways):
+            pinching = true
+            if !sideways {
+                pinchBase = hourHeight
+                pinchHour = max((scroll.y + viewport / 2 - headerHeight) / hourHeight, 0)
+            }
+        case .changed(let scale, let sideways):
+            guard !sideways else { return }
+            let height = min(max(pinchBase * scale, fitHeight), Self.maxHourHeight)
+            hourHeight = height
+            vertical.scrollTo(y: max(headerHeight + pinchHour * height - viewport / 2, 0))
+        case .ended(let scale, let sideways):
+            pinching = false
+            hintSeen = true
+            if sideways {
+                // Fingers together: 2 days. Apart: back to 1.
+                if scale < 0.85, dayCount != 2 {
+                    withAnimation(.snappy) { dayCount = 2 }
+                    Haptics.light()
+                } else if scale > 1.18, dayCount == 2 {
+                    withAnimation(.snappy) { dayCount = 1 }
+                    Haptics.light()
+                }
+            } else {
+                fitsDay = hourHeight <= fitHeight + 0.5
+                if !fitsDay { savedHourHeight = Double(hourHeight) }
+            }
+        }
+    }
+
+    private func fitWholeDay(_ fitHeight: CGFloat) {
+        withAnimation(.snappy) {
+            fitsDay = true
+            hourHeight = fitHeight
+        }
+        vertical.scrollTo(edge: .top)
+        Haptics.light()
+    }
+
+    private func showMyHours(viewport: CGFloat, headerHeight: CGFloat, fitHeight: CGFloat) {
+        let hours = myHours
+        let height = min(max(hours.hourHeight(fitting: viewport - headerHeight), fitHeight), Self.maxHourHeight)
+        withAnimation(.snappy) {
+            fitsDay = false
+            hourHeight = height
+        }
+        vertical.scrollTo(y: CGFloat(hours.start) * height)
+        Haptics.light()
     }
 
     // MARK: Pieces
@@ -312,66 +529,155 @@ struct SeeWithDayView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func columnNames(_ shown: [Friends.Friend], colors: [String: UIColor], width: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            Color.clear.frame(width: gutter, height: 1)
-            Text("YOU")
-                .foregroundStyle(Theme.primary)
-                .frame(width: width)
-            ForEach(shown) { friend in
-                Text(friend.displayName.split(separator: " ").first.map(String.init)?.uppercased() ?? "")
-                    .foregroundStyle(Color(uiColor: colors[friend.id] ?? FriendFace.color(for: friend.id)))
-                    .frame(width: width)
-            }
-            Spacer(minLength: 0)
-        }
-        .font(.caption2.weight(.heavy))
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .padding(.bottom, 4)
-        // Only as tall as the names, so the hours start right under them.
-        .fixedSize(horizontal: false, vertical: true)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border.opacity(0.6)).frame(height: 0.5) }
-    }
-
-    private func hourLines(width: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            ForEach(0...hours, id: \.self) { index in
-                HStack(alignment: .top, spacing: 4) {
-                    Text(Rhythm.clock((FreeTime.fromHour + index) * 60))
+    private func hourGutter(headerHeight: CGFloat, fitHeight: CGFloat, viewport: CGFloat) -> some View {
+        let showsEveryHour = hourHeight >= 26
+        return ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: headerHeight)
+                ForEach(0..<24, id: \.self) { hour in
+                    Text(hour == 0 || (!showsEveryHour && hour % 2 == 1)
+                         ? "" : Rhythm.clock(hour * 60).replacingOccurrences(of: " ", with: "\u{2009}"))
                         .font(.system(size: 9, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Theme.secondaryText)
-                        .frame(width: gutter - 4, alignment: .trailing)
+                        .frame(width: gutter - 4, height: hourHeight, alignment: .topTrailing)
                         .offset(y: -6)
-                    Rectangle().fill(Theme.border.opacity(0.45)).frame(height: 0.5)
                 }
-                .frame(width: width, height: index == hours ? 1 : hourHeight, alignment: .topLeading)
             }
+            // Pinned corner: the same zoom choices as Week, plus 1 or 2 days.
+            VStack {
+                Menu {
+                    Button {
+                        fitWholeDay(fitHeight)
+                    } label: {
+                        Label("Whole day", systemImage: "rectangle.compress.vertical")
+                    }
+                    Button {
+                        showMyHours(viewport: viewport, headerHeight: headerHeight, fitHeight: fitHeight)
+                    } label: {
+                        Label("My hours · \(myHours.label)", systemImage: "clock")
+                    }
+                    Divider()
+                    Button {
+                        withAnimation(.snappy) { dayCount = shownDays == 2 ? 1 : 2 }
+                    } label: {
+                        Label(shownDays == 2 ? "1 day" : "2 days", systemImage: "rectangle.split.2x1")
+                    }
+                } label: {
+                    Image(systemName: fitsDay ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                        .frame(width: 32, height: min(headerHeight, 32))
+                }
+                .accessibilityLabel("Zoom and days")
+                Spacer(minLength: 0)
+            }
+            .frame(width: gutter, height: headerHeight)
+            .background(Theme.background)
+            .modifier(SeePinned(scroll: scroll))
+        }
+        .frame(width: gutter)
+    }
+
+    private func dayGroup(
+        _ day: Date, shown: [Friends.Friend], colors: [String: UIColor], busy: [FreeTime.Block],
+        width: CGFloat, columnWidth: CGFloat, compact: Bool, headerHeight: CGFloat
+    ) -> some View {
+        let isToday = calendar.isDate(day, inSameDayAs: now)
+        let bands = SeeWith.freeBands(busy: busy, day: day, now: now, calendar: calendar)
+        return ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: headerHeight)
+                ZStack(alignment: .topLeading) {
+                    VStack(spacing: 0) {
+                        ForEach(0..<24, id: \.self) { _ in
+                            Rectangle().fill(Theme.border.opacity(0.45)).frame(height: 0.5)
+                                .frame(height: hourHeight, alignment: .top)
+                        }
+                    }
+                    HStack(spacing: 0) {
+                        column(myPieces(day), day: day, color: nil, width: columnWidth, compact: compact)
+                        ForEach(shown) { friend in
+                            column(theirPieces(friend, day: day), day: day,
+                                   color: colors[friend.id].map { Color(uiColor: $0) }, width: columnWidth, compact: compact)
+                        }
+                    }
+                    ForEach(bands) { band in
+                        bandView(band, day: day, friends: shown, width: width, compact: compact)
+                    }
+                }
+                .frame(width: width, height: hourHeight * 24, alignment: .topLeading)
+                .background(isToday && shownDays == 2 ? Theme.primarySoft.opacity(0.25) : Color.clear)
+            }
+            groupHeader(day, shown: shown, colors: colors, columnWidth: columnWidth)
+                .frame(width: width, height: headerHeight)
+                .background(Theme.background)
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.border.opacity(0.6)).frame(height: 0.5) }
+                .modifier(SeePinned(scroll: scroll))
+        }
+        .frame(width: width)
+        .overlay(alignment: .leading) {
+            if shownDays == 2 { Rectangle().fill(Theme.border).frame(width: 1) }
         }
     }
 
-    private func y(_ date: Date) -> CGFloat {
-        let open = calendar.date(bySettingHour: FreeTime.fromHour, minute: 0, second: 0, of: day) ?? day
-        let hoursIn = date.timeIntervalSince(open) / 3600
-        return CGFloat(min(max(hoursIn, 0), Double(hours))) * hourHeight
+    /// 1 day: the names. 2 days: the day, then faces (names don't fit).
+    private func groupHeader(_ day: Date, shown: [Friends.Friend], colors: [String: UIColor], columnWidth: CGFloat) -> some View {
+        VStack(spacing: 4) {
+            if shownDays == 2 {
+                let isToday = calendar.isDate(day, inSameDayAs: now)
+                Text(day.formatted(.dateTime.weekday(.abbreviated).day()) + (isToday ? " · Today" : ""))
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(isToday ? Theme.primary : Theme.text)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 4)
+            }
+            HStack(spacing: 0) {
+                Text("YOU")
+                    .foregroundStyle(Theme.primary)
+                    .frame(width: columnWidth)
+                ForEach(shown) { friend in
+                    Group {
+                        if shownDays == 2 {
+                            Avatar(name: friend.displayName, id: friend.id, size: 18, color: colors[friend.id])
+                        } else {
+                            Text(friend.displayName.split(separator: " ").first.map(String.init)?.uppercased() ?? "")
+                                .foregroundStyle(Color(uiColor: colors[friend.id] ?? FriendFace.color(for: friend.id)))
+                        }
+                    }
+                    .frame(width: columnWidth)
+                    .accessibilityLabel(friend.displayName)
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.caption2.weight(.heavy))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        }
+        .padding(.vertical, 4)
     }
 
-    private func column(_ pieces: [Piece], color: Color?, width: CGFloat) -> some View {
+    private func y(_ date: Date, on day: Date) -> CGFloat {
+        let hours = date.timeIntervalSince(calendar.startOfDay(for: day)) / 3600
+        return CGFloat(min(max(hours, 0), 24)) * hourHeight
+    }
+
+    private func column(_ pieces: [Piece], day: Date, color: Color?, width: CGFloat, compact: Bool) -> some View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(pieces) { piece in
-                let top = y(piece.start)
-                let height = max(y(piece.end) - top - 2, 16)
-                pieceView(piece, color: color)
-                    .frame(width: width - 4, height: height, alignment: .topLeading)
-                    .offset(x: 2, y: top + 1)
+                let top = y(piece.start, on: day)
+                let height = max(y(piece.end, on: day) - top - 2, 10)
+                pieceView(piece, color: color, compact: compact)
+                    .frame(width: max(width - (compact ? 2 : 4), 4), height: height, alignment: .topLeading)
+                    .offset(x: compact ? 1 : 2, y: top + 1)
             }
         }
-        .frame(width: width, height: hourHeight * CGFloat(hours), alignment: .topLeading)
+        .frame(width: width, height: hourHeight * 24, alignment: .topLeading)
     }
 
-    private func pieceView(_ piece: Piece, color: Color?) -> some View {
+    private func pieceView(_ piece: Piece, color: Color?, compact: Bool) -> some View {
         let fill: Color
         let text: Color
         var outline: Color = .clear
@@ -383,61 +689,65 @@ struct SeeWithDayView: View {
             outline = (color ?? Theme.secondaryText).opacity(0.6)
         case .work, .plan: fill = color ?? Theme.secondaryText; text = .white
         }
-        return Text(piece.label)
-            .font(.system(size: 10, weight: .semibold))
-            .lineLimit(2)
+        return Text(compact ? piece.short : piece.label)
+            .font(.system(size: compact ? 9 : 10, weight: .semibold))
+            .lineLimit(compact ? 1 : 2)
             .foregroundStyle(text)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, compact ? 2 : 4)
             .padding(.vertical, 3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(outline, lineWidth: 1))
+            .background(fill, in: RoundedRectangle(cornerRadius: compact ? 4 : 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: compact ? 4 : 6, style: .continuous).strokeBorder(outline, lineWidth: 1))
+            .accessibilityLabel(piece.label)
     }
 
-    private func bandView(_ band: FreeTime.Block, friends shown: [Friends.Friend], width: CGFloat) -> some View {
-        let top = y(band.start)
-        let height = max(y(band.end) - top - 2, 20)
+    private func bandView(_ band: FreeTime.Block, day: Date, friends shown: [Friends.Friend], width: CGFloat,
+                          compact: Bool) -> some View {
+        let top = y(band.start, on: day)
+        let height = max(y(band.end, on: day) - top - 2, 16)
         return Button {
             Haptics.tap()
             new(AddStart(time: band.start, minutes: min(band.minutes, 120),
                          invite: shown.map(\.id), fromCircle: picks.usesCircle,
                          note: SeeWith.formNote(friends: shown.count)))
         } label: {
-            Text(SeeWith.freeLabel(friends: shown.count))
+            Text(compact ? "✨" : SeeWith.freeLabel(friends: shown.count))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Theme.primary)
-                .padding(6)
+                .padding(compact ? 3 : 6)
                 .frame(width: width - 4, height: height, alignment: .topLeading)
                 .background(Theme.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Theme.primary.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])))
         }
         .buttonStyle(.plain)
-        .offset(x: gutter + 2, y: top + 1)
-        .accessibilityLabel("\(SeeWith.freeLabel(friends: shown.count)), \(band.start.formatted(date: .omitted, time: .shortened)). Make a plan")
+        .offset(x: 2, y: top + 1)
+        .accessibilityLabel("\(SeeWith.freeLabel(friends: shown.count)), \(band.start.formatted(date: .abbreviated, time: .shortened)). Make a plan")
     }
 
     // MARK: What's on the day
 
     /// Mine, on my phone only: my plans, to-dos and phone calendar by name, my shifts.
-    private func myPieces() -> [Piece] {
+    private func myPieces(_ day: Date) -> [Piece] {
         let dayStart = calendar.startOfDay(for: day)
         let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
         var out: [Piece] = []
         for item in store.items + store.phoneBusy {
             for busy in Slotting.busyTimes([item], calendar: calendar) where busy.end > dayStart && busy.start < dayEnd {
                 let block = FreeTime.Block(start: busy.start, end: busy.end)
-                for cut in SeeWith.onDay([block], day: day, calendar: calendar) {
+                for cut in SeeWith.inDay([block], day: day, calendar: calendar) {
                     out.append(Piece(id: "me-\(item.id)-\(cut.start.timeIntervalSince1970)", start: cut.start, end: cut.end,
-                                     label: item.title, style: .mine))
+                                     label: item.title, short: "", style: .mine))
                 }
             }
         }
         for shift in Schedules.blocks(store.typedSchedules, from: dayStart, to: dayEnd, calendar: calendar) {
             let block = FreeTime.Block(start: shift.start, end: shift.end)
-            for cut in SeeWith.onDay([block], day: day, calendar: calendar) {
+            let school = shift.area == .school
+            for cut in SeeWith.inDay([block], day: day, calendar: calendar) {
                 out.append(Piece(id: "shift-\(shift.scheduleId)-\(cut.start.timeIntervalSince1970)", start: cut.start,
-                                 end: cut.end, label: shift.area == .school ? "🎓 School" : "💼 Work", style: .myWork))
+                                 end: cut.end, label: school ? "🎓 School" : "💼 Work", short: school ? "🎓" : "💼",
+                                 style: .myWork))
             }
         }
         return out.sorted { $0.start < $1.start }
@@ -450,15 +760,17 @@ struct SeeWithDayView: View {
     }
 
     /// Only what they share with me: "Busy", "💼 Work", or a plan's name.
-    private func theirPieces(_ friend: Friends.Friend) -> [Piece] {
-        let blocks = SeeWith.onDay(friends.freeTimes[friend.id]?.blocks ?? [], day: day, calendar: calendar)
+    private func theirPieces(_ friend: Friends.Friend, day: Date) -> [Piece] {
+        let blocks = SeeWith.inDay(friends.freeTimes[friend.id]?.blocks ?? [], day: day, calendar: calendar)
         return blocks.map { block in
             let style: Piece.Style = switch block.kind {
             case .busy: .busy
             case .work, .school: .work
             case .plan: block.title == nil ? .busy : .plan
             }
-            return Piece(id: "\(friend.id)-\(block.id)", start: block.start, end: block.end, label: block.label, style: style)
+            let short = block.kind == .work ? "💼" : block.kind == .school ? "🎓" : ""
+            return Piece(id: "\(friend.id)-\(block.id)", start: block.start, end: block.end, label: block.label,
+                         short: short, style: style)
         }
     }
 }
