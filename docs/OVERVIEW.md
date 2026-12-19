@@ -34,12 +34,12 @@ You can change plans all day long. What matters is that at the end you know what
 | Tab | What's there |
 |---|---|
 | 🏠 **Home** | Your day: what's now, what's next, to-dos, what you're waiting on, and helpful cards. |
-| 📅 **Calendar** | Your plans by month, week, 3 days or as a list, with your iPhone calendar mixed in. |
+| 📅 **Calendar** | Your plans by month, week or 3 days, with your iPhone calendar mixed in, and friends' time side by side when you want it. |
 | ✦ **wait. button** (middle) | Opens the chat. Hold it to just talk. |
 | 📋 **Lists** | Groceries, places to try, packing, ideas… |
 | 🌿 **Habits** | Things you want to do regularly, and how they're going. |
 
-Your picture in the corner opens **You** (you, your friend code and your friends). The gear opens **Settings**.
+Your picture in the corner opens **your profile**: your name and friend code, then tiles for Friends, Circles, Plans and Places. The gear opens **Settings**. A round **+** floats at the bottom right of Home and the Calendar for adding anything by hand.
 
 ---
 
@@ -61,7 +61,11 @@ Everything it does shows up with an **Undo**. It also answers questions about yo
 - 📸 **Snap a flyer or screenshot:** a concert poster, a party invite, a screenshot of your shifts. It turns them into plans.
 - 📍 **Paste a map link:** a Google or Apple Maps link becomes the real place on your plan.
 - 🔒 **Don't send to AI:** mark something private and it never leaves your phone for the AI.
-- 💬 **Heads-up lines:** if a new plan overlaps another one, lands during a trip, or goes on an already packed day, wait. tells you calmly. It never blocks you or scolds you.
+- 💬 **Heads-up lines:** if a new plan overlaps another one, lands during a trip, or goes on an already packed day, wait. tells you calmly. It never blocks you or scolds you. A clash gets three big choices: move it to a free time, pick another time, or keep both.
+- 🤔 **Help me choose:** "which first?" or "help me pick" gets two to-dos that fit right now. Tap one, let wait. pick, or choose "Neither, something fun".
+- 👥 **With friends:** *"When does Angel work this week?"* or *"Find a time for me and the crew"*. wait. checks only what each friend shares with you, right on your phone, and offers 👀 Ask for anyone who doesn't share. Friends' times are never sent to the AI.
+- 🎉 **Group plans:** a plan with the day or time still open ("dinner with everyone sometime next week") gets "Make it an occasion", so people can vote.
+- **Stays on topic:** off-topic questions get one playful line and the closest thing it can do for your plans. It won't write your homework, but it'll help you fit it in.
 
 ---
 
@@ -70,11 +74,15 @@ Everything it does shows up with an **Undo**. It also answers questions about yo
 Home puts first what matters, based on how you said you plan:
 
 - **The top of the day:** a greeting, how the day's going, what's next, and today as a timeline with a "now" line.
-- **Do this now / your day by the hour:** messy planners get "do this now"; by-the-hour planners get their whole day laid out.
+- **🔔 Your inbox:** one fold-out line at the top, and a bell with everything waiting on you: friend requests, invites, asks to see your time, things friends sent. Answer, tap Later, or swipe it away. Quiet news (a friend answered your plan) clears itself after 2 days.
+- **💼 You work today:** your shift with a bar for how far along it is, a wake-up offer for early ones, and "Your shifts end soon" when it's time to add the next schedule.
 - **To-dos and upcoming plans,** plus **Waiting on** (things that depend on someone else, like "Priya to confirm the date").
 - **Due soon:** homework and projects with real due dates.
 - **😵 Too much? "Get your shit together":** when everything feels like too much, wait. picks up to 3 things to do now. The rest can wait. Say "15 min" or "low energy" and it adjusts.
-- **💡 Ideas for a free afternoon:** on a light day, a small card with the one thing that matters (if any) and ideas for your mood: 🥂 Social, 🧹 Chores, 💆 Me time, or Get ahead. They come from your own lists, to-dos and habits, each at a time that fits. Friends who share their free time show up as "Hang out with Jenny · free 2 – 6 PM too".
+- **✨ What should I do?** A small button (or pill) that never pushes. Tap it, pick ⭐ Something that matters or a mood (🥂 Social, 🧹 Chores, 💆 Me time, Get ahead), and see one idea at a time from your own lists, to-dos and habits: Do it now or Another one. Friends who are free too show up as "Hang out with Jenny · free 2 – 6 PM too". Choose whether it shows every day, only on free days, or not at all.
+- **Answer needed:** invites you haven't answered yet, with Yes · Maybe · Can't go.
+- **Your vote:** an occasion that's waiting for your vote.
+- **Waiting on friends:** what you asked friends to do, as "Waiting for an answer" or "Planned · not done yet". Tap one to 👋 Nudge (you see exactly what they'll get, 3 nudges at most) or Drop it.
 - **Missed something?** Things whose day passed without you saying they happened show up the next day in one small card. They never pile onto today. After a few days they're let go quietly.
 - **Gentle patterns:** one thing at a time that wait. noticed, like something you keep moving, with kind options. Good news is only ever good news.
 - **Tips and one-time offers:** a short tip right when it helps ("Tag HEB so your list pops up there?"). Any answer and it's gone for good.
@@ -86,11 +94,16 @@ Home puts first what matters, based on how you said you plan:
 
 ## 📅 Calendar
 
-- **Month, Week, 3-Day and Agenda** views.
+- **Month, Week and 3 Day** views. Swipe sideways to move, and "Today" jumps back.
+- **Adding:** the round **+**, or tap an empty spot to start a plan right there (see Adding things below).
+- **All / Personal / Work / School** chips to see one area at a time, with the week's work hours ("💼 34 hours this week · 5 shifts").
 - **Hold and drag** a plan to move it, drag its dot to make it longer or shorter, or hold an empty spot and drag to draw a new one. Everything snaps to 15 minutes. Scrolling still works normally.
 - **Pinch** to zoom the timeline.
 - **All-day things** (birthdays, trips) sit in a strip at the very top.
-- **Work and school hours** show as soft bands, so you see when you're actually free.
+- **Work and school hours** show as bold blocks in your theme's strongest color (school a little softer). You can pick the color for each schedule. Plans sit beside them.
+- **Invites:** ones you haven't answered show as an outline. Maybe is striped; Can't go is crossed out, or comes off your calendar if you prefer.
+- **Occasions sparkle**, with faces and who's going.
+- **👥 See with…:** pick any friends and circles, and the day shows a column for you and one for each person, each friend in their own bright color. Times everyone is free light up; tap one and the New form opens with that time filled in and them invited. It scrolls and zooms like Week: up and down through the day, swipe for the next day, pinch sideways for 2 days side by side. Anyone who doesn't share is left out, and it says so.
 - **Your iPhone calendar, mixed in** (Apple, plus Google or Outlook if they're on your iPhone):
   - wait. only **reads** it. It can't change or delete anything, and your events are never sent to wait.'s servers.
   - Each calendar gets its own color (you can pick it) and a little tag showing where it's from ("iCloud · Home", "Google").
@@ -98,7 +111,23 @@ Home puts first what matters, based on how you said you plan:
   - **Who lets you know?** For each calendar, choose 🔔 wait. or 📅 your Calendar app. There's also a how-to for getting alerts from wait. only.
   - **Make it a wait. plan:** turn an event into your own plan (just this one, or every time if it repeats). If the event changes later, wait. asks whether to update your plan.
   - The same event from two places, or your own plan that matches an event, shows **once**.
-- Your Calendar tab **never** shows anyone else's schedule.
+- Your Calendar only shows friends' time when you pick them in 👥 See with…, and only what each of them chose to share.
+
+---
+
+## ➕ Adding things
+
+- **The simple New form:** a name, then 📅 Event, ✅ To-do or 🎊 Occasion. Quick picks for when, plus where and who's invited (circles, friends, or a link). Extras like 🔁 Repeat, 🔔 Remind me, 📝 Note and ⭐ Must happen stay hidden until you tap them.
+- **"Make this an occasion?"** It asks when 3 or more people are invited, you picked a circle or a link, or the name sounds big (a posada). No thanks is remembered.
+
+## 🎉 Occasions (group plans)
+
+- **Day's set** (people just answer) or **Let them vote** on the day, time or anything else, all at once or in rounds. Rounds can move on by themselves, or the host moves them along.
+- **The plan page:** votes with faces and bars, who's in, nudges and next round for the host, then the details, address and who's going once it's decided.
+- **A link for the group chat:** people without wait. vote with just a first name and get a code to come back. Once it's decided they say Yes, Maybe or No. They only see the area until the host shares the address, and the page can't be found by search.
+- **RSVP:** Yes, Maybe or Can't go on occasions and friends' events. Maybe gets a reminder nearer the day, and a nudge comes 2 days before if you haven't answered.
+- Once you're going, the occasion goes on your calendar. Saying no, or the host cancelling, takes it off.
+- Occasions are deleted with the host's account, 2 weeks after they're cancelled, or 90 days after they last changed.
 
 ---
 
@@ -119,6 +148,7 @@ Home puts first what matters, based on how you said you plan:
 - Log them on Home with one tap, or just tell wait. ("went to the gym").
 - **Wins** so far, and how each habit is going.
 - Optional usual days and times, so wait. plans around them.
+- **Log it when I'm here:** tie a habit to a place and it's logged once you've stayed at least 10, 20 or 45 minutes.
 - **Routines wait. notices:** "After dinner with Sam you usually go for drinks". Learned only from your own plans, never from location history.
 
 ---
@@ -166,6 +196,10 @@ Home puts first what matters, based on how you said you plan:
 - **Due dates and work sessions:** homework gets study sessions before it's due, so nothing starts two hours before midnight.
 - **Kind effort tracking:** if a class keeps taking more time than planned, wait. offers more time. Never a grade.
 - **Keep school & work apart:** an option to see one area at a time on Home.
+- **My schedule:** one page per schedule, with its color and reminder switches.
+- **The night before** each work or school day, a heads-up with your hours. An early one offers a wake-up.
+- **Next schedule:** on the day you usually add it, wait. asks for next week's shifts. Not yet asks once more.
+- **A photo of your schedule** only adds or changes the days it shows. It's read once and never saved.
 
 ---
 
@@ -179,10 +213,17 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 - **Share a list:** everyone edits the same list.
 - **Nudges:** remind a friend about a shared plan now ("Don't forget: date night") or schedule nudges ("1 day before").
 - **Remind a friend:** "Remind Angel to call the landlord" sends Angel a to-do. They choose whether what you send goes **straight on** their list (💕) or comes as an **ask first** (👋).
-- **📅 Share when I'm free** (optional, off until you turn it on):
-  - You pick which friends. They see only **busy or free** for the next 7 days. Never what or where.
-  - Your plans and work/school hours count; your calendar counts only if you turn that on.
-  - **A friend's page** (tap them in You): times you're both free, each with **Ask** (sends a "Hang out with…" plan to say yes or no to), and their week as a simple busy/free grid. Turn on "Show my week too" to light up when you're both free.
+- **🔒 Circles:** your own groups of friends ("The crew") to invite in one tap. Only you see them, nobody is told they're in one, and circle names are never sent to the AI.
+- **📅 Sharing my time:** friends see when you're **free and busy** by default, for the coming week. You choose, per friend:
+  - **Nothing**
+  - **Free and busy**: just busy, never what or where.
+  - **+ Work and school**: your shifts say "💼 Work" or "🎓 School".
+  - **Everything**: also the names of plans you made in wait. Never to-dos, lists or habits, and never events from your phone calendar.
+  - One switch in Settings → Sharing my time turns it all off. Your phone calendar counts as busy unless you turn that off; only the times are sent.
+  - **When you add a friend,** one question with Free and busy already picked.
+- **👀 Asking to see more:** ask a friend to see their work schedule or more. They get a plain notification ("👀 Angel wants to see your work schedule · Tap to choose.") and answer in the app, where they see exactly what you'd get: **For 1 hour** or **Always**, then Share. Or Not now (you can ask again tomorrow) or Decline (not for 30 days). You aren't told which.
+- **A friend's page** (tap them in You): what they share with you and what you share with them, times you're both free, each with **Ask**, and their week.
+- **Friend notifications show their face** (their picture or letter) instead of the app icon.
 - **Remove a friend:** swipe left on them, or tap Remove friend on their page. Things you already share stay shared.
 - **🚫 Block someone:** from their page, or the ⋯ on any request, invite or to-do they send (no need to be friends first). They can't reach you at all: no requests, plans, lists, nudges or to-dos, and they stop seeing your free time and picture. Plans and lists only you two share go away; group ones stay. They aren't told. Unblock any time in You → Blocked.
 - **🚩 Report someone:** same places as Block. Pick why (harassing, spam, inappropriate name or picture, something else), add a note if you want, and block them too (on by default). We look within a day; they aren't told. Reports are deleted with either account.
@@ -214,7 +255,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 
 - **Your day:** How you plan, Work & school, Calendars.
 - **Alerts:** Notifications (style, wake-ups, send a test).
-- **wait. & you:** Chat & AI (on/off and what's shared), What wait. knows, My places, Share when I'm free.
+- **wait. & you:** Chat & AI (on/off and what's shared), What wait. knows, My places, Sharing my time.
 - **Look & feel:** 10 themes, regular or high contrast, light/dark/auto, and the voice wait. replies in.
 - **Help:** How wait. works, Things wait. can do, Try a sample week (a practice copy with a full week in it, for anyone curious and for App Review), Get help, Privacy policy (web pages served by the backend at /support and /privacy).
 - **Your account:** sign out, or delete your account and everything in it.
@@ -226,7 +267,8 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 ## 🔐 Privacy, in plain words
 
 - **Your calendar stays on your phone.** wait. reads it and never changes it. Events aren't saved on wait.'s servers (the chat's AI can see names and times if you allow it), and invitees are never shown or sent to the chat.
-- **Friends see only what you share,** one thing at a time. Free-time sharing and pictures are optional and off by default.
+- **Friends see only what you share.** By default that's just when you're free or busy, and you can turn it off or choose per friend. Pictures are optional. Friends' times are worked out on your phone and never sent to the AI.
+- **Circles are yours alone.** Nobody is told they're in one.
 - **Location:** only your tagged places, and no trail.
 - **Talking:** recordings are deleted once they're written down.
 - **The AI chat is your choice.** Nothing goes to the AI until you say yes. It sees what you send plus your plans, lists, habits and hours, and calendar event names and times only if you allow it. Messages aren't saved on wait.'s servers or used to train AI.
