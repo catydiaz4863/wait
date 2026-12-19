@@ -98,6 +98,17 @@ final class SeeTimeTests: XCTestCase {
         XCTAssertEqual(bands, [FreeTime.Block(start: at(10, 15), end: at(10, 22))])
     }
 
+    func testTheTimelineShowsTheWholeDayAndTwoDaysStopAtTheWeek() {
+        let night = FreeTime.Block(start: at(10, 21), end: at(11, 2), kind: .work)
+        XCTAssertEqual(SeeWith.inDay([night], day: at(10, 0), calendar: calendar),
+                       [FreeTime.Block(start: at(10, 21), end: at(11, 0), kind: .work)])
+        XCTAssertEqual(SeeWith.inDay([night], day: at(11, 0), calendar: calendar),
+                       [FreeTime.Block(start: at(11, 0), end: at(11, 2), kind: .work)])
+        XCTAssertEqual(SeeWith.clampedFirst(6, showing: 1), 6)
+        XCTAssertEqual(SeeWith.clampedFirst(6, showing: 2), 5)
+        XCTAssertEqual(SeeWith.clampedFirst(-1, showing: 2), 0)
+    }
+
     func testFriendsShownTogetherNeverShareAColor() {
         let ids = (0..<8).map { "friend-\($0)" }
         let colors = FriendFace.colors(for: ids)

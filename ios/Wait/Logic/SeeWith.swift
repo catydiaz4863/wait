@@ -69,6 +69,26 @@ struct SeeWith: Equatable {
         }
     }
 
+    /// The part of each block inside that day, midnight to midnight (the timeline scrolls
+    /// through the whole day, 40.10).
+    static func inDay(_ blocks: [FreeTime.Block], day: Date, calendar: Calendar) -> [FreeTime.Block] {
+        let open = calendar.startOfDay(for: day)
+        guard let close = calendar.date(byAdding: .day, value: 1, to: open) else { return [] }
+        return blocks.compactMap { block in
+            let start = max(block.start, open), end = min(block.end, close)
+            guard end > start else { return nil }
+            var cut = block
+            cut.start = start
+            cut.end = end
+            return cut
+        }
+    }
+
+    /// The first day ‹ › and swiping can reach: with 2 days showing, the last pair.
+    static func clampedFirst(_ index: Int, showing count: Int) -> Int {
+        min(max(index, 0), max(FreeTime.days - max(count, 1), 0))
+    }
+
     /// When nobody is busy that day: an hour or more, from now on.
     static func freeBands(busy: [FreeTime.Block], day: Date, now: Date, calendar: Calendar) -> [FreeTime.Block] {
         FreeTime.free(busy: busy, now: now, calendar: calendar)
