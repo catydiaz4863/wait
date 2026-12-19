@@ -394,7 +394,7 @@ struct SeeWithDayView: View {
                     if hourHeight < height { hourHeight = height }
                 }
                 .contentShape(Rectangle())
-                .simultaneousGesture(AxisPinch { event in
+                .gesture(AxisPinch { event in
                     pinched(event, fitHeight: fitHeight, viewport: viewport, headerHeight: headerHeight)
                 })
             }
