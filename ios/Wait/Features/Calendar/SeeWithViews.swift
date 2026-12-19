@@ -495,6 +495,40 @@ struct SeeWithDayView: View {
 
     // MARK: Pieces
 
+    private func pills(colors: [String: UIColor]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(picks.friendIds, id: \.self) { id in
+                    if let friend = friends.friends.first(where: { $0.id == id }) {
+                        SeeWithPill(face: friend, title: friend.displayName, color: colors[id]) {
+                            withAnimation(.snappy) { picks.toggle(friend: id) }
+                        }
+                    }
+                }
+                ForEach(picks.circleIds, id: \.self) { id in
+                    if let circle = circles.first(where: { $0.id == id }) {
+                        SeeWithPill(face: nil, title: "\(circle.emoji) \(circle.name)") {
+                            withAnimation(.snappy) { picks.toggle(circle: id) }
+                        }
+                    }
+                }
+                Button(action: edit) {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.bold))
+                        .frame(width: 32, height: 32)
+                        .background(Theme.surface, in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.border))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.primary)
+                .accessibilityLabel("Pick people")
+            }
+            .padding(.horizontal, 16)
+        }
+        // A sideways scroll takes all the height it can; keep it to one row of pills.
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func hourGutter(headerHeight: CGFloat, fitHeight: CGFloat, viewport: CGFloat) -> some View {
         let showsEveryHour = hourHeight >= 26
         return ZStack(alignment: .top) {
