@@ -1,19 +1,16 @@
 import SwiftUI
 
-/// Settings → Appearance: ten themes, Regular or High contrast, Light / Dark / Auto,
+/// Settings → Appearance: soft and bold themes, Regular or High contrast, Light / Dark / Auto,
 /// and a small preview made of the app's own pieces.
 struct ThemeSection: View {
     @Bindable private var settings = ThemeSettings.shared
 
     var body: some View {
         Section {
-            VStack(spacing: 10) {
-                ForEach(Theme.Name.allCases) { name in
-                    ThemeOption(name: name, isSelected: settings.choice == name) {
-                        settings.choice = name
-                        Haptics.light()
-                    }
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                group("Soft", Theme.Name.soft)
+                group("Bold", Theme.Name.bold)
+                    .padding(.top, 6)
             }
             .padding(.vertical, 6)
 
@@ -35,6 +32,23 @@ struct ThemeSection: View {
             Text("Appearance")
         } footer: {
             Text("Auto follows your phone's light or dark setting. High contrast keeps your theme's colors, with stronger text, edges and selected states.")
+        }
+    }
+
+    /// "SOFT" or "BOLD" (43.12), then its themes. The bold ones say NEW until one is picked.
+    private func group(_ title: String, _ names: [Theme.Name]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title.uppercased())
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(names) { name in
+                ThemeOption(name: name, isSelected: settings.choice == name,
+                            isNew: name.isBold && !settings.choice.isBold) {
+                    settings.choice = name
+                    Haptics.light()
+                }
+            }
         }
     }
 }
@@ -82,10 +96,12 @@ struct AppIconSection: View {
     }
 }
 
-/// One theme: its five colors, its name and feel, and a check when it's on.
+/// One theme: its colors, its name and feel, and a check when it's on.
 struct ThemeOption: View {
     let name: Theme.Name
     let isSelected: Bool
+    /// 43.12: "NEW" next to the name.
+    var isNew = false
     let pick: () -> Void
 
     var body: some View {
@@ -100,9 +116,19 @@ struct ThemeOption: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name.label)
-                        .font(.body.weight(isSelected ? .semibold : .regular))
-                        .foregroundStyle(Theme.text)
+                    HStack(spacing: 6) {
+                        Text(name.label)
+                            .font(.body.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(Theme.text)
+                        if isNew {
+                            Text("NEW")
+                                .font(.caption2.weight(.heavy))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Theme.primary, in: Capsule())
+                                .foregroundStyle(Theme.onPrimary)
+                        }
+                    }
                     Text(name.spec.detail)
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)

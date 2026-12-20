@@ -328,5 +328,396 @@
    "bub": "DEDDDC",
    "bg": "0C0C0C"
   }
+ },
+ "Merlot Noir": {
+  "sw": [
+   "E6E0D6",
+   "4B1E23",
+   "6B6F4E",
+   "1C2430",
+   "8A5A2B",
+   "121212"
+  ],
+  "LR": {
+   "chip": "4B1E23",
+   "pill": "EEE9E2",
+   "bub": "DFD6D7",
+   "bg": "F4F1ED"
+  },
+  "LHC": {
+   "chip": "40191E",
+   "pill": "EEE9E2",
+   "bub": "E9E2E3",
+   "bg": "F7F5F2"
+  },
+  "DR": {
+   "chip": "C9A27A",
+   "pill": "333333",
+   "bub": "40362C",
+   "bg": "121212"
+  },
+  "DHC": {
+   "chip": "D1B08E",
+   "pill": "333333",
+   "bub": "40362C",
+   "bg": "0C0C0C"
+  },
+  "mood": "Old money: wine, olive and tobacco",
+  "bold": true
+ },
+ "Black Diamond": {
+  "sw": [
+   "171719",
+   "364958",
+   "89A6B8",
+   "E8FDFF",
+   "E7CB9C",
+   "745C4E"
+  ],
+  "LR": {
+   "chip": "364958",
+   "pill": "EFFEFF",
+   "bub": "DBDEE1",
+   "bg": "F5FEFF"
+  },
+  "LHC": {
+   "chip": "2E3E4B",
+   "pill": "EFFEFF",
+   "bub": "E6E8EA",
+   "bg": "F8FEFF"
+  },
+  "DR": {
+   "chip": "E7CB9C",
+   "pill": "373739",
+   "bub": "4B443A",
+   "bg": "171719"
+  },
+  "DHC": {
+   "chip": "EBD3AB",
+   "pill": "373739",
+   "bub": "4B443A",
+   "bg": "0F0F10"
+  },
+  "mood": "Ballroom black, steel blue and gold",
+  "bold": true
+ },
+ "Wasabi & Clay": {
+  "sw": [
+   "284139",
+   "809076",
+   "F8D794",
+   "B86830",
+   "111A19"
+  ],
+  "LR": {
+   "chip": "284139",
+   "pill": "FAE3B4",
+   "bub": "D8DDDB",
+   "bg": "FCEDCF"
+  },
+  "LHC": {
+   "chip": "223730",
+   "pill": "FAE3B4",
+   "bub": "E4E7E6",
+   "bg": "FDF2DD"
+  },
+  "DR": {
+   "chip": "F8D794",
+   "pill": "323A39",
+   "bub": "4B4938",
+   "bg": "111A19"
+  },
+  "DHC": {
+   "chip": "F9DDA4",
+   "pill": "323A39",
+   "bub": "4B4938",
+   "bg": "0B1110"
+  },
+  "mood": "Liquid emerald, khaki and burnt clay",
+  "bold": true
+ },
+ "Night Sea": {
+  "sw": [
+   "0C1519",
+   "162127",
+   "3A3534",
+   "724B39",
+   "CF9D7B"
+  ],
+  "LR": {
+   "chip": "724B39",
+   "pill": "DDBAA3",
+   "bub": "E6DFDB",
+   "bg": "E9D3C4"
+  },
+  "LHC": {
+   "chip": "614030",
+   "pill": "DDBAA3",
+   "bub": "EEE9E6",
+   "bg": "F0E0D6"
+  },
+  "DR": {
+   "chip": "CF9D7B",
+   "pill": "2E3639",
+   "bub": "3D3732",
+   "bg": "0C1519"
+  },
+  "DHC": {
+   "chip": "D6AC8F",
+   "pill": "2E3639",
+   "bub": "3D3732",
+   "bg": "080E10"
+  },
+  "mood": "Last light over dark water",
+  "bold": true
+ },
+ "Lotus Lagoon": {
+  "sw": [
+   "015C6B",
+   "0998A3",
+   "EDAFBA",
+   "D14063",
+   "A0CD99",
+   "268144"
+  ],
+  "LR": {
+   "chip": "015C6B",
+   "pill": "F2C7CF",
+   "bub": "D1E2E4",
+   "bg": "F7DBE0"
+  },
+  "LHC": {
+   "chip": "014E5B",
+   "pill": "F2C7CF",
+   "bub": "DFEBEC",
+   "bg": "F9E6E9"
+  },
+  "DR": {
+   "chip": "EDAFBA",
+   "pill": "2C4549",
+   "bub": "43494F",
+   "bg": "0A272B"
+  },
+  "DHC": {
+   "chip": "F0BBC4",
+   "pill": "2C4549",
+   "bub": "43494F",
+   "bg": "06191C"
+  },
+  "mood": "Jungle teal and lotus pink",
+  "bold": true
+ },
+ "Violet Hour": {
+  "sw": [
+   "3B4029",
+   "3A3472",
+   "8A70C7",
+   "B368A9",
+   "E687B1",
+   "FDCFEA"
+  ],
+  "LR": {
+   "chip": "3A3472",
+   "pill": "FEDDF0",
+   "bub": "DCDAE6",
+   "bg": "FEE9F6"
+  },
+  "LHC": {
+   "chip": "312C61",
+   "pill": "FEDDF0",
+   "bub": "E6E5EE",
+   "bg": "FEF0F9"
+  },
+  "DR": {
+   "chip": "E687B1",
+   "pill": "3E3A58",
+   "bub": "50355A",
+   "bg": "1E1A3D"
+  },
+  "DHC": {
+   "chip": "EA99BD",
+   "pill": "3E3A58",
+   "bub": "50355A",
+   "bg": "141128"
+  },
+  "mood": "Purple mountains at sunset",
+  "bold": true
+ },
+ "Firefly Night": {
+  "sw": [
+   "9681D9",
+   "463181",
+   "082674",
+   "3365CA",
+   "2C7B91",
+   "0F4456"
+  ],
+  "LR": {
+   "chip": "3365CA",
+   "pill": "B5A7E4",
+   "bub": "DAE3F5",
+   "bg": "D0C6EE"
+  },
+  "LHC": {
+   "chip": "2B56AC",
+   "pill": "B5A7E4",
+   "bub": "E5EBF8",
+   "bg": "DED7F3"
+  },
+  "DR": {
+   "chip": "9681D9",
+   "pill": "2C3A5F",
+   "bub": "2D346A",
+   "bg": "0A1A45"
+  },
+  "DHC": {
+   "chip": "A694DF",
+   "pill": "2C3A5F",
+   "bub": "2D346A",
+   "bg": "06112D"
+  },
+  "mood": "Starry lilac, cobalt and deep lagoon",
+  "bold": true
+ },
+ "Peach Fizz": {
+  "sw": [
+   "B92708",
+   "EE9520",
+   "A1A89D",
+   "ED9F58",
+   "D15F12"
+  ],
+  "LR": {
+   "chip": "B92708",
+   "pill": "F2BC8A",
+   "bub": "F2D8D3",
+   "bg": "F7D4B4"
+  },
+  "LHC": {
+   "chip": "9D2107",
+   "pill": "F2BC8A",
+   "bub": "F6E4E0",
+   "bg": "F9E1CB"
+  },
+  "DR": {
+   "chip": "EE9520",
+   "pill": "483631",
+   "bub": "5B3514",
+   "bg": "2A1510"
+  },
+  "DHC": {
+   "chip": "F1A541",
+   "pill": "483631",
+   "bub": "5B3514",
+   "bg": "1B0E0A"
+  },
+  "mood": "Juicy peach, ember and orange",
+  "bold": true
+ },
+ "Berry Limeade": {
+  "sw": [
+   "D33243",
+   "E07C8E",
+   "A9BF53",
+   "718804",
+   "3B9890",
+   "A0D8CD"
+  ],
+  "LR": {
+   "chip": "D33243",
+   "pill": "BCE4DC",
+   "bub": "F7DADD",
+   "bg": "D4EDE9"
+  },
+  "LHC": {
+   "chip": "B32A39",
+   "pill": "BCE4DC",
+   "bub": "F9E5E7",
+   "bg": "E1F2F0"
+  },
+  "DR": {
+   "chip": "E07C8E",
+   "pill": "354443",
+   "bub": "473C3F",
+   "bg": "142624"
+  },
+  "DHC": {
+   "chip": "E5909F",
+   "pill": "354443",
+   "bub": "473C3F",
+   "bg": "0D1917"
+  },
+  "mood": "Strawberry, lime and ice",
+  "bold": true
+ },
+ "Razzleberry": {
+  "sw": [
+   "B35A8A",
+   "F6B7C7",
+   "B6A5CE",
+   "523F77",
+   "7880AE",
+   "A3BBD7"
+  ],
+  "LR": {
+   "chip": "AE5786",
+   "pill": "F9CDD8",
+   "bub": "F0E1E9",
+   "bg": "FBDFE6"
+  },
+  "LHC": {
+   "chip": "944A72",
+   "pill": "F9CDD8",
+   "bub": "F4EAF0",
+   "bg": "FCE9EE"
+  },
+  "DR": {
+   "chip": "F6B7C7",
+   "pill": "413A51",
+   "bub": "57415A",
+   "bg": "221A35"
+  },
+  "DHC": {
+   "chip": "F7C2CF",
+   "pill": "413A51",
+   "bub": "57415A",
+   "bg": "161122"
+  },
+  "mood": "Raspberry pink and blueberry",
+  "bold": true
+ },
+ "Cosmic Candy": {
+  "sw": [
+   "6B1730",
+   "B33A5E",
+   "F4A7A3",
+   "E2768A"
+  ],
+  "LR": {
+   "chip": "B33A5E",
+   "pill": "F7C1BF",
+   "bub": "F1DCE2",
+   "bg": "FAD7D6"
+  },
+  "LHC": {
+   "chip": "983150",
+   "pill": "F7C1BF",
+   "bub": "F5E6EB",
+   "bg": "FBE3E2"
+  },
+  "DR": {
+   "chip": "F4A7A3",
+   "pill": "483038",
+   "bub": "5D343B",
+   "bg": "2A0E18"
+  },
+  "DHC": {
+   "chip": "F6B4B1",
+   "pill": "483038",
+   "bub": "5D343B",
+   "bg": "1B0910"
+  },
+  "mood": "Raspberry swirl and strawberry milk",
+  "bold": true
  }
 }

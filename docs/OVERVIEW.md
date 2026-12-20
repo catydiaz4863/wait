@@ -256,7 +256,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 - **Your day:** How you plan, Work & school, Calendars.
 - **Alerts:** Notifications (style, wake-ups, send a test).
 - **wait. & you:** Chat & AI (on/off and what's shared), What wait. knows, My places, Sharing my time.
-- **Look & feel:** 10 themes, regular or high contrast, light/dark/auto, and the voice wait. replies in.
+- **Look & feel:** 21 themes (10 soft, 11 bold), each with its own app icon, regular or high contrast, light/dark/auto, and the voice wait. replies in.
 - **Help:** How wait. works, Things wait. can do, Try a sample week (a practice copy with a full week in it, for anyone curious and for App Review), Get help, Privacy policy (web pages served by the backend at /support and /privacy).
 - **Your account:** sign out, or delete your account and everything in it.
 - **Backup & your data:** cloud backup, export, and erase everything (it asks twice).

@@ -1,5 +1,5 @@
 """Turns the colors sampled from the theme board (colors.json) into every token of the
-40 looks, nudging a shade only where text would be hard to read, and checks them the way
+looks, nudging a shade only where text would be hard to read, and checks them the way
 ThemeTests does. Writes themes.json; the Swift in Theme.swift (Name.spec) was made from it.
 Run: python3 tools/themes/themes.py"""
 import json, os
@@ -37,7 +37,18 @@ THEMES=[("Midnight & Brass","midnightBrass","midnight",1,{}),
 ("Sugar Tide","sugarTide","sugar",1,{'light':3}),
 ("Peony Cream","peonyCream","peony",3,{}),
 ("Pure","pure","paper",1,{}),
-("Obsidian","obsidian","obsidian",3,{})]
+("Obsidian","obsidian","obsidian",3,{}),
+("Merlot Noir","merlotNoir","merlot",3,{}),
+("Black Diamond","blackDiamond","diamond",4,{}),
+("Wasabi & Clay","wasabiClay","wasabi",3,{}),
+("Night Sea","nightSea","nightsea",4,{}),
+("Lotus Lagoon","lotusLagoon","lotus",3,{}),
+("Violet Hour","violetHour","violet",4,{}),
+("Firefly Night","fireflyNight","firefly",0,{}),
+("Peach Fizz","peachFizz","peach",1,{}),
+("Berry Limeade","berryLimeade","limeade",2,{}),
+("Razzleberry","razzleberry","razz",2,{}),
+("Cosmic Candy","cosmicCandy","candy",3,{})]
 
 def light(t,key,high,accent):
     body=7.0 if high else 4.5

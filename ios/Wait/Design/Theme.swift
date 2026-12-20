@@ -5,7 +5,7 @@ import UIKit
 /// theme shares the same views. See docs/PRD.md §6 and "Appearance" in ios/README.md.
 ///
 /// The colors come from the theme, contrast and mode picked in Settings → Appearance
-/// (10 themes × Regular / High × Light / Dark). Each theme has its own four looks, from
+/// (21 themes × Regular / High × Light / Dark). Each theme has its own four looks, from
 /// the theme board.
 /// Views read these inside `body`; the tokens live on an @Observable, so a change
 /// redraws every screen at once, and each color follows light/dark by itself.
@@ -126,9 +126,26 @@ enum Theme {
         case peonyCream = "peony"
         case pure = "paper"
         case obsidian = "obsidian"
+        // 43: the bold ones.
+        case merlotNoir = "merlot"
+        case blackDiamond = "diamond"
+        case wasabiClay = "wasabi"
+        case nightSea = "nightsea"
+        case lotusLagoon = "lotus"
+        case violetHour = "violet"
+        case fireflyNight = "firefly"
+        case peachFizz = "peach"
+        case berryLimeade = "limeade"
+        case razzleberry = "razz"
+        case cosmicCandy = "candy"
 
         var id: String { rawValue }
         var label: String { spec.label }
+
+        /// 43: the bright, eccentric ones, in their own group in Settings.
+        var isBold: Bool { Self.bold.contains(self) }
+        static let bold: [Name] = [.merlotNoir, .blackDiamond, .wasabiClay, .nightSea, .lotusLagoon, .violetHour, .fireflyNight, .peachFizz, .berryLimeade, .razzleberry, .cosmicCandy]
+        static let soft: [Name] = allCases.filter { !$0.isBold }
 
         /// The home screen icon in this theme's colors (nil = the main one, Rose Garden).
         /// New names ("Icon-…", not the first "AppIcon-…"): iPhone keeps showing the
@@ -145,6 +162,17 @@ enum Theme {
             case .peonyCream: return "Icon-PeonyCream"
             case .pure: return "Icon-Pure"
             case .obsidian: return "Icon-Obsidian"
+            case .merlotNoir: return "Icon-MerlotNoir"
+            case .blackDiamond: return "Icon-BlackDiamond"
+            case .wasabiClay: return "Icon-WasabiClay"
+            case .nightSea: return "Icon-NightSea"
+            case .lotusLagoon: return "Icon-LotusLagoon"
+            case .violetHour: return "Icon-VioletHour"
+            case .fireflyNight: return "Icon-FireflyNight"
+            case .peachFizz: return "Icon-PeachFizz"
+            case .berryLimeade: return "Icon-BerryLimeade"
+            case .razzleberry: return "Icon-Razzleberry"
+            case .cosmicCandy: return "Icon-CosmicCandy"
             }
         }
 
@@ -161,6 +189,17 @@ enum Theme {
             case .peonyCream: return "IconPreview-PeonyCream"
             case .pure: return "IconPreview-Pure"
             case .obsidian: return "IconPreview-Obsidian"
+            case .merlotNoir: return "IconPreview-MerlotNoir"
+            case .blackDiamond: return "IconPreview-BlackDiamond"
+            case .wasabiClay: return "IconPreview-WasabiClay"
+            case .nightSea: return "IconPreview-NightSea"
+            case .lotusLagoon: return "IconPreview-LotusLagoon"
+            case .violetHour: return "IconPreview-VioletHour"
+            case .fireflyNight: return "IconPreview-FireflyNight"
+            case .peachFizz: return "IconPreview-PeachFizz"
+            case .berryLimeade: return "IconPreview-BerryLimeade"
+            case .razzleberry: return "IconPreview-Razzleberry"
+            case .cosmicCandy: return "IconPreview-CosmicCandy"
             }
         }
 
@@ -369,6 +408,226 @@ enum Theme {
                           secondaryText: 0xDDDDDD, primary: 0xD9DAD9, onPrimary: 0x0C0C0C, primarySoft: 0x585757,
                           complementary: 0x323232, complementarySoft: 0x212121, onComplementary: 0xE2E2E2,
                           border: 0x555555, strongBorder: 0x929292, secondaryAction: 0x757675))
+            case .merlotNoir:
+                return Spec(
+                    label: "Merlot Noir", detail: "Old money: wine, olive and tobacco",
+                    swatches: [0xE6E0D6, 0x4B1E23, 0x6B6F4E, 0x1C2430, 0x8A5A2B, 0x121212],
+                    light: .init(background: 0xF4F1ED, surface: 0xFFFFFF, surfaceSecondary: 0xEDE8E9, text: 0x291013,
+                          secondaryText: 0x756565, primary: 0x4B1E23, onPrimary: 0xFFFFFF, primarySoft: 0xDFD6D7,
+                          complementary: 0xB1B3B7, complementarySoft: 0xE0E1E2, onComplementary: 0x11161D,
+                          border: 0xDCD6D3, strongBorder: 0x968887, secondaryAction: 0x604244),
+                    lightHigh: .init(background: 0xF7F5F2, surface: 0xFFFFFF, surfaceSecondary: 0xF8F6F7, text: 0x1D0B0E,
+                          secondaryText: 0x493A3C, primary: 0x40191E, onPrimary: 0xFFFFFF, primarySoft: 0xE9E2E3,
+                          complementary: 0xB1B3B7, complementarySoft: 0xE0E1E2, onComplementary: 0x11161D,
+                          border: 0xA09797, strongBorder: 0x746969, secondaryAction: 0x442A2D),
+                    dark: .init(background: 0x121212, surface: 0x232323, surfaceSecondary: 0x333333, text: 0xF7F5F2,
+                          secondaryText: 0xB2B1AF, primary: 0xC9A27A, onPrimary: 0x121212, primarySoft: 0x40362C,
+                          complementary: 0x15171A, complementarySoft: 0x131516, onComplementary: 0x868B90,
+                          border: 0x383838, strongBorder: 0x767676, secondaryAction: 0x83694F),
+                    darkHigh: .init(background: 0x0C0C0C, surface: 0x1D1D1D, surfaceSecondary: 0x2E2E2E, text: 0xFFFFFF,
+                          secondaryText: 0xDDDDDD, primary: 0xD1B08E, onPrimary: 0x0C0C0C, primarySoft: 0x40362C,
+                          complementary: 0x101215, complementarySoft: 0x0E0F11, onComplementary: 0xBBBDC1,
+                          border: 0x555555, strongBorder: 0x929292, secondaryAction: 0x88725C))
+            case .blackDiamond:
+                return Spec(
+                    label: "Black Diamond", detail: "Ballroom black, steel blue and gold",
+                    swatches: [0x171719, 0x364958, 0x89A6B8, 0xE8FDFF, 0xE7CB9C, 0x745C4E],
+                    light: .init(background: 0xF5FEFF, surface: 0xFFFFFF, surfaceSecondary: 0xEBEDEE, text: 0x1E2830,
+                          secondaryText: 0x636C72, primary: 0x364958, onPrimary: 0xFFFFFF, primarySoft: 0xDBDEE1,
+                          complementary: 0xE7CB9C, complementarySoft: 0xF5EAD7, onComplementary: 0x635743,
+                          border: 0xDBE4E6, strongBorder: 0x8B9498, secondaryAction: 0x4C5A65),
+                    lightHigh: .init(background: 0xF8FEFF, surface: 0xFFFFFF, surfaceSecondary: 0xF8F8F9, text: 0x151C22,
+                          secondaryText: 0x42494E, primary: 0x2E3E4B, onPrimary: 0xFFFFFF, primarySoft: 0xE6E8EA,
+                          complementary: 0xE7CB9C, complementarySoft: 0xF5EAD7, onComplementary: 0x433B2D,
+                          border: 0x9DA4A7, strongBorder: 0x70767A, secondaryAction: 0x38444C),
+                    dark: .init(background: 0x171719, surface: 0x272729, surfaceSecondary: 0x373739, text: 0xF8FEFF,
+                          secondaryText: 0xB4B9BA, primary: 0xE7CB9C, onPrimary: 0x171719, primarySoft: 0x4B443A,
+                          complementary: 0x4D463B, complementarySoft: 0x34302B, onComplementary: 0xF2E2C9,
+                          border: 0x3C3C3E, strongBorder: 0x78787A, secondaryAction: 0x847459),
+                    darkHigh: .init(background: 0x0F0F10, surface: 0x202021, surfaceSecondary: 0x313131, text: 0xFFFFFF,
+                          secondaryText: 0xDDDDDE, primary: 0xEBD3AB, onPrimary: 0x0F0F10, primarySoft: 0x4B443A,
+                          complementary: 0x474034, complementarySoft: 0x2D2924, onComplementary: 0xF8EFE1,
+                          border: 0x575758, strongBorder: 0x939393, secondaryAction: 0x82745E))
+            case .wasabiClay:
+                return Spec(
+                    label: "Wasabi & Clay", detail: "Liquid emerald, khaki and burnt clay",
+                    swatches: [0x284139, 0x809076, 0xF8D794, 0xB86830, 0x111A19],
+                    light: .init(background: 0xFCEDCF, surface: 0xFFFFFF, surfaceSecondary: 0xEAECEB, text: 0x16241F,
+                          secondaryText: 0x696C5F, primary: 0x284139, onPrimary: 0xFFFFFF, primarySoft: 0xD8DDDB,
+                          complementary: 0xD7AB8A, complementarySoft: 0xEFDDD0, onComplementary: 0x683B1C,
+                          border: 0xE0D5BA, strongBorder: 0x8A8A78, secondaryAction: 0x48564C),
+                    lightHigh: .init(background: 0xFDF2DD, surface: 0xFFFFFF, surfaceSecondary: 0xF7F8F8, text: 0x0F1916,
+                          secondaryText: 0x3F443E, primary: 0x223730, onPrimary: 0xFFFFFF, primarySoft: 0xE4E7E6,
+                          complementary: 0xD7AB8A, complementarySoft: 0xEFDDD0, onComplementary: 0x3C2210,
+                          border: 0x9E9B8D, strongBorder: 0x6E7066, secondaryAction: 0x303E37),
+                    dark: .init(background: 0x111A19, surface: 0x222A29, surfaceSecondary: 0x323A39, text: 0xFDF2DD,
+                          secondaryText: 0xB6B1A2, primary: 0xF8D794, onPrimary: 0x111A19, primarySoft: 0x4B4938,
+                          complementary: 0x3C2E1F, complementarySoft: 0x28251C, onComplementary: 0xD8AC8D,
+                          border: 0x373F3E, strongBorder: 0x757A7A, secondaryAction: 0x867450),
+                    darkHigh: .init(background: 0x0B1110, surface: 0x1C2221, surfaceSecondary: 0x2D3231, text: 0xFFFFFF,
+                          secondaryText: 0xDDDEDE, primary: 0xF9DDA4, onPrimary: 0x0B1110, primarySoft: 0x4B4938,
+                          complementary: 0x382818, complementarySoft: 0x231D14, onComplementary: 0xEAD2C1,
+                          border: 0x545858, strongBorder: 0x919493, secondaryAction: 0x837557))
+            case .nightSea:
+                return Spec(
+                    label: "Night Sea", detail: "Last light over dark water",
+                    swatches: [0x0C1519, 0x162127, 0x3A3534, 0x724B39, 0xCF9D7B],
+                    light: .init(background: 0xF5ECE5, surface: 0xFFFFFF, surfaceSecondary: 0xF1EDEB, text: 0x3F291F,
+                          secondaryText: 0x7A685F, primary: 0x724B39, onPrimary: 0xFFFFFF, primarySoft: 0xE6DFDB,
+                          complementary: 0xD7AC8F, complementarySoft: 0xEFDED2, onComplementary: 0x574234,
+                          border: 0xDFD5CD, strongBorder: 0x96867D, secondaryAction: 0x765A4C),
+                    lightHigh: .init(background: 0xF8F1EC, surface: 0xFFFFFF, surfaceSecondary: 0xFAF8F8, text: 0x2C1D16,
+                          secondaryText: 0x554741, primary: 0x614030, onPrimary: 0xFFFFFF, primarySoft: 0xEEE9E6,
+                          complementary: 0xD7AC8F, complementarySoft: 0xEFDED2, onComplementary: 0x33271E,
+                          border: 0xA69C96, strongBorder: 0x7E726C, secondaryAction: 0x5B4438),
+                    dark: .init(background: 0x0C1519, surface: 0x1D2529, surfaceSecondary: 0x2E3639, text: 0xF8F2ED,
+                          secondaryText: 0xB1B0AD, primary: 0xCF9D7B, onPrimary: 0x0C1519, primarySoft: 0x3D3732,
+                          complementary: 0x3F3832, complementarySoft: 0x272827, onComplementary: 0xE5C9B6,
+                          border: 0x333A3E, strongBorder: 0x72777A, secondaryAction: 0x876650),
+                    darkHigh: .init(background: 0x080E10, surface: 0x191F21, surfaceSecondary: 0x2B3031, text: 0xFFFFFF,
+                          secondaryText: 0xDCDDDE, primary: 0xD6AC8F, onPrimary: 0x080E10, primarySoft: 0x3D3732,
+                          complementary: 0x3C332C, complementarySoft: 0x24221F, onComplementary: 0xF1E2D7,
+                          border: 0x525658, strongBorder: 0x909393, secondaryAction: 0x8B705D))
+            case .lotusLagoon:
+                return Spec(
+                    label: "Lotus Lagoon", detail: "Jungle teal and lotus pink",
+                    swatches: [0x015C6B, 0x0998A3, 0xEDAFBA, 0xD14063, 0xA0CD99, 0x268144],
+                    light: .init(background: 0xFAE9EC, surface: 0xFFFFFF, surfaceSecondary: 0xE6EFF0, text: 0x01333B,
+                          secondaryText: 0x567077, primary: 0x015C6B, onPrimary: 0xFFFFFF, primarySoft: 0xD1E2E4,
+                          complementary: 0xE8A3B4, complementarySoft: 0xF6DAE1, onComplementary: 0x7D263B,
+                          border: 0xDCD3D7, strongBorder: 0x798B90, secondaryAction: 0x2C6671),
+                    lightHigh: .init(background: 0xFBEFF1, surface: 0xFFFFFF, surfaceSecondary: 0xF5F9F9, text: 0x002329,
+                          secondaryText: 0x324C51, primary: 0x014E5B, onPrimary: 0xFFFFFF, primarySoft: 0xDFEBEC,
+                          complementary: 0xE8A3B4, complementarySoft: 0xF6DAE1, onComplementary: 0x4D1825,
+                          border: 0x979DA1, strongBorder: 0x647579, secondaryAction: 0x1A4D56),
+                    dark: .init(background: 0x0A272B, surface: 0x1B363A, surfaceSecondary: 0x2C4549, text: 0xFCF0F2,
+                          secondaryText: 0xB3B4B6, primary: 0xEDAFBA, onPrimary: 0x0A272B, primarySoft: 0x43494F,
+                          complementary: 0x3E2E3A, complementarySoft: 0x262A33, onComplementary: 0xE696A9,
+                          border: 0x314A4D, strongBorder: 0x718284, secondaryAction: 0x926C73),
+                    darkHigh: .init(background: 0x06191C, surface: 0x17292C, surfaceSecondary: 0x29393C, text: 0xFFFFFF,
+                          secondaryText: 0xDCDFDF, primary: 0xF0BBC4, onPrimary: 0x06191C, primarySoft: 0x43494F,
+                          complementary: 0x3B232E, complementarySoft: 0x221E26, onComplementary: 0xF1C6D0,
+                          border: 0x515E60, strongBorder: 0x8F9899, secondaryAction: 0x8C6E72))
+            case .violetHour:
+                return Spec(
+                    label: "Violet Hour", detail: "Purple mountains at sunset",
+                    swatches: [0x3B4029, 0x3A3472, 0x8A70C7, 0xB368A9, 0xE687B1, 0xFDCFEA],
+                    light: .init(background: 0xFEE9F6, surface: 0xFFFFFF, surfaceSecondary: 0xECEBF1, text: 0x201D3F,
+                          secondaryText: 0x6F6681, primary: 0x3A3472, onPrimary: 0xFFFFFF, primarySoft: 0xDCDAE6,
+                          complementary: 0xEB9DC0, complementarySoft: 0xF7D8E6, onComplementary: 0x633A4C,
+                          border: 0xE3D1E0, strongBorder: 0x92859C, secondaryAction: 0x544D7A),
+                    lightHigh: .init(background: 0xFEF0F9, surface: 0xFFFFFF, surfaceSecondary: 0xF8F7FA, text: 0x16142C,
+                          secondaryText: 0x444055, primary: 0x312C61, onPrimary: 0xFFFFFF, primarySoft: 0xE6E5EE,
+                          complementary: 0xEB9DC0, complementarySoft: 0xF7D8E6, onComplementary: 0x39212B,
+                          border: 0xA198A7, strongBorder: 0x736C7E, secondaryAction: 0x3A365B),
+                    dark: .init(background: 0x1E1A3D, surface: 0x2E2A4B, surfaceSecondary: 0x3E3A58, text: 0xFEF0F9,
+                          secondaryText: 0xBBB0C1, primary: 0xE687B1, onPrimary: 0x1E1A3D, primarySoft: 0x50355A,
+                          complementary: 0x52365B, complementarySoft: 0x3A294D, onComplementary: 0xF1BDD4,
+                          border: 0x423F5C, strongBorder: 0x7C7A8E, secondaryAction: 0x965873),
+                    darkHigh: .init(background: 0x141128, surface: 0x242237, surfaceSecondary: 0x353246, text: 0xFFFFFF,
+                          secondaryText: 0xDEDEE1, primary: 0xEA99BD, onPrimary: 0x141128, primarySoft: 0x50355A,
+                          complementary: 0x4B304C, complementarySoft: 0x31223B, onComplementary: 0xF8DBE8,
+                          border: 0x5A5868, strongBorder: 0x95949E, secondaryAction: 0x98637B))
+            case .fireflyNight:
+                return Spec(
+                    label: "Firefly Night", detail: "Starry lilac, cobalt and deep lagoon",
+                    swatches: [0x9681D9, 0x463181, 0x082674, 0x3365CA, 0x2C7B91, 0x0F4456],
+                    light: .init(background: 0xEFECF9, surface: 0xFFFFFF, surfaceSecondary: 0xEBF0FA, text: 0x1B366C,
+                          secondaryText: 0x596B96, primary: 0x3365CA, onPrimary: 0xFFFFFF, primarySoft: 0xDAE3F5,
+                          complementary: 0xB9ABE4, complementarySoft: 0xE3DDF4, onComplementary: 0x4A3F6B,
+                          border: 0xD6D6E8, strongBorder: 0x7A88AB, secondaryAction: 0x4668B0),
+                    lightHigh: .init(background: 0xF3F1FB, surface: 0xFFFFFF, surfaceSecondary: 0xF7F9FD, text: 0x122347,
+                          secondaryText: 0x3F4C6B, primary: 0x274E9D, onPrimary: 0xFFFFFF, primarySoft: 0xE5EBF8,
+                          complementary: 0xB9ABE4, complementarySoft: 0xE3DDF4, onComplementary: 0x2A243D,
+                          border: 0x999FB3, strongBorder: 0x6C758F, secondaryAction: 0x334D84),
+                    dark: .init(background: 0x0A1A45, surface: 0x1B2A52, surfaceSecondary: 0x2C3A5F, text: 0xF4F2FB,
+                          secondaryText: 0xAEB1C4, primary: 0x9A86DB, onPrimary: 0x0A1A45, primarySoft: 0x2D346A,
+                          complementary: 0x2E356B, complementarySoft: 0x1E285A, onComplementary: 0xC5BAEA,
+                          border: 0x313F63, strongBorder: 0x717A93, secondaryAction: 0x62548D),
+                    darkHigh: .init(background: 0x06112D, surface: 0x17223C, surfaceSecondary: 0x29324A, text: 0xFFFFFF,
+                          secondaryText: 0xDCDEE2, primary: 0xB3A4E4, onPrimary: 0x06112D, primarySoft: 0x2D346A,
+                          complementary: 0x2B2E5A, complementarySoft: 0x1A2145, onComplementary: 0xE0D9F4,
+                          border: 0x51586C, strongBorder: 0x8F94A0, secondaryAction: 0x6C6091))
+            case .peachFizz:
+                return Spec(
+                    label: "Peach Fizz", detail: "Juicy peach, ember and orange",
+                    swatches: [0xB92708, 0xEE9520, 0xA1A89D, 0xED9F58, 0xD15F12],
+                    light: .init(background: 0xFBEBDC, surface: 0xFFFFFF, surfaceSecondary: 0xF8EAE7, text: 0x661504,
+                          secondaryText: 0x985C4C, primary: 0xB92708, onPrimary: 0xFFFFFF, primarySoft: 0xF2D8D3,
+                          complementary: 0xF2A542, complementarySoft: 0xFADBB3, onComplementary: 0x643E0D,
+                          border: 0xE9D1C2, strongBorder: 0xAE7D6D, secondaryAction: 0xA8422A),
+                    lightHigh: .init(background: 0xFCF0E4, surface: 0xFFFFFF, surfaceSecondary: 0xFCF7F6, text: 0x470F03,
+                          secondaryText: 0x6B3C30, primary: 0x9D2107, onPrimary: 0xFFFFFF, primarySoft: 0xF6E4E0,
+                          complementary: 0xF2A542, complementarySoft: 0xFADBB3, onComplementary: 0x3C2508,
+                          border: 0xB4968A, strongBorder: 0x8F695D, secondaryAction: 0x842E1C),
+                    dark: .init(background: 0x2A1510, surface: 0x392521, surfaceSecondary: 0x483631, text: 0xFCF1E6,
+                          secondaryText: 0xBDAFA6, primary: 0xEE9520, onPrimary: 0x2A1510, primarySoft: 0x5B3514,
+                          complementary: 0x5D3614, complementarySoft: 0x452712, onComplementary: 0xF6C584,
+                          border: 0x4C3A36, strongBorder: 0x837774, secondaryAction: 0x9B6115),
+                    darkHigh: .init(background: 0x1B0E0A, surface: 0x2B1F1B, surfaceSecondary: 0x3B302C, text: 0xFFFFFF,
+                          secondaryText: 0xDFDDDD, primary: 0xF1A541, onPrimary: 0x1B0E0A, primarySoft: 0x5B3514,
+                          complementary: 0x523110, complementarySoft: 0x39210D, onComplementary: 0xFADFBC,
+                          border: 0x5F5654, strongBorder: 0x989391, secondaryAction: 0x9D6B2A))
+            case .berryLimeade:
+                return Spec(
+                    label: "Berry Limeade", detail: "Strawberry, lime and ice",
+                    swatches: [0xD33243, 0xE07C8E, 0xA9BF53, 0x718804, 0x3B9890, 0xA0D8CD],
+                    light: .init(background: 0xDEF1EE, surface: 0xFFFFFF, surfaceSecondary: 0xFBEBEC, text: 0x6A1922,
+                          secondaryText: 0x8F5E64, primary: 0xC83040, onPrimary: 0xFFFFFF, primarySoft: 0xF7DADD,
+                          complementary: 0xA9BF53, complementarySoft: 0xDDE5BA, onComplementary: 0x424B20,
+                          border: 0xD0D7D6, strongBorder: 0xA18083, secondaryAction: 0xAC4752),
+                    lightHigh: .init(background: 0xE7F5F3, surface: 0xFFFFFF, surfaceSecondary: 0xFDF7F8, text: 0x451016,
+                          secondaryText: 0x653E42, primary: 0x9A2431, onPrimary: 0xFFFFFF, primarySoft: 0xF9E5E7,
+                          complementary: 0xA9BF53, complementarySoft: 0xDDE5BA, onComplementary: 0x262C13,
+                          border: 0xA6999B, strongBorder: 0x866C6E, secondaryAction: 0x80313A),
+                    dark: .init(background: 0x142624, surface: 0x243533, surfaceSecondary: 0x354443, text: 0xE8F5F3,
+                          secondaryText: 0xA8B7B5, primary: 0xE07C8E, onPrimary: 0x142624, primarySoft: 0x473C3F,
+                          complementary: 0x3B4E30, complementarySoft: 0x293B2B, onComplementary: 0xD0DCA0,
+                          border: 0x3A4947, strongBorder: 0x778180, secondaryAction: 0x92515C),
+                    darkHigh: .init(background: 0x0D1917, surface: 0x1E2927, surfaceSecondary: 0x2F3937, text: 0xFFFFFF,
+                          secondaryText: 0xDDDFDF, primary: 0xE89DAB, onPrimary: 0x0D1917, primarySoft: 0x473C3F,
+                          complementary: 0x364427, complementarySoft: 0x23301F, onComplementary: 0xE5ECCB,
+                          border: 0x565E5D, strongBorder: 0x929897, secondaryAction: 0x955E67))
+            case .razzleberry:
+                return Spec(
+                    label: "Razzleberry", detail: "Raspberry pink and blueberry",
+                    swatches: [0xB35A8A, 0xF6B7C7, 0xB6A5CE, 0x523F77, 0x7880AE, 0xA3BBD7],
+                    light: .init(background: 0xFCE9EE, surface: 0xFFFFFF, surfaceSecondary: 0xF7EEF3, text: 0x572C43,
+                          secondaryText: 0x866173, primary: 0xA0507B, onPrimary: 0xFFFFFF, primarySoft: 0xF0E1E9,
+                          complementary: 0xBFAFD4, complementarySoft: 0xE5DFEE, onComplementary: 0x4B4456,
+                          border: 0xE8D2D9, strongBorder: 0xA0808E, secondaryAction: 0x935877),
+                    lightHigh: .init(background: 0xFDEEF2, surface: 0xFFFFFF, surfaceSecondary: 0xFCF9FA, text: 0x361B2A,
+                          secondaryText: 0x5E4552, primary: 0x793D5D, onPrimary: 0xFFFFFF, primarySoft: 0xF4EAF0,
+                          complementary: 0xBFAFD4, complementarySoft: 0xE5DFEE, onComplementary: 0x2C2832,
+                          border: 0xAD9AA2, strongBorder: 0x866F7A, secondaryAction: 0x6C4158),
+                    dark: .init(background: 0x221A35, surface: 0x312A43, surfaceSecondary: 0x413A51, text: 0xFDF0F3,
+                          secondaryText: 0xBBB0BA, primary: 0xF6B7C7, onPrimary: 0x221A35, primarySoft: 0x57415A,
+                          complementary: 0x483E5D, complementarySoft: 0x372D4A, onComplementary: 0xD7CEE4,
+                          border: 0x453F55, strongBorder: 0x7F7A8A, secondaryAction: 0x926C75),
+                    darkHigh: .init(background: 0x161122, surface: 0x262231, surfaceSecondary: 0x373241, text: 0xFFFFFF,
+                          secondaryText: 0xDEDEE0, primary: 0xF7C2CF, onPrimary: 0x161122, primarySoft: 0x57415A,
+                          complementary: 0x40374F, complementarySoft: 0x2C263A, onComplementary: 0xE9E4F0,
+                          border: 0x5C5864, strongBorder: 0x96949C, secondaryAction: 0x8C6E75))
+            case .cosmicCandy:
+                return Spec(
+                    label: "Cosmic Candy", detail: "Raspberry swirl and strawberry milk",
+                    swatches: [0x6B1730, 0xB33A5E, 0xF4A7A3, 0xE2768A],
+                    light: .init(background: 0xFCE9E8, surface: 0xFFFFFF, surfaceSecondary: 0xF7ECEF, text: 0x622034,
+                          secondaryText: 0x915D6A, primary: 0xB33A5E, onPrimary: 0xFFFFFF, primarySoft: 0xF1DCE2,
+                          complementary: 0xEB9FAE, complementarySoft: 0xF7D9DF, onComplementary: 0x6A3741,
+                          border: 0xEAD1D2, strongBorder: 0xA87C86, secondaryAction: 0xA24C64),
+                    lightHigh: .init(background: 0xFDEFEE, surface: 0xFFFFFF, surfaceSecondary: 0xFCF8F9, text: 0x401522,
+                          secondaryText: 0x66414B, primary: 0x8F2E4B, onPrimary: 0xFFFFFF, primarySoft: 0xF5E6EB,
+                          complementary: 0xEB9FAE, complementarySoft: 0xF7D9DF, onComplementary: 0x3D2025,
+                          border: 0xB1989C, strongBorder: 0x8C6C74, secondaryAction: 0x7A384B),
+                    dark: .init(background: 0x2A0E18, surface: 0x391F28, surfaceSecondary: 0x483038, text: 0xFDF0EF,
+                          secondaryText: 0xBEACAE, primary: 0xF4A7A3, onPrimary: 0x2A0E18, primarySoft: 0x5D343B,
+                          complementary: 0x5A2936, complementarySoft: 0x441D28, onComplementary: 0xEFB4BF,
+                          border: 0x4C353D, strongBorder: 0x837379, secondaryAction: 0x9A6A67),
+                    darkHigh: .init(background: 0x1B0910, surface: 0x2B1A21, surfaceSecondary: 0x3B2B31, text: 0xFFFFFF,
+                          secondaryText: 0xDFDDDE, primary: 0xF6B4B1, onPrimary: 0x1B0910, primarySoft: 0x5D343B,
+                          complementary: 0x4F2530, complementarySoft: 0x371821, onComplementary: 0xF6D6DC,
+                          border: 0x5F5358, strongBorder: 0x989093, secondaryAction: 0x936C6A))
             }
         }
     }
