@@ -95,6 +95,32 @@ struct SeeWith: Equatable {
             .filter { calendar.isDate($0.start, inSameDayAs: day) }
     }
 
+    /// 44: dots on a Month day. 0 means no time together that day; 1 under 2 hours,
+    /// 2 up to 5 hours, 3 more than that.
+    static func dots(freeMinutes: Int) -> Int {
+        switch freeMinutes {
+        case ...0: return 0
+        case ..<120: return 1
+        case ...300: return 2
+        default: return 3
+        }
+    }
+
+    /// Free time together on a day, in minutes (stretches of an hour or more, 8 AM – 10 PM).
+    static func freeMinutes(busy: [FreeTime.Block], day: Date, now: Date, calendar: Calendar) -> Int {
+        freeBands(busy: busy, day: day, now: now, calendar: calendar).reduce(0) { $0 + $1.minutes }
+    }
+
+    /// "You're both free 3 hours", "Everyone's free 1 hour".
+    static func freeLine(minutes: Int, friends count: Int) -> String {
+        let hours = Double(minutes) / 60
+        let amount: String
+        if minutes < 60 { amount = "\(minutes) min" }
+        else if hours.truncatingRemainder(dividingBy: 1) == 0 { amount = "\(Int(hours)) hour" + (hours == 1 ? "" : "s") }
+        else { amount = String(format: "%.1f hours", hours) }
+        return (count <= 1 ? "You’re both free " : "Everyone’s free ") + amount
+    }
+
     /// Days I can look at: today and the coming week (what friends share).
     static func days(from now: Date, calendar: Calendar) -> [Date] {
         let today = calendar.startOfDay(for: now)

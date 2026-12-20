@@ -496,37 +496,7 @@ struct SeeWithDayView: View {
     // MARK: Pieces
 
     private func pills(colors: [String: UIColor]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(picks.friendIds, id: \.self) { id in
-                    if let friend = friends.friends.first(where: { $0.id == id }) {
-                        SeeWithPill(face: friend, title: friend.displayName, color: colors[id]) {
-                            withAnimation(.snappy) { picks.toggle(friend: id) }
-                        }
-                    }
-                }
-                ForEach(picks.circleIds, id: \.self) { id in
-                    if let circle = circles.first(where: { $0.id == id }) {
-                        SeeWithPill(face: nil, title: "\(circle.emoji) \(circle.name)") {
-                            withAnimation(.snappy) { picks.toggle(circle: id) }
-                        }
-                    }
-                }
-                Button(action: edit) {
-                    Image(systemName: "plus")
-                        .font(.subheadline.weight(.bold))
-                        .frame(width: 32, height: 32)
-                        .background(Theme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.border))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.primary)
-                .accessibilityLabel("Pick people")
-            }
-            .padding(.horizontal, 16)
-        }
-        // A sideways scroll takes all the height it can; keep it to one row of pills.
-        .fixedSize(horizontal: false, vertical: true)
+        SeeWithPillRow(picks: $picks, circles: circles, colors: colors, edit: edit)
     }
 
     private func hourGutter(headerHeight: CGFloat, fitHeight: CGFloat, viewport: CGFloat) -> some View {
@@ -772,5 +742,280 @@ struct SeeWithDayView: View {
             return Piece(id: "\(friend.id)-\(block.id)", start: block.start, end: block.end, label: block.label,
                          short: short, style: style)
         }
+    }
+}
+
+/// The people I picked, each with ✕, and + to pick more. On the day view and the month (44).
+struct SeeWithPillRow: View {
+    @Binding var picks: SeeWith
+    let circles: [FriendCircle]
+    let colors: [String: UIColor]
+    let edit: () -> Void
+    @State private var friends = Friends.shared
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(picks.friendIds, id: \.self) { id in
+                    if let friend = friends.friends.first(where: { $0.id == id }) {
+                        SeeWithPill(face: friend, title: friend.displayName, color: colors[id]) {
+                            withAnimation(.snappy) { picks.toggle(friend: id) }
+                        }
+                    }
+                }
+                ForEach(picks.circleIds, id: \.self) { id in
+                    if let circle = circles.first(where: { $0.id == id }) {
+                        SeeWithPill(face: nil, title: "\(circle.emoji) \(circle.name)") {
+                            withAnimation(.snappy) { picks.toggle(circle: id) }
+                        }
+                    }
+                }
+                Button(action: edit) {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.bold))
+                        .frame(width: 32, height: 32)
+                        .background(Theme.surface, in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.border))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.primary)
+                .accessibilityLabel("Pick people")
+            }
+            .padding(.horizontal, 16)
+        }
+        // A sideways scroll takes all the height it can; keep it to one row of pills.
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 44: See with… in Month. Dots on the days we're free together (only the coming week,
+/// which is what friends share), and the picked day's free stretches with + Plan.
+/// Worked out on the phone from what's already shared.
+struct SeeWithMonthView: View {
+    @Binding var picks: SeeWith
+    /// The month on screen.
+    let month: Date
+    @Binding var selected: Date
+    let now: Date
+    let new: (AddStart) -> Void
+    let edit: () -> Void
+    /// "See the whole day": the day view, on that day.
+    let openDay: (Date) -> Void
+
+    @Environment(ItemStore.self) private var store
+    @State private var friends = Friends.shared
+    private let calendar = Calendar.current
+
+    private var circles: [FriendCircle] { store.circles.filter { $0.deletedAt == nil } }
+    private var people: (shown: [Friends.Friend], left: [Friends.Friend]) {
+        picks.people(friends: friends.friends, circles: circles)
+    }
+    private var shared: [Date] { SeeWith.days(from: now, calendar: calendar) }
+
+    var body: some View {
+        let shown = people.shown
+        let colors = FriendFace.colors(for: shown.map(\.id))
+        let busy = FreeTimeShare.busy(items: store.items, schedules: store.typedSchedules, phone: store.phoneBusy,
+                                      now: now, calendar: calendar)
+            + shown.flatMap { friends.freeTimes[$0.id]?.blocks ?? [] }
+        let dotColor: Color = shown.count == 1
+            ? Color(uiColor: colors[shown[0].id] ?? FriendFace.color(for: shown[0].id)) : Theme.primary
+
+        ScrollView {
+            VStack(spacing: 12) {
+                SeeWithPillRow(picks: $picks, circles: circles, colors: colors, edit: edit)
+                if let note = SeeWith.leftOutNote(people.left.map(\.displayName)) {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                }
+                grid(busy: busy, color: dotColor, ready: !shown.isEmpty)
+                    .padding(.horizontal, 16)
+                legend(color: dotColor, name: shown.count == 1 ? shown[0].displayName : nil)
+                    .padding(.horizontal, 20)
+                dayCard(busy: busy, shown: shown)
+                    .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 120)
+        }
+        .task(id: shown.map(\.id)) {
+            for friend in shown { await friends.loadFree(of: friend) }
+        }
+    }
+
+    private func grid(busy: [FreeTime.Block], color: Color, ready: Bool) -> some View {
+        let cells = MonthGrid(containing: month, calendar: calendar).cells
+        let today = calendar.startOfDay(for: now)
+        let lastShared = shared.last ?? today
+        return VStack(spacing: 4) {
+            HStack(spacing: 0) {
+                ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
+                    Text(symbol)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
+                    if let day = cell {
+                        let inWeek = day >= today && day <= lastShared
+                        let count: Int? = inWeek && ready
+                            ? SeeWith.dots(freeMinutes: SeeWith.freeMinutes(busy: busy, day: day, now: now,
+                                                                             calendar: calendar))
+                            : nil
+                        dayCell(day, today: today, after: day > lastShared, dots: count, color: color)
+                    } else {
+                        Color.clear.frame(height: 50)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 4)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func dayCell(_ day: Date, today: Date, after: Bool, dots: Int?, color: Color) -> some View {
+        let isToday = calendar.isDate(day, inSameDayAs: now)
+        let isSelected = calendar.isDate(day, inSameDayAs: selected)
+        return Button {
+            Haptics.tap()
+            withAnimation(.snappy) { selected = day }
+        } label: {
+            VStack(spacing: 3) {
+                Text(day.formatted(.dateTime.day()))
+                    .font(.subheadline.weight(isToday || isSelected ? .bold : .regular))
+                    .foregroundStyle(isToday ? Theme.onPrimary : Theme.text)
+                    .frame(width: 30, height: 30)
+                    .background {
+                        if isToday { Circle().fill(Theme.primary) }
+                        else if isSelected { Circle().strokeBorder(Theme.primary, lineWidth: 2) }
+                    }
+                    .opacity(day < today ? 0.35 : 1)
+                Group {
+                    if let dots, dots > 0 {
+                        HStack(spacing: 2) {
+                            ForEach(0..<dots, id: \.self) { _ in Circle().fill(color).frame(width: 6, height: 6) }
+                        }
+                    } else if dots == 0 {
+                        Text("busy").font(.system(size: 9)).foregroundStyle(Theme.secondaryText)
+                    } else if after {
+                        Capsule().fill(Theme.border).frame(width: 14, height: 2)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(height: 8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibility(day, dots: dots, after: after))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func accessibility(_ day: Date, dots: Int?, after: Bool) -> String {
+        let name = day.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        switch dots {
+        case .some(0): return name + ", no time together"
+        case .some(1): return name + ", a bit of free time together"
+        case .some(2): return name + ", some free time together"
+        case .some: return name + ", lots of free time together"
+        case .none: return after ? name + ", not shared yet" : name
+        }
+    }
+
+    private func legend(color: Color, name: String?) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 3) { Circle().fill(color).frame(width: 6, height: 6); Text("a bit free") }
+            HStack(spacing: 3) {
+                ForEach(0..<3, id: \.self) { _ in Circle().fill(color).frame(width: 6, height: 6) }
+                Text("lots free")
+            }
+            HStack(spacing: 3) {
+                Capsule().fill(Theme.border).frame(width: 12, height: 2)
+                Text(name.map { "after \($0)’s week" } ?? "after the shared week")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption2)
+        .foregroundStyle(Theme.secondaryText)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func dayCard(busy: [FreeTime.Block], shown: [Friends.Friend]) -> some View {
+        let day = calendar.startOfDay(for: selected)
+        let inWeek = shared.contains { calendar.isDate($0, inSameDayAs: day) }
+        let who = shown.count == 1 ? "you and \(shown[0].displayName)" : "everyone"
+        VStack(alignment: .leading, spacing: 4) {
+            Text(day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + " · " + who)
+                .font(.subheadline.weight(.bold))
+                .padding(.bottom, 4)
+            if shown.isEmpty {
+                Text("Nobody you picked shares their time with you yet.")
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+            } else if !inWeek {
+                Text("Friends share their coming week, so there's nothing to show for this day yet.")
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+            } else {
+                let bands = SeeWith.freeBands(busy: busy, day: day, now: now, calendar: calendar)
+                if bands.isEmpty {
+                    Text("No time when you're all free this day.")
+                        .font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+                ForEach(bands) { band in
+                    bandRow(band, shown: shown)
+                    if band.id != bands.last?.id { Divider() }
+                }
+                Button {
+                    Haptics.tap()
+                    openDay(day)
+                } label: {
+                    Text("See the whole day ›")
+                        .font(.footnote.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.primary)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func bandRow(_ band: FreeTime.Block, shown: [Friends.Friend]) -> some View {
+        Button {
+            Haptics.tap()
+            new(AddStart(time: band.start, minutes: min(band.minutes, 120),
+                         invite: shown.map(\.id), fromCircle: picks.usesCircle,
+                         note: SeeWith.formNote(friends: shown.count)))
+        } label: {
+            HStack(spacing: 10) {
+                Text("✨").font(.body)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(band.start.formatted(date: .omitted, time: .shortened) + " – "
+                         + band.end.formatted(date: .omitted, time: .shortened))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(SeeWith.freeLine(minutes: band.minutes, friends: shown.count))
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Text("+ Plan")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.primary)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

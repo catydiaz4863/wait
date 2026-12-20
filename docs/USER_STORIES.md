@@ -276,6 +276,14 @@ Done when:
 - Pinch up and down zooms; pinch sideways shows 2 days side by side, each with its own columns.
 - With 2 days, names become faces and blocks show just 💼 or a color.
 
+**4.10 See with… in Month**
+*As a* user picking a day with friends, *I want* the month to show when we're free together, *so that* I can spot a good day at a glance.
+Done when:
+- Picking people from Month opens their month; a Month / Day switch sits on top.
+- Days in the shared week get 1–3 dots in the friend's color (more dots, more time together); "busy" when there's none.
+- Days after the shared week show a small line, since friends only share 7 days.
+- Tapping a day shows a card with the free times; "+ Plan" opens the New form with them invited, and "See the whole day ›" opens Day.
+
 ---
 
 ## 5 · Adding things
