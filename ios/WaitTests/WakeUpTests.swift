@@ -305,14 +305,16 @@ final class WakeUpTests: XCTestCase {
 
     // MARK: - Stop / the power button
 
-    func testStoppingTheAlarmWithoutAnsweringBringsItBackInAMinute() {
+    func testStoppingTheAlarmWithStayWithMeIsFiveMoreMinutes() {
         var wake = wake()
         wake.startedAt = at(10, 7, 31)
         wake.step = 2
         wake.nextPromptAt = at(10, 7, 40)
-        // Missed the 7:40 check-in; the alarm rang at 7:42 and I hit the power button.
+        // Missed the 7:40 check-in; the alarm rang at 7:42 and I hit "5 more min".
         XCTAssertTrue(WakeUps.stopped(&wake, now: at(10, 7, 42, 10)))
-        XCTAssertEqual(WakeUps.alarmTimes(for: wake, now: at(10, 7, 42, 10)).first, at(10, 7, 43, 10))
+        XCTAssertNil(wake.finishedAt, "with Stay with me, stopping doesn't count")
+        XCTAssertEqual(WakeUps.alarmTimes(for: wake, now: at(10, 7, 42, 10)).first, at(10, 7, 47, 10),
+                       "nothing rings during the 5 minutes")
         // Answering clears it.
         _ = WakeUps.reply("good", to: &wake, now: at(10, 7, 43), calendar: calendar)
         XCTAssertNil(wake.ringAgainAt)
@@ -322,5 +324,88 @@ final class WakeUpTests: XCTestCase {
         var wake = wake(minutes: 0)
         _ = WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar)
         XCTAssertFalse(WakeUps.stopped(&wake, now: at(10, 7, 32)))
+    }
+
+    // MARK: - Section 41: a quick alarm by default, End
+
+    func testStayWithMeIsOffToStart() {
+        XCTAssertEqual(WakeUp.defaultMinutes, 0)
+        XCTAssertEqual(WakeUp.stayChoices, [5, 10, 15])
+        XCTAssertEqual(WakeUp.firstStay, 5)
+        XCTAssertTrue(wake(minutes: 0).isQuick)
+        XCTAssertFalse(wake(minutes: 5).isQuick)
+    }
+
+    func testOldLengthsBecomeTheNewChoices() {
+        XCTAssertEqual(WakeUp.clamped(0), 0)
+        XCTAssertEqual(WakeUp.clamped(5), 5)
+        XCTAssertEqual(WakeUp.clamped(7), 10)
+        XCTAssertEqual(WakeUp.clamped(20), 15)
+        XCTAssertEqual(WakeUp.clamped(30), 15)
+    }
+
+    func testShortStaysNeedFewerAnswers() {
+        XCTAssertEqual(wake(minutes: 0).requiredSteps, 1)
+        XCTAssertEqual(wake(minutes: 5).requiredSteps, 2)
+        XCTAssertEqual(wake(minutes: 10).requiredSteps, 4)
+        XCTAssertEqual(wake(minutes: 15).requiredSteps, 5)
+    }
+
+    func testFiveMinuteStayEndsAfterFiveMinutes() {
+        var wake = wake(minutes: 5)
+        var now = at(10, 7, 30)
+        var finishedAt: Date?
+        for answer in [WakeUps.imUp, WakeUps.imUp, "good", "water", "jeans"] {
+            let outcome = WakeUps.reply(answer, to: &wake, now: now, calendar: calendar)
+            if outcome == .finished { finishedAt = now; break }
+            guard case .next(let next) = outcome else { return XCTFail("\(answer) should count") }
+            now = next
+        }
+        XCTAssertEqual(finishedAt, at(10, 7, 36), "two check-ins after the first answer, then bye")
+    }
+
+    func testQuickAlarmStopIsImUp() {
+        var wake = wake(minutes: 0)
+        XCTAssertTrue(WakeUps.stopped(&wake, now: at(10, 7, 30, 20)))
+        XCTAssertNotNil(wake.finishedAt)
+        XCTAssertEqual(wake.messages.last?.text, WakeUps.upBye)
+        XCTAssertTrue(WakeUps.alarmTimes(for: wake, now: at(10, 7, 30, 20)).isEmpty, "no more alarms")
+    }
+
+    func testQuickAlarmFiveMoreMinutes() {
+        var wake = wake(minutes: 0)
+        XCTAssertTrue(WakeUps.snoozed(&wake, now: at(10, 7, 30, 20)))
+        XCTAssertNil(wake.finishedAt)
+        XCTAssertEqual(WakeUps.alarmTimes(for: wake, now: at(10, 7, 30, 20)).first, at(10, 7, 35, 20))
+    }
+
+    func testEndStopsEverything() {
+        var wake = wake(minutes: 10)
+        guard case .next = WakeUps.reply(WakeUps.imUp, to: &wake, now: at(10, 7, 31), calendar: calendar) else {
+            return XCTFail("should count")
+        }
+        WakeUps.end(&wake, now: at(10, 7, 32))
+        XCTAssertEqual(wake.finishedAt, at(10, 7, 32))
+        XCTAssertNil(wake.nextPromptAt)
+        XCTAssertFalse(wake.messages.contains { !$0.fromMe && $0.at > at(10, 7, 32) }, "no question left to come")
+        XCTAssertEqual(wake.messages.last?.text, WakeUps.upBye)
+        XCTAssertTrue(WakeUps.alarmTimes(for: wake, now: at(10, 7, 32)).isEmpty)
+    }
+
+    func testProgressCountsMinutesSinceTheFirstAnswer() {
+        var wake = wake(minutes: 5)
+        XCTAssertNil(WakeUps.progress(wake, now: at(10, 7, 31)), "not before the first answer")
+        wake.startedAt = at(10, 7, 31)
+        XCTAssertEqual(WakeUps.progress(wake, now: at(10, 7, 34))?.done, 3)
+        XCTAssertEqual(WakeUps.progress(wake, now: at(10, 7, 50))?.done, 5, "never past the length")
+        XCTAssertNil(WakeUps.progress(self.wake(minutes: 0), now: at(10, 7, 31)))
+    }
+
+    func testOffersAreOnUnlessTurnedOff() {
+        let defaults = UserDefaults(suiteName: "wake-offers-test")!
+        defaults.removePersistentDomain(forName: "wake-offers-test")
+        XCTAssertTrue(WakeUps.offers(defaults))
+        defaults.set(false, forKey: WakeUps.offersKey)
+        XCTAssertFalse(WakeUps.offers(defaults))
     }
 }

@@ -262,7 +262,7 @@ enum NotificationPlanner {
             }
 
             // The night before an important morning plan: "Want me to wake you?"
-            if !hadWakeUp, WakeUps.isCandidate(item, calendar: calendar),
+            if !hadWakeUp, WakeUps.offers(), WakeUps.isCandidate(item, calendar: calendar),
                let offerAt = WakeUps.offerAt(for: item, now: now, calendar: calendar) {
                 let wakeAt = WakeUps.defaultWakeAt(for: start, calendar: calendar)
                     .formatted(date: .omitted, time: .shortened)
@@ -271,7 +271,7 @@ enum NotificationPlanner {
                     kind: .reminder,
                     fireDate: offerAt,
                     title: "\(item.title) tomorrow at \(time)",
-                    body: "Want me to wake you at \(wakeAt)? I'll stay with you till you're up.",
+                    body: "Want me to wake you at \(wakeAt)?",
                     itemID: item.id,
                     category: .wakeOffer))
             }

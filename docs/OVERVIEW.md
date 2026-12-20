@@ -168,7 +168,7 @@ Home puts first what matters, based on how you said you plan:
 - **🌙 How'd today go?:** later that evening, only if you had things today. The only one that says how much you got done. Talk about it, or Not now (it waits on Home).
 - **🌱 Maybe plans:** one silent ask a couple of days before ("I'm going" or "Skip it") instead of reminders.
 - Gentle check-ins for loose ends.
-- **⏰ Wake-ups:** for early plans you can't sleep through. A real alarm with its own sound, then a short chat that keeps checking you're actually up. Stopping the alarm doesn't count; only answering does. Pick how pushy it is.
+- **⏰ Wake-ups:** for early plans you can't sleep through. A real alarm with its own sound, even on silent. By default that's it: tap I'm up (or 5 more min) and it's done. Turn on **Stay with me** (5, 10 or 15 minutes) and a short chat keeps checking you're actually up: stopping the alarm doesn't count, only answering does, and you pick how pushy it is. A heads-up explains it the first time, and **End** (top left of the chat) stops it anytime.
 - **Things come back on their own:** nice-to-haves get a couple of chances, then a final "keep or drop?". Musts carry forward and get gently louder.
 - **Send a test one** from Settings to see how they look.
 

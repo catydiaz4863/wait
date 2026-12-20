@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Setting up (or changing) the wake-up for one plan: when the alarm goes off, and
-/// how long the check-in chat keeps me company.
+/// Setting up (or changing) the wake-up for one plan (41.1–41.3): when the alarm goes
+/// off, and whether wait. stays with me after it. By default it's just the alarm.
 struct WakeUpSheet: View {
     let itemId: String
 
@@ -10,8 +10,10 @@ struct WakeUpSheet: View {
     @State private var center = WakeUpCenter.shared
     @State private var wakeAt = Date()
     @State private var minutes = WakeUp.defaultMinutes
+    @State private var stay = WakeUp.firstStay
     @State private var strictness = WakeStrictness.regular
     @State private var answers = WakeAnswerStyle.buttonsFirst
+    @State private var headsUp = false
     @State private var denied = false
     @State private var loaded = false
 
@@ -27,15 +29,35 @@ struct WakeUpSheet: View {
             Form {
                 if let item, let start = item.startAt {
                     Section {
+                        HStack(spacing: 12) {
+                            Text("⏰").font(.title)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(item.title) · \(start.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
+                                    .font(.body.weight(.bold))
+                                Text("A real alarm with its own sound, even on silent")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                        }
                         DatePicker("Wake me at", selection: $wakeAt,
                                    in: ...start, displayedComponents: [.hourAndMinute])
-                    } header: {
-                        Text("\(item.title) · \(start.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                            .fontWeight(.semibold)
+                        WakeStayControls(minutes: $minutes, stay: $stay, strictness: $strictness,
+                                         headsUp: $headsUp, dimsWhenOff: false)
                     } footer: {
-                        Text("A real alarm with its own sound, even on silent. Stopping it doesn't count, only answering does.")
+                        if minutes == 0 {
+                            Text("It rings at \(wakeAt.formatted(date: .omitted, time: .shortened)). Tap **I'm up** (or stop it like any alarm) and that's it. No questions.")
+                        } else {
+                            Text(strictness.detail)
+                        }
                     }
 
-                    WakeUpStyleSections(minutes: $minutes, strictness: $strictness, answers: $answers)
+                    if minutes > 0 {
+                        Section {
+                        } footer: {
+                            Text("Changes here are for this wake-up. Your usual choice lives in Settings › Notifications › Wake-ups.")
+                        }
+                    }
 
                     if denied {
                         Section {
@@ -71,20 +93,21 @@ struct WakeUpSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle(wake == nil ? "Wake me up" : "Wake-up ✓")
+            .navigationTitle("Wake-up")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(wake == nil ? "Set" : "Save") { save() }
+                    Button("Save") { save() }
                         .fontWeight(.semibold)
                         .disabled(item?.startAt == nil || !WakeAlarms.isSupported)
                 }
             }
             .onAppear(perform: load)
         }
+        .overlay { StayHeadsUpOverlay(isShown: $headsUp, minutes: $minutes, stay: stay) }
         .tint(Theme.primary)
     }
 
@@ -92,8 +115,8 @@ struct WakeUpSheet: View {
         guard !loaded, let item, let start = item.startAt else { return }
         loaded = true
         wakeAt = wake?.wakeAt ?? WakeUps.defaultWakeAt(for: start, calendar: .current)
-        minutes = wake?.minutes ?? center.lastMinutes
-        if !WakeUp.minuteChoices.contains(minutes) { minutes = WakeUp.defaultMinutes }
+        minutes = WakeUp.clamped(wake?.minutes ?? center.lastMinutes)
+        stay = minutes > 0 ? minutes : center.lastStay
         strictness = wake?.pushiness ?? center.lastStrictness
         answers = wake?.answerStyle ?? center.lastAnswers
         denied = WakeAlarms.permission() == .denied
@@ -141,8 +164,8 @@ struct WakeUpRow: View {
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Theme.text)
                         Text(wake == nil
-                             ? "An alarm that checks you're really up"
-                             : wake!.minutes == 0 ? "Then one answer and done" : "Then a \(wake!.minutes)-minute check-in chat")
+                             ? "A real alarm, even on silent"
+                             : wake!.minutes == 0 ? "Just the alarm" : "Then \(wake!.minutes) minutes of check-ins")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -157,110 +180,217 @@ struct WakeUpRow: View {
             .buttonStyle(.plain)
             .sheet(isPresented: $showsSheet) {
                 WakeUpSheet(itemId: item.id)
-                    .presentationDetents([.medium, .large])
+                    .presentationDetents([.large])
             }
         }
     }
 }
 
-/// How long, how pushy and how I answer: on one wake-up, and as my defaults in Profile.
-struct WakeUpStyleSections: View {
+/// Stay with me (41.1–41.3, 41.7): the switch, then how long and how pushy. Turning it
+/// on the first time shows the heads-up (41.2) before anything changes.
+struct WakeStayControls: View {
     @Binding var minutes: Int
+    /// The length it gets when turned on (kept while it's off).
+    @Binding var stay: Int
     @Binding var strictness: WakeStrictness
-    @Binding var answers: WakeAnswerStyle
+    @Binding var headsUp: Bool
+    /// The defaults page shows the choices faded while it's off; one wake-up hides them.
+    var dimsWhenOff: Bool
 
     var body: some View {
-        Section {
-            Picker("Stay with me", selection: $minutes) {
-                ForEach(WakeUp.minuteChoices, id: \.self) { choice in
-                    Text(choice == 0 ? "Just wake me" : "\(choice) min").tag(choice)
-                }
+        Toggle(isOn: Binding(get: { minutes > 0 }, set: turn)) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Stay with me").fontWeight(.semibold)
+                Text(minutes > 0 ? "Checks in until you're really up" : "Off: just the alarm")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
             }
-            Picker("Answers", selection: $answers) {
-                ForEach(WakeAnswerStyle.allCases) { Text($0.title).tag($0) }
-            }
-        } footer: {
-            Text(minutes == 0
-                 ? "One real answer and it's done."
-                 : "Check-ins until you've been up this long and answered for real. Tell it what you're doing (\"doing my makeup\", \"in the shower\", \"at my desk\") and it goes with it.")
         }
-        if minutes > 0 {
-            Section("How pushy") {
-                ForEach(WakeStrictness.allCases) { level in
-                    Button {
-                        strictness = level
-                        Haptics.tap()
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(level.title)
-                                    .foregroundStyle(Theme.text)
-                                Text(level.detail)
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
-                            Spacer(minLength: 0)
-                            if strictness == level {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Theme.primary)
-                                    .fontWeight(.semibold)
-                            }
+        if minutes > 0 || dimsWhenOff {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("For how long").fontWeight(.semibold)
+                Picker("For how long", selection: Binding(
+                    get: { minutes > 0 ? minutes : stay },
+                    set: { stay = $0; if minutes > 0 { minutes = $0 } })) {
+                    ForEach(WakeUp.stayChoices, id: \.self) { Text("\($0) min").tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text("How pushy").fontWeight(.semibold).padding(.top, 4)
+                Picker("How pushy", selection: $strictness) {
+                    ForEach([WakeStrictness.light, .regular, .strict]) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            .padding(.vertical, 4)
+            .opacity(minutes > 0 ? 1 : 0.45)
+            .disabled(minutes == 0)
+        }
+    }
+
+    private func turn(_ on: Bool) {
+        if on {
+            if WakeStay.sawHeadsUp {
+                minutes = stay
+            } else {
+                headsUp = true
+            }
+        } else {
+            if minutes > 0 { stay = minutes }
+            minutes = 0
+        }
+        Haptics.tap()
+    }
+}
+
+enum WakeStay {
+    static let headsUpKey = "wakeStayHeadsUpSeen"
+    static var sawHeadsUp: Bool { UserDefaults.standard.bool(forKey: headsUpKey) }
+}
+
+/// 41.2: what Stay with me does, before it's on. Got it turns it on; Never mind leaves it off.
+struct StayHeadsUpOverlay: View {
+    @Binding var isShown: Bool
+    @Binding var minutes: Int
+    let stay: Int
+
+    var body: some View {
+        if isShown {
+            ZStack {
+                Color.black.opacity(0.45).ignoresSafeArea()
+                    .onTapGesture { close(on: false) }
+                VStack(spacing: 12) {
+                    Text("🤝").font(.system(size: 34))
+                    Text("Stay with me keeps checking in")
+                        .font(.title3.weight(.heavy))
+                        .multilineTextAlignment(.center)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("After the alarm, wait. sends you a few quick questions so you don't fall back asleep.")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("• Answer each one: tap a button or type a word")
+                            Text("• Skip one and the alarm rings again")
+                            Text("• Done in 5, 10 or 15 minutes, your pick")
+                            Text("• **End**, top left, stops it anytime")
                         }
-                        .contentShape(Rectangle())
+                    }
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        close(on: true)
+                    } label: {
+                        Text("Got it, turn it on")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Theme.primary, in: Capsule())
+                            .foregroundStyle(Theme.onPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        close(on: false)
+                    } label: {
+                        Text("Never mind")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Theme.surfaceSecondary, in: Capsule())
+                            .foregroundStyle(Theme.text)
                     }
                     .buttonStyle(.plain)
                 }
+                .padding(20)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .shadow(color: .black.opacity(0.3), radius: 20, y: 8)
+                .padding(.horizontal, 28)
             }
+            .transition(.opacity)
         }
+    }
+
+    private func close(on: Bool) {
+        if on {
+            UserDefaults.standard.set(true, forKey: WakeStay.headsUpKey)
+            minutes = stay
+            Haptics.success()
+        }
+        withAnimation { isShown = false }
     }
 }
 
-/// Profile → Wake-ups: my usual choices, and a practice run.
+/// Settings › Notifications › Wake-ups (41.7): my usual choice, and a practice run.
 struct WakeUpDefaultsView: View {
     @State private var center = WakeUpCenter.shared
+    @AppStorage(WakeUps.offersKey) private var offers = true
     @State private var minutes = WakeUp.defaultMinutes
+    @State private var stay = WakeUp.firstStay
     @State private var strictness = WakeStrictness.regular
-    @State private var answers = WakeAnswerStyle.buttonsFirst
+    @State private var headsUp = false
     @State private var loaded = false
     @State private var practiceSet: Bool?
 
     var body: some View {
         Form {
             Section {
-                Text("For important morning plans, wait. asks the night before if you want a wake-up. These are your usual choices; you can change them for any one wake-up.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
+                Toggle(isOn: $offers) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Offer a wake-up").fontWeight(.semibold)
+                        Text("The night before an early, important plan")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                WakeStayControls(minutes: $minutes, stay: $stay, strictness: $strictness,
+                                 headsUp: $headsUp, dimsWhenOff: true)
+            } footer: {
+                Text(minutes > 0 ? strictness.detail : "These show once Stay with me is on.")
             }
-            WakeUpStyleSections(minutes: $minutes, strictness: $strictness, answers: $answers)
             Section {
                 Button {
                     Task {
-                        center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers)
+                        save()
                         practiceSet = await center.practice()
                         if practiceSet == true { Haptics.success() } else { Haptics.light() }
                     }
                 } label: {
-                    Label(practiceSet == true ? "Set for 1 minute from now" : "Practice a wake-up", systemImage: "alarm")
+                    LabeledContent {
+                        Text(practiceSet == true ? "Set ✓" : "In 1 min ›")
+                            .foregroundStyle(Theme.primary)
+                            .fontWeight(.semibold)
+                    } label: {
+                        Text("Practice a wake-up").fontWeight(.semibold).foregroundStyle(Theme.text)
+                    }
                 }
             } footer: {
-                Text(practiceSet == false
-                     ? "wait. isn't allowed to set alarms (needs iOS 26). Check Settings → wait. → Alarms."
-                     : "A real alarm in a minute with these choices (a short 5-minute chat). Lock your phone to see it like in the morning.")
+                if practiceSet == false {
+                    Text("wait. isn't allowed to set alarms (needs iOS 26). Check Settings → wait. → Alarms.")
+                } else if practiceSet == true {
+                    Text("Lock your phone to see it like in the morning.")
+                }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .navigationTitle("Wake-ups")
         .navigationBarTitleDisplayMode(.inline)
+        .overlay { StayHeadsUpOverlay(isShown: $headsUp, minutes: $minutes, stay: stay) }
         .onAppear {
             guard !loaded else { return }
             loaded = true
             minutes = center.lastMinutes
+            stay = center.lastStay
             strictness = center.lastStrictness
-            answers = center.lastAnswers
         }
-        .onChange(of: minutes) { center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers) }
-        .onChange(of: strictness) { center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers) }
-        .onChange(of: answers) { center.saveDefaults(minutes: minutes, strictness: strictness, answers: answers) }
+        .onChange(of: minutes) { save() }
+        .onChange(of: stay) { save() }
+        .onChange(of: strictness) { save() }
+        .onChange(of: offers) { NotificationScheduler.shared.reschedule(items: ItemStore.shared.items) }
+    }
+
+    private func save() {
+        // The length is kept even while it's off, for next time.
+        center.saveDefaults(minutes: stay, strictness: strictness, answers: center.lastAnswers)
+        center.saveDefaults(minutes: minutes, strictness: strictness, answers: center.lastAnswers)
     }
 }
