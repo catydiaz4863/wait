@@ -51,6 +51,10 @@ struct CalendarView: View {
     @State private var friends = Friends.shared
     /// 1 or 2 days with friends (40.11).
     @AppStorage(SeeWithLayout.daysKey) private var seeDays = 1
+    /// 44: Month with friends (dots on days we're free together), or the day view.
+    @State private var seeMonth = false
+    /// The month on screen in See with… Month: this one, or the next if the shared week runs into it.
+    @State private var seeMonthShown: Date
 
     private let calendar = Calendar.current
 
@@ -59,6 +63,7 @@ struct CalendarView: View {
         _grid = State(initialValue: MonthGrid(containing: now))
         _selected = State(initialValue: Calendar.current.startOfDay(for: now))
         _seeDay = State(initialValue: Calendar.current.startOfDay(for: now))
+        _seeMonthShown = State(initialValue: MonthGrid(containing: now).month)
     }
 
     private var seeing: Bool { !seeWith.isEmpty }
@@ -90,7 +95,18 @@ struct CalendarView: View {
             VStack(spacing: 0) {
                 header
 
-                if seeing {
+                if seeing && seeMonth {
+                    SeeWithMonthView(
+                        picks: $seeWith, month: seeMonthShown, selected: $seeDay, now: now,
+                        new: { adding = $0 }, edit: { pickingPeople = true },
+                        openDay: { day in
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                seeDay = day
+                                seeMonth = false
+                            }
+                        })
+                        .transition(.opacity)
+                } else if seeing {
                     SeeWithDayView(
                         picks: $seeWith, day: $seeDay, now: now,
                         new: { adding = $0 }, edit: { pickingPeople = true })
@@ -122,6 +138,12 @@ struct CalendarView: View {
         .sheet(isPresented: $pickingPeople) {
             SeeWithPicker(start: seeWith) { picks in
                 if !picks.isEmpty { TipLog.markUsed(.seeWith) }
+                // Picking people from Month opens their month (44); else their day.
+                if seeWith.isEmpty, !picks.isEmpty {
+                    seeMonth = mode == .month
+                    seeMonthShown = MonthGrid(containing: now, calendar: calendar).month
+                    if seeMonth { seeDay = calendar.startOfDay(for: now) }
+                }
                 withAnimation(.snappy) { seeWith = picks }
             }
             .environment(store)
@@ -330,6 +352,23 @@ struct CalendarView: View {
             .buttonStyle(.plain)
             .foregroundStyle(Theme.primary)
 
+            if seeing {
+                Picker("View", selection: Binding(get: { seeMonth }, set: { month in
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        if month {
+                            seeMonthShown = MonthGrid(containing: seeDay, calendar: calendar).month
+                        } else if !SeeWith.days(from: now, calendar: calendar)
+                                    .contains(where: { calendar.isDate($0, inSameDayAs: seeDay) }) {
+                            seeDay = calendar.startOfDay(for: now)
+                        }
+                        seeMonth = month
+                    }
+                })) {
+                    Text("Month").tag(true)
+                    Text("Day").tag(false)
+                }
+                .pickerStyle(.segmented)
+            }
             if !seeing {
             Picker("View", selection: Binding(get: { mode.rawValue }, set: { raw in
                 guard let new = Mode(rawValue: raw), new != mode else { return }
@@ -354,6 +393,9 @@ struct CalendarView: View {
 
     /// "December 2026", "Dec 6 – 12", "Today – Fri, Dec 11".
     private var title: String {
+        if seeing, seeMonth {
+            return seeMonthShown.formatted(.dateTime.month(.wide).year())
+        }
         if seeing, seeDays == 2, let next = calendar.date(byAdding: .day, value: 1, to: seeDay) {
             return seeDay.formatted(.dateTime.weekday(.abbreviated).day()) + " – "
                 + next.formatted(.dateTime.weekday(.abbreviated).day())
@@ -397,6 +439,17 @@ struct CalendarView: View {
 
     /// ‹ ›: a month, a week, or 3 days.
     private func step(_ direction: Int) {
+        if seeing, seeMonth {
+            // Only the months the shared week touches: this one, maybe the next.
+            let days = SeeWith.days(from: now, calendar: calendar)
+            let first = MonthGrid(containing: days.first ?? now, calendar: calendar).month
+            let last = MonthGrid(containing: days.last ?? now, calendar: calendar).month
+            guard let moved = calendar.date(byAdding: .month, value: direction, to: seeMonthShown),
+                  moved >= first, moved <= last else { return }
+            withAnimation(.snappy) { seeMonthShown = moved }
+            Haptics.light()
+            return
+        }
         if seeing {
             // Friends share the coming week, so ‹ › stays in it.
             let days = SeeWith.days(from: now, calendar: calendar)
@@ -429,7 +482,10 @@ struct CalendarView: View {
     /// "Today": the week view starts at the week's first day, the others at today.
     private func jump(to date: Date) {
         if seeing {
-            withAnimation(.snappy) { seeDay = calendar.startOfDay(for: date) }
+            withAnimation(.snappy) {
+                seeDay = calendar.startOfDay(for: date)
+                seeMonthShown = MonthGrid(containing: date, calendar: calendar).month
+            }
             return
         }
         let day = mode == .week
