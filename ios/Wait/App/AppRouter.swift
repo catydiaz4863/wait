@@ -23,6 +23,10 @@ final class AppRouter {
     var schedulePhoto: String?
     /// The floating + tapped on Home or the Calendar (39.4): that tab opens Add.
     var addTap: AddTap?
+    /// A tip's "Try it" for See with… (42.5): RootView goes to the Calendar, which opens the picker.
+    var seeWithTap: UUID?
+    /// "Try it" on What should I do? in Things wait. can do: Home opens it.
+    var showsWhatNow = false
     /// "👀 Angel wants to see your work schedule" tapped (40.7): that friend's id, for the answer sheet (40.9).
     var freeAsk: String?
     /// Just became friends (40.6): what they can see of me. That friend's id.
@@ -38,6 +42,8 @@ final class AppRouter {
     struct AddTap: Equatable {
         enum Screen { case home, calendar }
         let screen: Screen
+        /// What the form starts as (a tip can ask for an occasion).
+        var kind: AddDraft.Kind? = nil
         let id = UUID()
     }
 

@@ -109,6 +109,46 @@ final class TipsTests: XCTestCase {
         defaults.removePersistentDomain(forName: "TipsTests")
     }
 
+    func testAFriendSharingTheirTimeOffersSeeWith() {
+        var ctx = context()
+        ctx.sharingFriend = "Angel"
+        let tip = Tips.pick(ctx, log: log(), now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .seeWith)
+        XCTAssertEqual(tip?.action, .seeWith)
+        XCTAssertEqual(tip?.title, "See your week with Angel 👀")
+        // Not without friends working, and not once I've used it.
+        XCTAssertNotEqual(Tips.pick(context(friends: false), log: log(), now: now, calendar: calendar)?.feature, .seeWith)
+        var seen = log()
+        seen.used = [.seeWith]
+        XCTAssertNotEqual(Tips.pick(ctx, log: seen, now: now, calendar: calendar)?.feature, .seeWith)
+    }
+
+    func testThreePeopleOnAPlanOffersAnOccasion() {
+        var party = plan("Game night", at: TestClock.date(2026, 12, 12, 19))
+        party.people = ["Angel", "Sam"]
+        XCTAssertNotEqual(Tips.pick(context([party]), log: log(), now: now, calendar: calendar)?.feature, .occasion)
+        party.people = ["Angel", "Sam", "Jo"]
+        let tip = Tips.pick(context([party]), log: log(), now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .occasion)
+        XCTAssertEqual(tip?.action, .occasion)
+    }
+
+    func testAThirdFriendOffersCircles() {
+        var ctx = context()
+        ctx.friendCount = 2
+        XCTAssertNotEqual(Tips.pick(ctx, log: log(), now: now, calendar: calendar)?.feature, .circles)
+        ctx.friendCount = 3
+        XCTAssertEqual(Tips.pick(ctx, log: log(), now: now, calendar: calendar)?.feature, .circles)
+        ctx.circleCount = 1
+        XCTAssertNotEqual(Tips.pick(ctx, log: log(), now: now, calendar: calendar)?.feature, .circles)
+        XCTAssertTrue(Tips.alreadyUsed(items: [], friends: 3, places: 0, wakes: 0, pickedStyle: false, circles: 1)
+            .contains(.circles))
+    }
+
+    func testOnlyTheNewerFeaturesAreMarkedNew() {
+        XCTAssertEqual(Set(Feature.allCases.filter(\.isNew)), [.seeWith, .whatNow, .occasion, .circles])
+    }
+
     func testEveryFeatureHasATryIt() {
         for feature in Feature.allCases {
             XCTAssertNotEqual(feature.tryIt, .none, feature.rawValue)

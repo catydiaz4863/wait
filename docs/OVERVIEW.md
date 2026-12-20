@@ -85,7 +85,7 @@ Home puts first what matters, based on how you said you plan:
 - **Waiting on friends:** what you asked friends to do, as "Waiting for an answer" or "Planned · not done yet". Tap one to 👋 Nudge (you see exactly what they'll get, 3 nudges at most) or Drop it.
 - **Missed something?** Things whose day passed without you saying they happened show up the next day in one small card. They never pile onto today. After a few days they're let go quietly.
 - **Gentle patterns:** one thing at a time that wait. noticed, like something you keep moving, with kind options. Good news is only ever good news.
-- **Tips and one-time offers:** a short tip right when it helps ("Tag HEB so your list pops up there?"). Any answer and it's gone for good.
+- **Tips and one-time offers:** a short tip right when it helps ("Tag HEB so your list pops up there?"). Any answer and it's gone for good. At most one a day, right when it fits: a friend shares their time (See with…), 3+ people on a plan (occasions), a 3rd friend (circles), an early must-do (wake-ups). Settings › Help › Things wait. can do marks the newer ones NEW.
 - **Calendar cards:** if a calendar sounds like work ("Starbucks shifts"), wait. asks once if those are your hours. If an event you turned into a plan changes, it asks "Update my plan?".
 - **Invites and asks from friends** (see Friends below).
 - **🌙 How'd today go?** In the evening, talk through your day. wait. marks done what you did, moves what you said you'd do later, checks off habits, and learns what you like. The recording is deleted once it's written down, and your words aren't kept.

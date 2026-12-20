@@ -177,8 +177,13 @@ struct HomeView: View {
             // Room so the last row scrolls clear of the floating + (39.4, drawn in RootView).
             .contentMargins(.bottom, AddButton.floatingRoom, for: .scrollContent)
         }
+        .onChange(of: AppRouter.shared.showsWhatNow) { _, asked in
+            guard asked else { return }
+            AppRouter.shared.showsWhatNow = false
+            showsWhatNow = true
+        }
         .onChange(of: AppRouter.shared.addTap) { _, tap in
-            if tap?.screen == .home { adding = AddStart() }
+            if let tap, tap.screen == .home { adding = AddStart(kind: tap.kind) }
         }
         .task(id: store.items) {
             refreshInsight()
@@ -249,7 +254,10 @@ struct HomeView: View {
             items: store.items,
             friendsAvailable: friends.isAvailable,
             mustIsBig: NotificationSettings.current().level(for: .must) == .big,
-            wakeItemIds: Set(WakeUpCenter.shared.wakes.map(\.itemId)))
+            wakeItemIds: Set(WakeUpCenter.shared.wakes.map(\.itemId)),
+            sharingFriend: friends.friends.first { $0.theirLevel != .none }?.displayName,
+            friendCount: friends.friends.count,
+            circleCount: store.circles.count)
         return Tips.pick(context, log: tipLog, now: now, calendar: .current)
     }
 
@@ -260,7 +268,8 @@ struct HomeView: View {
         log.used.formUnion(Tips.alreadyUsed(
             items: store.items, friends: friends.friends.count, places: myPlaces.count,
             wakes: WakeUpCenter.shared.wakes.count,
-            pickedStyle: UserDefaults.standard.data(forKey: NotificationSettings.key) != nil))
+            pickedStyle: UserDefaults.standard.data(forKey: NotificationSettings.key) != nil,
+            circles: store.circles.count))
         log.save()
         tipLog = log
     }
@@ -289,6 +298,9 @@ struct HomeView: View {
         case .notificationStyle: showsStyle = true
         case .myPlaces: showsSettings = true
         case .wakeUp(let itemId): TipOpener.wakeUp(itemId: itemId, store: store)
+        case .seeWith: TipOpener.seeWith()
+        case .whatNow: showsWhatNow = true
+        case .occasion: TipOpener.occasion()
         case .none: break
         }
     }

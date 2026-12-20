@@ -61,6 +61,11 @@ struct CaptureView: View {
     /// Said yes to the AI (setup or the ask): see AIConsent.
     @AppStorage(AIConsent.key) private var aiConsent = false
     @State private var asksConsent = false
+    /// 42.3: tapped 🎙 or 📷 while AI chat is off.
+    @State private var aiNeeded: AINeededSheet.Need?
+    /// AI is off only because I haven't said yes (not private, not offline from the backend):
+    /// 🎙 and 📷 stay, marked, and say what they need.
+    private var offForConsent: Bool { sync.config != nil && !keepPrivate && !aiConsent }
     /// Voice and images go through the backend, so they're off for private messages
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
@@ -145,6 +150,7 @@ struct CaptureView: View {
         .tint(Theme.primary)
         .interactiveDismissDisabled(isBusy)
         .sheet(isPresented: $asksConsent) { AIConsentSheet() }
+        .sheet(item: $aiNeeded) { need in AINeededSheet(need: need) }
         .onChange(of: net.isOnline) { _, online in
             // Back online: send what was kept, once.
             guard online, let kept = offlineQueue, stage == .idle else { return }
@@ -423,6 +429,11 @@ struct CaptureView: View {
             }
             .accessibilityLabel(keepPrivate ? "Private on" : "Private off")
 
+            if offForConsent {
+                neededButton("mic.fill", label: "Talk (needs AI chat)") { aiNeeded = .talk }
+                neededButton("photo", label: "Add a photo (needs AI chat)") { aiNeeded = .photo }
+            }
+
             if imagesAvailable {
                 Menu {
                     Button { showsPhotos = true } label: { Label("Photos & screenshots", systemImage: "photo") }
@@ -478,6 +489,27 @@ struct CaptureView: View {
                 .accessibilityLabel("Talk")
             }
         }
+    }
+
+    /// 🎙 or 📷, faded with a small ✕, while AI chat is off (42.2).
+    private func neededButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .frame(width: 34, height: 40)
+                .opacity(0.55)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.secondaryText)
+                        .offset(x: -2, y: 4)
+                }
+        }
+        .accessibilityLabel(label)
     }
 
     // MARK: - Toolbar

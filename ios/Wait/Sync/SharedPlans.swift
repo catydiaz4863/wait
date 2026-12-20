@@ -72,7 +72,9 @@ final class SharedPlans {
 
     @discardableResult
     func create(_ draft: SharedPlanDraft) async throws -> SharedPlan {
-        try await planCall("v1/plans", draft.wire())
+        let plan: SharedPlan = try await planCall("v1/plans", draft.wire())
+        TipLog.markUsed(.occasion)
+        return plan
     }
 
     func invite(_ plan: SharedPlan, friends: [String]) async throws {

@@ -12,6 +12,8 @@ struct AddStart: Identifiable {
     var fromCircle = false
     /// Under the time: "From the spot you tapped · you're both free".
     var note: String?
+    /// What it starts as (a tip's "Make an occasion" starts on 🎊 Occasion).
+    var kind: AddDraft.Kind?
 }
 
 /// The round + on Home and the Calendar (37.1).
@@ -61,6 +63,7 @@ struct AddView: View {
         var draft = AddDraft(now: Date(), calendar: .current, on: start.day, at: start.time, minutes: start.minutes)
         draft.invite = Set(start.invite)
         draft.usedCircle = start.fromCircle
+        if let kind = start.kind { draft.kind = kind }
         _draft = State(initialValue: draft)
         whenNote = start.note
     }

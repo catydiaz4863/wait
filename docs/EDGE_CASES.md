@@ -38,11 +38,11 @@ Edge cases from going through the [user stories](USER_STORIES.md), sorted by how
 
 ## P1
 
-**5. Saying no to AI: what you lose isn't clear** · Checked
+**5. Saying no to AI: what you lose isn't clear** · Fixed (section 42)
 - Today: with AI off, every message in the chat opens the New form with your words filled in. Talking and photos are just greyed out, with no reason given.
 - Fix:
   - "Not now" says in one line what you lose: talking, photos, the evening check-in, and "when am I free?" in the chat.
-  - The buttons that need AI show "Needs AI chat · Turn on" instead of just being grey.
+  - 🎙 and 📷 show a small ✕. Tapping one says it needs AI chat, with Turn on AI chat / Not now.
 - Still works without AI: Home, ✨ What should I do?, Too much, Calendar, See with…, Lists, Habits, reminders, wake-ups, friends and +.
 
 **6. Location turned off after tagging places** · Fixed
