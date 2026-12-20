@@ -119,8 +119,11 @@ final class NotificationScheduler {
     // MARK: - Building requests
 
     private static func request(for planned: PlannedNotification) -> UNNotificationRequest {
+        // With the time zone in, it fires at that moment even after flying somewhere
+        // else (3 PM in New York stays 12 PM in LA). Opening the app re-plans for the
+        // new zone, so morning briefs move to the local morning.
         let parts = Calendar.current.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second], from: planned.fireDate)
+            [.timeZone, .year, .month, .day, .hour, .minute, .second], from: planned.fireDate)
         let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
         return UNNotificationRequest(identifier: planned.id, content: content(for: planned), trigger: trigger)
     }

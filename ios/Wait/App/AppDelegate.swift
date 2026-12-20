@@ -33,6 +33,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         store.runMaintenance()
         NotificationScheduler.shared.reschedule(items: store.items)
+        // A new time zone (landing somewhere): re-plan briefs and check-ins for it.
+        NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in
+            NSTimeZone.resetSystemTimeZone()
+            MainActor.assumeIsolated {
+                NotificationScheduler.shared.reschedule(items: ItemStore.shared.items)
+            }
+        }
         Task { @MainActor in await WakeUpCenter.shared.apply() }
         Task { await SyncService.shared.sync() }
         // Pushes from friends (invites, changes, nudges). Doesn't ask anything: it only
