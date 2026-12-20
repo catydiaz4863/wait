@@ -133,11 +133,11 @@ struct OnboardingView: View {
         .accessibilityLabel("Page \(page + 1) of \(count)")
     }
 
-    /// Ten themes: scrolls inside the card.
+    /// Every theme, soft then bold: scrolls inside the card.
     private var themePicker: some View {
         ScrollView {
             VStack(spacing: 8) {
-                ForEach(Theme.Name.allCases) { name in
+                ForEach(Theme.Name.soft + Theme.Name.bold) { name in
                     ThemeOption(name: name, isSelected: theme.choice == name) {
                         theme.choice = name
                         Haptics.light()

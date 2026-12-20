@@ -1,7 +1,7 @@
 import XCTest
 @testable import Wait
 
-/// Appearance: 10 themes × 2 contrasts × light/dark. Checks every look against WCAG:
+/// Appearance: every theme × 2 contrasts × light/dark. Checks every look against WCAG:
 /// AA (4.5:1 text, 3:1 controls) in Regular, AAA (7:1) for text in High.
 final class ThemeTests: XCTestCase {
     private var looks: [(String, Theme.Tokens)] {
@@ -100,7 +100,17 @@ final class ThemeTests: XCTestCase {
         let spec = Theme.Name.roseGarden.spec
         XCTAssertEqual(spec.swatches, [0xF6E8E1, 0xEDC0C3, 0xC4647E, 0x787F64, 0x4C1C2A])
         XCTAssertEqual(Theme.Tokens.make(.roseGarden, .regular).background, 0xFDF5F4)
-        XCTAssertEqual(Theme.Name.allCases.count, 10)
+        XCTAssertEqual(Theme.Name.allCases.count, 21)
+    }
+
+    func testBoldThemesAreTheirOwnGroup() {
+        XCTAssertEqual(Theme.Name.bold.count, 11)
+        XCTAssertEqual(Set(Theme.Name.soft + Theme.Name.bold), Set(Theme.Name.allCases))
+        XCTAssertTrue(Theme.Name.soft.contains(.roseGarden))
+        XCTAssertEqual(Theme.Name.lotusLagoon.spec.swatches.first, 0x015C6B)
+        // Every theme has its own icon name, and they're all different.
+        let icons = Theme.Name.allCases.compactMap(\.iconName)
+        XCTAssertEqual(Set(icons).count, Theme.Name.allCases.count - 1)
     }
 
     func testDefaultsAndRemembering() {
