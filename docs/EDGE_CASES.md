@@ -11,20 +11,19 @@ Edge cases from going through the [user stories](USER_STORIES.md), sorted by how
 
 ## P0
 
-**1. A schedule photo goes to the AI even with AI chat off** · Checked
+**1. A schedule photo goes to the AI even with AI chat off** · Fixed
 - Today: "Add from a photo" on a work or school schedule sends the picture to the AI without checking if the person said yes to AI. The chat and the evening check-in do check.
 - Fix: check first. If AI is off, show the same "wait.'s chat uses AI" question, or "Type them in instead".
 
-**2. Wake-ups: no way out, and long by default** · Checked
+**2. Wake-ups: no way out, and long by default** · Fixed (section 41)
 - Today: "Stay with me" is 20 minutes by default (choices: Just wake me, 15, 20, 30). Close only hides the chat, so the alarm keeps coming back until you answer. Angel didn't know they had to keep answering.
 - Fix:
   - The default is a quick alarm: it rings, you tap "I'm up", and it's done.
   - "Stay with me" is a switch, off by default, with 5, 10 or 15 minutes (5 when first turned on).
-  - The first time it's turned on, a heads-up: "wait. will keep checking in. If you don't answer, the alarm comes back. You can stop anytime with I'm up, stop." Got it / Never mind.
-  - "I'm up, stop" is always at the bottom of the wake-up chat, with one "Sure?".
-- Needs a mock first.
+  - The first time it's turned on, a heads-up says what it does. Got it / Never mind.
+  - **End**, top left of the wake-up chat, with one "Sure?". Hide, top right, only hides it.
 
-**3. Error messages in tech words** · Checked
+**3. Error messages in tech words** · Fixed
 - Today, people can see:
   - "Connect your backend in Settings → Backup & your data"
   - "The backend has no Claude key yet (ANTHROPIC_API_KEY)"
@@ -33,7 +32,7 @@ Edge cases from going through the [user stories](USER_STORIES.md), sorted by how
 - Where: the chat, the evening check-in and schedule photos.
 - Fix: plain words ("Couldn't reach wait. right now. Try again, or add it yourself."), with Try again and Add it myself. What you typed is never lost (that part already works).
 
-**4. Notifications turned off, and nothing says so** · Checked
+**4. Notifications turned off, and nothing says so** · Fixed
 - Today: only the "Send a test" page in Settings notices. Reminders, check-ins and nudges just never come.
 - Fix: a quiet line on Home ("Notifications are off, so reminders can't reach you · Turn on") and on Settings → Alerts. It goes away once they're on.
 

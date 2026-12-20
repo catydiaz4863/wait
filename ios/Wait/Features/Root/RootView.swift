@@ -185,7 +185,7 @@ struct RootView: View {
         ) { target in
             WakeUpSheet(itemId: target.id)
                 .environment(store)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
         }
         .task {
             // Opened while a wake-up chat is on: go straight to it.

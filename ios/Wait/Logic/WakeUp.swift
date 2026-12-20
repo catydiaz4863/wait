@@ -1,8 +1,9 @@
 import Foundation
 
-/// A wake-up for one important morning plan: a real alarm with its own sound, then a
-/// short chat that keeps checking I'm actually up. Stopping the alarm doesn't count;
-/// only answering does. Miss a check-in and the alarm comes back.
+/// A wake-up for one important morning plan: a real alarm with its own sound. By
+/// default that's all (41.1): I'm up, or stopping it, and it's done. With Stay with me
+/// on, a short chat keeps checking I'm actually up: stopping the alarm doesn't count,
+/// only answering does, and a missed check-in brings the alarm back. End stops it.
 ///
 /// Pure data and rules here; WakeUpCenter does the alarms and notifications.
 struct WakeUp: Codable, Equatable, Identifiable {
@@ -14,8 +15,8 @@ struct WakeUp: Codable, Equatable, Identifiable {
     var eventAt: Date
     /// When the alarm goes off.
     var wakeAt: Date
-    /// How long the chat keeps me company once I first answer. 0 = "Just wake me":
-    /// one real answer and it's done.
+    /// How long the chat keeps me company once I first answer. 0 = Stay with me off:
+    /// just the alarm.
     var minutes: Int = WakeUp.defaultMinutes
     /// How pushy. Optional so wake-ups saved before this was a choice still load.
     var strictness: WakeStrictness?
@@ -41,8 +42,13 @@ struct WakeUp: Codable, Equatable, Identifiable {
 
     var pushiness: WakeStrictness { strictness ?? .regular }
     var answerStyle: WakeAnswerStyle { answers ?? .buttonsFirst }
-    /// Answers needed before it says bye.
-    var requiredSteps: Int { minutes == 0 ? 1 : pushiness.requiredSteps }
+    /// Stay with me is off: just the alarm, no check-ins.
+    var isQuick: Bool { minutes == 0 }
+    /// Answers needed before it says bye: fewer for a short stay (a check-in comes
+    /// every few minutes, so 5 minutes only fits about 2).
+    var requiredSteps: Int {
+        isQuick ? 1 : max(2, min(pushiness.requiredSteps, minutes / 3 + 1))
+    }
 
     struct Message: Codable, Equatable, Identifiable {
         var id = UUID().uuidString
@@ -52,9 +58,15 @@ struct WakeUp: Codable, Equatable, Identifiable {
         var at: Date
     }
 
-    static let defaultMinutes = 20
-    /// "Just wake me", 15, 20 or 30 minutes.
-    static let minuteChoices = [0, 15, 20, 30]
+    /// Stay with me is off to start (41.1).
+    static let defaultMinutes = 0
+    /// How long Stay with me lasts (41.3). 5 when it's first turned on.
+    static let stayChoices = [5, 10, 15]
+    static let firstStay = 5
+    /// Off, or one of the stay lengths. Older saved lengths (20, 30) read as 15.
+    static func clamped(_ minutes: Int) -> Int {
+        minutes <= 0 ? 0 : stayChoices.first { $0 >= minutes } ?? stayChoices.last!
+    }
     static let practiceId = "practice"
 }
 
@@ -79,8 +91,15 @@ enum WakeUps {
     static let ringCount = 10
     /// Before the first answer, the first few rings come a minute apart.
     static let quickRings = 5
-    /// Stopping the alarm without answering buys this much quiet.
-    static let ringAgainAfter: TimeInterval = 60
+    /// "5 more min" on the alarm (41.4).
+    static let snoozeAlarm: TimeInterval = 5 * 60
+    /// Night-before offers for morning plans (You › Wake-ups, 41.7). On unless turned off.
+    static let offersKey = "wakeUpOffers"
+    static func offers(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: offersKey) as? Bool ?? true
+    }
+    /// What wait. says when I end it or I'm up from the alarm.
+    static let upBye = "You're up. Go get 'em ✨"
     /// The first few check-ins come every 3 minutes, then every 5.
     static let fastChecks = 3
     /// Walking around this many steps since the alarm: I'm clearly up, check less often.
@@ -263,7 +282,7 @@ enum WakeUps {
         if now >= endsAt && wake.step >= wake.requiredSteps {
             wake.finishedAt = now
             wake.nextPromptAt = nil
-            wake.messages.append(.init(fromMe: false, text: "You're up. Go get 'em ✨", at: now))
+            wake.messages.append(.init(fromMe: false, text: upBye, at: now))
             return .finished
         }
 
@@ -305,15 +324,16 @@ enum WakeUps {
     // MARK: - When the alarm rings
 
     /// Every time the alarm should ring from now on, if I stop answering. Before I've
-    /// answered at all: from the wake-up time, every minute for the first 5, then every
-    /// few minutes. Mid-chat: a bit after the next check-in, then every few minutes.
-    /// Stopping it without answering brings it back in a minute. Nothing once it's done.
+    /// answered at all: from the wake-up time (or from the end of "5 more min"), every
+    /// minute for the first 5, then every few minutes. Mid-chat: a bit after the next
+    /// check-in, then every few minutes. Nothing once it's done.
     static func alarmTimes(for wake: WakeUp, now: Date) -> [Date] {
         guard wake.finishedAt == nil else { return [] }
         let every = wake.pushiness.ringEvery
         var times: [Date]
         if wake.startedAt == nil {
-            let quick = (0..<quickRings).map { wake.wakeAt.addingTimeInterval(Double($0) * 60) }
+            let from = max(wake.wakeAt, wake.ringAgainAt ?? wake.wakeAt)
+            let quick = (0..<quickRings).map { from.addingTimeInterval(Double($0) * 60) }
             let lastQuick = quick.last ?? wake.wakeAt
             times = quick + (1...(ringCount - quickRings)).map { lastQuick.addingTimeInterval(Double($0) * every) }
         } else if let next = wake.nextPromptAt {
@@ -322,18 +342,51 @@ enum WakeUps {
         } else {
             return []
         }
-        if let again = wake.ringAgainAt { times.append(again) }
+        // "5 more min": nothing rings before it's over.
+        if let again = wake.ringAgainAt { times = times.filter { $0 > again } + [again] }
         // A wake-up nobody answered stops when the plan starts.
         let stop = wake.startedAt == nil ? max(wake.eventAt, wake.wakeAt.addingTimeInterval(1)) : .distantFuture
         return Array(Set(times.filter { $0 > now && $0 < stop })).sorted()
     }
 
-    /// The alarm was stopped (Stop, or the power button) without an answer: ring again
-    /// in a minute. False when there's nothing to bring back.
+    /// The alarm's Stop button. Just the alarm (Stay with me off): that's "I'm up", done.
+    /// With Stay with me on it reads "5 more min": stopping doesn't count, only answering.
+    /// False when there's nothing to change.
     static func stopped(_ wake: inout WakeUp, now: Date) -> Bool {
         guard wake.finishedAt == nil, wake.wakeAt <= now.addingTimeInterval(60) else { return false }
-        wake.ringAgainAt = now.addingTimeInterval(ringAgainAfter)
+        if wake.isQuick {
+            end(&wake, now: now)
+        } else {
+            wake.ringAgainAt = now.addingTimeInterval(snoozeAlarm)
+        }
         return true
+    }
+
+    /// "5 more min" on a quick alarm: quiet for 5 minutes, then it rings again.
+    static func snoozed(_ wake: inout WakeUp, now: Date) -> Bool {
+        guard wake.finishedAt == nil, wake.wakeAt <= now.addingTimeInterval(60) else { return false }
+        wake.ringAgainAt = now.addingTimeInterval(snoozeAlarm)
+        return true
+    }
+
+    /// End (41.6), or I'm up on a quick alarm: no more questions, no more alarms.
+    static func end(_ wake: inout WakeUp, now: Date) {
+        guard wake.finishedAt == nil else { return }
+        wake.finishedAt = now
+        wake.nextPromptAt = nil
+        wake.ringAgainAt = nil
+        if wake.startedAt == nil { wake.startedAt = now }
+        // The next question, written ahead, won't be asked.
+        wake.messages.removeAll { !$0.fromMe && $0.at > now }
+        wake.messages.append(.init(fromMe: false, text: upBye, at: now))
+    }
+
+    /// How far into Stay with me (41.5): minutes since the first answer, of how many.
+    /// Nil for a quick alarm or before the first answer.
+    static func progress(_ wake: WakeUp, now: Date) -> (done: Int, of: Int)? {
+        guard !wake.isQuick, let started = wake.startedAt else { return nil }
+        let done = Int(now.timeIntervalSince(started) / 60)
+        return (min(max(done, 0), wake.minutes), wake.minutes)
     }
 
     /// The wake-up whose chat is on now: rung, not finished, plan not long gone.

@@ -9,6 +9,7 @@ struct WakeUpChatView: View {
     @State private var sending = false
     /// Steps since the alarm, live (nil without step counting).
     @State private var steps: Int?
+    @State private var confirmsEnd = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -19,6 +20,19 @@ struct WakeUpChatView: View {
             NavigationStack {
                 VStack(spacing: 0) {
                     if let wake {
+                        // 41.5: how far into Stay with me.
+                        if wake.finishedAt == nil, let progress = WakeUps.progress(wake, now: context.date) {
+                            HStack(spacing: 8) {
+                                ProgressView(value: Double(progress.done), total: Double(max(progress.of, 1)))
+                                    .tint(Theme.primary)
+                                Text("\(progress.done) of \(progress.of) min")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .monospacedDigit()
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 6)
+                        }
                         if let steps {
                             Label("\(steps) \(steps == 1 ? "step" : "steps") since the alarm", systemImage: "figure.walk")
                                 .font(.subheadline.weight(.semibold))
@@ -41,9 +55,28 @@ struct WakeUpChatView: View {
                 .navigationTitle(wake?.title ?? "Wake-up")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                    // 41.5: End on the left stops it for good; Hide on the right only hides this.
+                    if let wake, wake.finishedAt == nil {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("End") { confirmsEnd = true }
+                                .fontWeight(.semibold)
+                        }
                     }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(wake?.finishedAt == nil && wake != nil ? "Hide" : "Done") { dismiss() }
+                    }
+                }
+                // 41.6: asks once, then it's over.
+                .confirmationDialog("End this wake-up?", isPresented: $confirmsEnd, titleVisibility: .visible) {
+                    Button("Yes, I'm up") {
+                        Task {
+                            await center.end()
+                            Haptics.success()
+                        }
+                    }
+                    Button("Keep going", role: .cancel) {}
+                } message: {
+                    Text("No more questions or alarms for this one.")
                 }
             }
             .tint(Theme.primary)
@@ -152,6 +185,14 @@ struct WakeUpChatView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        if wake.finishedAt == nil && !wake.isQuick {
+            Text("End stops it for good. Hide only hides this: the check-ins keep coming until it's done.")
+                .font(.caption2)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 6)
+        }
     }
 
     /// "What are you doing?" in one tap: the chat goes with it.

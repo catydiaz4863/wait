@@ -442,8 +442,11 @@ Done when:
 **9.8 Wake-ups**
 *As a* heavy sleeper with an early plan, *I want* a real alarm that checks I'm actually up, *so that* I don't sleep through it.
 Done when:
-- Stopping the alarm doesn't count; only answering the check-in does.
-- I pick how pushy it is.
+- By default it's just the alarm: I'm up or 5 more min, and it's done.
+- Stay with me is a switch, off to start, with 5, 10 or 15 minutes. The first time it's turned on, a heads-up says what it does.
+- With Stay with me, stopping the alarm doesn't count; only answering does. I pick how pushy it is.
+- End, top left of the chat, stops it anytime after one "Sure?".
+- Wake-up offers the night before can be turned off.
 
 **9.9 Things come back on their own**
 *As a* messy planner, *I want* nice-to-haves to get a couple of chances and musts to carry forward, *so that* nothing important disappears and nothing small nags forever.

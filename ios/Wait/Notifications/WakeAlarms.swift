@@ -49,12 +49,12 @@ enum WakeAlarms {
 
     /// Makes the alarms on the phone exactly these. Keeps the ones already right
     /// (so one that's ringing isn't restarted), cancels the rest.
-    static func set(_ wanted: [(at: Date, title: String)]) async {
+    static func set(_ wanted: [(at: Date, title: String, quick: Bool)]) async {
         #if canImport(AlarmKit)
         guard #available(iOS 26.0, *), AlarmManager.shared.authorizationState == .authorized else { return }
         let manager = AlarmManager.shared
         var saved = UserDefaults.standard.dictionary(forKey: savedKey) as? [String: String] ?? [:]
-        let keys = wanted.map { key($0.at, $0.title) }
+        let keys = wanted.map { key($0.at, $0.title, $0.quick) }
 
         // Anything of ours that isn't wanted anymore (or that I don't know about).
         let onPhone = (try? manager.alarms.map(\.id)) ?? []
@@ -65,11 +65,11 @@ enum WakeAlarms {
         let live = Set(onPhone.map(\.uuidString))
         saved = saved.filter { live.contains($0.key) }
 
-        for alarm in wanted where !saved.values.contains(key(alarm.at, alarm.title)) {
+        for alarm in wanted where !saved.values.contains(key(alarm.at, alarm.title, alarm.quick)) {
             let id = UUID()
             do {
-                try await schedule(id: id, at: alarm.at, title: alarm.title)
-                saved[id.uuidString] = key(alarm.at, alarm.title)
+                try await schedule(id: id, at: alarm.at, title: alarm.title, quick: alarm.quick)
+                saved[id.uuidString] = key(alarm.at, alarm.title, alarm.quick)
             } catch {
                 print("wait.: couldn't set a wake-up alarm: \(error)")
             }
@@ -78,17 +78,21 @@ enum WakeAlarms {
         #endif
     }
 
-    private static func key(_ date: Date, _ title: String) -> String {
-        "\(Int(date.timeIntervalSince1970))|\(title)"
+    private static func key(_ date: Date, _ title: String, _ quick: Bool) -> String {
+        "\(Int(date.timeIntervalSince1970))|\(title)\(quick ? "|quick" : "")"
     }
 
     #if canImport(AlarmKit)
     @available(iOS 26.0, *)
-    private static func schedule(id: UUID, at date: Date, title: String) async throws {
+    private static func schedule(id: UUID, at date: Date, title: String, quick: Bool) async throws {
+        // 41.4: I'm up and 5 more min. A quick alarm: I'm up ends it, right there.
+        // With Stay with me: I'm up opens the check-ins, and Stop is 5 more min.
+        let upButton = AlarmButton(text: "I'm up", textColor: .white, systemImageName: "sun.max.fill")
+        let snoozeButton = AlarmButton(text: "5 more min", textColor: .white, systemImageName: "zzz")
         let alert = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: title),
-            stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"),
-            secondaryButton: AlarmButton(text: "I'm up", textColor: .white, systemImageName: "sun.max.fill"),
+            stopButton: quick ? upButton : snoozeButton,
+            secondaryButton: quick ? snoozeButton : upButton,
             secondaryButtonBehavior: .custom)
         let attributes = AlarmAttributes<WakeAlarmMetadata>(
             presentation: AlarmPresentation(alert: alert),
@@ -98,7 +102,7 @@ enum WakeAlarms {
             schedule: .fixed(date),
             attributes: attributes,
             stopIntent: RingAgainIntent(),
-            secondaryIntent: OpenWakeChatIntent(),
+            secondaryIntent: quick ? SnoozeWakeIntent() as any LiveActivityIntent : OpenWakeChatIntent(),
             sound: .named(soundName))
         _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
     }
@@ -126,11 +130,27 @@ struct OpenWakeChatIntent: LiveActivityIntent {
 #endif
 
 #if canImport(AlarmKit)
-/// Stop (or the power button) on the alarm: it doesn't count as being up, so wait.
-/// sets it to ring again in a minute, unless I answer first.
+/// "5 more min" on a quick alarm: quiet for 5 minutes, then it rings again.
+@available(iOS 26.0, *)
+struct SnoozeWakeIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "5 more minutes"
+    static var openAppWhenRun = false
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await WakeUpCenter.shared.alarmSnoozed()
+        return .result()
+    }
+}
+
+/// Stop on the alarm. A quick alarm: that's I'm up, done. With Stay with me it reads
+/// "5 more min": it doesn't count as being up, so it rings again in 5 minutes unless
+/// I answer first.
 @available(iOS 26.0, *)
 struct RingAgainIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Ring again unless I answer"
+    static var title: LocalizedStringResource = "I'm up, or 5 more minutes"
     static var openAppWhenRun = false
 
     init() {}

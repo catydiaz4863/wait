@@ -12,6 +12,8 @@ final class WakeUpCenter {
 
     nonisolated private static let savedKey = "wakeUps"
     private static let minutesKey = "wakeUpMinutes"
+    /// How long Stay with me lasts when it's on (kept while it's off, for next time).
+    private static let stayKey = "wakeUpStayMinutes"
     private static let strictnessKey = "wakeUpStrictness"
     private static let answersKey = "wakeUpAnswers"
     /// Check-in notifications ("Eyes open?"). Not "wait." so the planner leaves them be.
@@ -27,11 +29,20 @@ final class WakeUpCenter {
         Set(load().map(\.itemId))
     }
 
-    /// How long the chat stays: the last one I picked.
+    /// How long the chat stays: 0 (Stay with me off) or the last length I picked.
+    /// The old 20 and 30 minute choices (the old default) read as off (41.1).
     var lastMinutes: Int {
         guard UserDefaults.standard.object(forKey: Self.minutesKey) != nil else { return WakeUp.defaultMinutes }
         let saved = UserDefaults.standard.integer(forKey: Self.minutesKey)
-        return WakeUp.minuteChoices.contains(saved) ? saved : WakeUp.defaultMinutes
+        return saved == 0 || WakeUp.stayChoices.contains(saved) ? saved : WakeUp.defaultMinutes
+    }
+
+    /// The length Stay with me gets when it's turned on: 5 to start.
+    var lastStay: Int {
+        let saved = UserDefaults.standard.integer(forKey: Self.stayKey)
+        if WakeUp.stayChoices.contains(saved) { return saved }
+        let minutes = lastMinutes
+        return minutes > 0 ? minutes : WakeUp.firstStay
     }
 
     /// How pushy and how I answer: the last ones I picked.
@@ -43,7 +54,9 @@ final class WakeUpCenter {
     }
 
     func saveDefaults(minutes: Int, strictness: WakeStrictness, answers: WakeAnswerStyle) {
+        let minutes = WakeUp.clamped(minutes)
         UserDefaults.standard.set(minutes, forKey: Self.minutesKey)
+        if minutes > 0 { UserDefaults.standard.set(minutes, forKey: Self.stayKey) }
         UserDefaults.standard.set(strictness.rawValue, forKey: Self.strictnessKey)
         UserDefaults.standard.set(answers.rawValue, forKey: Self.answersKey)
     }
@@ -60,7 +73,7 @@ final class WakeUpCenter {
              strictness: WakeStrictness? = nil, answers: WakeAnswerStyle? = nil) async -> Bool {
         guard await WakeAlarms.requestPermission(),
               var wake = WakeUps.make(
-                for: item, wakeAt: wakeAt, minutes: minutes ?? lastMinutes,
+                for: item, wakeAt: wakeAt, minutes: WakeUp.clamped(minutes ?? lastMinutes),
                 strictness: strictness ?? lastStrictness, answers: answers ?? lastAnswers, calendar: calendar)
         else { return false }
         if let old = self.wake(for: item.id), old.startedAt != nil { return true }  // already going
@@ -120,11 +133,27 @@ final class WakeUpCenter {
         return outcome
     }
 
-    /// The alarm was stopped without an answer (Stop, or the power button): it comes
-    /// back in a minute. Only answering counts.
+    /// The alarm's Stop button: "I'm up" on a quick alarm (done), "5 more min" with
+    /// Stay with me (only answering counts).
     func alarmStopped(now: Date = Date()) async {
         guard var wake = WakeUps.active(wakes, now: now.addingTimeInterval(60)),
               WakeUps.stopped(&wake, now: now) else { return }
+        replace(wake)
+        await apply(now: now)
+    }
+
+    /// "5 more min" on a quick alarm.
+    func alarmSnoozed(now: Date = Date()) async {
+        guard var wake = WakeUps.active(wakes, now: now.addingTimeInterval(60)),
+              WakeUps.snoozed(&wake, now: now) else { return }
+        replace(wake)
+        await apply(now: now)
+    }
+
+    /// End (41.6): no more questions, no more alarms for this one.
+    func end(now: Date = Date()) async {
+        guard var wake = WakeUps.active(wakes, now: now) else { return }
+        WakeUps.end(&wake, now: now)
         replace(wake)
         await apply(now: now)
     }
@@ -153,7 +182,7 @@ final class WakeUpCenter {
         }
         save()
         let alarms = wakes.flatMap { wake in
-            WakeUps.alarmTimes(for: wake, now: now).map { (at: $0, title: alarmTitle(wake)) }
+            WakeUps.alarmTimes(for: wake, now: now).map { (at: $0, title: alarmTitle(wake), quick: wake.isQuick) }
         }
         await WakeAlarms.set(alarms)
         await scheduleCheckIns(now: now)
