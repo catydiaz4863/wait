@@ -69,5 +69,5 @@ Edge cases from going through the [user stories](USER_STORIES.md), sorted by how
 
 ## Nice to have
 
-**11. AI off, but simple things still work**
+**11. AI off, but simple things still work** · Fixed (section 46)
 - The phone itself reads easy sentences like "dentist tomorrow 3pm" and adds them with Undo, without the AI. The form only opens for harder ones.
