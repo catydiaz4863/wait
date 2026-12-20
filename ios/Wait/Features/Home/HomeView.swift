@@ -78,6 +78,8 @@ struct HomeView: View {
 
                 // iOS has notifications off: say so, quietly, until they're back on.
                 NotificationsOffLine()
+                // Tagged places, but iOS took "Always" away: say so, quietly.
+                LocationOffLine()
 
                 // "You work today · 7 AM – 3 PM", an early one's wake-up, next week's shifts (38.3, 38.5).
                 if shownArea != Item.Area.personal.rawValue {

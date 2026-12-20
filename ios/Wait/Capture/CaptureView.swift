@@ -24,6 +24,9 @@ struct CaptureView: View {
     @FocusState private var focused: Bool
 
     @State private var draft = ""
+    /// Sent while offline: kept, and sent once the phone is back online.
+    @State private var offlineQueue: PendingSend?
+    @State private var net = Connectivity.shared
     /// "✨ What should I do?" opened from a starter.
     @State private var showsWhatNow = false
     @State private var pending: [CaptureImage] = []
@@ -148,6 +151,12 @@ struct CaptureView: View {
         .interactiveDismissDisabled(isBusy)
         .sheet(isPresented: $asksConsent) { AIConsentSheet() }
         .sheet(item: $aiNeeded) { need in AINeededSheet(need: need) }
+        .onChange(of: net.isOnline) { _, online in
+            // Back online: send what was kept, once.
+            guard online, let kept = offlineQueue, stage == .idle else { return }
+            offlineQueue = nil
+            Task { await run(kept, showMine: false) }
+        }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
@@ -338,10 +347,10 @@ struct CaptureView: View {
                     Text(text)
                     if let retry {
                         HStack(spacing: 16) {
-                            Button("Try again") { Task { await run(retry, showMine: false) } }
+                            Button("Try again") { offlineQueue = nil; Task { await run(retry, showMine: false) } }
                                 .disabled(isBusy)
                             if !retry.text.isEmpty {
-                                Button("Add it myself") { editorTarget = .newWithText(retry.text, keepPrivate: false) }
+                                Button("Add it myself") { offlineQueue = nil; editorTarget = .newWithText(retry.text, keepPrivate: false) }
                             }
                         }
                         .font(.subheadline.weight(.semibold))
@@ -655,6 +664,9 @@ struct CaptureView: View {
             }
             if !result.isEmpty || result.answer != nil { Haptics.success() }
             chat.append(.reply(checked, undone: false))
+        } catch CaptureService.CaptureError.offline {
+            offlineQueue = message
+            chat.append(.failed("You're offline. I'll keep it here and send it once you're back.", retry: message))
         } catch {
             chat.append(.failed(error.localizedDescription, retry: message))
         }

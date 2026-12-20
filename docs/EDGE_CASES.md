@@ -45,25 +45,25 @@ Edge cases from going through the [user stories](USER_STORIES.md), sorted by how
   - 🎙 and 📷 show a small ✕. Tapping one says it needs AI chat, with Turn on AI chat / Not now.
 - Still works without AI: Home, ✨ What should I do?, Too much, Calendar, See with…, Lists, Habits, reminders, wake-ups, friends and +.
 
-**6. Location turned off after tagging places** · To check
+**6. Location turned off after tagging places** · Fixed
 - Risk: gym logging and store lists stop popping up without a word.
-- Fix if so: a line on My places and on the habit ("Location is off, so this can't log by itself").
+- Was true: it stopped quietly. Now a quiet line on Home: "Location is off, so My places can't check you in or show your lists · Turn on".
 
-**7. Phone calendar access turned off later** · To check
+**7. Phone calendar access turned off later** · Checked, already fine
 - Risk: phone events quietly disappear from the Calendar and from busy times friends see.
-- Fix if so: a line in the Calendar ("Can't see your iPhone calendar · Turn on").
+- Already handled: Home shows "wait. can't see your calendar anymore" with Turn it back on / Stop showing it.
 
-**8. Traveling to another time zone** · To check
+**8. Traveling to another time zone** · Fixed
 - Risk: reminders and wake-ups ring at the old time.
-- Fix if so: set them again when the time zone changes.
+- Was true until the app was opened. Now reminders keep their real moment, and everything is planned again when the time zone changes. Wake-up alarms were already fine.
 
 ## P2
 
-**9. Today's AI limit used up** · Checked
+**9. Today's AI limit used up** · Already fine
 - Today it says "Today's AI budget is used up. Add it yourself for now." That's fine, but there's no button.
-- Fix: an "Add it myself" button that opens the form with the text in it.
+- The chat already shows Try again and Add it myself under it.
 
-**10. Offline in the chat** · Checked
+**10. Offline in the chat** · Fixed
 - Today: "You're offline." The message stays so you can try again.
 - Fix: "You're offline. I'll keep it here." Then send it once you're back online.
 
