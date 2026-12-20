@@ -608,7 +608,7 @@ Done when:
 - Your day, Alerts, wait. & you (Chat & AI, What wait. knows, My places, Sharing my time), Look & feel, Help, account, backup.
 
 **15.2 Themes**
-*As a* user, *I want* 10 themes, regular or high contrast, light, dark or auto, *so that* it looks like mine.
+*As a* user, *I want* 21 themes (soft and bold), regular or high contrast, light, dark or auto, *so that* it looks like mine.
 Done when:
 - Picking a theme never pops up the iOS icon alert; the icon has its own picker.
 
