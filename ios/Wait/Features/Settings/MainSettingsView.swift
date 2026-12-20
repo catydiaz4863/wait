@@ -310,6 +310,16 @@ struct AppearanceView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        // The preview stays put at the top while the themes scroll under it.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ThemePreview()
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
+                .frame(maxWidth: .infinity)
+                .background(Theme.background)
+                .overlay(alignment: .bottom) { Divider() }
+        }
         .navigationTitle("Appearance & voice")
         .navigationBarTitleDisplayMode(.inline)
     }
