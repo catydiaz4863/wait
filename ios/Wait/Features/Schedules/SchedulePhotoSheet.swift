@@ -14,6 +14,9 @@ struct SchedulePhotoSheet: View {
     @State private var reading = false
     @State private var review: SchedulePhoto.Review?
     @State private var problem: String?
+    /// Reading a photo uses the AI, so it needs the same yes as the chat.
+    @AppStorage(AIConsent.key) private var aiConsent = false
+    @State private var asksConsent = false
 
     private var schedule: Schedule? { store.schedules.first { $0.id == scheduleId && $0.deletedAt == nil } }
 
@@ -39,6 +42,7 @@ struct SchedulePhotoSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
+            .sheet(isPresented: $asksConsent) { AIConsentSheet() }
             .fullScreenCover(isPresented: $showsCamera) {
                 CameraPicker { photo in
                     if let image = CaptureImage(photo) { read(image.jpeg) }
@@ -71,6 +75,17 @@ struct SchedulePhotoSheet: View {
                         Text("Reading your \(schedule.name) schedule…")
                     }
                     .padding(.vertical, 6)
+                } else if !aiConsent {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Reading a photo uses AI chat, which is off.")
+                            .foregroundStyle(Theme.text)
+                        Text("Turn it on, or type your days in on the schedule page instead.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .padding(.vertical, 4)
+                    Button("Turn on AI chat") { asksConsent = true }
+                    Button("Type them in instead") { dismiss() }
                 } else {
                     if CameraPicker.isAvailable {
                         Button { showsCamera = true } label: {
@@ -101,6 +116,11 @@ struct SchedulePhotoSheet: View {
 
     private func read(_ jpeg: Data) {
         guard let schedule else { return }
+        // Never send the photo without the AI yes (the buttons are hidden then, but be sure).
+        guard AIConsent.given else {
+            asksConsent = true
+            return
+        }
         reading = true
         problem = nil
         Task {
@@ -122,8 +142,10 @@ struct SchedulePhotoSheet: View {
                 } else {
                     withAnimation { review = found }
                 }
+            } catch CaptureService.CaptureError.offline {
+                problem = "You're offline. Try again once you're back, or type your days in."
             } catch {
-                problem = error.localizedDescription
+                problem = "Couldn't read it right now. Try again, or type your days in."
             }
         }
     }
