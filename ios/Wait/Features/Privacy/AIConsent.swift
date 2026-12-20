@@ -120,7 +120,7 @@ struct AIOffCard: View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles")
                 .foregroundStyle(Theme.primary)
-            Text("**AI chat is off.** You fill in the details. Talking, photos and the evening check-in need it.")
+            Text("**AI chat is off.** Simple things still get added. Harder ones open the form.")
                 .font(.footnote)
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)

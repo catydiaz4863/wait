@@ -604,11 +604,37 @@ struct CaptureView: View {
             return
         }
         guard aiAvailable else {
-            // No AI: I fill it in myself, and it stays on my phone if I asked.
+            // No AI (46): easy ones are added on the phone with Undo; harder ones open the
+            // form with what could be told. It stays on my phone if I asked.
+            if message.images.isEmpty, let simple = simpleAdd(message.text) {
+                chat.append(.mine(text: message.text, images: []))
+                store.applyCapture(simple, detail: "phone")
+                Haptics.success()
+                chat.append(.reply(simple, undone: false))
+                return
+            }
             editorTarget = .newWithText(message.text, keepPrivate: keepPrivate)
             return
         }
         await run(message, showMine: true)
+    }
+
+    /// 46: what the phone can add by itself: one easy thing, or entries for the list that's open.
+    private func simpleAdd(_ text: String) -> CaptureResult? {
+        // A thing with a day or time first ("dentist tomorrow at 3" isn't a grocery).
+        if var item = SimpleAdd.item(from: text) {
+            if keepPrivate { item.keepPrivate = true }
+            return CaptureResult(created: [item], changes: [], summary: nil, question: nil)
+        }
+        if let open = AppRouter.shared.openList,
+           let list = store.lists.first(where: { $0.id == open.id }),
+           let entries = SimpleAdd.listEntries(from: text) {
+            let changes = entries.map { entry in
+                ListChange(kind: .added, list: list, before: nil, after: ListEntry(listId: list.id, text: entry))
+            }
+            return CaptureResult(created: [], changes: [], summary: nil, question: nil, listChanges: changes)
+        }
+        return nil
     }
 
     private func run(_ message: PendingSend, showMine: Bool) async {

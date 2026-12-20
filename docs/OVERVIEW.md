@@ -271,7 +271,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 - **Circles are yours alone.** Nobody is told they're in one.
 - **Location:** only your tagged places, and no trail.
 - **Talking:** recordings are deleted once they're written down.
-- **The AI chat is your choice.** Nothing goes to the AI until you say yes. It sees what you send plus your plans, lists, habits and hours, and calendar event names and times only if you allow it. Messages aren't saved on wait.'s servers or used to train AI.
+- **The AI chat is your choice.** Nothing goes to the AI until you say yes. It sees what you send plus your plans, lists, habits and hours, and calendar event names and times only if you allow it. Messages aren't saved on wait.'s servers or used to train AI. With it off (or for a private message), easy ones like "dentist tomorrow at 3pm" are still added right on your phone, with Undo; harder ones open the form.
 - **Private captures** never go to the AI.
 - **Delete your account** and everything goes with it: your plans, shares, pictures and free-time info.
 - wait. keeps only what it needs. Nothing extra.
