@@ -111,8 +111,17 @@ struct CalendarView: View {
         .onChange(of: AppRouter.shared.addTap) { _, tap in
             if tap?.screen == .calendar { adding = AddStart(day: seeing ? seeDay : selected) }
         }
+        .onChange(of: AppRouter.shared.seeWithTap, initial: true) { _, tap in
+            guard tap != nil else { return }
+            AppRouter.shared.seeWithTap = nil
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))  // once the tab has switched
+                pickingPeople = true
+            }
+        }
         .sheet(isPresented: $pickingPeople) {
             SeeWithPicker(start: seeWith) { picks in
+                if !picks.isEmpty { TipLog.markUsed(.seeWith) }
                 withAnimation(.snappy) { seeWith = picks }
             }
             .environment(store)

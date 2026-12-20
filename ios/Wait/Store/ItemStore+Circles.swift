@@ -12,6 +12,7 @@ extension ItemStore {
         changed.members = circle.members.filter { seen.insert($0).inserted }
         changed.updatedAt = Date()
         write { db in try Self.saveRecord(changed, db) }
+        TipLog.markUsed(.circles)
     }
 
     func deleteCircle(_ circle: FriendCircle) {

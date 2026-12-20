@@ -80,6 +80,10 @@ struct RootView: View {
                 .tag(Tab.habits)
         }
         .tint(Theme.activeNavigation)
+        // A tip's "Try it" for See with… (42.5): the Calendar opens the picker.
+        .onChange(of: router.seeWithTap) { _, tap in
+            if tap != nil { tab = .calendar }
+        }
         .onChange(of: tab) { old, new in
             // The space under the button got the tap: stay put and open the chat.
             if new == .wait {

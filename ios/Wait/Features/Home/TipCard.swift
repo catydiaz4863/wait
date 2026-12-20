@@ -71,6 +71,16 @@ enum TipOpener {
         AppRouter.shared.capture = CaptureRequest(start: .photos)
     }
 
+    /// The Calendar tab, with See with… open.
+    static func seeWith() {
+        AppRouter.shared.seeWithTap = UUID()
+    }
+
+    /// The Add form, set to 🎊 Occasion.
+    static func occasion() {
+        AppRouter.shared.addTap = AppRouter.AddTap(screen: .home, kind: .occasion)
+    }
+
     /// The usual wake-up (an hour before), then the sheet to change it.
     static func wakeUp(itemId: String, store: ItemStore) {
         guard let item = store.items.first(where: { $0.id == itemId }) else { return }

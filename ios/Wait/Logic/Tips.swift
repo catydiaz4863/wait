@@ -3,12 +3,25 @@ import Foundation
 /// Things wait. can do that people miss. Each one gets a ✓ in Settings → Help once
 /// I've used it, and a tip on Home can point me to one I haven't.
 enum Feature: String, CaseIterable, Codable, Identifiable {
+    case seeWith, whatNow, occasion, circles
     case holdToTalk, snap, friend, notificationStyle, bigCards, keepReminding, myPlaces, wakeUps, freeTime
 
     var id: String { rawValue }
 
+    /// Added lately: "NEW" in Things wait. can do.
+    var isNew: Bool {
+        switch self {
+        case .seeWith, .whatNow, .occasion, .circles: return true
+        default: return false
+        }
+    }
+
     var title: String {
         switch self {
+        case .seeWith: return "See your time with friends"
+        case .whatNow: return "What should I do?"
+        case .occasion: return "Make an occasion"
+        case .circles: return "Circles"
         case .holdToTalk: return "Hold to talk"
         case .snap: return "Snap a flyer or screenshot"
         case .friend: return "Add a friend"
@@ -23,6 +36,10 @@ enum Feature: String, CaseIterable, Codable, Identifiable {
 
     var detail: String {
         switch self {
+        case .seeWith: return "Calendar › See with…"
+        case .whatNow: return "One idea at a time, when you ask"
+        case .occasion: return "Let friends vote on the day"
+        case .circles: return "Invite your crew in one tap"
         case .holdToTalk: return "Hold the wait. button and just talk"
         case .snap: return "It turns into plans"
         case .friend: return "Share a plan or a list with them"
@@ -38,6 +55,10 @@ enum Feature: String, CaseIterable, Codable, Identifiable {
     /// What "Try it" opens.
     var tryIt: TipAction {
         switch self {
+        case .seeWith: return .seeWith
+        case .whatNow: return .whatNow
+        case .occasion: return .occasion
+        case .circles: return .friends
         case .holdToTalk: return .chat(.voice)
         case .snap: return .photos
         case .friend: return .friends
@@ -63,6 +84,12 @@ enum TipAction: Equatable {
     case friends
     case notificationStyle
     case myPlaces
+    /// The Calendar, with See with… open.
+    case seeWith
+    /// What should I do?
+    case whatNow
+    /// The Add form, set to 🎊 Occasion.
+    case occasion
     /// Sets the usual wake-up for this plan, then shows it to adjust.
     case wakeUp(itemId: String)
     /// Just "Got it".
@@ -120,13 +147,20 @@ struct TipContext {
     var mustIsBig: Bool
     /// Plans I already have a wake-up for.
     var wakeItemIds: Set<String> = []
+    /// A friend who shares their free time with me, if any.
+    var sharingFriend: String? = nil
+    /// How many friends I have, and how many circles.
+    var friendCount = 0
+    var circleCount = 0
 }
 
 enum Tips {
     /// Features I've clearly used, from what's already on my phone. Catches up people
     /// who used them before tips existed.
-    static func alreadyUsed(items: [Item], friends: Int, places: Int, wakes: Int, pickedStyle: Bool) -> Set<Feature> {
+    static func alreadyUsed(items: [Item], friends: Int, places: Int, wakes: Int, pickedStyle: Bool,
+                            circles: Int = 0) -> Set<Feature> {
         var used: Set<Feature> = []
+        if circles > 0 { used.insert(.circles) }
         if items.contains(where: { $0.keepReminding != nil && $0.deletedAt == nil }) { used.insert(.keepReminding) }
         if friends > 0 { used.insert(.friend) }
         if places > 0 { used.insert(.myPlaces) }
@@ -165,6 +199,30 @@ enum Tips {
             }
             .sorted { ($0.startAt ?? .distantFuture) < ($1.startAt ?? .distantFuture) }
         var tips: [HomeTip] = []
+
+        // Right after something happens that makes a newer feature useful.
+        if context.friendsAvailable, let name = context.sharingFriend {
+            tips.append(HomeTip(
+                feature: .seeWith,
+                title: "See your week with \(name) 👀",
+                body: "\(name) shares when they're free. Find a time without texting back and forth.",
+                yes: "Try it", action: .seeWith))
+        }
+        if context.friendsAvailable,
+           let group = open.first(where: { $0.kind == .plan && ($0.people?.count ?? 0) >= 3 && ($0.startAt ?? now) > now }) {
+            tips.append(HomeTip(
+                feature: .occasion,
+                title: "Lots of people for \(group.title)? 🎊",
+                body: "Make an occasion and let everyone vote on the day.",
+                yes: "Try it", action: .occasion))
+        }
+        if context.friendsAvailable, context.friendCount >= 3, context.circleCount == 0 {
+            tips.append(HomeTip(
+                feature: .circles,
+                title: "Make a circle 🔒",
+                body: "Put your crew in a circle and invite them all in one tap. Only you see it.",
+                yes: "Try it", action: .friends))
+        }
 
         if let early = soon.first(where: {
             WakeUps.isCandidate($0, calendar: calendar) && !context.wakeItemIds.contains($0.id)

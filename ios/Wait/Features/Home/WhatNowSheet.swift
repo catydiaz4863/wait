@@ -87,7 +87,7 @@ struct WhatNowSheet: View {
 
     var body: some View {
         switch style {
-        case .sheet: sheet
+        case .sheet: sheet.onAppear { TipLog.markUsed(.whatNow) }
         case .card: freeDayCard
         }
     }

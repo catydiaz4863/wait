@@ -54,7 +54,8 @@ struct AIConsentPoints: View {
 enum AIConsentCopy {
     static let title = "wait.'s chat uses AI 🤖"
     static let subtitle = "When you type, talk or send a picture to wait., it goes to Claude, an AI made by Anthropic, so it can understand you and sort things out."
-    static let offDetail = "You can still add things yourself. Turn it on any time in Settings → Chat & AI."
+    /// 42.1: what won't work, so nothing feels broken later.
+    static let offDetail = "You add things yourself. Talking, photos, the evening check-in and “when am I free?” in the chat need AI. Everything else works. Turn it on any time in Settings › Chat & AI."
 }
 
 /// The ask, when I open the chat (or tonight's check-in) without having said yes.
@@ -119,7 +120,7 @@ struct AIOffCard: View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles")
                 .foregroundStyle(Theme.primary)
-            Text("AI chat is off, so you'll fill in the details.")
+            Text("**AI chat is off.** You fill in the details. Talking, photos and the evening check-in need it.")
                 .font(.footnote)
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,5 +155,62 @@ struct AIConsentSettingsView: View {
         .background(Theme.background)
         .navigationTitle("Chat & AI")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 42.3: tapped 🎙 or 📷 while AI chat is off. What it needs, and one tap to turn it on.
+struct AINeededSheet: View {
+    enum Need: String, Identifiable {
+        case talk, photo
+        var id: String { rawValue }
+    }
+
+    let need: Need
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(need == .talk ? "🎙" : "📷").font(.system(size: 34))
+            Text(need == .talk ? "Talking needs AI chat" : "Photos need AI chat")
+                .font(.title3.weight(.heavy))
+                .multilineTextAlignment(.center)
+            Text(need == .talk
+                 ? "Your words go to Claude to be sorted out, then the recording is deleted. Turn it on, or type instead."
+                 : "wait. sends the picture to Claude to read it, once. It's never saved. Turn it on, or type instead.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                AIConsent.set(true)
+                Haptics.success()
+                dismiss()
+            } label: {
+                Text("Turn on AI chat")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 15)
+                    .background(Theme.primary, in: Capsule())
+                    .foregroundStyle(Theme.onPrimary)
+            }
+            .buttonStyle(.plain)
+            Button {
+                dismiss()
+            } label: {
+                Text("Not now")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(Theme.surfaceSecondary, in: Capsule())
+                    .foregroundStyle(Theme.text)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 24)
+        .padding(.bottom, 12)
+        .presentationDetents([.height(380)])
+        .presentationBackground(Theme.surface)
+        .tint(Theme.primary)
     }
 }

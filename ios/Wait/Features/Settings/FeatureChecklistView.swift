@@ -48,9 +48,19 @@ struct FeatureChecklistView: View {
                 .font(.title3)
                 .foregroundStyle(done ? Theme.primary : Theme.secondaryText.opacity(0.5))
             VStack(alignment: .leading, spacing: 2) {
-                Text(feature.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(done ? Theme.secondaryText : Theme.text)
+                HStack(spacing: 6) {
+                    Text(feature.title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(done ? Theme.secondaryText : Theme.text)
+                    if feature.isNew && !done {
+                        Text("NEW")
+                            .font(.caption2.weight(.heavy))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.primary.opacity(0.15), in: Capsule())
+                            .foregroundStyle(Theme.primary)
+                    }
+                }
                 Text(feature.detail)
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
@@ -80,6 +90,15 @@ struct FeatureChecklistView: View {
         case .photos:
             closeSettings()
             after { TipOpener.photos() }
+        case .seeWith:
+            closeSettings()
+            after { TipOpener.seeWith() }
+        case .whatNow:
+            closeSettings()
+            after { AppRouter.shared.showsWhatNow = true }
+        case .occasion:
+            closeSettings()
+            after { TipOpener.occasion() }
         case .wakeUp, .none:
             break
         }
