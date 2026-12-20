@@ -7,13 +7,6 @@ struct ThemeSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
-                group("Soft", Theme.Name.soft)
-                group("Bold", Theme.Name.bold)
-                    .padding(.top, 6)
-            }
-            .padding(.vertical, 6)
-
             Picker("Mode", selection: $settings.mode) {
                 ForEach(Theme.Mode.allCases) { Text($0.label).tag($0) }
             }
@@ -26,8 +19,12 @@ struct ThemeSection: View {
             .pickerStyle(.segmented)
             .padding(.vertical, 4)
 
-            ThemePreview()
-                .padding(.vertical, 6)
+            VStack(alignment: .leading, spacing: 10) {
+                group("Soft", Theme.Name.soft)
+                group("Bold", Theme.Name.bold)
+                    .padding(.top, 6)
+            }
+            .padding(.vertical, 6)
         } header: {
             Text("Appearance")
         } footer: {
@@ -155,8 +152,9 @@ struct ThemeOption: View {
     }
 }
 
-/// A slice of Home in the current theme: an Up next card, a timed row, chips and a button.
-private struct ThemePreview: View {
+/// A slice of Home in the current theme, pinned at the top of Appearance so it shows
+/// while I scroll the themes: an Up next card, a timed row, chips and a button.
+struct ThemePreview: View {
     @State private var chip = "Plan"
 
     var body: some View {
