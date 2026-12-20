@@ -47,6 +47,8 @@ struct SettingsView: View {
                     }
                 }
 
+                NotificationsOffLine()
+
                 Section("Alerts") {
                     row("Notifications", "bell.badge", NotificationSettings.current().style.title) {
                         NotificationsView()

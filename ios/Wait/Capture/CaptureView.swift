@@ -369,7 +369,7 @@ struct CaptureView: View {
                 Banner(systemImage: "lock.fill", text: "Private: stays on your phone. You'll fill in the details.")
             } else if sync.config == nil {
                 Banner(systemImage: "icloud.slash",
-                       text: "Connect your backend in Settings → Backup & your data so wait. can sort things for you.")
+                       text: "Can't reach wait. right now, so you'll fill in the details.")
             } else if !aiConsent {
                 AIOffCard { asksConsent = true }
             }

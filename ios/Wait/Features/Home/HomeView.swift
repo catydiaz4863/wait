@@ -76,6 +76,9 @@ struct HomeView: View {
             List {
                 header(agenda, unread: Inbox.unread(waiting, read: inbox.read))
 
+                // iOS has notifications off: say so, quietly, until they're back on.
+                NotificationsOffLine()
+
                 // "You work today · 7 AM – 3 PM", an early one's wake-up, next week's shifts (38.3, 38.5).
                 if shownArea != Item.Area.personal.rawValue {
                     WorkDaySection(now: now)

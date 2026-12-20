@@ -180,15 +180,32 @@ enum CaptureService {
 
         var errorDescription: String? {
             switch self {
-            case .notConnected: return "Connect your backend in Settings → Backup & your data to use this."
-            case .budgetReached: return "Today's AI budget is used up. Add it yourself for now."
-            case .aiNotConfigured: return "The backend has no Claude key yet (ANTHROPIC_API_KEY)."
-            case .failed(let reason): return "Couldn't understand it right now (\(reason))."
-            case .offline: return "You're offline."
+            case .notConnected: return "Can't reach wait. right now. Try again in a bit, or add it yourself."
+            case .budgetReached: return "That's all the AI help for today. Add it yourself for now, and it's back tomorrow."
+            case .aiNotConfigured: return "AI chat isn't working right now. Add it yourself for now."
+            // The reason stays out of sight: it's for us, not the person.
+            case .failed: return "Couldn't sort that out right now. Try again, or add it yourself."
+            case .offline: return "You're offline. Try again once you're back, or add it yourself."
             }
         }
     }
 
+}
+
+extension CaptureService.CaptureError {
+    /// No connection at all reads as offline; anything else (timed out, can't connect) as
+    /// "can't reach wait.". Never the iPhone's own wording.
+    static func from(_ error: URLError) -> Self {
+        switch error.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+            return .offline
+        default:
+            return .notConnected
+        }
+    }
+}
+
+extension CaptureService {
     /// What Claude decided. Nothing is saved yet; see `CaptureMapper.result`.
     struct Plan {
         var actions: [CaptureAction]
@@ -363,8 +380,8 @@ enum CaptureService {
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: request)
-        } catch let error as URLError where error.code == .notConnectedToInternet {
-            throw CaptureError.offline
+        } catch let error as URLError {
+            throw CaptureError.from(error)
         }
 
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -377,7 +394,9 @@ enum CaptureService {
             }
         }
 
-        let decoded = try JSONDecoder().decode(Response.self, from: data)
+        guard let decoded = try? JSONDecoder().decode(Response.self, from: data) else {
+            throw CaptureError.failed("unexpected reply")
+        }
         return Plan(
             actions: decoded.actions, summary: decoded.summary, question: decoded.question,
             answer: decoded.answer ?? "", answerRefs: decoded.answerRefs ?? [],

@@ -12,11 +12,12 @@ enum TranscribeService {
 
         var errorDescription: String? {
             switch self {
-            case .notConnected: return "Connect your backend in Settings → Backup & your data to use voice."
-            case .notConfigured: return "Voice isn't set up on the backend yet (the Workers AI binding)."
+            case .notConnected: return "Can't reach wait. right now. Try again in a bit, or type it."
+            case .notConfigured: return "Talking isn't working right now. Type it for now."
             case .nothingHeard: return "I didn't hear anything. Try again, a little closer?"
-            case .failed(let reason): return "Couldn't hear that right now (\(reason))."
-            case .offline: return "You're offline."
+            // The reason stays out of sight: it's for us, not the person.
+            case .failed: return "Couldn't hear that right now. Try again, or type it."
+            case .offline: return "You're offline. Try again once you're back, or type it."
             }
         }
     }
@@ -71,8 +72,10 @@ enum TranscribeService {
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.upload(for: request, from: audio)
-        } catch let error as URLError where error.code == .notConnectedToInternet {
+        } catch let error as URLError where [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed].contains(error.code) {
             throw TranscribeError.offline
+        } catch is URLError {
+            throw TranscribeError.notConnected  // timed out, can't connect: never the iPhone's wording
         }
 
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -84,7 +87,10 @@ enum TranscribeService {
             default: throw TranscribeError.failed(reason)
             }
         }
-        let text = try JSONDecoder().decode(Response.self, from: data).text
+        guard let decoded = try? JSONDecoder().decode(Response.self, from: data) else {
+            throw TranscribeError.failed("unexpected reply")
+        }
+        let text = decoded.text
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw TranscribeError.nothingHeard }
         return text
