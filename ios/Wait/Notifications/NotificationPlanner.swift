@@ -51,6 +51,13 @@ enum NotificationCategory: String {
     case checkIn = "WAIT_CHECKIN"
     /// Move to tomorrow · Can't make it
     case reminder = "WAIT_REMINDER"
+    /// On my way · Can't go: a plan with other people (45.1). Moving it is done in the app.
+    case sharedPlan = "WAIT_SHARED_PLAN"
+
+    /// Before a plan: the shared one only gets On my way · Can't go.
+    static func before(_ item: Item) -> NotificationCategory {
+        WaitCardButtons.isShared(item.id) ? .sharedPlan : .reminder
+    }
     /// Done · 15 min · Tomorrow (a timed to-do, at its time)
     case due = "WAIT_DUE"
     /// Done · Not now · Drop it
@@ -216,7 +223,7 @@ enum NotificationPlanner {
                         body: (minutes == 0 ? "Now · \(time)" : "\(Self.leadText(TimeInterval(minutes * 60))) · \(time)")
                             + (item.kind == .plan ? lock : "") + errands,
                         itemID: item.id,
-                        category: .reminder))
+                        category: .before(item)))
                 }
             }
 
@@ -240,7 +247,7 @@ enum NotificationPlanner {
                         title: title,
                         body: body,
                         itemID: item.id,
-                        category: item.kind == .plan ? .reminder : .due))
+                        category: item.kind == .plan ? .before(item) : .due))
                 }
             }
 

@@ -273,6 +273,12 @@ struct PlanView: View {
 
     @ViewBuilder
     private func decided(_ plan: SharedPlan) -> some View {
+        let me = Account.shared.accountId
+        let showsButton = plan.showsOnMyWay(me: me)
+        let anyOnTheWay = plan.going.contains { plan.isOnTheWay($0) }
+        if showsButton {
+            onMyWayButton(plan, me: me)
+        }
         PlanCard(title: plan.isHost ? "You’re hosting" : "Are you going?") {
             HStack(spacing: 8) {
                 rsvpButton(plan, .yes, "✅ Yes")
@@ -282,6 +288,17 @@ struct PlanView: View {
             Text(rsvpNote(plan)).font(.footnote).foregroundStyle(Theme.secondaryText)
         }
         addressCard(plan)
+        if showsButton || anyOnTheWay {
+            // 45.3: right before it starts, everyone's answer, with who's on the way.
+            Button { showsEveryone = true } label: {
+                PlanCard(title: "Who’s coming") {
+                    ForEach(plan.people.filter { $0.rsvp == .yes || $0.rsvp == .maybe }) { person in
+                        comingRow(person, in: plan, me: me)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        } else {
         Button { showsEveryone = true } label: {
             PlanCard(title: nil) {
                 Text("Who’s going · \(plan.going.count)").font(.body.weight(.heavy)).foregroundStyle(Theme.text)
@@ -296,12 +313,58 @@ struct PlanView: View {
             }
         }
         .buttonStyle(.plain)
+        }
         if plan.me.rsvp == .yes {
             Label("It’s on your calendar", systemImage: "calendar")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Theme.surface, in: Capsule())
         }
+    }
+
+    // MARK: - 45 On my way
+
+    @ViewBuilder
+    private func onMyWayButton(_ plan: SharedPlan, me: String?) -> some View {
+        let sent = plan.people.contains { $0.accountId == me && plan.isOnTheWay($0) }
+        let others = plan.going.filter { $0.accountId != me }.map(\.name)
+        VStack(spacing: 6) {
+            Button {
+                run { try await plans.onMyWay(plan) }
+            } label: {
+                Text(sent ? "🚗 You’re on the way ✓" : "🚗 I’m on my way")
+                    .font(.body.weight(.bold))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .foregroundStyle(sent ? Theme.text : Theme.onPrimary)
+                    .background(sent ? AnyShapeStyle(Theme.surfaceSecondary) : AnyShapeStyle(PlanLook.buttonGradient), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(busy || sent)
+            Text(sent ? "Told \(PlanText.names(others))." : "Tells \(PlanText.names(others)). Never where you are.")
+                .font(.footnote).foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func comingRow(_ person: SharedPlan.Person, in plan: SharedPlan, me: String?) -> some View {
+        HStack(spacing: 10) {
+            Avatar(name: person.name, id: person.accountId ?? person.id, size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(person.name).font(.body.weight(.bold)).foregroundStyle(Theme.text)
+                Text((person.rsvp == .yes ? "Going" : "Maybe") + (person.accountId == me ? " (you)" : ""))
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+            Spacer()
+            if plan.isOnTheWay(person) {
+                Text("🚗 On the way")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(Theme.primary)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Theme.primary.opacity(0.14), in: Capsule())
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 
     private func rsvpButton(_ plan: SharedPlan, _ answer: SharedPlan.Rsvp, _ label: String) -> some View {
@@ -478,6 +541,15 @@ extension SharedPlan.Kind {
 
 /// Words for plans, kept together so Home, You and the plan page say the same thing.
 enum PlanText {
+    /// "Angel", "Angel and Sam", "Angel, Sam and Maya", "the others".
+    static func names(_ names: [String]) -> String {
+        switch names.count {
+        case 0: return "the others"
+        case 1: return names[0]
+        default: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        }
+    }
+
     /// "2 days left", "5 hours left", "Less than an hour left".
     static func left(_ deadline: Date?, now: Date = Date()) -> String? {
         guard let deadline else { return nil }
@@ -613,7 +685,7 @@ struct PlanPeopleSheet: View {
     private func detail(_ person: SharedPlan.Person, in plan: SharedPlan) -> String {
         if plan.state == .decided {
             switch person.rsvp {
-            case .yes: return "✅ Going"
+            case .yes: return plan.isOnTheWay(person) ? "✅ Going · 🚗 On the way" : "✅ Going"
             case .maybe: return "🤔 Maybe"
             case .no: return "❌ Can’t make it"
             case nil: return person.host ? "Hosting" : "Hasn’t said yet"

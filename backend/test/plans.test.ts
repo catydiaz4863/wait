@@ -387,3 +387,47 @@ describe("an occasion with the day set (37.6)", () => {
     expect((await call("angel", "POST", "/v1/plans/rsvp", { id: "plan-posada-set", rsvp: "maybe" })).status).toBe(200);
   });
 });
+
+describe("on my way (45)", () => {
+  const made = async () => {
+    await call("cat", "POST", "/v1/plans", {
+      id: "plan-dinner-omw", title: "Dinner", emoji: "🍝", mode: "rsvp", advance: "auto",
+      endsAt: new Date(Date.now() + 7 * DAY).toISOString(), expected: 4, tz: "America/Chicago", questions: [],
+      fixed: { day: { label: "Sun, Dec 20", value: "2026-12-20" }, time: { label: "6 PM", value: "18:00" }, place: { label: "Luigi’s" } },
+      invite: ["angel", "maya"], link: false, addressMode: "approve",
+    });
+    await call("angel", "POST", "/v1/plans/rsvp", { id: "plan-dinner-omw", rsvp: "yes" });
+    await call("maya", "POST", "/v1/plans/rsvp", { id: "plan-dinner-omw", rsvp: "maybe" });
+    pushes = [];
+  };
+
+  it("tells only the others going, once, and never where I am", async () => {
+    await made();
+    const sent = await call("cat", "POST", "/v1/plans/onmyway", { id: "plan-dinner-omw" });
+    expect(sent.status).toBe(200);
+    expect(pushedTo("angel")).toEqual([{ title: "🚗 Cat is on the way", body: "Dinner · 6 PM" }]);
+    expect(pushedTo("maya")).toEqual([]);
+    expect(pushedTo("cat")).toEqual([]);
+    expect(JSON.stringify(lastTo("angel"))).not.toMatch(/Luigi|lat|lon/);
+    // Twice doesn't send twice.
+    await call("cat", "POST", "/v1/plans/onmyway", { id: "plan-dinner-omw" });
+    expect(pushedTo("angel")).toHaveLength(1);
+  });
+
+  it("shows next to my answer while I'm still going", async () => {
+    await made();
+    await call("cat", "POST", "/v1/plans/onmyway", { id: "plan-dinner-omw" });
+    const seen = await plan("angel", "plan-dinner-omw");
+    expect(seen.people.find((p: any) => p.accountId === "cat").onTheWay).toBe(true);
+    expect(seen.people.find((p: any) => p.accountId === "angel").onTheWay).toBe(false);
+    await call("cat", "POST", "/v1/plans/rsvp", { id: "plan-dinner-omw", rsvp: "no" });
+    expect((await plan("angel", "plan-dinner-omw")).people.find((p: any) => p.accountId === "cat").onTheWay).toBe(false);
+  });
+
+  it("only when I said yes, and only on my plans", async () => {
+    await made();
+    expect((await call("maya", "POST", "/v1/plans/onmyway", { id: "plan-dinner-omw" })).status).toBe(400);
+    expect((await call("leo", "POST", "/v1/plans/onmyway", { id: "plan-dinner-omw" })).status).toBe(404);
+    expect(pushes).toEqual([]);
+  });
+});

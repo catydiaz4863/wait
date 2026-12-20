@@ -259,10 +259,13 @@ async function view(env: PlansEnv, p: Loaded, accountId: string) {
   const open = new Set(openIdx(p));
   const votedAny = (voter: string) => [...p.votes.values()].some((m) => m.has(voter));
   const votedOpen = (voter: string) => [...open].every((i) => p.votes.get(i)?.has(voter));
+  const flags = told(p.plan);
   const people = [
     ...p.members.map((m) => ({
       id: voterOf(m.account_id), accountId: m.account_id, name: m.name ?? "Someone", guest: false, host: m.via === "host",
       rsvp: m.rsvp, voted: open.size > 0 ? votedOpen(voterOf(m.account_id)) : votedAny(voterOf(m.account_id)),
+      // 45: tapped "On my way". Only while still going; the phone hides it once the plan starts.
+      onTheWay: m.rsvp === "yes" && flags[onTheWayKey(m.account_id)] === 1,
       ...(isHost ? { wantsAddress: m.wants_address === 1, addressOk: m.address_ok === 1 } : {}),
     })),
     ...p.guests.map((g) => ({
@@ -770,6 +773,39 @@ export const rsvpPlan: Handler = async (request, env, accountId, push = sendPush
   return Response.json({ plan: await view(env, p, accountId) });
 };
 
+// MARK: - On my way (45)
+
+const onTheWayKey = (accountId: string) => `omw:${accountId}`;
+
+/** "I'm on my way": the others going hear it, once per person per plan. Never where I am. */
+export const onMyWayPlan: Handler = async (request, env, accountId, push = sendPush) => {
+  const b = await body(request);
+  let p = await mine(env, b?.id, accountId);
+  if (!p) return notFound();
+  if (p.plan.state !== "decided") return tooLate(p.plan.state);
+  if (p.members.find((m) => m.account_id === accountId)?.rsvp !== "yes") return bad();
+  // Someone else may change the plan at the same moment: try again with a fresh copy.
+  let first = false;
+  for (let attempt = 0; attempt < 3 && p; attempt++) {
+    if (told(p.plan)[onTheWayKey(accountId)]) break;
+    if (await markTold(env, p.plan, onTheWayKey(accountId))) { first = true; break; }
+    p = await load(env, p.plan.id);
+  }
+  if (!p) return notFound();
+  if (first) {
+    const others = p.members.filter((m) => m.rsvp === "yes" && m.account_id !== accountId).map((m) => m.account_id);
+    if (others.length > 0) {
+      const name = await nameOf(env, accountId);
+      const time = final(p).time?.label;
+      await push(env, others, {
+        title: `🚗 ${name} is on the way`, body: [p.plan.title, time].filter(Boolean).join(" · "),
+        planId: p.plan.id, from: { id: accountId, name },
+      });
+    }
+  }
+  return Response.json({ plan: await view(env, p, accountId) });
+};
+
 async function wantAddress(env: PlansEnv, p: Loaded, me: MemberRow, push: PushSender) {
   await env.DB.prepare("UPDATE plan_member SET wants_address = 1 WHERE plan_id = ?1 AND account_id = ?2").bind(p.plan.id, me.account_id).run();
   me.wants_address = 1;
@@ -1261,6 +1297,7 @@ export const PLAN_ROUTES: Record<string, Handler> = {
   "POST /v1/plans/claim": claimGuest,
   "POST /v1/plans/vote": votePlan,
   "POST /v1/plans/rsvp": rsvpPlan,
+  "POST /v1/plans/onmyway": onMyWayPlan,
   "POST /v1/plans/address": askAddress,
   "POST /v1/plans/befriend": befriendOnPlan,
   "POST /v1/plans/leave": leavePlan,

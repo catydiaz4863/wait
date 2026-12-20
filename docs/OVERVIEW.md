@@ -125,6 +125,7 @@ Home puts first what matters, based on how you said you plan:
 - **Day's set** (people just answer) or **Let them vote** on the day, time or anything else, all at once or in rounds. Rounds can move on by themselves, or the host moves them along.
 - **The plan page:** votes with faces and bars, who's in, nudges and next round for the host, then the details, address and who's going once it's decided.
 - **A link for the group chat:** people without wait. vote with just a first name and get a code to come back. Once it's decided they say Yes, Maybe or No. They only see the area until the host shares the address, and the page can't be found by search.
+- **🚗 On my way:** on an occasion you said Yes to, "I'm on my way" shows from an hour before and tells the others going ("🚗 Cat is on the way"), once. It never says where you are. The reminder and lock screen card on these only show On my way and Can't go; moving it is done in the app.
 - **RSVP:** Yes, Maybe or Can't go on occasions and friends' events. Maybe gets a reminder nearer the day, and a nudge comes 2 days before if you haven't answered.
 - Once you're going, the occasion goes on your calendar. Saying no, or the host cancelling, takes it off.
 - Occasions are deleted with the host's account, 2 weeks after they're cancelled, or 90 days after they last changed.
