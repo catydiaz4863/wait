@@ -177,6 +177,12 @@ struct HomeView: View {
             // Room so the last row scrolls clear of the floating + (39.4, drawn in RootView).
             .contentMargins(.bottom, AddButton.floatingRoom, for: .scrollContent)
         }
+        // "Plan with Angel" (47.1): close my profile (and Settings) for the Calendar.
+        .onChange(of: AppRouter.shared.seeWithFriend) { _, id in
+            guard id != nil else { return }
+            showsYou = false
+            showsSettings = false
+        }
         .onChange(of: AppRouter.shared.showsWhatNow) { _, asked in
             guard asked else { return }
             AppRouter.shared.showsWhatNow = false

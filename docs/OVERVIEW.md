@@ -223,7 +223,8 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
   - One switch in Settings → Sharing my time turns it all off. Your phone calendar counts as busy unless you turn that off; only the times are sent.
   - **When you add a friend,** one question with Free and busy already picked.
 - **👀 Asking to see more:** ask a friend to see their work schedule or more. They get a plain notification ("👀 Angel wants to see your work schedule · Tap to choose.") and answer in the app, where they see exactly what you'd get: **For 1 hour** or **Always**, then Share. Or Not now (you can ask again tomorrow) or Decline (not for 30 days). You aren't told which.
-- **A friend's page** (tap them in You): what they share with you and what you share with them, times you're both free, each with **Ask**, and their week.
+- **A friend's page** (tap them in You): what they share with you and what you share with them, and Remove / Report / Block. **Plan with Angel** opens Calendar's 👥 See with… with them picked, so finding a time lives in one place.
+- **Your profile, top to bottom:** you and your code, then friends and circles together, occasions, my stuff (schedule, places), and privacy last.
 - **Friend notifications show their face** (their picture or letter) instead of the app icon.
 - **Remove a friend:** swipe left on them, or tap Remove friend on their page. Things you already share stay shared.
 - **🚫 Block someone:** from their page, or the ⋯ on any request, invite or to-do they send (no need to be friends first). They can't reach you at all: no requests, plans, lists, nudges or to-dos, and they stop seeing your free time and picture. Plans and lists only you two share go away; group ones stay. They aren't told. Unblock any time in You → Blocked.

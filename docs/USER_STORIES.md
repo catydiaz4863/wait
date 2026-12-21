@@ -557,7 +557,14 @@ Done when:
 **11.11 A friend's page**
 *As a* user, *I want* each friend's page to show what we share, *so that* I can change it or ask for more.
 Done when:
-- What they share with me, what I share with them, times we're both free with Ask, and their week.
+- What they share with me and what I share with them, and Remove / Report / Block. No free times here (47.1).
+- "Plan with Angel" opens Calendar's See with… with them picked.
+
+**11.11b My profile in one order**
+*As a* user, *I want* my profile to read top to bottom, *so that* I can find things.
+Done when:
+- You and your code → friends and circles together (requests first) → occasions → my stuff (schedule, places) → privacy (sharing my time, blocked) last.
+- The tiles at the top go in the same order and jump there.
 
 **11.12 Show my vibe (optional)**
 *As a* user, *I want* to choose whether friends see my vibe, *so that* it's fun but private.
