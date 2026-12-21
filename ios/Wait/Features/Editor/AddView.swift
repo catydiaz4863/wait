@@ -64,6 +64,7 @@ struct AddView: View {
         draft.invite = Set(start.invite)
         draft.usedCircle = start.fromCircle
         if let kind = start.kind { draft.kind = kind }
+        if draft.kind == .todo { draft.becameTodo() }
         _draft = State(initialValue: draft)
         whenNote = start.note
     }
@@ -120,7 +121,9 @@ struct AddView: View {
                     extras
 
                     if draft.kind == .todo {
-                        Text("“Any time” lets wait. find a free spot for it, like it does in the chat.")
+                        Text(draft.dayPick == .someday
+                             ? "No date: it goes in ✅ To-dos › Anytime. Nothing lands on your calendar."
+                             : "No time: it shows at the top of that day. “✨ Find me a time” is only used when you tap it.")
                             .font(.caption).foregroundStyle(Theme.secondaryText).padding(.horizontal, 4)
                     }
 
@@ -174,9 +177,10 @@ struct AddView: View {
             return
         }
         draft.kind = kind
-        // To-dos can't be This week / Someday as events, and vice versa.
+        if kind == .todo { draft.becameTodo() }
+        // To-dos can't be This week / No date as events, and vice versa.
         if kind == .event, draft.dayPick == .thisWeek || draft.dayPick == .someday { draft.dayPick = .today }
-        if kind == .event, draft.timePick == .dueBy { draft.timePick = .anyTime }
+        if kind == .event, draft.timePick == .dueBy || draft.timePick == .findTime { draft.timePick = .anyTime }
     }
 
     // MARK: - Cards
@@ -359,7 +363,11 @@ struct AddView: View {
 
     private func save() {
         guard !draft.cleanTitle.isEmpty else { return }
-        let item = draft.item(now: now, calendar: .current)
+        var item = draft.item(now: now, calendar: .current)
+        if draft.kind == .todo, draft.timePick == .findTime, askFriend == nil {
+            // Asked for it: the first free stretch that day (stays day-only when nothing's free).
+            item = store.withFoundTime(item, now: now) ?? item
+        }
         if draft.kind == .todo, let friend = askFriend {
             // Their to-do, not mine: it goes to them as an ask.
             busy = true
@@ -480,11 +488,21 @@ struct AddWhenCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("🗓 WHEN").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
             FlowLayout(spacing: 6) {
+                if forTodo {
+                    PlanChip(text: "No date", selected: draft.dayPick == .someday) { setDay(.someday) }
+                }
                 PlanChip(text: "Today", selected: draft.dayPick == .today) { setDay(.today) }
                 PlanChip(text: "Tomorrow", selected: draft.dayPick == .tomorrow) { setDay(.tomorrow) }
                 if forTodo {
                     PlanChip(text: "This week", selected: draft.dayPick == .thisWeek) { setDay(.thisWeek) }
-                    PlanChip(text: "Someday", selected: draft.dayPick == .someday) { setDay(.someday) }
+                    PlanChip(text: draft.dayPick == .picked || draft.dayPick == .suggested
+                             ? "📅 " + AddDraft.chipLabel(draft.dayPick == .picked ? draft.pickedDay : draft.suggestedDay, calendar: .current)
+                             : "📅 Pick",
+                             selected: draft.dayPick == .picked || draft.dayPick == .suggested) {
+                        if draft.dayPick == .suggested { draft.pickedDay = draft.suggestedDay }
+                        setDay(.picked)
+                        withAnimation(.snappy) { showsCalendar.toggle() }
+                    }
                 } else {
                     PlanChip(text: AddDraft.chipLabel(draft.suggestedDay, calendar: .current),
                              selected: draft.dayPick == .suggested) { setDay(.suggested) }
@@ -498,18 +516,15 @@ struct AddWhenCard: View {
             if forTodo {
                 if draft.dayPick != .someday && draft.dayPick != .thisWeek {
                     FlowLayout(spacing: 6) {
-                        PlanChip(text: "Any time", selected: draft.timePick == .anyTime) { draft.timePick = .anyTime }
-                        PlanChip(text: "Set a time", selected: draft.timePick == .exact) { draft.timePick = .exact }
+                        PlanChip(text: "No time", selected: draft.timePick == .anyTime) { draft.timePick = .anyTime }
+                        PlanChip(text: "✨ Find me a time", selected: draft.timePick == .findTime) { draft.timePick = .findTime }
+                        PlanChip(text: "🕐 I'll pick", selected: draft.timePick == .exact) { draft.timePick = .exact }
                         PlanChip(text: "Due by…", selected: draft.timePick == .dueBy) { draft.timePick = .dueBy }
                     }
                 }
                 if draft.timePick == .exact || draft.timePick == .dueBy, draft.dayPick != .someday, draft.dayPick != .thisWeek {
                     DatePicker(draft.timePick == .dueBy ? "Due by" : "At", selection: $draft.start, displayedComponents: .hourAndMinute)
                         .font(.subheadline.weight(.semibold))
-                }
-                if draft.dayPick == .today || draft.dayPick == .tomorrow {
-                    Button("Pick a day") { setDay(.picked); withAnimation(.snappy) { showsCalendar = true } }
-                        .font(.footnote.weight(.semibold))
                 }
             } else {
                 FlowLayout(spacing: 6) {
@@ -562,8 +577,10 @@ struct AddWhenCard: View {
 
     private func setDay(_ pick: AddDraft.DayPick) {
         draft.dayPick = pick
+        draft.dayChosen = true
         if pick != .picked { showsCalendar = false }
         if pick == .someday || pick == .thisWeek, draft.timePick != .anyTime { draft.timePick = .anyTime }
+        if !forTodo, draft.timePick == .findTime || draft.timePick == .dueBy { draft.timePick = .anyTime }
     }
 
     private func timeBox(_ time: Binding<Date>) -> some View {

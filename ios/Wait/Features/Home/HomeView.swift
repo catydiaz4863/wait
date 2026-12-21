@@ -68,7 +68,8 @@ struct HomeView: View {
         // My items plus events from the phone's calendar (read only, never saved).
         let agenda = Agenda.build(from: AreaFilter.apply(store.items + store.phoneEvents, shownArea), now: now)
         let plans = agenda.upcomingAll
-        let someday = agenda.anytime.filter { !Slotting.needsTime($0) }.count
+        // To-dos with no date (and plans without one) aren't on Home: a row opens ✅ To-dos.
+        let someday = agenda.anytime.count
         let planning = SetupAnswers.current().planning
         let waiting = inbox.entries(store: store, friends: friends, now: now)
 
@@ -157,7 +158,7 @@ struct HomeView: View {
                     Section {
                         Button { showsSomeday = true } label: {
                             HStack {
-                                Label("Someday · \(someday)", systemImage: "sparkles")
+                                Label("To-dos · \(someday) with no date", systemImage: "checklist")
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.footnote.weight(.semibold))

@@ -639,7 +639,7 @@ enum CaptureMapper {
         /// Which item each action is about, by the action's index (for suggestions).
         var itemForAction: [Int: String] = [:]
         var wakeUps = Set<String>()
-        var timeOptions: [String: [Date]] = [:]
+        let timeOptions: [String: [Date]] = [:]
         var friendAsks: [FriendAskDraft] = []
 
         for (index, action) in plan.actions.enumerated() {
@@ -676,56 +676,21 @@ enum CaptureMapper {
             }
         }
 
-        // To-dos without a clock time get one, from my free time. Only new ones and
-        // ones this message moved: an old to-do I just added a note to stays as it is.
-        var pickedTimes = Set<String>()
-        // "Remind me to…" with no when: it matters, but wait. asks before scheduling it.
-        // (Not while talking it through: then the proposal gets a time like any to-do.)
+        // To-dos keep the when I said: no date stays in To-dos › Anytime, a day stays a day
+        // (top of that day on the calendar). wait. only picks a clock time when I tap
+        // "Find me a time" (see ReplyBubble). No date at all: offer a day, one tap.
+        let pickedTimes = Set<String>()
+        // "Remind me to…" with no when: it matters, so it's a must, and the question asks when.
         let asking = !plan.thinking && said.map(asksToBeReminded) == true
             ? Set(created.filter(needsWhen).map(\.id)) : []
         var whenChoices: [String: [Date]] = [:]
-        for index in created.indices where asking.contains(created[index].id) {
-            created[index].importance = .must
+        for index in created.indices where !plan.thinking && needsWhen(created[index]) {
+            if asking.contains(created[index].id) { created[index].importance = .must }
             whenChoices[created[index].id] = []
         }
         if let schedule {
             let changedIds = Set(changes.map(\.after.id))
             var around = schedule.filter { !changedIds.contains($0.id) } + changes.map(\.after) + created
-            for index in created.indices {
-                let length = minutes[created[index].id].flatMap { $0 > 0 ? $0 : nil }
-                guard let picked = Slotting.scheduled(
-                    created[index], minutes: length,
-                    among: around, hours: hours, now: now, calendar: calendar) else { continue }
-                if asking.contains(picked.id) {
-                    // Offered, not booked.
-                    if let start = picked.startAt {
-                        whenChoices[picked.id] = [start] + Slotting.alternatives(
-                            for: created[index], picked: start, minutes: length, among: around, hours: hours,
-                            now: now, calendar: calendar)
-                    }
-                    continue
-                }
-                if let start = picked.startAt {
-                    let others = Slotting.alternatives(
-                        for: created[index], picked: start, minutes: length, among: around, hours: hours,
-                        now: now, calendar: calendar)
-                    if !others.isEmpty { timeOptions[picked.id] = others }
-                }
-                created[index] = picked
-                around.removeAll { $0.id == picked.id }
-                around.append(picked)
-                pickedTimes.insert(picked.id)
-            }
-            for index in changes.indices where changes[index].kind == .rescheduled {
-                let after = changes[index].after
-                guard let picked = Slotting.scheduled(
-                    after, minutes: minutes[after.id].flatMap { $0 > 0 ? $0 : nil },
-                    among: around, hours: hours, now: now, calendar: calendar) else { continue }
-                changes[index].after = picked
-                around.removeAll { $0.id == picked.id }
-                around.append(picked)
-                pickedTimes.insert(picked.id)
-            }
             // Deadlines get work sessions in the free time before they're due.
             let deadlines = created + changes.map(\.after)
             for deadline in deadlines where sessionCounts[deadline.id] != nil {

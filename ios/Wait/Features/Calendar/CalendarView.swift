@@ -1183,7 +1183,9 @@ private struct DayColumnsView: View {
                     let phoneColor = CalendarService.shared.color(of: item).map { Color(hex: $0) }
                     let pending = AnswerNeeded.isStandIn(item)
                     let crossed = item.crossedOut == true
-                    Text(pending ? "⏳ " + item.title : item.title)
+                    // A to-do with a day but no time (49.4): a little circle to show it's one.
+                    let mark = pending ? "⏳ " : CalendarLayout.isDayTodo(item) ? (item.status == .done ? "✓ " : "○ ") : ""
+                    Text(mark + item.title)
                         .font(.system(size: compact ? 9 : 11, weight: .semibold))
                         .strikethrough(crossed)
                         .lineLimit(1)

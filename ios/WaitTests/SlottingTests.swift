@@ -108,7 +108,7 @@ final class SlottingTests: XCTestCase {
 
     // MARK: - Through capture and the store
 
-    func testCapturePicksTimesForNewTodosOnly() {
+    func testCaptureKeepsTheDayAndPicksNoTime() {
         let laundry = CapturedItem(
             title: "Laundry", kind: "task", importance: "must", firmness: "flexible", precision: "day",
             date: "2026-12-12", time: "", endDate: "", endTime: "", partOfDay: "", waitingOn: "", note: "",
@@ -124,10 +124,12 @@ final class SlottingTests: XCTestCase {
 
         let result = CaptureMapper.result(of: plan, context: [:], schedule: [], now: now, calendar: calendar)
 
-        let picked = result.created.first { $0.title == "Laundry" }
-        XCTAssertEqual(picked?.startAt, TestClock.date(2026, 12, 12, 9))
-        XCTAssertEqual(picked?.endAt, TestClock.date(2026, 12, 12, 10, 30))
-        XCTAssertEqual(result.pickedTimes, Set([picked!.id]))
+        // Only "✨ Find me a time" picks one (49): the day stays a day.
+        let laundry = result.created.first { $0.title == "Laundry" }
+        XCTAssertEqual(laundry?.startAt, TestClock.day(12))
+        XCTAssertEqual(laundry?.timePrecision, .day)
+        XCTAssertTrue(result.pickedTimes.isEmpty)
+        XCTAssertTrue(result.whenChoices.isEmpty)  // it has a day: nothing to ask
         XCTAssertEqual(result.created.first { $0.kind == .plan }?.timePrecision, .day)
     }
 
