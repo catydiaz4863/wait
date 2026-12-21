@@ -262,7 +262,7 @@ final class LiveCards {
         content.body = item.startAt.map { $0 <= Date() ? "Now · \(time)" : "Snoozed · \(time)" } ?? "Snoozed"
         content.sound = .default
         content.interruptionLevel = .timeSensitive
-        content.categoryIdentifier = item.kind == .plan ? NotificationCategory.reminder.rawValue : NotificationCategory.due.rawValue
+        content.categoryIdentifier = item.kind == .plan ? NotificationCategory.before(item).rawValue : NotificationCategory.due.rawValue
         content.userInfo = ["source": "item", "itemID": item.id]
         // Not "wait.": re-planning notifications leaves it alone.
         let request = UNNotificationRequest(

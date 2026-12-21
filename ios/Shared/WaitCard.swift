@@ -70,4 +70,8 @@ enum WaitCardButtons {
     static let notNow = "WAIT_NOT_NOW"
     /// Only on cards: buzz again in 10 minutes.
     static let snooze = "WAIT_CARD_SNOOZE"
+
+    /// A shared plan with other people on my calendar (its item id starts like this):
+    /// only On my way / Can't go, since moving it is done in the app (45.1).
+    static func isShared(_ itemID: String) -> Bool { itemID.hasPrefix("shared-") }
 }

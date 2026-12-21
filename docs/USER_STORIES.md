@@ -655,9 +655,12 @@ Done when:
 Done when:
 - A plain notification: "🚗 Angel is on the way · Date night".
 - Only to people who said Yes, once per person per plan.
-- "Angel · On the way" shows next to their RSVP; where I am is never shared.
+- "🚗 On the way" shows next to their answer until the plan starts; where I am is never shared.
+- "🚗 I'm on my way" on the plan from an hour before, if I said Yes.
+- The reminder and the lock screen card on a plan with others only show On my way and Can't go; Can't go changes my answer. My own plans keep all three buttons.
+- Built (section 45).
 
 **17.2 Month view with friends**
 *As a* user, *I want* the Month view to show days everyone is free as dots, *so that* I can spot a good day, then tap in.
 Done when:
-- Not designed yet: mock first.
+- Built: see 4.10 (section 44).

@@ -123,6 +123,13 @@ final class SharedPlans {
         try await planCall("v1/plans/rsvp", Body(id: plan.id, rsvp: answer.rawValue))
     }
 
+    /// "I'm on my way" (45): the others going are told once. Never where I am.
+    /// From a maybe, it's a yes first: I'm clearly going.
+    func onMyWay(_ plan: SharedPlan) async throws {
+        if plan.me.rsvp != .yes { try await rsvp(plan, .yes) }
+        try await planCall("v1/plans/onmyway", IdBody(id: plan.id))
+    }
+
     func askAddress(_ plan: SharedPlan) async throws { try await planCall("v1/plans/address", IdBody(id: plan.id)) }
 
     /// "+ Add friend" for someone on the same plan (34.21): a friend request, no code needed.
@@ -296,6 +303,8 @@ struct SharedPlan: Codable, Equatable, Identifiable {
         /// Host only.
         let wantsAddress: Bool?
         let addressOk: Bool?
+        /// 45: tapped "On my way" (while still going). Never where they are.
+        var onTheWay: Bool? = nil
     }
 
     struct Host: Codable, Equatable { let id: String; let name: String }
@@ -353,6 +362,21 @@ struct SharedPlan: Codable, Equatable, Identifiable {
     func person(_ id: String) -> Person? { people.first { $0.id == id } }
 
     var going: [Person] { people.filter { $0.rsvp == .yes } }
+
+    /// 45: "🚗 On the way" shows until the plan starts, then goes away.
+    func isOnTheWay(_ person: Person, now: Date = .now) -> Bool {
+        guard person.onTheWay == true, let start, !start.allDay else { return false }
+        return now < start.date
+    }
+
+    /// 45: "🚗 I'm on my way" shows from an hour before, if I said yes and others are going too.
+    func showsOnMyWay(me accountId: String?, now: Date = .now) -> Bool {
+        guard state == .decided, me.rsvp == .yes, let start, !start.allDay else { return false }
+        guard going.contains(where: { $0.accountId != accountId }) else { return false }
+        return now >= start.date.addingTimeInterval(-SharedPlan.onMyWayLead) && now < start.date
+    }
+
+    static let onMyWayLead: TimeInterval = 3600
     var maybe: [Person] { people.filter { $0.rsvp == .maybe } }
 
     /// When this plan's round (or the poll) ends.

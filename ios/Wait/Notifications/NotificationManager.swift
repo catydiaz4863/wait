@@ -92,6 +92,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             identifier: CheckInAction.drop.rawValue, title: "Can't make it", options: [.destructive])
         // "On my way": answered, so "keep reminding me" stops.
         let reminder = Self.category(.reminder, [Self.action(.onMyWay, "On my way"), moveToTomorrow, cantMakeIt])
+        // A plan with others (45.1): no Move to tomorrow; Can't go changes my answer.
+        let sharedPlan = Self.category(.sharedPlan, [
+            Self.action(.onMyWay, "On my way"), Self.action(.drop, "Can't go", destructive: true),
+        ])
 
         // A to-do at its time.
         let due = Self.category(.due, [done, Self.action(.snooze, "⏰ 15 min"), tomorrow])
@@ -156,7 +160,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         ])
 
         center.setNotificationCategories([
-            scheduleAsk, checkIn, reminder, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
+            scheduleAsk, checkIn, reminder, sharedPlan, due, resurface, lastCall, waiting, money, sweep, sweepTalk, atHabit, habitLogged,
             wakeOffer, wakeTap, wakeType, madeIt, maybe, rsvp, planTip, planNext, planAddress,
         ])
     }
@@ -368,6 +372,25 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         store.runMaintenance()
         guard let item = store.items.first(where: { $0.id == itemID }) else {
             completion?()
+            return
+        }
+        // A plan with others (45): On my way tells the others going; Can't go is my answer.
+        if WaitCardButtons.isShared(item.id),
+           action == CheckInAction.onMyWay.rawValue || action == CheckInAction.drop.rawValue {
+            if action == CheckInAction.onMyWay.rawValue { KeepRemindingAnswers.answer(item) }
+            Task { @MainActor in
+                let plans = SharedPlans.shared
+                if plans.plan(forItem: item.id) == nil { await plans.load() }
+                if let plan = plans.plan(forItem: item.id) {
+                    if action == CheckInAction.onMyWay.rawValue {
+                        try? await plans.onMyWay(plan)
+                    } else {
+                        try? await plans.rsvp(plan, .no)
+                    }
+                    await plans.load()
+                }
+                NotificationScheduler.shared.reschedule(items: store.items) { completion?() }
+            }
             return
         }
 

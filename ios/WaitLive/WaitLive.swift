@@ -249,6 +249,7 @@ struct CardView: View {
 /// On my way / Snooze / Tomorrow on a plan, Done / Snooze / Tomorrow on a must-do,
 /// Talk about it / Not now in the evening. At last call (under 10 minutes to go)
 /// Snooze goes away: On my way / Can't go / Tomorrow, or Done / Tomorrow.
+/// A plan with others (an occasion) only ever has On my way / Can't go (45.1).
 struct CardButtons: View {
     let attributes: WaitCardAttributes
     let accent: Color
@@ -257,6 +258,10 @@ struct CardButtons: View {
     var body: some View {
         HStack(spacing: 8) {
             switch attributes.kind {
+            case .plan where WaitCardButtons.isShared(attributes.itemID):
+                // 45.1: a plan with others is moved in the app, so just these two.
+                button("On my way", WaitCardButtons.onMyWay, solid: true)
+                button("Can't go", WaitCardButtons.cantGo)
             case .plan:
                 button("On my way", WaitCardButtons.onMyWay, solid: true)
                 if lastCall {
