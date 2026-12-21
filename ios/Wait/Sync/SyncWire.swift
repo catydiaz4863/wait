@@ -60,6 +60,11 @@ enum SyncWire {
                       deletedAt: list.deletedAt, data: SharedList(list))
         }
 
+        static func claim(_ claim: ListClaim) -> SharePush {
+            SharePush(kind: "claim", id: claim.id, groupId: claim.listId, updatedAt: claim.updatedAt,
+                      deletedAt: claim.deletedAt, data: ClaimData(claim))
+        }
+
         static func entry(_ entry: ListEntry) -> SharePush {
             SharePush(kind: "listEntry", id: entry.id, groupId: entry.listId, updatedAt: entry.updatedAt,
                       deletedAt: entry.deletedAt, data: entry)
@@ -77,6 +82,8 @@ enum SyncWire {
         let kind: String
         let createdBy: String
         let cancelled: Bool
+        /// Lists only the person who shared it changes. Missing from an older backend.
+        var viewOnly: Bool? = nil
         let myStatus: String
         let members: [Share.Member]
         let nudgesForMe: [Share.NudgeForMe]
@@ -91,6 +98,7 @@ enum SyncWire {
         let event: SharedEvent?
         let list: SharedList?
         let entry: ListEntry?
+        let claim: ClaimData?
 
         private enum CodingKeys: String, CodingKey { case kind, id, groupId, deleted, data }
 
@@ -103,6 +111,20 @@ enum SyncWire {
             event = kind == "event" ? try? c.decode(SharedEvent.self, forKey: .data) : nil
             list = kind == "list" ? try? c.decode(SharedList.self, forKey: .data) : nil
             entry = kind == "listEntry" ? try? c.decode(ListEntry.self, forKey: .data) : nil
+            claim = kind == "claim" ? try? c.decode(ClaimData.self, forKey: .data) : nil
+        }
+    }
+
+    /// "I'm getting this", as it travels: the backend checks `by` is whoever sent it.
+    struct ClaimData: Codable, Equatable {
+        let entryId: String
+        let by: String
+        let forAccount: String?
+
+        init(_ claim: ListClaim) {
+            entryId = claim.entryId
+            by = claim.by
+            forAccount = claim.forAccount
         }
     }
 
@@ -213,6 +235,7 @@ enum SyncWire {
         var shares: [SharePush] = pending.sharedItems.map { SharePush.event($0, known: pending.knownEvents[$0.id]) }
         shares += pending.sharedLists.map { SharePush.list($0) }
         shares += pending.sharedEntries.map { SharePush.entry($0) }
+        shares += pending.sharedClaims.map { SharePush.claim($0) }
         return Request(
             since: since,
             items: pending.items.map { item in

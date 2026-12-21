@@ -302,6 +302,80 @@ describe("a shared list", () => {
   });
 });
 
+describe("lists that do more (48)", () => {
+  const list = (id = "wish") => ({ kind: "list", id, groupId: id, updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id, name: id === "wish" ? "Cat's wish list" : "Holiday gifts" } });
+  const entry = (id: string, groupId: string, extra: Record<string, unknown> = {}) => ({
+    kind: "listEntry", id, groupId, updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null,
+    data: { id, listId: groupId, text: id, ...extra },
+  });
+  const claim = (by: string, entryId: string, groupId: string, extra: Record<string, unknown> = {}) => ({
+    kind: "claim", id: `c-${by}-${entryId}`, groupId, updatedAt: "2026-12-12T10:00:00.000Z", deletedAt: null,
+    data: { entryId, by, ...extra },
+  });
+  const ids = async (who: string) => (await sync(who, 0)).body.shares.rows.map((r: any) => r.id).sort();
+
+  beforeEach(async () => {
+    await account("ale", "Ale");
+    await account("maya", "Maya");
+  });
+
+  it("can see only: friends look and claim, and the owner never sees the claims", async () => {
+    await befriend("cat", "angel");
+    await befriend("cat", "ale");
+    await call("cat", "POST", "/v1/shares", { kind: "list", id: "wish", rows: [list(), entry("camera", "wish")], invite: ["angel", "ale"] });
+    expect((await call("angel", "POST", "/v1/shares/view-only", { groupId: "wish", on: true })).status).toBe(403);
+    expect((await call("cat", "POST", "/v1/shares/view-only", { groupId: "wish", on: true })).body.viewOnly).toBe(true);
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "wish", answer: "yes" });
+    await call("ale", "POST", "/v1/shares/answer", { groupId: "wish", answer: "yes" });
+    expect((await sync("angel", 0)).body.shares.groups[0].viewOnly).toBe(true);
+
+    // Angel can't change it, but can say "I'm getting this".
+    await sync("angel", 0, [entry("camera", "wish", { text: "Cheap camera" }), entry("socks", "wish"), claim("angel", "camera", "wish")]);
+    // A claim pretending to be Ale's doesn't land.
+    await sync("angel", 0, [claim("ale", "camera", "wish")]);
+    expect(await ids("ale")).toEqual(["c-angel-camera", "camera", "wish"]);
+    expect(await ids("cat")).toEqual(["camera", "wish"]);
+    const camera = (await sync("cat", 0)).body.shares.rows.find((r: any) => r.id === "camera");
+    expect(camera.data.text).toBe("camera");
+    expect(JSON.stringify((await sync("cat", 0)).body)).not.toContain("c-angel");
+
+    // Turned off: it's an ordinary shared list again.
+    await call("cat", "POST", "/v1/shares/view-only", { groupId: "wish", on: false });
+    await sync("angel", 0, [entry("socks", "wish")]);
+    expect(await ids("cat")).toEqual(["c-angel-camera", "camera", "socks", "wish"]);
+  });
+
+  it("a gift for someone on the list never reaches them", async () => {
+    await befriend("cat", "angel");
+    await befriend("cat", "maya");
+    await call("cat", "POST", "/v1/shares", {
+      kind: "list", id: "gifts", rows: [list("gifts"), entry("candle", "gifts", { forAccount: "maya" }), entry("tickets", "gifts")],
+      invite: ["angel", "maya"],
+    });
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "gifts", answer: "yes" });
+    await call("maya", "POST", "/v1/shares/answer", { groupId: "gifts", answer: "yes" });
+    await sync("angel", 0, [claim("angel", "candle", "gifts", { forAccount: "maya" }), claim("angel", "tickets", "gifts")]);
+    expect(await ids("angel")).toEqual(["c-angel-candle", "c-angel-tickets", "candle", "gifts", "tickets"]);
+    expect(await ids("maya")).toEqual(["c-angel-tickets", "gifts", "tickets"]);
+    // Not a can-see-only list: Cat sees who's getting what.
+    expect(await ids("cat")).toEqual(["c-angel-candle", "c-angel-tickets", "candle", "gifts", "tickets"]);
+  });
+
+  it("heading to the store tells the others, never where, and not too often", async () => {
+    await befriend("cat", "angel");
+    await call("cat", "POST", "/v1/shares", { kind: "list", id: "groceries", rows: [{ ...list("groceries"), data: { id: "groceries", name: "Groceries" } }], invite: ["angel"] });
+    expect((await call("angel", "POST", "/v1/shares/heading", { groupId: "groceries" })).status).toBe(403);
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "groceries", answer: "yes" });
+    pushes = [];
+    const first = await call("angel", "POST", "/v1/shares/heading", { groupId: "groceries" });
+    expect(first.body).toEqual({ ok: true, told: 1 });
+    expect(pushedTo("cat")).toEqual([{ title: "🛒 Angel is heading to the store", body: "Need anything? Add it to Groceries now." }]);
+    expect(pushedTo("angel")).toEqual([]);
+    expect((await call("angel", "POST", "/v1/shares/heading", { groupId: "groceries" })).status).toBe(429);
+    expect((await call("cat", "POST", "/v1/shares/heading", { groupId: "groceries" })).status).toBe(200);
+  });
+});
+
 describe("helpers", () => {
   it("scheduled nudges: 5 minutes to 30 days, at most 4, longest first", () => {
     expect(cleanMinutes([60, 10080])).toEqual([10080, 60]);

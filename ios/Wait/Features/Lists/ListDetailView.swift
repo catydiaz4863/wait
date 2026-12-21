@@ -31,6 +31,9 @@ struct ListDetailView: View {
     @State private var editingAddOns = false
     @State private var friendsList = Friends.shared
     @State private var account = Account.shared
+    /// "Told Angel 🛒" after Heading to the store.
+    @State private var headingNote: String?
+    @State private var heading = false
 
     private var me: String { ListItems.myKey(account: account.accountId) }
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
@@ -55,9 +58,13 @@ struct ListDetailView: View {
         let done = shown.filter(\.isDone)
         let groups = Self.groups(open, byStore: false)
         let filtering = !query.isEmpty || show != .all || !pickedTags.isEmpty
+        let share = store.share(for: list.id)
+        // Can see only, and not mine (48.11): look and claim, nothing else.
+        let looksOnly = share?.looksOnly == true
 
         return List {
             Section {
+                if !looksOnly {
                 HStack(spacing: 12) {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)
@@ -81,9 +88,13 @@ struct ListDetailView: View {
                     }
                     .listRowBackground(Theme.surface)
                 }
+                }
             } header: {
                 VStack(alignment: .leading, spacing: 6) {
                     titleHeader(list)
+                    if let share, share.isGoing, !share.others.isEmpty {
+                        sharedLine(share)
+                    }
                     if list.kind == .shopping {
                         storesLine(list)
                     }
@@ -91,9 +102,28 @@ struct ListDetailView: View {
                 .textCase(nil)
             }
 
-            if list.needsTypeCheck {
+            if list.needsTypeCheck, !looksOnly {
                 Section {
                     typeCheck(list, count: all.count)
+                }
+            }
+
+            // Groceries with others (48.4): tell them, so they can add things. Never where.
+            if let share, share.isGoing, !share.others.isEmpty, list.kind == .shopping, !looksOnly {
+                Section {
+                    Button {
+                        tellHeading(share)
+                    } label: {
+                        Label(heading ? "Telling them…" : "Heading to the store", systemImage: "cart")
+                            .font(.body.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(heading)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                } footer: {
+                    Text(headingNote ?? "Tells \(Self.names(share.others.filter(\.isGoing).map(\.displayName))) you're going, so they can add things. It never shares where you are.")
                 }
             }
 
@@ -114,7 +144,7 @@ struct ListDetailView: View {
                 }
             } else if open.isEmpty && done.isEmpty {
                 Section {
-                    Text("Nothing here yet. Add above, or tell wait. in the chat.")
+                    Text(looksOnly ? "Nothing here yet." : "Nothing here yet. Add above, or tell wait. in the chat.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                         .listRowBackground(Color.clear)
@@ -207,6 +237,9 @@ struct ListDetailView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    // Can see only (48.11): pin it for me, nothing that changes it for everyone.
+                    let looksOnly = store.share(for: list.id)?.looksOnly == true
+                    if !looksOnly {
                     Button {
                         newName = list.name
                         renaming = true
@@ -218,12 +251,14 @@ struct ListDetailView: View {
                     } label: {
                         Label("Add-ons", systemImage: "slider.horizontal.3")
                     }
+                    }
                     Button {
                         store.setPinned(list, list.pinnedAt == nil)
                     } label: {
                         Label(list.pinnedAt == nil ? "Pin to the top" : "Unpin",
                               systemImage: list.pinnedAt == nil ? "pin" : "pin.slash")
                     }
+                    if !looksOnly {
                     Menu {
                         ForEach(ItemList.Style.allCases, id: \.self) { style in
                             Button {
@@ -244,6 +279,7 @@ struct ListDetailView: View {
                         confirmsDelete = true
                     } label: {
                         Label("Delete list", systemImage: "trash")
+                    }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -292,7 +328,8 @@ struct ListDetailView: View {
         }
         .sheet(item: $editing) { entry in
             EntryEditor(entry: entry, showsStore: false, showsPlace: features.place,
-                        isPlaces: list.kind == .places, features: features, me: me)
+                        isPlaces: list.kind == .places, features: features, me: me,
+                        people: (share?.isGoing == true ? share?.others.filter(\.isGoing) : nil) ?? [])
                 .environment(store)
                 .presentationDetents([.medium, .large])
         }
@@ -304,6 +341,94 @@ struct ListDetailView: View {
         .sheet(isPresented: $editingAddOns) {
             ListAddOnsView(list: list)
                 .environment(store)
+        }
+    }
+
+    // MARK: Shared (48.4, 48.10, 48.11)
+
+    /// "👥 You & Angel", or "👀 You can see this · Cat shared it with you".
+    private func sharedLine(_ share: Share) -> some View {
+        let names = share.others.filter(\.isGoing).map(\.displayName)
+        let text: String
+        if share.looksOnly {
+            text = "👀 You can see this · \(share.inviter?.displayName ?? "A friend") shared it with you"
+        } else if share.viewOnly == true {
+            text = "👀 \(Self.names(names)) can see this · only you change it"
+        } else {
+            text = "👥 You & \(Self.names(names))"
+        }
+        return Text(text)
+            .font(.footnote)
+            .foregroundStyle(Theme.secondaryText)
+            .lineLimit(2)
+    }
+
+    /// "Angel", "Angel and Ale", "Angel, Ale and Zoe".
+    static func names(_ names: [String]) -> String {
+        names.isEmpty ? "the others" : joined(names)
+    }
+
+    private func name(_ id: String?, in share: Share) -> String? {
+        guard let id else { return nil }
+        if id == me || id == "me" || share.members.first(where: { $0.id == id })?.me == true { return "You" }
+        return share.members.first { $0.id == id }?.displayName ?? friendsList.friend(id)?.displayName
+    }
+
+    /// "✓ Angel got this · 5:12 PM", "🙋 Angel's getting this", "Angel added".
+    private func whoLine(_ entry: ListEntry, _ share: Share) -> String? {
+        if entry.isDone {
+            guard let who = name(entry.doneBy, in: share) else { return nil }
+            let at = (entry.doneAt ?? entry.updatedAt).formatted(date: .omitted, time: .shortened)
+            let keeps = list(of: entry)?.keepsDone == true
+            return "✓ \(who) \(keeps ? "did this" : "got this") · \(at)"
+        }
+        let claims = store.claims(on: entry)
+        if let claim = claims.first(where: { $0.by == me }) ?? claims.first {
+            // On a can-see-only list the others don't see who: "Someone's getting this".
+            if claim.by != me && share.looksOnly { return "🙋 Someone's getting this" }
+            let who = name(claim.by, in: share) ?? "Someone"
+            return who == "You" ? "🙋 You're getting this" : "🙋 \(who)'s getting this"
+        }
+        guard let added = name(entry.addedBy, in: share), added != "You" else { return nil }
+        return "\(added) added"
+    }
+
+    /// "I'll get it" on things to get, "I'm getting this" on keep lists. Tap again to take it back.
+    @ViewBuilder
+    private func claimButton(_ entry: ListEntry, _ share: Share) -> some View {
+        let mine = store.isClaimedByMe(entry)
+        let someoneElse = store.claims(on: entry).contains { $0.by != me }
+        if mine || !someoneElse {
+            let keeps = list(of: entry)?.keepsDone == true
+            Button {
+                store.toggleClaim(entry)
+                Haptics.tap()
+            } label: {
+                Text(mine ? "Got it 🙋" : (keeps ? "I'm getting this" : "I'll get it"))
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(mine ? Theme.primarySoft : Theme.background, in: Capsule())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(mine ? "You're getting this. Tap to take it back" : "Say you'll get it")
+        }
+    }
+
+    private func tellHeading(_ share: Share) {
+        heading = true
+        Task {
+            do {
+                if let told = try await friendsList.headingToStore(share) {
+                    headingNote = told == 0 ? "Nobody else is on it right now." : "Told them 🛒 Have a good trip."
+                    Haptics.success()
+                } else {
+                    headingNote = "You told them a little while ago."
+                }
+            } catch {
+                headingNote = "Couldn't tell them right now. Try again in a bit."
+            }
+            heading = false
         }
     }
 
@@ -488,7 +613,11 @@ struct ListDetailView: View {
     }
 
     private func row(_ entry: ListEntry, showsStore: Bool) -> some View {
-        HStack(spacing: 12) {
+        let share = store.share(for: entry.listId)
+        let looksOnly = share?.looksOnly == true
+        let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
+        return HStack(spacing: 12) {
+            if !looksOnly {
             Button {
                 ListUse.record(entry.listId)
                 if let owner = list(of: entry), owner.keepsDone, !entry.isDone,
@@ -506,9 +635,10 @@ struct ListDetailView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(entry.isDone ? "Uncheck" : "Check off")
+            }
 
             Button {
-                editing = entry
+                if !looksOnly { editing = entry }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -531,22 +661,33 @@ struct ListDetailView: View {
                     if let features = list(of: entry)?.features {
                         extras(entry, features)
                     }
+                    if shared, let share, let who = whoLine(entry, share) {
+                        Text(who)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if let features = list(of: entry)?.features,
-               let votes = features.ratings.first(where: { $0.style == .votes }) {
+               let votes = features.ratings.first(where: { $0.style == .votes }), !looksOnly {
                 voteButton(entry, votes, features)
+            }
+            if shared, !entry.isDone, let share {
+                claimButton(entry, share)
             }
         }
         .listRowBackground(Theme.surface)
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                store.delete(entry)
-            } label: {
-                Label("Delete", systemImage: "trash")
+            if !looksOnly {
+                Button(role: .destructive) {
+                    store.delete(entry)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
             }
         }
         .swipeActions(edge: .leading) {
@@ -634,6 +775,8 @@ private struct EntryEditor: View {
     var isPlaces = false
     var features = ListAddOns()
     var me = "me"
+    /// Others on a shared list: a gift for one of them stays hidden from them (48.10).
+    var people: [Share.Member] = []
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -649,15 +792,18 @@ private struct EntryEditor: View {
     @State private var forWho: String
     @State private var myRatings: [String: Int]
     @State private var planning: AddStart?
+    @State private var forAccount: String?
 
     init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false,
-         features: ListAddOns = ListAddOns(), me: String = "me") {
+         features: ListAddOns = ListAddOns(), me: String = "me", people: [Share.Member] = []) {
         self.entry = entry
         self.showsStore = showsStore
         self.showsPlace = showsPlace
         self.isPlaces = isPlaces
         self.features = features
         self.me = me
+        self.people = people
+        _forAccount = State(initialValue: entry.forAccount)
         _link = State(initialValue: entry.link ?? "")
         _quantity = State(initialValue: entry.quantity ?? 1)
         _tagText = State(initialValue: (entry.tags ?? []).joined(separator: ", "))
@@ -751,7 +897,10 @@ private struct EntryEditor: View {
                         if features.link { changed.link = link }
                         if features.quantity { changed.quantity = quantity }
                         if features.tags { changed.tags = ListItems.tags(from: tagText) }
-                        if features.forWho { changed.forWho = forWho }
+                        if features.forWho {
+                            changed.forWho = forWho
+                            changed.forAccount = forAccount
+                        }
                         if !features.ratings.isEmpty {
                             var all = changed.ratings ?? [:]
                             var mine = all[me] ?? all["me"] ?? [:]
@@ -822,6 +971,33 @@ private struct EntryEditor: View {
                 if features.forWho {
                     TextField("🙂 For / with who", text: $forWho)
                         .textInputAutocapitalization(.words)
+                        .onChange(of: forWho) { _, name in
+                            // Typed someone else: it's not hidden from anyone anymore.
+                            if let picked = people.first(where: { $0.id == forAccount }), picked.displayName != name {
+                                forAccount = nil
+                            }
+                        }
+                    if !people.isEmpty {
+                        Menu {
+                            ForEach(people) { person in
+                                Button(person.displayName) {
+                                    forAccount = person.id
+                                    forWho = person.displayName
+                                }
+                            }
+                            if forAccount != nil {
+                                Button("Nobody on the list", role: .destructive) { forAccount = nil }
+                            }
+                        } label: {
+                            Label(forAccount.flatMap { id in people.first { $0.id == id }?.displayName }
+                                    .map { "For \($0): hidden from them" } ?? "For someone on the list?",
+                                  systemImage: forAccount == nil ? "eye" : "eye.slash")
+                        }
+                    }
+                }
+            } footer: {
+                if features.forWho, forAccount != nil {
+                    Text("They're on this list, but they'll never see this or who's getting it.")
                 }
             }
         }

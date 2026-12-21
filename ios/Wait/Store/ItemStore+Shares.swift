@@ -76,6 +76,7 @@ extension ItemStore {
         share.members = group.members
         share.nudgesForMe = group.nudgesForMe
         share.myNudges = group.myNudges
+        if let viewOnly = group.viewOnly { share.viewOnly = viewOnly }
         try share.save(db)
         guard kind == .event else { return }
 
@@ -173,6 +174,16 @@ extension ItemStore {
             if let localUpdated, entry.updatedAt.timeIntervalSince(localUpdated) <= 0.0005 { return }
             try entry.save(db)
             try db.execute(sql: "UPDATE listEntry SET needsSync = 0 WHERE id = ?", arguments: [entry.id])
+        } else if let data = row.claim, going {
+            // Someone's getting it (48.4). Mine come back too; the newest wins.
+            var claim = ListClaim(listId: row.groupId, entryId: data.entryId, by: data.by, forAccount: data.forAccount)
+            claim.id = row.id
+            // A change of mine not sent yet wins: it goes up next.
+            let unsent = try Bool.fetchOne(db, sql: "SELECT needsSync FROM listClaim WHERE id = ?", arguments: [row.id])
+            if unsent == true { return }
+            claim.deletedAt = row.deleted ? Date() : nil
+            try claim.save(db)
+            try db.execute(sql: "UPDATE listClaim SET needsSync = 0 WHERE id = ?", arguments: [row.id])
         }
     }
 
@@ -190,6 +201,9 @@ extension ItemStore {
                 arguments: [stamp, id])
             try db.execute(
                 sql: "UPDATE listEntry SET deletedAt = ?, needsSync = 0 WHERE listId = ? AND deletedAt IS NULL",
+                arguments: [stamp, id])
+            try db.execute(
+                sql: "UPDATE listClaim SET deletedAt = ?, needsSync = 0 WHERE listId = ? AND deletedAt IS NULL",
                 arguments: [stamp, id])
         }
     }

@@ -31,6 +31,10 @@ final class ItemStore {
     private(set) var circles: [FriendCircle] = []
     /// Events and lists shared with friends: who's on them, invites, nudges. See ItemStore+Shares.
     private(set) var shares: [Share] = []
+    /// "I'm getting this" on shared lists (deleted ones left out). See ItemStore+Claims.
+    private(set) var claims: [ListClaim] = []
+    /// Who I am on shared lists: my account, or "me" signed out (Account sets it).
+    @ObservationIgnored var personKey = "me"
 
     /// Called after every saved change, e.g. to re-plan notifications.
     @ObservationIgnored var onChange: (([Item]) -> Void)?
@@ -67,8 +71,9 @@ final class ItemStore {
                     try Share.fetchAll(db)
                 )
             }
-            circles = try database.dbQueue.read { db in
-                try FriendCircle.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
+            (circles, claims) = try database.dbQueue.read { db in
+                (try FriendCircle.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                 try ListClaim.filter(Column("deletedAt") == nil).fetchAll(db))
             }
         } catch {
             print("wait.: failed to load items: \(error)")

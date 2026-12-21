@@ -330,6 +330,29 @@ final class AppDatabase {
             }
         }
 
+        // Shared lists (48.4, 48.10, 48.11): who did what, gifts for someone, claims,
+        // and lists the others can only look at.
+        migrator.registerMigration("v24-list-sharing") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "addedBy", .text)
+                t.add(column: "doneBy", .text)
+                t.add(column: "forAccount", .text)
+            }
+            try db.alter(table: "share") { t in
+                t.add(column: "viewOnly", .boolean)
+            }
+            try db.create(table: "listClaim") { t in
+                t.primaryKey("id", .text)
+                t.column("listId", .text).notNull().indexed()
+                t.column("entryId", .text).notNull()
+                t.column("by", .text).notNull()
+                t.column("forAccount", .text)
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+        }
+
         return migrator
     }
 }

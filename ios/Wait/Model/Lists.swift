@@ -105,6 +105,11 @@ struct ListEntry: Identifiable, Equatable, Codable {
     var forWho: String?
     /// Done together, on a shared list (48.6).
     var together: Bool?
+    /// On a shared list (48.4): who added it and who checked it off ("Angel got this").
+    var addedBy: String?
+    var doneBy: String?
+    /// It's for someone on the list (a gift): they never get it (backend/src/shares.ts).
+    var forAccount: String?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

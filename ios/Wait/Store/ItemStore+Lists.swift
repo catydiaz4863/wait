@@ -61,6 +61,7 @@ extension ItemStore {
         if !changed.isDone {
             changed.isDone = true
             changed.doneAt = now
+            changed.doneBy = person
         }
         var all = current.ratings ?? [:]
         let mine = ratings.filter { $0.value > 0 }
@@ -117,7 +118,8 @@ extension ItemStore {
     func addEntry(_ text: String, to list: ItemList, store: String? = nil, note: String? = nil) -> ListEntry? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let entry = ListEntry(listId: list.id, text: trimmed, store: Self.nonEmpty(store), note: Self.nonEmpty(note))
+        var entry = ListEntry(listId: list.id, text: trimmed, store: Self.nonEmpty(store), note: Self.nonEmpty(note))
+        entry.addedBy = personKey
         write { db in try entry.insert(db) }
         return entry
     }
@@ -128,6 +130,8 @@ extension ItemStore {
         changed.note = Self.nonEmpty(entry.note)
         changed.link = Self.nonEmpty(entry.link)
         changed.forWho = Self.nonEmpty(entry.forWho)
+        // No one named: it's not hidden from anyone.
+        if changed.forWho == nil { changed.forAccount = nil }
         changed.tags = entry.tags.flatMap { $0.isEmpty ? nil : $0 }
         changed.quantity = entry.quantity.flatMap { $0 > 1 ? $0 : nil }
         changed.updatedAt = Date()
@@ -138,6 +142,7 @@ extension ItemStore {
         var changed = entry
         changed.isDone.toggle()
         changed.doneAt = changed.isDone ? Date() : nil
+        changed.doneBy = changed.isDone ? personKey : nil
         changed.updatedAt = Date()
         write { db in try Self.saveRecord(changed, db) }
     }

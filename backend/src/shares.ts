@@ -8,6 +8,12 @@
 //   POST /v1/shares/answer   {groupId, answer: yes|maybe|no} (or old {going})          (auth)
 //   POST /v1/shares/nudge    {groupId, to, text}            a right-now nudge (max 3) (auth)
 //   POST /v1/shares/nudges   {groupId, to, minutesBefore}   scheduled nudges          (auth)
+//   POST /v1/shares/view-only {groupId, on}                 lists: others can only look (auth)
+//   POST /v1/shares/heading  {groupId}                      "Heading to the store" (auth)
+//
+// Lists (48): an entry can say who it's for (`forAccount`): that person never gets it,
+// even if they're on the list. A "claim" ("I'm getting this") is its own row; on a
+// can-see-only list it never goes to the person who shared it, so gifts stay a surprise.
 //
 // Changes made after sharing travel with /v1/sync (`shares` in the push and the pull).
 
@@ -16,7 +22,7 @@ import { areFriends, nameOf, readJson, type FriendsEnv } from "./friends";
 import { clip, sendPush, type PushSender } from "./push";
 
 export type ShareKind = "event" | "list";
-export type RowKind = "event" | "list" | "listEntry";
+export type RowKind = "event" | "list" | "listEntry" | "claim";
 
 export type ShareRowPush = {
   kind: RowKind;
@@ -31,6 +37,8 @@ export type ShareRowPush = {
 
 /** Right-now nudges one person can send another, for the whole life of an event. */
 export const NUDGES_NOW = 3;
+/** "Heading to the store" at most this often per person per list. */
+export const HEADING_EVERY_MS = 30 * 60_000;
 /** Invites one person can get for one thing (the first one and two re-invites). */
 export const MAX_INVITES = 3;
 export const MAX_SCHEDULED = 4;
@@ -50,7 +58,7 @@ export function parseShareRows(raw: unknown): ShareRowPush[] {
   if (raw.length > MAX_ROWS) throw new Error("too many shared changes in one sync");
   return raw.map((row) => {
     const r = row as Record<string, unknown>;
-    if (!["event", "list", "listEntry"].includes(r?.kind as string)) throw new Error("unknown shared kind");
+    if (!["event", "list", "listEntry", "claim"].includes(r?.kind as string)) throw new Error("unknown shared kind");
     if (typeof r.id !== "string" || !ID.test(r.id) || typeof r.groupId !== "string" || !ID.test(r.groupId)) {
       throw new Error("shared rows need an id and a groupId");
     }
@@ -62,7 +70,7 @@ export function parseShareRows(raw: unknown): ShareRowPush[] {
       throw new Error("shared rows need data");
     }
     // The event or the list is the group itself; entries belong to their list.
-    if (r.kind !== "listEntry" && r.id !== r.groupId) throw new Error("an event or list is its own group");
+    if ((r.kind === "event" || r.kind === "list") && r.id !== r.groupId) throw new Error("an event or list is its own group");
     return {
       kind: r.kind as RowKind, id: r.id, groupId: r.groupId, updatedAt: r.updatedAt,
       deletedAt: (r.deletedAt as string | null | undefined) ?? null, data: r.data,
@@ -73,27 +81,36 @@ export function parseShareRows(raw: unknown): ShareRowPush[] {
 
 // MARK: - Sync: pushing changes
 
+/** A claim is mine alone: its id starts with my account, and it says it's by me. */
+export function isOwnClaim(row: ShareRowPush, accountId: string): boolean {
+  const data = row.data as { by?: unknown; entryId?: unknown };
+  return row.id.startsWith(`c-${accountId}-`) && data.by === accountId && typeof data.entryId === "string";
+}
+
 /**
  * Writes shared rows a member changed. Only someone going can change it, only within
  * its own group, and the newest edit wins. Pushing the event or list itself as deleted
- * cancels it for everyone.
+ * cancels it for everyone. On a can-see-only list only the person who shared it changes
+ * it; the others can only claim. Claims are each person's own.
  */
 export function shareStatements(env: FriendsEnv, accountId: string, rows: ShareRowPush[], rev: number) {
   const statements: D1PreparedStatement[] = [];
   const announcements: { index: number; row: ShareRowPush }[] = [];
   for (const row of rows) {
-    if (row.announce || (row.kind !== "listEntry" && row.deletedAt)) announcements.push({ index: statements.length, row });
+    if (row.kind === "claim" && !isOwnClaim(row, accountId)) continue;
+    if (row.announce || ((row.kind === "event" || row.kind === "list") && row.deletedAt)) announcements.push({ index: statements.length, row });
     statements.push(env.DB.prepare(
       `INSERT INTO share_row (kind, id, group_id, data, updated_at, deleted_at, rev)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (
          SELECT 1 FROM share_member m JOIN share_group g ON g.id = m.group_id
-         WHERE m.group_id = ?3 AND m.account_id = ?8 AND m.status = 'going' AND g.deleted_at IS NULL AND g.kind = ?9)
+         WHERE m.group_id = ?3 AND m.account_id = ?8 AND m.status = 'going' AND g.deleted_at IS NULL AND g.kind = ?9
+           AND (g.view_only = 0 OR g.created_by = ?8 OR ?1 = 'claim'))
        ON CONFLICT (kind, id) DO UPDATE SET
          data = excluded.data, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, rev = excluded.rev
        WHERE excluded.updated_at > share_row.updated_at AND share_row.group_id = excluded.group_id`,
     ).bind(row.kind, row.id, row.groupId, JSON.stringify(row.data), row.updatedAt, row.deletedAt, rev, accountId,
       groupKindFor(row.kind)));
-    if (row.kind !== "listEntry" && row.deletedAt) {
+    if ((row.kind === "event" || row.kind === "list") && row.deletedAt) {
       // Cancelled: only if that delete is the one that just landed.
       statements.push(env.DB.prepare(
         `UPDATE share_group SET deleted_at = ?1, rev = ?2 WHERE id = ?3 AND deleted_at IS NULL
@@ -130,6 +147,8 @@ export type SharedGroup = {
   kind: ShareKind;
   createdBy: string;
   cancelled: boolean;
+  /** Lists: only the person who shared it changes it. */
+  viewOnly: boolean;
   myStatus: string;
   members: { id: string; name: string | null; status: string; me: boolean }[];
   /** Scheduled nudges others set for me: my phone sets these reminders itself. */
@@ -148,9 +167,9 @@ export type SharedRow = { kind: RowKind; id: string; groupId: string; deleted: b
  */
 export async function pullShares(env: FriendsEnv, accountId: string, since: number) {
   const groups = await env.DB.prepare(
-    `SELECT g.id, g.kind, g.created_by, g.deleted_at, m.status FROM share_member m JOIN share_group g ON g.id = m.group_id
+    `SELECT g.id, g.kind, g.created_by, g.deleted_at, g.view_only, m.status FROM share_member m JOIN share_group g ON g.id = m.group_id
      WHERE m.account_id = ?1 AND (g.rev > ?2 OR m.rev > ?2) ORDER BY g.rev`,
-  ).bind(accountId, since).all<{ id: string; kind: ShareKind; created_by: string; deleted_at: string | null; status: string }>();
+  ).bind(accountId, since).all<{ id: string; kind: ShareKind; created_by: string; deleted_at: string | null; view_only: number; status: string }>();
 
   const out: SharedGroup[] = [];
   for (let start = 0; start < groups.results.length; start += 50) {
@@ -174,6 +193,7 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
         kind: group.kind,
         createdBy: group.created_by,
         cancelled: group.deleted_at !== null,
+        viewOnly: group.view_only === 1,
         myStatus: group.status,
         members: members.results.filter((m) => m.group_id === group.id)
           .map((m) => ({ id: m.account_id, name: m.name, status: m.status, me: m.account_id === accountId })),
@@ -188,11 +208,16 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
     }
   }
 
+  // Not for me: anything for me (a gift), and claims on my own can-see-only list.
   const rows = await env.DB.prepare(
     `SELECT r.kind, r.id, r.group_id, r.data, r.deleted_at FROM share_row r
      JOIN share_member m ON m.group_id = r.group_id AND m.account_id = ?1
-     WHERE (m.status = 'going' OR (m.status IN ('invited', 'maybe') AND r.kind <> 'listEntry'))
-       AND (r.rev > ?2 OR m.rev > ?2) ORDER BY r.rev`,
+     JOIN share_group g ON g.id = r.group_id
+     WHERE (m.status = 'going' OR (m.status IN ('invited', 'maybe') AND r.kind IN ('event', 'list')))
+       AND (r.rev > ?2 OR m.rev > ?2)
+       AND NOT (r.kind IN ('listEntry', 'claim') AND json_extract(r.data, '$.forAccount') IS ?1)
+       AND NOT (r.kind = 'claim' AND g.view_only = 1 AND g.created_by = ?1)
+     ORDER BY r.rev`,
   ).bind(accountId, since).all<{ kind: RowKind; id: string; group_id: string; data: string; deleted_at: string | null }>();
 
   return {
@@ -414,6 +439,67 @@ export async function setScheduledNudges(request: Request, env: FriendsEnv, acco
     bump,
   ]);
   return Response.json({ ok: true, minutesBefore: minutes });
+}
+
+/** "Others can only look": only the person who shared the list can turn it on or off. */
+export async function setViewOnly(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
+  const body = (await readJson(request)) as Record<string, unknown> | null;
+  const groupId = body?.groupId;
+  if (typeof groupId !== "string" || typeof body?.on !== "boolean") {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  const group = await env.DB.prepare("SELECT kind, created_by, deleted_at FROM share_group WHERE id = ?1")
+    .bind(groupId).first<{ kind: string; created_by: string; deleted_at: string | null }>();
+  if (!group || group.kind !== "list" || group.deleted_at || group.created_by !== accountId) {
+    return Response.json({ error: "not_yours" }, { status: 403 });
+  }
+  const { rev, bump } = await nextRevision(env);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE share_group SET view_only = ?1, rev = ?2 WHERE id = ?3").bind(body.on ? 1 : 0, rev, groupId),
+    bump,
+  ]);
+  return Response.json({ ok: true, viewOnly: body.on });
+}
+
+/**
+ * "Heading to the store": tells the others on a list so they can add things. It never
+ * says where anyone is. At most once every 30 minutes per person per list.
+ */
+export async function headingToStore(
+  request: Request, env: FriendsEnv, accountId: string, push: PushSender = sendPush, now = new Date(),
+): Promise<Response> {
+  const body = (await readJson(request)) as Record<string, unknown> | null;
+  const groupId = body?.groupId;
+  if (typeof groupId !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
+  const kind = await env.DB.prepare("SELECT kind FROM share_group WHERE id = ?1 AND deleted_at IS NULL")
+    .bind(groupId).first<string>("kind");
+  if (kind !== "list" || (await memberStatus(env, groupId, accountId)) !== "going") {
+    return Response.json({ error: "not_on_it" }, { status: 403 });
+  }
+  const last = await env.DB.prepare("SELECT at FROM share_heading WHERE group_id = ?1 AND account_id = ?2")
+    .bind(groupId, accountId).first<string>("at");
+  if (last && now.getTime() - Date.parse(last) < HEADING_EVERY_MS) {
+    return Response.json({ error: "too_soon" }, { status: 429 });
+  }
+  await env.DB.prepare(
+    `INSERT INTO share_heading (group_id, account_id, at) VALUES (?1, ?2, ?3)
+     ON CONFLICT (group_id, account_id) DO UPDATE SET at = excluded.at`,
+  ).bind(groupId, accountId, now.toISOString()).run();
+  const others = [];
+  for (const id of await otherMembers(env, groupId, accountId)) {
+    if (!(await isBlocked(env, accountId, id))) others.push(id);
+  }
+  if (others.length > 0) {
+    const name = await nameOf(env, accountId);
+    const list = titleOf(await mainRow(env, groupId)) ?? "the list";
+    await push(env, others, {
+      title: `🛒 ${name} is heading to the store`,
+      body: `Need anything? Add it to ${list} now.`,
+      groupId,
+      from: { id: accountId, name },
+    });
+  }
+  return Response.json({ ok: true, told: others.length });
 }
 
 // MARK: - Helpers

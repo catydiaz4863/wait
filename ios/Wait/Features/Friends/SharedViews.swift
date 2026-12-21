@@ -348,7 +348,26 @@ struct ListShareSheet: View {
                     } header: {
                         Text("Shared with")
                     } footer: {
-                        Text("Everyone on it can add, check off and change things. Your stores stay yours.")
+                        Text(share.viewOnly == true
+                             ? (isMine ? "They can look and say \u{201C}I'm getting this\u{201D}. Only you change it, and you never see who's getting what."
+                                : "You can look and say \u{201C}I'm getting this\u{201D}. Only the person who shared it changes it.")
+                             : "Everyone on it can add, check off and change things. Your stores stay yours.")
+                    }
+                    if isMine {
+                        Section {
+                            Toggle(isOn: Binding(get: { share.viewOnly == true }, set: { on in
+                                Task {
+                                    do { try await friends.setViewOnly(share, on) } catch { problem = error.localizedDescription }
+                                }
+                            })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("👀 Others can only look")
+                                    Text("Good for a wish list: claims stay a surprise.")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
+                            }
+                        }
                     }
                 } else {
                     Section {
@@ -377,6 +396,13 @@ struct ListShareSheet: View {
             .sheet(isPresented: $picking) {
                 FriendPicker(title: "Share \(list.name)", excluded: Set(share?.others.filter { !$0.hasDeclined }.map(\.id) ?? [])) { ids in
                     try await friends.share(list, with: ids)
+                    // A whole circle picked: anyone added to it later gets this list too.
+                    let onIt = Set(ids).union(share?.others.filter { !$0.hasDeclined }.map(\.id) ?? [])
+                    let circles = store.circles.filter { circle in
+                        !circle.members.isEmpty && Set(circle.members).isSubset(of: onIt)
+                            && !Set(circle.members).isDisjoint(with: ids)
+                    }
+                    friends.remember(circles: circles.map(\.id), for: list.id)
                 }
             }
             .confirmationDialog("Leave \(list.name)?", isPresented: $confirmsLeave, titleVisibility: .visible) {

@@ -47,8 +47,14 @@ struct Share: Identifiable, Equatable, Codable {
     var event: SharedEvent?
     /// The list's name, for an invite to a list.
     var listName: String?
+    /// A list only the person who shared it changes (48.11). The others look and claim.
+    var viewOnly: Bool?
 
     var isGoing: Bool { myStatus == "going" }
+    /// I shared it ("" until the first sync says who did).
+    var isMine: Bool { createdBy == "" || members.first { $0.id == createdBy }?.me == true }
+    /// Can see only, and it isn't mine: I can look and claim, nothing else.
+    var looksOnly: Bool { viewOnly == true && !isMine }
     var isInvited: Bool { myStatus == "invited" }
     /// Everyone on it but me.
     var others: [Member] { members.filter { !$0.me } }
