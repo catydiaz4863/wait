@@ -12,13 +12,27 @@ struct ListAddOnsView: View {
 
     init(list: ItemList) {
         self.list = list
-        _addOns = State(initialValue: list.features)
+        // The whole set, hidden ones too, so saving never loses them.
+        _addOns = State(initialValue: list.addOns ?? .defaults(for: list.kind))
         _ratingsOn = State(initialValue: list.features.hasRatings)
+    }
+
+    /// Only what the list's purpose offers (50.0). Before one is picked: all but 🙋.
+    private func offers(_ addOn: ListAddOns.AddOn) -> Bool {
+        list.purpose?.offers.contains(addOn) ?? (addOn != .claims)
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                if let purpose = list.purpose {
+                    Section {
+                        EmptyView()
+                    } footer: {
+                        Text("\(purpose.emoji) \(purpose.title): only the add-ons that fit. Change what it's for from ••• on the list.")
+                    }
+                }
+                if offers(.ratings) {
                 Section {
                     Toggle(isOn: Binding(get: { ratingsOn }, set: { on in
                         ratingsOn = on
@@ -45,14 +59,13 @@ struct ListAddOnsView: View {
                 } footer: {
                     Text("Up to 3. Each person rates on their own. 👍 Votes: everyone taps what they want, then sort by most votes.")
                 }
+                }
 
                 Section {
-                    toggle("🔗 Link", "Paste one, it opens from the list", $addOns.link)
-                    toggle("📍 Place", "Find it on the map", $addOns.place)
-                    toggle("🏷 Tags", "“date night”, “quick”", $addOns.tags)
-                    toggle("🔢 Quantity", "Eggs × 2", $addOns.quantity)
-                    toggle("📅 Plan it", "Turn one into a plan", $addOns.plan)
-                    toggle("🙂 For / with who", "A person or a circle", $addOns.forWho)
+                    ForEach(ListAddOns.AddOn.allCases.filter { $0 != .ratings && offers($0) }) { addOn in
+                        toggle("\(addOn.emoji) \(addOn.title(for: list.purpose))", addOn.example(for: list.purpose),
+                               Binding(get: { addOns.has(addOn) }, set: { addOns.set(addOn, $0) }))
+                    }
                 } footer: {
                     Text("Change anytime. Off hides it, nothing is lost.")
                 }
@@ -76,7 +89,9 @@ struct ListAddOnsView: View {
 
     private func save() {
         var picked = addOns
-        if !ratingsOn {
+        if !offers(.ratings) {
+            // Not offered here: kept as it was, just hidden.
+        } else if !ratingsOn {
             picked.ratings = []
         } else {
             picked.ratings = picked.ratings.map { scale in

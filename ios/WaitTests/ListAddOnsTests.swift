@@ -109,9 +109,13 @@ final class ListAddOnsTests: XCTestCase {
     func testTemplatesAreListsWithAddOnsOn() {
         XCTAssertTrue(ListStarter.all.allSatisfy { $0.addOns.ratings.count <= ListAddOns.maxRatings })
         let restaurants = ListStarter.all.first { $0.name == "Restaurants" }
-        XCTAssertEqual(restaurants?.style, .keep)
+        XCTAssertEqual(restaurants?.purpose, .keep)
         XCTAssertEqual(restaurants?.addOns.ratings.map(\.style), [.stars, .money, .hearts])
-        XCTAssertEqual(ListStarter.all.first { $0.name == "Groceries" }?.style, .gone)
+        XCTAssertEqual(ListStarter.all.first { $0.name == "Groceries" }?.purpose, .get)
+        // Every template only turns on what its purpose offers.
+        for starter in ListStarter.all {
+            XCTAssertEqual(starter.addOns.masked(for: starter.purpose), starter.addOns, starter.name)
+        }
     }
 
     func testAddOnsAreSharedWithTheListButStayOptional() {

@@ -34,6 +34,10 @@ struct ListDetailView: View {
     /// "Told Angel 🛒" after Heading to the store.
     @State private var headingNote: String?
     @State private var heading = false
+    /// "What's this list for?" (50.5).
+    @State private var purposing: PurposeStart?
+    /// Old lists I said "not now" to (✕ on the small line): list ids.
+    @AppStorage("purposeLater") private var laterRaw = ""
 
     private var me: String { ListItems.myKey(account: account.accountId) }
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
@@ -90,22 +94,19 @@ struct ListDetailView: View {
                 }
                 }
             } header: {
+                // Always this order (50.7): title, what it's for and who's on it, then add.
                 VStack(alignment: .leading, spacing: 6) {
                     titleHeader(list)
-                    if let share, share.isGoing, !share.others.isEmpty {
-                        sharedLine(share)
+                    if list.needsPurpose, !looksOnly, !later.contains(list.id) {
+                        PurposeStrip(onPick: { purposing = PurposeStart(purpose: $0) },
+                                     onHide: { laterRaw = (later + [list.id]).joined(separator: ",") })
                     }
+                    infoLine(list, share)
                     if list.kind == .shopping {
                         storesLine(list)
                     }
                 }
                 .textCase(nil)
-            }
-
-            if list.needsTypeCheck, !looksOnly {
-                Section {
-                    typeCheck(list, count: all.count)
-                }
             }
 
             // Groceries with others (48.4): tell them, so they can add things. Never where.
@@ -259,21 +260,11 @@ struct ListDetailView: View {
                               systemImage: list.pinnedAt == nil ? "pin" : "pin.slash")
                     }
                     if !looksOnly {
-                    Menu {
-                        ForEach(ItemList.Style.allCases, id: \.self) { style in
-                            Button {
-                                store.setStyle(style, of: list)
-                                Haptics.tap()
-                            } label: {
-                                if list.type == style && !list.needsTypeCheck {
-                                    Label("\(style.emoji) \(style.title)", systemImage: "checkmark")
-                                } else {
-                                    Text("\(style.emoji) \(style.title)")
-                                }
-                            }
-                        }
+                    Button {
+                        purposing = PurposeStart(purpose: nil)
                     } label: {
-                        Label("Change type", systemImage: "arrow.triangle.2.circlepath")
+                        Label(list.purpose.map { "For: \($0.emoji) \($0.title)" } ?? "What's this list for?",
+                              systemImage: "arrow.triangle.2.circlepath")
                     }
                     Button(role: .destructive) {
                         confirmsDelete = true
@@ -342,25 +333,51 @@ struct ListDetailView: View {
             ListAddOnsView(list: list)
                 .environment(store)
         }
+        .sheet(item: $purposing) { start in
+            PurposeSheet(list: list, start: start.purpose)
+                .environment(store)
+                .presentationDetents([.large])
+        }
     }
 
     // MARK: Shared (48.4, 48.10, 48.11)
 
-    /// "👥 You & Angel", or "👀 You can see this · Cat shared it with you".
-    private func sharedLine(_ share: Share) -> some View {
-        let names = share.others.filter(\.isGoing).map(\.displayName)
-        let text: String
-        if share.looksOnly {
-            text = "👀 You can see this · \(share.inviter?.displayName ?? "A friend") shared it with you"
-        } else if share.viewOnly == true {
-            text = "👀 \(Self.names(names)) can see this · only you change it"
-        } else {
-            text = "👥 You & \(Self.names(names))"
+    private var later: [String] { laterRaw.split(separator: ",").map(String.init) }
+
+    private func infoParts(_ list: ItemList, _ share: Share?, shared: Bool) -> [String] {
+        var parts: [String] = []
+        if let purpose = list.purpose { parts.append("\(purpose.emoji) \(purpose.title)") }
+        if shared, let share {
+            let names = share.others.filter(\.isGoing).map(\.displayName)
+            if share.looksOnly {
+                parts.append("👀 You can see this · \(share.inviter?.displayName ?? "A friend") shared it with you")
+            } else if share.viewOnly == true {
+                parts.append("👀 \(Self.names(names)) can see this · only you change it")
+            } else {
+                parts.append("👥 You & \(Self.names(names))")
+            }
         }
-        return Text(text)
-            .font(.footnote)
-            .foregroundStyle(Theme.secondaryText)
-            .lineLimit(2)
+        return parts
+    }
+
+    /// Under the title (50.7): "🛒 To get · 👥 You & Angel", or "👀 You can see this · Cat
+    /// shared it with you". Then, for a week, "Angel set this to 🛒 To get".
+    @ViewBuilder
+    private func infoLine(_ list: ItemList, _ share: Share?) -> some View {
+        let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
+        let parts = infoParts(list, share, shared: shared)
+        if !parts.isEmpty {
+            Text(parts.joined(separator: " · "))
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(2)
+        }
+        if shared, let share,
+           let setBy = ListPurpose.setByLine(list, me: me, name: { self.name($0, in: share) }, now: Date()) {
+            Text(setBy)
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+        }
     }
 
     /// "Angel", "Angel and Ale", "Angel, Ale and Zoe".
@@ -375,15 +392,15 @@ struct ListDetailView: View {
     }
 
     /// "✓ Angel got this · 5:12 PM", "🙋 Angel's getting this", "Angel added".
-    private func whoLine(_ entry: ListEntry, _ share: Share) -> String? {
+    private func whoLine(_ entry: ListEntry, _ share: Share, claims: Bool) -> String? {
         if entry.isDone {
             guard let who = name(entry.doneBy, in: share) else { return nil }
             let at = (entry.doneAt ?? entry.updatedAt).formatted(date: .omitted, time: .shortened)
             let keeps = list(of: entry)?.keepsDone == true
             return "✓ \(who) \(keeps ? "did this" : "got this") · \(at)"
         }
-        let claims = store.claims(on: entry)
-        if let claim = claims.first(where: { $0.by == me }) ?? claims.first {
+        let claimed = claims ? store.claims(on: entry) : []
+        if let claim = claimed.first(where: { $0.by == me }) ?? claimed.first {
             // On a can-see-only list the others don't see who: "Someone's getting this".
             if claim.by != me && share.looksOnly { return "🙋 Someone's getting this" }
             let who = name(claim.by, in: share) ?? "Someone"
@@ -399,12 +416,11 @@ struct ListDetailView: View {
         let mine = store.isClaimedByMe(entry)
         let someoneElse = store.claims(on: entry).contains { $0.by != me }
         if mine || !someoneElse {
-            let keeps = list(of: entry)?.keepsDone == true
             Button {
                 store.toggleClaim(entry)
                 Haptics.tap()
             } label: {
-                Text(mine ? "Got it 🙋" : (keeps ? "I'm getting this" : "I'll get it"))
+                Text(mine ? "Got it 🙋" : (share.looksOnly ? "I'm getting this" : "I'll get it"))
                     .font(.caption.weight(.bold))
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
@@ -561,33 +577,6 @@ struct ListDetailView: View {
         .padding(.bottom, 4)
     }
 
-    /// Once, on a list from before types (48.16): what it became, and a way to change it.
-    private func typeCheck(_ list: ItemList, count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("\(list.type.emoji) This is now a \(list.type.title) list")
-                .font(.subheadline.weight(.bold))
-            Text(count == 0 ? list.type.blurb
-                 : "Everything on it moved over: \(count == 1 ? "1 thing" : "\(count) things"), notes and places. \(list.type.blurb)")
-                .font(.caption)
-                .foregroundStyle(Theme.secondaryText)
-            HStack(spacing: 8) {
-                Button("Looks good") {
-                    store.setStyle(list.type, of: list)
-                    Haptics.tap()
-                }
-                .buttonStyle(.borderedProminent)
-                Button("Change type") {
-                    store.setStyle(list.type == .keep ? .gone : .keep, of: list)
-                    Haptics.tap()
-                }
-                .buttonStyle(.bordered)
-            }
-            .font(.subheadline.weight(.semibold))
-        }
-        .padding(.vertical, 4)
-        .listRowBackground(Theme.surface)
-    }
-
     /// A small line under the title, not a box, so stores never look like items:
     /// "📍 Pops up at H-E-B and Target", or "📍 Add a store". Tap to edit.
     private func storesLine(_ list: ItemList) -> some View {
@@ -616,6 +605,8 @@ struct ListDetailView: View {
         let share = store.share(for: entry.listId)
         let looksOnly = share?.looksOnly == true
         let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
+        // 🙋 only on lists with Who's getting it, which only 🛒 To get lists offer (50.0).
+        let claims = list(of: entry)?.features.claims == true
         return HStack(spacing: 12) {
             if !looksOnly {
             Button {
@@ -661,7 +652,7 @@ struct ListDetailView: View {
                     if let features = list(of: entry)?.features {
                         extras(entry, features)
                     }
-                    if shared, let share, let who = whoLine(entry, share) {
+                    if shared, let share, let who = whoLine(entry, share, claims: claims) {
                         Text(who)
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
@@ -676,7 +667,7 @@ struct ListDetailView: View {
                let votes = features.ratings.first(where: { $0.style == .votes }), !looksOnly {
                 voteButton(entry, votes, features)
             }
-            if shared, !entry.isDone, let share {
+            if shared, claims, !entry.isDone, let share {
                 claimButton(entry, share)
             }
         }

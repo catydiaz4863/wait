@@ -81,6 +81,51 @@ struct RatingScale: Codable, Equatable, Hashable, Identifiable {
 struct ListAddOns: Codable, Equatable {
     static let maxRatings = 3
 
+    /// One add-on, as a tile (50.2).
+    enum AddOn: String, CaseIterable, Identifiable {
+        case ratings, quantity, claims, place, link, tags, plan, forWho
+        var id: String { rawValue }
+
+        var emoji: String {
+            switch self {
+            case .ratings: return "⭐"
+            case .quantity: return "🔢"
+            case .claims: return "🙋"
+            case .place: return "📍"
+            case .link: return "🔗"
+            case .tags: return "🏷"
+            case .plan: return "📅"
+            case .forWho: return "🙂"
+            }
+        }
+
+        func title(for purpose: ItemList.Purpose?) -> String {
+            switch self {
+            case .ratings: return "Ratings"
+            case .quantity: return "Quantity"
+            case .claims: return "Who's getting it"
+            case .place: return purpose == .get ? "Store or place" : "Place"
+            case .link: return "Link"
+            case .tags: return "Tags"
+            case .plan: return "Plan it"
+            case .forWho: return purpose == .get ? "For who" : "With who"
+            }
+        }
+
+        func example(for purpose: ItemList.Purpose?) -> String {
+            switch self {
+            case .ratings: return "Taste ⭐⭐⭐⭐ · up to 3"
+            case .quantity: return "Eggs × 2"
+            case .claims: return "“I'll get it” when shared"
+            case .place: return purpose == .get ? "Where to get it" : "Address and map"
+            case .link: return purpose == .get ? "Where to buy it" : "Opens from the list"
+            case .tags: return purpose == .get ? "“dairy”, “Costco”" : "“date night”, “quick”"
+            case .plan: return "Turn one into a plan"
+            case .forWho: return purpose == .get ? "Gifts stay hidden from them" : "A person or a 🔒 circle"
+            }
+        }
+    }
+
     var ratings: [RatingScale] = []
     /// Paste one, the title fills in.
     var link = false
@@ -94,9 +139,11 @@ struct ListAddOns: Codable, Equatable {
     var plan = false
     /// For / with who: a person or a circle.
     var forWho = false
+    /// 🙋 Who's getting it (50): "I'll get it" on shared 🛒 lists only.
+    var claims = false
 
     init(ratings: [RatingScale] = [], link: Bool = false, place: Bool = false, tags: Bool = false,
-         quantity: Bool = false, plan: Bool = false, forWho: Bool = false) {
+         quantity: Bool = false, plan: Bool = false, forWho: Bool = false, claims: Bool = false) {
         self.ratings = ratings
         self.link = link
         self.place = place
@@ -104,6 +151,7 @@ struct ListAddOns: Codable, Equatable {
         self.quantity = quantity
         self.plan = plan
         self.forWho = forWho
+        self.claims = claims
     }
 
     /// Add-ons saved by a newer app decode here with what this one knows.
@@ -116,6 +164,64 @@ struct ListAddOns: Codable, Equatable {
         quantity = try c.decodeIfPresent(Bool.self, forKey: .quantity) ?? false
         plan = try c.decodeIfPresent(Bool.self, forKey: .plan) ?? false
         forWho = try c.decodeIfPresent(Bool.self, forKey: .forWho) ?? false
+        claims = try c.decodeIfPresent(Bool.self, forKey: .claims) ?? false
+    }
+
+    func has(_ addOn: AddOn) -> Bool {
+        switch addOn {
+        case .ratings: return !ratings.isEmpty
+        case .quantity: return quantity
+        case .claims: return claims
+        case .place: return place
+        case .link: return link
+        case .tags: return tags
+        case .plan: return plan
+        case .forWho: return forWho
+        }
+    }
+
+    /// Ratings turned on start with one ⭐ rating; renamed or added to in ••• › Add-ons.
+    mutating func set(_ addOn: AddOn, _ on: Bool) {
+        switch addOn {
+        case .ratings: ratings = on ? (ratings.isEmpty ? [RatingScale(name: "Rating", style: .stars)] : ratings) : []
+        case .quantity: quantity = on
+        case .claims: claims = on
+        case .place: place = on
+        case .link: link = on
+        case .tags: tags = on
+        case .plan: plan = on
+        case .forWho: forWho = on
+        }
+    }
+
+    /// Only what the purpose offers shows; the rest is kept, just hidden.
+    func masked(for purpose: ItemList.Purpose?) -> ListAddOns {
+        var shown = self
+        let offered = purpose?.offers ?? AddOn.allCases.filter { $0 != .claims }
+        for addOn in AddOn.allCases where !offered.contains(addOn) { shown.set(addOn, false) }
+        return shown
+    }
+
+    /// What an old list already uses (50.6), and why: only these start on.
+    static func used(by entries: [ListEntry], in list: ItemList, for purpose: ItemList.Purpose)
+        -> (addOns: ListAddOns, why: [AddOn: String]) {
+        var picked = ListAddOns()
+        var why: [AddOn: String] = [:]
+        func say(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 thing \(one)" : "\(n) things \(many)" }
+        let counts: [(AddOn, Int, (Int) -> String)] = [
+            (.quantity, entries.filter { ($0.quantity ?? 1) > 1 }.count, { say($0, "has more than 1", "have more than 1") }),
+            (.place, entries.filter { $0.place != nil }.count, { say($0, "has an address", "have addresses") }),
+            (.link, entries.filter { $0.link != nil }.count, { say($0, "has a link", "have links") }),
+            (.tags, entries.filter { !($0.tags ?? []).isEmpty }.count, { say($0, "has tags", "have tags") }),
+            (.forWho, entries.filter { $0.forWho != nil }.count, { say($0, "says who", "say who") }),
+            (.ratings, entries.filter { !($0.ratings ?? [:]).isEmpty }.count, { say($0, "is rated", "are rated") }),
+        ]
+        for (addOn, count, text) in counts where count > 0 && purpose.offers.contains(addOn) {
+            picked.set(addOn, true)
+            why[addOn] = text(count)
+        }
+        if picked.has(.ratings), let scales = list.addOns?.ratings, !scales.isEmpty { picked.ratings = scales }
+        return (picked, why)
     }
 
     /// Lists from before add-ons keep working the way they did.
@@ -134,8 +240,9 @@ struct ListAddOns: Codable, Equatable {
 }
 
 extension ItemList {
-    /// The add-ons it has: the ones picked, or what its kind always had.
-    var features: ListAddOns { addOns ?? .defaults(for: kind) }
+    /// The add-ons it has: the ones picked, or what its kind always had, showing only what
+    /// its purpose offers (50.0).
+    var features: ListAddOns { (addOns ?? .defaults(for: kind)).masked(for: purpose) }
 }
 
 /// A ready-made list (48.2): just a list with add-ons already on.
@@ -144,35 +251,32 @@ struct ListStarter: Identifiable, Equatable {
     let emoji: String
     let icon: String
     let kind: ItemList.Kind
-    let style: ItemList.Style
+    let purpose: ItemList.Purpose
     let addOns: ListAddOns
     var id: String { name }
 
+    /// Most-used first. Each turns on only a few add-ons, and step 2 shows which (50.2).
     static let all: [ListStarter] = [
-        ListStarter(name: "Recipes", emoji: "🍳", icon: "frying.pan", kind: .ideas, style: .keep,
-                    addOns: ListAddOns(ratings: [RatingScale(name: "Taste", style: .stars),
-                                                 RatingScale(name: "Effort", style: .fire)],
-                                       link: true, tags: true, plan: true)),
-        ListStarter(name: "Gifts", emoji: "🎁", icon: "gift", kind: .ideas, style: .keep,
-                    addOns: ListAddOns(link: true, tags: true, forWho: true)),
-        ListStarter(name: "Wish list", emoji: "✨", icon: "sparkles", kind: .ideas, style: .keep,
-                    addOns: ListAddOns(ratings: [RatingScale(name: "Want", style: .hearts)], link: true)),
-        ListStarter(name: "Restaurants", emoji: "🍜", icon: "fork.knife", kind: .places, style: .keep,
+        ListStarter(name: "Groceries", emoji: "🛒", icon: "cart", kind: .shopping, purpose: .get,
+                    addOns: ListAddOns(quantity: true, claims: true)),
+        ListStarter(name: "Restaurants", emoji: "🍜", icon: "fork.knife", kind: .places, purpose: .keep,
                     addOns: ListAddOns(ratings: [RatingScale(name: "Taste", style: .stars),
                                                  RatingScale(name: "Price", style: .money),
                                                  RatingScale(name: "Vibe", style: .hearts)],
-                                       link: true, place: true, tags: true, plan: true, forWho: true)),
-        ListStarter(name: "Movies", emoji: "🎬", icon: "film", kind: .ideas, style: .keep,
-                    addOns: ListAddOns(ratings: [RatingScale(name: "Rating", style: .stars)],
-                                       link: true, tags: true, plan: true, forWho: true)),
-        ListStarter(name: "Date ideas", emoji: "💡", icon: "lightbulb", kind: .ideas, style: .keep,
-                    addOns: ListAddOns(ratings: [RatingScale(name: "Want to", style: .votes)],
-                                       link: true, place: true, tags: true, plan: true)),
-        ListStarter(name: "Job hunt", emoji: "💼", icon: "briefcase", kind: .general, style: .keep,
-                    addOns: ListAddOns(ratings: [RatingScale(name: "Fit", style: .stars)], link: true, tags: true)),
-        ListStarter(name: "Groceries", emoji: "🛒", icon: "cart", kind: .shopping, style: .gone,
+                                       place: true, tags: true)),
+        ListStarter(name: "Movies", emoji: "🎬", icon: "film", kind: .ideas, purpose: .keep,
+                    addOns: ListAddOns(ratings: [RatingScale(name: "Rating", style: .stars)], tags: true)),
+        ListStarter(name: "Gifts", emoji: "🎁", icon: "gift", kind: .ideas, purpose: .get,
+                    addOns: ListAddOns(link: true, forWho: true, claims: true)),
+        ListStarter(name: "Wish list", emoji: "✨", icon: "sparkles", kind: .ideas, purpose: .get,
+                    addOns: ListAddOns(link: true, claims: true)),
+        ListStarter(name: "Date ideas", emoji: "💡", icon: "lightbulb", kind: .ideas, purpose: .keep,
+                    addOns: ListAddOns(ratings: [RatingScale(name: "Want to", style: .votes)], place: true, plan: true)),
+        ListStarter(name: "Recipes", emoji: "🍳", icon: "frying.pan", kind: .ideas, purpose: .keep,
+                    addOns: ListAddOns(ratings: [RatingScale(name: "Taste", style: .stars)], link: true, tags: true)),
+        ListStarter(name: "Packing", emoji: "🧳", icon: "suitcase", kind: .packing, purpose: .get,
                     addOns: ListAddOns(quantity: true)),
-        ListStarter(name: "Packing", emoji: "🧳", icon: "suitcase", kind: .packing, style: .gone,
-                    addOns: ListAddOns(quantity: true)),
+        ListStarter(name: "Job hunt", emoji: "💼", icon: "briefcase", kind: .general, purpose: .todo,
+                    addOns: ListAddOns(link: true, tags: true)),
     ]
 }

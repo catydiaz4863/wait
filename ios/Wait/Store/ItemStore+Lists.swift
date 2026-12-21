@@ -20,17 +20,33 @@ extension ItemStore {
 
     @discardableResult
     func createList(name: String, kind: ItemList.Kind = .general, icon: String? = nil,
-                    style: ItemList.Style? = nil, addOns: ListAddOns? = nil) -> ItemList {
-        let list = ItemList(name: name.trimmingCharacters(in: .whitespacesAndNewlines), kind: kind, icon: icon,
-                            style: style ?? kind.defaultStyle, addOns: addOns)
+                    purpose: ItemList.Purpose? = nil, addOns: ListAddOns? = nil, now: Date = Date()) -> ItemList {
+        var list = ItemList(name: name.trimmingCharacters(in: .whitespacesAndNewlines), kind: kind, icon: icon,
+                            style: purpose?.style ?? kind.defaultStyle, addOns: addOns)
+        if let purpose {
+            list.purpose = purpose
+            list.purposeBy = personKey
+            list.purposeAt = now
+        }
         write { db in try list.insert(db) }
         return list
     }
 
-    /// "Looks good" or "Change type" (48.16).
-    func setStyle(_ style: ItemList.Style, of list: ItemList) {
-        var changed = list
-        changed.style = style
+    /// "What's this list for?" (50.5). Nothing is deleted: checked things only show or
+    /// hide, and add-ons it doesn't offer are kept, just hidden. New add-ons optional.
+    func setPurpose(_ purpose: ItemList.Purpose, of list: ItemList, addOns: ListAddOns? = nil, now: Date = Date()) {
+        guard var changed = lists.first(where: { $0.id == list.id }) else { return }
+        changed.purpose = purpose
+        changed.style = purpose.style
+        changed.purposeBy = personKey
+        changed.purposeAt = now
+        if let addOns {
+            // Merge: what this purpose doesn't offer keeps its old value, hidden.
+            var merged = changed.addOns ?? .defaults(for: changed.kind)
+            for addOn in purpose.offers { merged.set(addOn, addOns.has(addOn)) }
+            if addOns.has(.ratings) { merged.ratings = addOns.ratings }
+            changed.addOns = merged
+        }
         update(changed)
     }
 
@@ -94,9 +110,19 @@ extension ItemStore {
         write { db in try Self.saveRecord(changed, db) }
     }
 
+    /// Undo after a swipe or Select delete (50.8): the list and what was deleted with it.
+    func restore(_ listId: String, deletedAt stamp: Date, now: Date = Date()) {
+        write { db in
+            try db.execute(sql: "UPDATE itemList SET deletedAt = NULL, updatedAt = ?, needsSync = 1 WHERE id = ? AND deletedAt = ?",
+                           arguments: [now, listId, stamp])
+            try db.execute(sql: "UPDATE listEntry SET deletedAt = NULL, updatedAt = ?, needsSync = 1 WHERE listId = ? AND deletedAt = ?",
+                           arguments: [now, listId, stamp])
+        }
+    }
+
     /// Deletes the list and everything on it.
-    func delete(_ list: ItemList) {
-        let stamp = Date()
+    @discardableResult
+    func delete(_ list: ItemList, at stamp: Date = Date()) -> Date {
         let doomed = entries.filter { $0.listId == list.id }
         write { db in
             var gone = list
@@ -110,6 +136,7 @@ extension ItemStore {
                 try Self.saveRecord(goneEntry, db)
             }
         }
+        return stamp
     }
 
     // MARK: Entries
