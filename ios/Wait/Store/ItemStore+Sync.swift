@@ -16,12 +16,13 @@ struct PendingChanges {
     var sharedItems: [Item] = []
     var sharedLists: [ItemList] = []
     var sharedEntries: [ListEntry] = []
+    var sharedClaims: [ListClaim] = []
     /// Each shared event as last synced, to tell friends what changed ("Now 6:00 PM").
     var knownEvents: [String: SharedEvent] = [:]
 
     /// The backend takes at most 500 shared rows in one sync.
     static let sharedLimit = 400
-    var sharedCount: Int { sharedItems.count + sharedLists.count + sharedEntries.count }
+    var sharedCount: Int { sharedItems.count + sharedLists.count + sharedEntries.count + sharedClaims.count }
 
     /// The backend takes at most this many records (lists, entries, memories, habits,
     /// check-ins) in one sync; see MAX_ITEMS_PER_SYNC in backend/src/index.ts.
@@ -76,6 +77,9 @@ extension ItemStore {
                 pending.sharedEntries = try Self.unsynced(
                     ListEntry.self, room: PendingChanges.sharedLimit - pending.sharedCount, db,
                     where: "listId IN (\(goingLists))")
+                pending.sharedClaims = try Self.unsynced(
+                    ListClaim.self, room: PendingChanges.sharedLimit - pending.sharedCount, db,
+                    where: "listId IN (\(goingLists))")
                 if !pending.sharedItems.isEmpty {
                     for share in try Share.fetchAll(db, keys: pending.sharedItems.map(\.id)) {
                         pending.knownEvents[share.id] = share.event
@@ -112,6 +116,7 @@ extension ItemStore {
                          + (SELECT COUNT(*) FROM habitCheck WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM schedule WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM friendCircle WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM listClaim WHERE needsSync = 1)
                     """)
             }
             return (count ?? 0) > 0
@@ -141,6 +146,11 @@ extension ItemStore {
                     try db.execute(
                         sql: "UPDATE listEntry SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [entry.id, entry.updatedAt])
+                }
+                for claim in pending.sharedClaims {
+                    try db.execute(
+                        sql: "UPDATE listClaim SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [claim.id, claim.updatedAt])
                 }
                 for memory in pending.memories {
                     try db.execute(

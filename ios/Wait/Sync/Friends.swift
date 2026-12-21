@@ -431,6 +431,54 @@ final class Friends {
         await sync.sync()
     }
 
+    /// "Others can only look" on a list I shared (48.11). Only I can turn it on or off.
+    func setViewOnly(_ share: Share, _ on: Bool) async throws {
+        let (_, code) = try await send("v1/shares/view-only", encodable: ViewOnly(groupId: share.id, on: on))
+        guard code == 200 else { throw FriendError.server(code) }
+        var changed = share
+        changed.viewOnly = on
+        store.updateShare(changed)
+        await sync.sync()
+    }
+
+    private struct ViewOnly: Encodable {
+        let groupId: String
+        let on: Bool
+    }
+
+    /// "Heading to the store" (48.4): tells the others on the list so they can add things.
+    /// Never says where I am. Returns how many were told; nil if I said so too recently.
+    func headingToStore(_ share: Share) async throws -> Int? {
+        let (data, code) = try await send("v1/shares/heading", body: ["groupId": share.id])
+        if code == 429 { return nil }
+        guard code == 200 else { throw FriendError.server(code) }
+        struct Told: Decodable { let told: Int }
+        return (try? JSONDecoder().decode(Told.self, from: data))?.told ?? 0
+    }
+
+    /// Circles a list was shared with (48.4): someone added to one later gets the list too.
+    /// Kept on this phone, like circles themselves.
+    nonisolated static let circleListsKey = "circleLists"
+
+    func remember(circles: [String], for listId: String, _ defaults: UserDefaults = .standard) {
+        guard !circles.isEmpty else { return }
+        var all = defaults.dictionary(forKey: Self.circleListsKey) as? [String: [String]] ?? [:]
+        all[listId] = Array(Set((all[listId] ?? []) + circles)).sorted()
+        defaults.set(all, forKey: Self.circleListsKey)
+    }
+
+    /// After a circle changes: invites anyone new in it to the lists shared with it.
+    func inviteNewMembers(of circle: FriendCircle, _ defaults: UserDefaults = .standard) async {
+        let all = defaults.dictionary(forKey: Self.circleListsKey) as? [String: [String]] ?? [:]
+        for (listId, circles) in all where circles.contains(circle.id) {
+            guard let share = store.share(for: listId), share.isGoing else { continue }
+            let onIt = Set(share.members.filter { !$0.hasDeclined }.map(\.id))
+            for friendId in circle.members where !onIt.contains(friendId) && friend(friendId) != nil {
+                try? await invite(share, friendId: friendId)
+            }
+        }
+    }
+
     /// Going, or can't make it (also later, to leave it).
     func answer(_ share: Share, going: Bool) async throws {
         try await answer(share, going ? .yes : .no)
@@ -464,7 +512,7 @@ final class Friends {
         // Shown right away; the sync confirms it.
         store.applyShares(groups: [SyncWire.RemoteGroup(
             id: share.id, kind: share.kind.rawValue, createdBy: share.createdBy, cancelled: false,
-            myStatus: status, members: members, nudgesForMe: rsvp == .yes ? share.nudgesForMe : [],
+            viewOnly: share.viewOnly, myStatus: status, members: members, nudgesForMe: rsvp == .yes ? share.nudgesForMe : [],
             myNudges: share.myNudges)], rows: [],
             keepCantGo: keep ?? CantGo.keepsWithoutAsking)
         await sync.sync()

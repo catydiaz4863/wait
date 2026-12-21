@@ -182,6 +182,9 @@ struct CircleEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         store.save(circle)
+                        // Lists shared with this circle reach anyone new in it (48.4).
+                        let saved = circle
+                        Task { await Friends.shared.inviteNewMembers(of: saved) }
                         Haptics.success()
                         dismiss()
                     }

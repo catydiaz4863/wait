@@ -32,6 +32,7 @@ final class Account {
         self.session = session
         accountId = Keychain.string(for: Self.accountKey)
         isOwner = Keychain.string(for: Self.ownerKey) == "1"
+        store.personKey = ListItems.myKey(account: accountId)
     }
 
     /// Signed in on this phone (read by SyncService before it trusts a stored key).
@@ -111,6 +112,7 @@ final class Account {
             forgetThisPhone()
         }
         accountId = result.accountId
+        store.personKey = ListItems.myKey(account: result.accountId)
         isOwner = result.isOwner ?? false
         Keychain.set(result.accountId, for: Self.accountKey)
         Keychain.set(isOwner ? "1" : nil, for: Self.ownerKey)
@@ -139,6 +141,7 @@ final class Account {
     private func endSession() {
         forgetThisPhone()
         accountId = nil
+        store.personKey = ListItems.myKey(account: nil)
         isOwner = false
         Keychain.set(nil, for: Self.accountKey)
         Keychain.set(nil, for: Self.ownerKey)

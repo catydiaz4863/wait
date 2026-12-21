@@ -37,8 +37,8 @@ import { listCrashes, saveCrash } from "./crashes";
 import { guestPage } from "./guestpage";
 import { guestRoute, listPlans, PLAN_ROUTES, tickPlans } from "./plans";
 import {
-  announce, answerShare, createShare, inviteToShare, nudgeNow, parseShareRows, pullShares, setScheduledNudges,
-  shareStatements, type ShareRowPush,
+  announce, answerShare, createShare, headingToStore, inviteToShare, nudgeNow, parseShareRows, pullShares,
+  setScheduledNudges, setViewOnly, shareStatements, type ShareRowPush,
 } from "./shares";
 import { transcribe, type TranscribeEnv } from "./transcribe";
 
@@ -196,6 +196,8 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/shares/answer": (request, env, id) => answerShare(request, env, id),
   "POST /v1/shares/nudge": (request, env, id) => nudgeNow(request, env, id),
   "POST /v1/shares/nudges": setScheduledNudges,
+  "POST /v1/shares/view-only": setViewOnly,
+  "POST /v1/shares/heading": (request, env, id) => headingToStore(request, env, id),
   "POST /v1/push/token": savePushToken,
   "POST /v1/cards": saveCards,
   "POST /v1/free/share": (request, env, id) => setFreeShare(request, env, id),
