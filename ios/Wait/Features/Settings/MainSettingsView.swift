@@ -82,6 +82,7 @@ struct SettingsView: View {
                         Label("How wait. works", systemImage: "sparkles")
                     }
                     row("Things wait. can do", "checklist", nil) { FeatureChecklistView { dismiss() } }
+                    row("What's new", "gift", WhatsNew.all.first?.date) { WhatsNewHistoryView() }
                     row("Try a sample week", "wand.and.stars", store.isTesting ? "On" : nil) { TryItView() }
                     Toggle(isOn: $sendsCrashReports) {
                         Label("Send crash reports", systemImage: "ladybug")

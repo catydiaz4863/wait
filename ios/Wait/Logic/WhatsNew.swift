@@ -1,0 +1,75 @@
+import Foundation
+
+/// 🎁 What's new (50): a full-screen card the first time the app opens after an update.
+/// The notes ship with the app: nothing is sent or tracked. Pure logic, unit-tested.
+///
+/// To add notes for a new build: put a new `Release` at the top of `all`, with a new id.
+/// 2–3 short lines, only things people will see. A build with no new release shows nothing.
+enum WhatsNew {
+    struct Feature: Equatable, Identifiable {
+        let emoji: String
+        let title: String
+        let detail: String
+        /// "Show me": opens that spot.
+        var target: Target? = nil
+        var id: String { title }
+    }
+
+    enum Target: Equatable {
+        /// Lists, with ✅ To-dos glowing for a moment.
+        case todos
+        case calendar
+    }
+
+    struct Release: Equatable, Identifiable {
+        /// Unique and never reused: the day it shipped is fine ("2026-12-21").
+        let id: String
+        /// "Dec 21".
+        let date: String
+        let features: [Feature]
+    }
+
+    /// Newest first.
+    static let all: [Release] = [
+        Release(id: "2026-12-21", date: "Dec 21", features: [
+            Feature(emoji: "✅", title: "To-dos have a home",
+                    detail: "They all live in ✅ To-dos, pinned at the top of Lists.", target: .todos),
+            Feature(emoji: "🚫", title: "No more surprise 9 AM",
+                    detail: "A to-do only gets a time when you tap “✨ Find me a time”."),
+            Feature(emoji: "💼", title: "Your work hours stay put",
+                    detail: "A linked calendar no longer hides the hours you typed, and the filter only shows what you added."),
+        ]),
+    ]
+
+    static let seenKey = "whatsNewSeen"
+
+    /// The release to show now: the newest one I haven't seen. Nil when there's nothing new,
+    /// or when this is a brand-new start (they get the setup questions instead).
+    static func toShow(releases: [Release] = all, seen: Set<String>?) -> Release? {
+        guard let seen, let newest = releases.first, !seen.contains(newest.id) else { return nil }
+        return newest
+    }
+
+    // MARK: - Remembering (on the phone only)
+
+    static func seen(_ defaults: UserDefaults = .standard) -> Set<String>? {
+        defaults.stringArray(forKey: seenKey).map(Set.init)
+    }
+
+    static func markSeen(_ releases: [Release] = all, _ defaults: UserDefaults = .standard) {
+        let ids = (seen(defaults) ?? []).union(releases.map(\.id))
+        defaults.set(Array(ids), forKey: seenKey)
+    }
+
+    /// A fresh start (not set up yet): today's notes count as seen, so a new person
+    /// never gets a list of changes. Someone set up before has no record yet: they get
+    /// this update's notes.
+    static func startTracking(isSetUp: Bool, _ defaults: UserDefaults = .standard) {
+        guard seen(defaults) == nil else { return }
+        if isSetUp {
+            defaults.set([String](), forKey: seenKey)
+        } else {
+            markSeen(all, defaults)
+        }
+    }
+}

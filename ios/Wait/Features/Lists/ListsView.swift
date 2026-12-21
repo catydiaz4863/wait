@@ -6,6 +6,9 @@ struct ListsView: View {
     @State private var path: [String] = []
     @State private var naming = false
     @State private var newName = ""
+    @State private var router = AppRouter.shared
+    /// "Show me" on What's new: ✅ To-dos glows for a moment (50.2).
+    @State private var glowing = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -17,6 +20,21 @@ struct ListsView: View {
                                                           now: Date(), calendar: .current))
                     }
                     .listRowBackground(Theme.surface)
+                    .overlay {
+                        if glowing {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Theme.primary, lineWidth: 3)
+                                .shadow(color: Theme.primary.opacity(0.6), radius: 8)
+                                .padding(-6)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                } footer: {
+                    if glowing {
+                        Text("👆 Here it is. Everything you need to do, in one place.")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.text)
+                    }
                 }
 
                 if store.lists.isEmpty {
@@ -90,6 +108,16 @@ struct ListsView: View {
             }
         }
         .tint(Theme.primary)
+        .onChange(of: router.highlightTodos) { _, tap in
+            guard tap != nil else { return }
+            path = []
+            withAnimation(.easeOut(duration: 0.4)) { glowing = true }
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation(.easeIn(duration: 0.6)) { glowing = false }
+                router.highlightTodos = nil
+            }
+        }
     }
 
     /// Opens the template's list, making it first if I don't have one by that name.
