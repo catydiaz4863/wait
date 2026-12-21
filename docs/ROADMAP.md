@@ -223,6 +223,15 @@ Found while Angel tested the first TestFlight build. Build these as one batch: t
    - Also on the plan: "Angel · On the way" next to their RSVP, until the plan starts.
    - Never shares where I am, only that I'm on the way.
 
+31. **Lists that keep track, and a more fun wrap** (from a new tester; mockup: section 48 of the design board, not started). Lists today are checklists: tick it, it's gone. Some lists should keep a record instead, so the wrap can celebrate them like a year-in-review.
+   - Two kinds of lists: **checklists** (groceries, packing) work like now; **lists that keep track** (movies, restaurants, books, shows) keep things, with the date.
+   - Each thing starts as "want to" (to watch, to try) and moves to "did it". Then a quick "how was it?": ⭐⭐⭐ loved it · ⭐⭐ it was fine · ⭐ not for me. That replaces "loved" only, so a restaurant you didn't like has a place too.
+   - The chat fills it in: "watched Dune tonight, so good" → Movies, watched, loved.
+   - **Wrap cards** from them (week, month, and a year one in December): "🎬 9 movies this month · your favorite: Dune", "🍜 5 new restaurants · 3 you'd go back to", and from habits: "🔥 Gym all month · 14 days in a row", your most kept-up habit, your longest streak.
+   - Still always a compliment, never a guilt trip: no "you missed 10 workouts".
+   - Swap the 🫶 in the work vibe's line (hearts are out).
+   - Stays on the phone like the rest of the wrap; nothing new is sent.
+
 ## Later (not scheduled)
 - Home screen / lock screen / **interactive** widgets
 - Share extension (share a screenshot straight to wait.)
