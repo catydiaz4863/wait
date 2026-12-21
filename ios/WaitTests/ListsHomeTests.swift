@@ -26,24 +26,26 @@ final class ListsHomeTests: XCTestCase {
         XCTAssertEqual(list("Groceries", kind: .shopping).type, .gone)
         XCTAssertEqual(list("Packing", kind: .packing).type, .gone)
         XCTAssertEqual(list("Stuff").type, .gone)
-        XCTAssertTrue(list("Stuff").needsTypeCheck)
+        XCTAssertTrue(list("Stuff").needsPurpose)
 
         var changed = list("Restaurants", kind: .places)
-        changed.style = .gone
+        changed.purpose = .get
         XCTAssertEqual(changed.type, .gone)
-        XCTAssertFalse(changed.needsTypeCheck)
+        XCTAssertFalse(changed.needsPurpose)
+        XCTAssertEqual(changed.badge, "🛒")
     }
 
     func testNewListsGetATypeAndKeepEverythingWhenChanged() throws {
         let store = ItemStore(database: try AppDatabase.empty())
-        let movies = store.createList(name: "Movies", kind: .ideas)
+        let movies = store.createList(name: "Movies", kind: .ideas, purpose: .keep)
         XCTAssertEqual(movies.style, .keep)
-        XCTAssertFalse(movies.needsTypeCheck)
-        let chores = store.createList(name: "Chores", style: .keep)
-        XCTAssertEqual(chores.type, .keep)
+        XCTAssertFalse(movies.needsPurpose)
+        let chores = store.createList(name: "Chores", purpose: .todo)
+        XCTAssertEqual(chores.type, .gone)
+        XCTAssertEqual(chores.purposeBy, "me")
 
         store.addEntry("Dune", to: movies)
-        store.setStyle(.gone, of: movies)
+        store.setPurpose(.todo, of: movies)
         let after = try XCTUnwrap(store.lists.first { $0.id == movies.id })
         XCTAssertEqual(after.type, .gone)
         XCTAssertEqual(store.entries(in: after).map(\.text), ["Dune"])

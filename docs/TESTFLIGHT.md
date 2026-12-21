@@ -15,6 +15,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Lists home: 📌 Pinned, 👥 Shared and 🙂 My lists, 5 each then ＋ more, fold, sort (↕), search all lists, ✅/📒 list types, long names wrap (PR 102)
 - New list screen with templates (Recipes, Gifts, Wish list, Restaurants, Movies, Date ideas, Job hunt, Groceries, Packing), Add-ons (up to 3 ratings, 👍 votes, link, tags, quantity, for who, Plan it), "How was it?", search and chips inside a list (PR 103)
 - Shared lists: who added and got what, 🙋 I'll get it, 🛒 Heading to the store, 👀 others can only look, gifts hidden from who they're for, people added to a circle later get its lists (PR 104)
+- Lists, fixed: every list is 🛒 To get, ✅ To do or 📒 To try & keep (you pick, never guessed); new lists in 3 steps with add-ons shown and all off; old lists ask in one small line and show what will happen first; 🙋 only on 🛒 lists; swipe to delete with Undo, and Select (PR 105)
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
 - Server: shared list extras (PR 104) add a database change. Run `npx wrangler d1 migrations apply wait-db --remote`, then `npx wrangler deploy`, before the build goes out.
 

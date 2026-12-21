@@ -20,6 +20,20 @@ struct ListsView: View {
     @AppStorage("listsFolded") private var foldedRaw = ""
     /// "My order": list ids, top to bottom.
     @AppStorage("listsOrder") private var orderRaw = ""
+    // Cleaning out (50.8): swipe a list, or Select a few.
+    @State private var selecting = false
+    @State private var picked: Set<String> = []
+    @State private var confirming: [ItemList] = []
+    @State private var leaving: Share?
+    @State private var undo: Undo?
+    @State private var friends = Friends.shared
+
+    /// "🗑 Deleted Books · Undo", for a few seconds.
+    private struct Undo: Equatable {
+        let id = UUID()
+        let text: String
+        let deleted: [String: Date]
+    }
 
     private var sort: ListsHome.Sort { ListsHome.Sort(rawValue: sortRaw) ?? .mostUsed }
     private var first: ListsHome.First { ListsHome.First(rawValue: firstRaw) ?? .shared }
@@ -88,14 +102,56 @@ struct ListsView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        naming = true
-                    } label: {
-                        Image(systemName: "plus")
+                if selecting {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { stopSelecting() }
                     }
-                    .accessibilityLabel("New list")
+                    ToolbarItem(placement: .principal) {
+                        Text(picked.isEmpty ? "Pick lists" : "\(picked.count) picked").font(.headline)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        let all = Set(store.lists.map(\.id))
+                        Button(picked == all ? "None" : "All") { picked = picked == all ? [] : all }
+                    }
+                } else {
+                    if !store.lists.isEmpty {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Select") {
+                                withAnimation { selecting = true }
+                                query = ""
+                            }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            naming = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("New list")
+                    }
                 }
+            }
+            .safeAreaInset(edge: .bottom) { bottomBar }
+            .confirmationDialog(confirmTitle, isPresented: Binding(get: { !confirming.isEmpty }, set: { if !$0 { confirming = [] } }),
+                                titleVisibility: .visible) {
+                Button(confirming.count == 1 ? "Delete list" : "Delete \(confirming.count) lists", role: .destructive) {
+                    delete(confirming)
+                    confirming = []
+                }
+            } message: {
+                if confirming.contains(where: { store.isShared($0.id) }) {
+                    Text("Shared lists are deleted for everyone on them.")
+                }
+            }
+            .confirmationDialog("Leave \(leaving?.listName ?? "this list")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+                                titleVisibility: .visible) {
+                Button("Leave", role: .destructive) {
+                    if let share = leaving { leave([share]) }
+                    leaving = nil
+                }
+            } message: {
+                Text("It goes away from your lists. The others keep it.")
             }
             .sheet(isPresented: $naming) {
                 NewListView { list, share in
@@ -138,6 +194,7 @@ struct ListsView: View {
             if section.kind == .pinned {
                 Section {
                     // ✅ To-dos: always first, can't be deleted or moved (49.1).
+                    if !selecting {
                     NavigationLink(value: TodosView.routeId) {
                         TodosRow(groups: TodoGroups.build(store.items, letGo: Missed.letGoIds(),
                                                           now: Date(), calendar: .current))
@@ -151,6 +208,7 @@ struct ListsView: View {
                                 .padding(-6)
                                 .allowsHitTesting(false)
                         }
+                    }
                     }
                     ForEach(section.lists) { list in listLink(list) }
                 } header: {
@@ -217,19 +275,56 @@ struct ListsView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text("Hold a list to pin it. ✅ gone when done · 📒 keep when done.")
+                Text("Hold a list to pin it, swipe left to delete it. 🛒 to get · ✅ to do · 📒 to try & keep.")
             }
         }
     }
 
+    @ViewBuilder
     private func listLink(_ list: ItemList) -> some View {
         let mine = store.entries.filter { $0.listId == list.id }
         let open = mine.filter { !$0.isDone }.count
-        return NavigationLink(value: list.id) {
-            ListRow(list: list, subtitle: ListsHome.subtitle(list, open: open, done: mine.count - open),
-                    shared: store.isShared(list.id))
+        let row = ListRow(list: list, subtitle: ListsHome.subtitle(list, open: open, done: mine.count - open),
+                          shared: store.isShared(list.id))
+        if selecting {
+            let on = picked.contains(list.id)
+            Button {
+                if on { picked.remove(list.id) } else { picked.insert(list.id) }
+                Haptics.tap()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(on ? Theme.primary : Theme.secondaryText)
+                    row
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(Theme.surface)
+            .accessibilityAddTraits(on ? .isSelected : [])
+        } else {
+            linked(list, row: row)
         }
+    }
+
+    private func linked(_ list: ItemList, row: ListRow) -> some View {
+        let theirs = theirShare(list)
+        return NavigationLink(value: list.id) { row }
         .listRowBackground(Theme.surface)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                if let theirs {
+                    leaving = theirs
+                } else if store.entries.contains(where: { $0.listId == list.id }) || store.isShared(list.id) {
+                    confirming = [list]
+                } else {
+                    delete([list])
+                }
+            } label: {
+                Label(theirs == nil ? "Delete" : "Leave", systemImage: theirs == nil ? "trash" : "rectangle.portrait.and.arrow.right")
+            }
+        }
         .contextMenu {
             Button {
                 store.setPinned(list, list.pinnedAt == nil)
@@ -238,6 +333,106 @@ struct ListsView: View {
                 Label(list.pinnedAt == nil ? "Pin to the top" : "Unpin", systemImage: list.pinnedAt == nil ? "pin" : "pin.slash")
             }
         }
+    }
+
+    // MARK: Cleaning out (50.8)
+
+    /// A list someone else shared with me: I leave it instead of deleting it for them.
+    private func theirShare(_ list: ItemList) -> Share? {
+        guard let share = store.share(for: list.id), !share.isMine else { return nil }
+        return share
+    }
+
+    private var confirmTitle: String {
+        guard confirming.count == 1, let list = confirming.first else { return "Delete \(confirming.count) lists and everything on them?" }
+        let count = store.entries.filter { $0.listId == list.id }.count
+        return count == 0 ? "Delete \(list.name)?" : "Delete \(list.name) and its \(count == 1 ? "1 thing" : "\(count) things")?"
+    }
+
+    @ViewBuilder private var bottomBar: some View {
+        if selecting {
+            let lists = store.lists.filter { picked.contains($0.id) }
+            HStack(spacing: 8) {
+                Button {
+                    let pin = lists.contains { $0.pinnedAt == nil }
+                    for list in lists { store.setPinned(list, pin) }
+                    Haptics.tap()
+                    stopSelecting()
+                } label: {
+                    Label(lists.contains { $0.pinnedAt == nil } ? "Pin" : "Unpin", systemImage: "pin")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                Button(role: .destructive) {
+                    let theirs = lists.compactMap { theirShare($0) }
+                    leave(theirs)
+                    let mine = lists.filter { theirShare($0) == nil }
+                    if !mine.isEmpty { confirming = mine }
+                    stopSelecting()
+                } label: {
+                    Text(lists.isEmpty ? "Delete" : "Delete \(lists.count)")
+                        .fontWeight(.bold)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+            }
+            .disabled(lists.isEmpty)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Theme.background)
+        } else if let undo {
+            HStack {
+                Text(undo.text)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer()
+                Button("Undo") {
+                    for (id, stamp) in undo.deleted { store.restore(id, deletedAt: stamp) }
+                    self.undo = nil
+                    Haptics.tap()
+                }
+                .fontWeight(.bold)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: undo.id) {
+                try? await Task.sleep(for: .seconds(6))
+                withAnimation { if self.undo?.id == undo.id { self.undo = nil } }
+            }
+        }
+    }
+
+    private func stopSelecting() {
+        withAnimation { selecting = false }
+        picked = []
+    }
+
+    /// Deleted, with Undo for a few seconds. Shared ones are gone for everyone, so no Undo.
+    private func delete(_ lists: [ItemList]) {
+        var deleted: [String: Date] = [:]
+        for list in lists {
+            let shared = store.isShared(list.id)
+            let stamp = store.delete(list)
+            ListUse.forget(list.id)
+            if !shared { deleted[list.id] = stamp }
+        }
+        Haptics.success()
+        guard !deleted.isEmpty else { return }
+        let text = lists.count == 1 ? "🗑 Deleted \(lists[0].name)" : "🗑 Deleted \(lists.count) lists"
+        withAnimation { undo = Undo(text: text, deleted: deleted) }
+    }
+
+    private func leave(_ shares: [Share]) {
+        guard !shares.isEmpty else { return }
+        Task {
+            for share in shares { try? await friends.answer(share, going: false) }
+        }
+        Haptics.tap()
     }
 
     private func toggleFold(_ kind: ListsHome.Kind) {
@@ -286,7 +481,7 @@ struct ListsView: View {
                     .listRowBackground(Theme.surface)
                 }
             } header: {
-                Text("\(group.list.type.emoji) \(group.list.name.uppercased())")
+                Text("\(group.list.badge) \(group.list.name.uppercased())")
                     .font(.caption.weight(.bold))
                     .lineLimit(1)
             }
@@ -360,9 +555,9 @@ private struct ListRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
-            Text(list.type.emoji)
+            Text(list.badge)
                 .font(.caption)
-                .accessibilityLabel(list.type.title)
+                .accessibilityLabel(list.purpose?.title ?? list.type.title)
             if list.pinnedAt != nil {
                 Image(systemName: "pin.fill")
                     .font(.caption)

@@ -353,6 +353,15 @@ final class AppDatabase {
             }
         }
 
+        // What a list is for (50): picked, never guessed. Nil on every list from before.
+        migrator.registerMigration("v25-list-purpose") { db in
+            try db.alter(table: "itemList") { t in
+                t.add(column: "purpose", .text)
+                t.add(column: "purposeBy", .text)
+                t.add(column: "purposeAt", .datetime)
+            }
+        }
+
         return migrator
     }
 }
