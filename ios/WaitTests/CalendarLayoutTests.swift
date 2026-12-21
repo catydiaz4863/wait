@@ -16,16 +16,21 @@ final class CalendarLayoutTests: XCTestCase {
     }
 
     func testTimedAndAllDaySplit() {
-        let items = [timed("Dentist", (15, 0), (16, 0)), .on(9, "Laundry"), timed("Tomorrow thing", day: 10, (9, 0))]
+        var picnic = Item.on(9, "Picnic")
+        picnic.kind = .plan
+        let items = [timed("Dentist", (15, 0), (16, 0)), .on(9, "Laundry"), picnic, timed("Tomorrow thing", day: 10, (9, 0))]
         let day = CalendarLayout.layout(items, on: TestClock.day(9), calendar: calendar)
-        XCTAssertTrue(day.allDay.isEmpty)  // only things over several days go on top
         let dentist = day.blocks.first { $0.item.title == "Dentist" }
         XCTAssertEqual(dentist?.start, 15 * 60)
         XCTAssertEqual(dentist?.end, 16 * 60)
         XCTAssertNil(dentist?.softLabel)
-        let laundry = day.blocks.first { $0.item.title == "Laundry" }
-        XCTAssertEqual(laundry?.start, 9 * 60)
-        XCTAssertEqual(laundry?.softLabel, "No time yet")
+        // A to-do with a day and no time sits at the top of the day, not at 9 AM.
+        XCTAssertEqual(day.allDay.map(\.title), ["Laundry"])
+        XCTAssertNil(day.blocks.first { $0.item.title == "Laundry" })
+        // A plan with no time still goes in the day.
+        let plan = day.blocks.first { $0.item.title == "Picnic" }
+        XCTAssertEqual(plan?.start, 9 * 60)
+        XCTAssertEqual(plan?.softLabel, "No time yet")
     }
 
     func testPartOfDayAndTripsPlacement() {

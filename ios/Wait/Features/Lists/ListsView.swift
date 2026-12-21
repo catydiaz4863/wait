@@ -10,6 +10,15 @@ struct ListsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                // ✅ To-dos: always first, can't be deleted or moved (49.1).
+                Section {
+                    NavigationLink(value: TodosView.routeId) {
+                        TodosRow(groups: TodoGroups.build(store.items, letGo: Missed.letGoIds(),
+                                                          now: Date(), calendar: .current))
+                    }
+                    .listRowBackground(Theme.surface)
+                }
+
                 if store.lists.isEmpty {
                     Section {
                         Text("Lists hold the stuff that isn't on your schedule: groceries, places to try, packing, gift ideas. Tell wait. \u{201C}need eggs\u{201D} or \u{201C}I want to try that ramen place\u{201D} and it files it for you.")
@@ -52,7 +61,11 @@ struct ListsView: View {
             .background(Theme.background)
             .navigationTitle("Lists")
             .navigationDestination(for: String.self) { id in
-                ListDetailView(listId: id)
+                if id == TodosView.routeId {
+                    TodosView(now: Date(), standalone: false)
+                } else {
+                    ListDetailView(listId: id)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -88,6 +101,42 @@ struct ListsView: View {
             let list = store.createList(name: template.name, kind: template.kind, icon: template.icon)
             path.append(list.id)
         }
+    }
+}
+
+/// ✅ To-dos at the top of Lists: "2 today · 3 this week · 6 anytime".
+private struct TodosRow: View {
+    let groups: TodoGroups
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text("✅")
+                .font(.system(size: 22))
+                .frame(width: 44, height: 44)
+                .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("To-dos")
+                    .font(.body.weight(.bold))
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "pin.fill")
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityLabel("Pinned")
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if !groups.today.isEmpty { parts.append("\(groups.today.count) today") }
+        let week = groups.thisWeek.count + groups.later.count
+        if week > 0 { parts.append(groups.later.isEmpty ? "\(week) this week" : "\(week) coming up") }
+        if !groups.anytime.isEmpty { parts.append("\(groups.anytime.count) anytime") }
+        return parts.isEmpty ? "All clear ✨" : parts.joined(separator: " · ")
     }
 }
 

@@ -345,18 +345,21 @@ final class CaptureTests: XCTestCase {
         XCTAssertEqual(item?.importance, .must)  // never Someday
         XCTAssertNil(item?.startAt)              // not booked yet
         XCTAssertTrue(result.pickedTimes.isEmpty)
-        XCTAssertFalse(result.whenChoices[item?.id ?? ""]?.isEmpty ?? true)  // free times offered
+        XCTAssertNotNil(result.whenChoices[item?.id ?? ""])  // Today / This weekend / Find me a time
         XCTAssertEqual(result.question, CaptureMapper.askWhenQuestion)
     }
 
-    func testPlainToDoStillGetsATimePicked() {
+    func testToDoWithNoDateGoesToAnytimeAndOffersADay() {
         let now = TestClock.date(2026, 12, 5, 10)
         var must = captured("Call the landlord")
         must.importance = "must"
         let result = CaptureMapper.result(
             of: plan([CaptureAction(type: .create, item: must)]),
             context: [:], schedule: [], said: "call the landlord", now: now, calendar: calendar)
-        XCTAssertTrue(result.whenChoices.isEmpty)
+        let item = result.created.first
+        XCTAssertNil(item?.startAt)  // no surprise time
+        XCTAssertTrue(result.pickedTimes.isEmpty)
+        XCTAssertNotNil(result.whenChoices[item?.id ?? ""])
         XCTAssertNil(result.question)
     }
 

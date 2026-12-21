@@ -21,7 +21,8 @@ struct AddDraft: Equatable {
 
     /// Events: Any time (no chip lit) · Morning · Afternoon · Evening · Set a time.
     /// To-dos: Any time · Set a time · Due by…
-    enum TimePick: Hashable { case anyTime, part(PartOfDay), exact, dueBy }
+    /// To-dos: findTime = "✨ Find me a time" on that day (only picked when I ask, 49.3).
+    enum TimePick: Hashable { case anyTime, part(PartOfDay), exact, dueBy, findTime }
 
     enum RepeatPick: String, CaseIterable, Identifiable {
         case daily, weekdays, weekly, monthly
@@ -80,6 +81,10 @@ struct AddDraft: Equatable {
     var must = false
     /// "No thanks" on "Make this an occasion?": not asked again for this one.
     var noOccasion = false
+    /// Opened on a day or a time (from the Calendar): that day stays when it's a to-do.
+    var openedOnDay = false
+    /// I tapped a day chip myself.
+    var dayChosen = false
 
     /// New, from Home (now) or from the Calendar (the day I'm looking at, or a time I tapped).
     init(now: Date, calendar: Calendar, on day: Date? = nil, at time: Date? = nil, minutes: Int? = nil) {
@@ -89,6 +94,7 @@ struct AddDraft: Equatable {
         start = time ?? firstTime
         end = start.addingTimeInterval(TimeInterval((minutes ?? 60) * 60))
         if time != nil { timePick = .exact }
+        openedOnDay = time != nil || day != nil
         let opened = (time ?? day).map { calendar.startOfDay(for: $0) }
         pickedDay = opened ?? today
         if let opened, opened != today, opened != tomorrow {
@@ -98,6 +104,13 @@ struct AddDraft: Equatable {
             suggestedDay = Self.comingSaturday(after: tomorrow, calendar: calendar)
             dayPick = opened == tomorrow ? .tomorrow : .today
         }
+    }
+
+    /// Switched to ✅ To-do: no date unless I picked one or opened it on a day (49.3).
+    mutating func becameTodo() {
+        guard !openedOnDay, !dayChosen else { return }
+        dayPick = .someday
+        timePick = .anyTime
     }
 
     /// The first Saturday after this day.
@@ -161,7 +174,7 @@ struct AddDraft: Equatable {
             let day = self.day(now: now, calendar: calendar) ?? today
             item.startAt = day
             switch timePick {
-            case .anyTime:
+            case .anyTime, .findTime:
                 item.timePrecision = .day
             case .part(let part):
                 item.timePrecision = .partOfDay
@@ -292,7 +305,7 @@ struct AddDraft: Equatable {
 
     /// "Sat, Dec 19 · 7 – 9 PM", for the When row.
     func whenText(now: Date, calendar: Calendar) -> String {
-        if kind == .todo && dayPick == .someday { return "Someday" }
+        if kind == .todo && dayPick == .someday { return "No date" }
         if kind == .todo && dayPick == .thisWeek { return "This week" }
         guard let day = day(now: now, calendar: calendar) else { return "" }
         let dayText = calendar.isDate(day, inSameDayAs: now) ? "Today"
@@ -300,6 +313,7 @@ struct AddDraft: Equatable {
             : Self.dayLabel(day, calendar: calendar)
         switch timePick {
         case .anyTime: return dayText
+        case .findTime: return "\(dayText) · ✨ a free time"
         case .part(let part): return "\(dayText) · \(part.label)"
         case .dueBy:
             let shown = dayText == "Today" || dayText == "Tomorrow" ? dayText.lowercased() : dayText

@@ -473,39 +473,34 @@ struct ReplyBubble: View {
         }
     }
 
-    /// "Remind me to…" with no when: a few free times, Tomorrow and Someday. Nothing
-    /// is on the schedule until I tap one (or just say when).
+    /// A new to-do with no date (49.5): it's in To-dos › Anytime. One tap gives it a day,
+    /// or a time when I ask for one. Nothing lands on the calendar by itself.
     @ViewBuilder
     private var whenPicker: some View {
         let asked = result.created.filter { result.whenChoices[$0.id] != nil }
         ForEach(asked) { item in
-            let times = Array((result.whenChoices[item.id] ?? []).prefix(3))
-            let tomorrow = Self.tomorrowMorning(after: times)
+            let found = answered[item.id].flatMap { $0.hasPrefix("✨") ? $0 : nil }
             VStack(alignment: .leading, spacing: 6) {
-                if asked.count > 1 {
-                    Text(item.title)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
-                }
+                Text(asked.count > 1 ? "\(item.title): in ✅ To-dos › Anytime. Want a day for it?"
+                                     : "In ✅ To-dos › Anytime. Want a day for it?")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                 FlowLayout(spacing: 8) {
-                    ForEach(times + [tomorrow].compactMap { $0 }, id: \.self) { start in
-                        let label = CaptureMapper.optionLabel(start, now: Date(), calendar: .current)
-                        whenChip(label, isOn: answered[item.id] == label) {
-                            remind(item, at: start, label: label)
-                        }
+                    whenChip("Today", isOn: answered[item.id] == "Today") {
+                        setDay(item, Calendar.current.startOfDay(for: Date()), label: "Today")
                     }
-                    whenChip("Someday", isOn: answered[item.id] == "Someday") {
-                        var later = current(item)
-                        later.importance = .nice
-                        later.updatedAt = Date()
-                        store.update(later)
-                        answered[item.id] = "Someday"
+                    whenChip("This weekend", isOn: answered[item.id] == "This weekend") {
+                        setWeekend(item)
+                    }
+                    whenChip(found ?? "✨ Find me a time", isOn: found != nil) {
+                        findTime(item)
+                    }
+                    whenChip("No, anytime", isOn: answered[item.id] == "No, anytime") {
+                        answered[item.id] = "No, anytime"
                         Haptics.light()
                     }
                 }
-                Text("Or just tell me, like \"Saturday morning\".")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }
@@ -524,23 +519,44 @@ struct ReplyBubble: View {
         .disabled(isOn)
     }
 
-    private func remind(_ item: Item, at start: Date, label: String) {
-        var timed = current(item)
-        timed.startAt = start
-        timed.endAt = start.addingTimeInterval(15 * 60)
-        timed.timePrecision = .exact
-        timed.importance = .must
-        timed.updatedAt = Date()
-        store.update(timed)
+    /// A day, no time: in To-dos and at the top of that day on the calendar.
+    private func setDay(_ item: Item, _ day: Date, label: String) {
+        var dated = current(item)
+        dated.startAt = day
+        dated.endAt = nil
+        dated.timePrecision = .day
+        dated.partOfDay = nil
+        dated.updatedAt = Date()
+        store.update(dated)
         answered[item.id] = label
         Haptics.light()
     }
 
-    /// 9 AM tomorrow, unless one of the free times is already tomorrow.
-    private static func tomorrowMorning(after times: [Date], calendar: Calendar = .current) -> Date? {
-        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())),
-              !times.contains(where: { calendar.isDate($0, inSameDayAs: tomorrow) }) else { return nil }
-        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow)
+    /// Saturday and Sunday (just Sunday on a Sunday), no time.
+    private func setWeekend(_ item: Item, calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: Date())
+        let sunday = AddDraft.endOfWeek(from: today, calendar: calendar)
+        let saturday = calendar.date(byAdding: .day, value: -1, to: sunday) ?? sunday
+        var dated = current(item)
+        dated.startAt = max(saturday, today)
+        dated.endAt = sunday == today ? nil : sunday
+        dated.timePrecision = sunday == today ? .day : .range
+        dated.partOfDay = nil
+        dated.updatedAt = Date()
+        store.update(dated)
+        answered[item.id] = "This weekend"
+        Haptics.light()
+    }
+
+    /// Only now does wait. look for a free time.
+    private func findTime(_ item: Item) {
+        guard let timed = store.withFoundTime(current(item)), let start = timed.startAt else {
+            answered[item.id] = "✨ Nothing free this week"
+            return
+        }
+        store.update(timed)
+        answered[item.id] = "✨ " + CaptureMapper.optionLabel(start, now: Date(), calendar: .current)
+        Haptics.light()
     }
 
     /// A place this reply's plans are at that isn't in My places yet (once per place, ever).

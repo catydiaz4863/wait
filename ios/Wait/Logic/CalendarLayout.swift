@@ -36,10 +36,16 @@ enum CalendarLayout {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
-    /// Goes in the strip on top: things that span days, and all-day events from the phone's
-    /// calendar (a birthday, a holiday). My own "no time yet" things stay in the day.
+    /// Goes in the strip on top: things that span days, all-day events from the phone's
+    /// calendar (a birthday, a holiday), and to-dos with a day but no time (49.4: at the
+    /// top of their day, never at a made-up 9 AM). My own plans with no time stay in the day.
     static func isAllDay(_ item: Item) -> Bool {
-        item.timePrecision == .range || (item.timePrecision == .day && CalendarMirror.isEvent(item))
+        item.timePrecision == .range || (item.timePrecision == .day && (CalendarMirror.isEvent(item) || isDayTodo(item)))
+    }
+
+    /// A to-do on a day, with no time.
+    static func isDayTodo(_ item: Item) -> Bool {
+        item.kind == .task && item.timePrecision == .day
     }
 
     /// `untimedAt`: where things with a day but no time go (minutes after midnight).

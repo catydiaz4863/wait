@@ -90,7 +90,7 @@ final class AddDraftTests: XCTestCase {
         d.dayPick = .someday
         XCTAssertEqual(d.item(now: now, calendar: cal).timePrecision, .none)
         XCTAssertNil(d.item(now: now, calendar: cal).startAt)
-        XCTAssertEqual(d.whenText(now: now, calendar: cal), "Someday")
+        XCTAssertEqual(d.whenText(now: now, calendar: cal), "No date")
 
         d.dayPick = .thisWeek
         let week = d.item(now: now, calendar: cal)
@@ -110,6 +110,30 @@ final class AddDraftTests: XCTestCase {
         let timed = d.item(now: now, calendar: cal)
         XCTAssertEqual(timed.startAt, TestClock.date(2026, 12, 10, 17))
         XCTAssertNil(timed.endAt)  // to-dos have no end
+    }
+
+    func testToDoStartsWithNoDateUnlessOpenedOnADay() {
+        var d = draft()
+        d.kind = .todo
+        d.becameTodo()
+        XCTAssertEqual(d.dayPick, .someday)
+        XCTAssertNil(d.item(now: now, calendar: cal).startAt)  // To-dos › Anytime, not 9 AM today
+
+        var onDay = draft(on: TestClock.day(12))
+        onDay.kind = .todo
+        onDay.becameTodo()
+        XCTAssertEqual(onDay.dayPick, .suggested)  // from the Calendar: that day stays
+
+        var picked = draft()
+        picked.dayChosen = true
+        picked.kind = .todo
+        picked.becameTodo()
+        XCTAssertEqual(picked.dayPick, .today)  // I picked Today myself
+
+        var find = draft()
+        find.kind = .todo
+        find.timePick = .findTime
+        XCTAssertEqual(find.item(now: now, calendar: cal).timePrecision, .day)  // the time is found on save
     }
 
     func testRepeatWithoutADayStartsToday() {
