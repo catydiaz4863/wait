@@ -248,13 +248,9 @@ struct CalendarView: View {
 
     // MARK: Personal / Work / School
 
-    /// The chips: once I have work or school hours, or tag things with areas.
+    /// The chips: Personal plus the areas I actually have (a work schedule → 💼 Work only).
     private var chipAreas: [Item.Area] {
-        let scheduled = Set(store.typedSchedules.filter { $0.deletedAt == nil }.map(\.area))
-        let tagged = areasOn && AreaFilter.offered(store.items)
-        guard !scheduled.isEmpty || tagged else { return [] }
-        let plate = Set(AreaFilter.areas(for: SetupAnswers.current().plate))
-        return Item.Area.allCases.filter { $0 == .personal || plate.contains($0) || scheduled.contains($0) }
+        AreaFilter.calendarChips(schedules: store.schedules, items: store.items, areasOn: areasOn)
     }
 
     /// "" = All. Falls back to All when that area isn't offered any more.

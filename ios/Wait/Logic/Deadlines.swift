@@ -161,6 +161,21 @@ enum Areas {
 enum AreaFilter {
     static let storageKey = "areaFilter"
 
+    /// The Calendar's chips: Personal, plus only the areas I actually have, from my work
+    /// and school schedules and (with areas on) things tagged school or work. Adding a work
+    /// schedule never brings a School chip with it. Empty: no chips at all.
+    static func calendarChips(schedules: [Schedule], items: [Item], areasOn: Bool) -> [Item.Area] {
+        var have = Set(schedules.filter { $0.deletedAt == nil }.map(\.area))
+        if areasOn {
+            for item in items where item.deletedAt == nil && (item.status == .open || item.status == .waiting) {
+                if let area = item.area { have.insert(area) }
+            }
+        }
+        have.remove(.personal)
+        guard !have.isEmpty else { return [] }
+        return Item.Area.allCases.filter { $0 == .personal || have.contains($0) }
+    }
+
     /// The chips only show up once something open is tagged school or work.
     static func offered(_ items: [Item]) -> Bool {
         items.contains { $0.deletedAt == nil && $0.area != nil && $0.area != .personal
