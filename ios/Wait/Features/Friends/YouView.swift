@@ -18,6 +18,9 @@ struct YouView: View {
     @State private var removing: Friends.Friend?
     @State private var showingPicture = false
     @State private var showsSettings = false
+    /// Occasions: shown from here, so a list redraw can't close them.
+    @State private var makingPlan = false
+    @State private var openedPlan: OpenPlan?
     /// My places, read when the profile opens (they live on this phone only).
     @State private var places = MyPlaces.load()
     /// Off when You is opened from inside Settings.
@@ -41,7 +44,7 @@ struct YouView: View {
                         codeSection
                         tilesSection(scroller)
                         peopleSection
-                        PlansSection()
+                        PlansSection(making: $makingPlan, opened: $openedPlan)
                             .id(Spot.plans)
                         myStuffSection
                         privacySection
@@ -80,6 +83,10 @@ struct YouView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(isPresented: $makingPlan, onDismiss: { Task { await SharedPlans.shared.load() } }) {
+                NewPlanView()
+            }
+            .sheet(item: $openedPlan) { PlanView(planId: $0.id) }
             .sheet(isPresented: $showsSettings) {
                 SettingsView()
                     .environment(store)

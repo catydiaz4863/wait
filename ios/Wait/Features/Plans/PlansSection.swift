@@ -2,10 +2,12 @@ import SwiftUI
 
 /// The You tab's shared plans (34.26): a button to make one, then the plans you host and
 /// the ones you're on. Hidden when shared plans can't work (test mode, not signed in).
+/// The pop-ups live on the page that holds this, not here: the list redraws this part when
+/// plans load, which used to close a plan opened right away.
 struct PlansSection: View {
     @State private var plans = SharedPlans.shared
-    @State private var making = false
-    @State private var opened: OpenPlan?
+    @Binding var making: Bool
+    @Binding var opened: OpenPlan?
 
     var body: some View {
         if plans.isAvailable {
@@ -21,11 +23,7 @@ struct PlansSection: View {
             } footer: {
                 Text("A party, a trip, a posada: set the day or let friends vote. Anyone with a link can come too.")
             }
-            .sheet(isPresented: $making, onDismiss: { Task { await plans.load() } }) {
-                NewPlanView()
-            }
             .task { await plans.load() }
-            .sheet(item: $opened) { PlanView(planId: $0.id) }
 
             if !plans.hosting.isEmpty {
                 Section("You’re hosting") {
