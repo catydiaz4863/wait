@@ -1,0 +1,19 @@
+# TestFlight: what's waiting to go out
+
+Cat says before uploading a build to TestFlight. Before that upload:
+
+1. Make sure everything below is in the newest release in `ios/Wait/Logic/WhatsNew.swift`. Give that release the upload day as its id (for example "2026-12-28"), so everyone sees it once, including people who saw an earlier draft.
+2. Keep it to 2–3 short lines: only things people will notice.
+3. After the upload, move these items to "Already on TestFlight" and start the list again.
+
+## Not on TestFlight yet
+
+- To-dos have a home: pinned ✅ To-dos in Lists, no date by default, no surprise 9 AM, chat buttons (PR 98)
+- Work hours stay put when a phone or Google calendar is linked (PR 97)
+- The calendar filter only shows areas you added: no extra School button (PR 99)
+- What's new pop-up after each update, and Settings › What's new (PR 100)
+- Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
+
+## Already on TestFlight
+
+- Everything up to and including PR 96.
