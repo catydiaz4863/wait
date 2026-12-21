@@ -25,9 +25,10 @@
 // them into real dates with its own calendar.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { sendPush, type PushEnv, type PushSender } from "./push";
 import { z } from "zod";
 
-export interface CaptureEnv {
+export interface CaptureEnv extends PushEnv {
   DB: D1Database;
   ANTHROPIC_API_KEY?: string;
   /** Optional overrides (Worker vars); defaults below. */
@@ -36,12 +37,14 @@ export interface CaptureEnv {
   DAILY_BUDGET_USD?: string;
   /** What one account may spend a day. */
   ACCOUNT_DAILY_BUDGET_USD?: string;
+  /** The app owner's account (a secret): told when someone hits their limit. */
+  OWNER_ACCOUNT_ID?: string;
 }
 
 const DEFAULT_MODEL = "claude-opus-5-5";
 const DEFAULT_EFFORT = "low";
-/** Everyone together, a day. */
-const DEFAULT_DAILY_BUDGET_USD = 4;
+/** Everyone together, a day: room for 10 people at their own limit. */
+const DEFAULT_DAILY_BUDGET_USD = 20;
 /** One person, a day. */
 const DEFAULT_ACCOUNT_DAILY_BUDGET_USD = 2;
 const MAX_TEXT = 4000;
@@ -762,6 +765,47 @@ const Screen = z.object({
 });
 type Screen = z.infer<typeof Screen>;
 
+// MARK: - Telling the owner about limits
+
+/** What the owner hears, if anything, after one AI call. Never who, never what they asked. */
+export function ownerAlerts(input: {
+  costMicro: number; totalMicro: number; accountMicro: number; budget: number; accountBudget: number; atLimitToday: number;
+}): string[] {
+  const out: string[] = [];
+  const crossed = (after: number, line: number) => after - input.costMicro < line && after >= line;
+  if (crossed(input.accountMicro, input.accountBudget * 1_000_000)) {
+    const n = input.atLimitToday;
+    out.push(`🤖 Someone hit their AI limit today (${n === 1 ? "1 person" : `${n} people`} so far)`);
+  }
+  if (crossed(input.totalMicro, input.budget * 1_000_000 * 0.8)) {
+    out.push(`🤖 AI today: $${(input.totalMicro / 1_000_000).toFixed(2)} of $${input.budget}`);
+  }
+  return out;
+}
+
+/** Someone reached their daily AI limit, or everyone together reached 80% of theirs:
+ *  a push to the owner's phone (OWNER_ACCOUNT_ID), once each, since spend only goes up. */
+export async function tellOwner(
+  env: CaptureEnv, day: string, costMicro: number, totalMicro: number, accountMicro: number,
+  budget: number, accountBudget: number, push: PushSender = sendPush,
+): Promise<void> {
+  const owner = env.OWNER_ACCOUNT_ID;
+  if (!owner) return;
+  const line = accountBudget * 1_000_000;
+  const hitNow = accountMicro - costMicro < line && accountMicro >= line;
+  const atLimitToday = hitNow
+    ? (await env.DB.prepare("SELECT COUNT(*) AS n FROM account_spend WHERE day = ?1 AND micro_usd >= ?2")
+      .bind(day, line).first<number>("n")) ?? 1
+    : 0;
+  for (const title of ownerAlerts({ costMicro, totalMicro, accountMicro, budget, accountBudget, atLimitToday })) {
+    await push(env, [owner], {
+      title,
+      body: title.includes("Someone") ? `Each person gets $${accountBudget} a day. Raise it if this keeps happening.`
+        : "Everyone together gets this much a day. Past it, AI chat waits until tomorrow.",
+    });
+  }
+}
+
 export async function capture(request: Request, env: CaptureEnv, accountId = ""): Promise<Response> {
   let body: CaptureRequest;
   try {
@@ -830,16 +874,24 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   }
 
   const costMicro = Math.ceil(cost(message) * 1_000_000);
-  await env.DB.batch([
+  const [totalRow, accountRow] = await env.DB.batch<{ micro_usd: number }>([
     env.DB.prepare(
       `INSERT INTO spend (day, micro_usd, calls) VALUES (?1, ?2, 1)
-       ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1`,
+       ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1
+       RETURNING micro_usd`,
     ).bind(today, costMicro),
     env.DB.prepare(
       `INSERT INTO account_spend (account_id, day, micro_usd, calls) VALUES (?1, ?2, ?3, 1)
-       ON CONFLICT (account_id, day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1`,
+       ON CONFLICT (account_id, day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1
+       RETURNING micro_usd`,
     ).bind(accountId, today, costMicro),
   ]);
+  try {
+    await tellOwner(env, today, costMicro, totalRow.results[0]?.micro_usd ?? 0, accountRow.results[0]?.micro_usd ?? 0,
+      budget, accountBudget);
+  } catch (error) {
+    console.error("wait. capture: owner alert failed", error);
+  }
 
   if (message.stop_reason === "refusal") {
     return Response.json({ error: "ai_declined" }, { status: 502 });
