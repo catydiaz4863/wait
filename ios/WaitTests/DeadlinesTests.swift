@@ -262,6 +262,20 @@ final class AreaFilterTests: XCTestCase {
         XCTAssertEqual(AreaFilter.apply(items, "school").map(\.title), ["Bio"])
         XCTAssertEqual(AreaFilter.apply(items, "personal").map(\.title), ["Gym"])
     }
+
+    func testCalendarChipsFollowWhatIAdded() {
+        let work = Schedule(name: "Work", area: .work)
+        var bio = Item(title: "Bio")
+        bio.area = .school
+        XCTAssertEqual(AreaFilter.calendarChips(schedules: [], items: [], areasOn: false), [])
+        // A work schedule: Personal and Work, never School.
+        XCTAssertEqual(AreaFilter.calendarChips(schedules: [work], items: [bio], areasOn: false), [.personal, .work])
+        // With areas on, something tagged school adds School.
+        XCTAssertEqual(AreaFilter.calendarChips(schedules: [work], items: [bio], areasOn: true), [.personal, .school, .work])
+        var gone = work
+        gone.deletedAt = Date()
+        XCTAssertEqual(AreaFilter.calendarChips(schedules: [gone], items: [], areasOn: false), [])
+    }
 }
 
 final class DeadlineNotificationTests: XCTestCase {
