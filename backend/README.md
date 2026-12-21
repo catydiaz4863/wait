@@ -89,7 +89,9 @@ npx wrangler secret delete API_TOKEN
    npm run deploy
    ```
 
-**Spend guard:** each account gets at most **$2 a day** of AI (`ACCOUNT_DAILY_BUDGET_USD`), and everyone together at most **$4 a day** (`DAILY_BUDGET_USD`). Past that, the app falls back to typing it in yourself until tomorrow (UTC). Change either as a Worker variable in the Cloudflare dashboard. `CAPTURE_MODEL` (default `claude-opus-5-5`) and `CAPTURE_EFFORT` (default `low`) can be overridden the same way.
+**Spend guard:** each account gets at most **$2 a day** of AI (`ACCOUNT_DAILY_BUDGET_USD`), and everyone together at most **$20 a day** (`DAILY_BUDGET_USD`). These are caps: you only pay for what's used, and they reset each day (UTC). Past them, the app falls back to typing it in yourself until tomorrow.
+
+**Limit alerts:** set the secret `OWNER_ACCOUNT_ID` to your own account id (`npx wrangler secret put OWNER_ACCOUNT_ID`) and your phone gets a push when someone hits their daily limit (once per person, with how many so far) and when everyone together reaches 80% of the day's limit. It never says who or what they asked. Change either as a Worker variable in the Cloudflare dashboard. `CAPTURE_MODEL` (default `claude-opus-5-5`) and `CAPTURE_EFFORT` (default `low`) can be overridden the same way.
 
 ## Place search (Google)
 
