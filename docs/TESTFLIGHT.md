@@ -12,6 +12,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Work hours stay put when a phone or Google calendar is linked (PR 97)
 - The calendar filter only shows areas you added: no extra School button (PR 99)
 - What's new pop-up after each update, and Settings › What's new (PR 100)
+- Lists home: 📌 Pinned, 👥 Shared and 🙂 My lists, 5 each then ＋ more, fold, sort (↕), search all lists, ✅/📒 list types, long names wrap (PR 102)
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
 
 ## Already on TestFlight

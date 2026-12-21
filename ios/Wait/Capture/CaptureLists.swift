@@ -138,7 +138,8 @@ extension CaptureMapper {
         func list(named name: String, kind: String) -> ItemList {
             let key = name.lowercased()
             if let mine = (existing + newLists).first(where: { $0.name.lowercased() == key }) { return mine }
-            let made = ItemList(name: name, kind: ItemList.Kind(rawValue: kind) ?? .general)
+            let madeKind = ItemList.Kind(rawValue: kind) ?? .general
+            let made = ItemList(name: name, kind: madeKind, style: madeKind.defaultStyle)
             newLists.append(made)
             return made
         }

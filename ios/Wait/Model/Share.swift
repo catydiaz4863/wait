@@ -167,6 +167,8 @@ struct SharedList: Codable, Equatable {
     var name: String
     var kind: ItemList.Kind
     var icon: String?
+    /// Gone or keep when done, the same for everyone on it. Missing from older apps.
+    var style: ItemList.Style?
     var updatedAt: Date
 
     init(_ list: ItemList) {
@@ -174,13 +176,16 @@ struct SharedList: Codable, Equatable {
         name = list.name
         kind = list.kind
         icon = list.icon
+        style = list.style
         updatedAt = list.updatedAt
     }
 
+    /// Where I pin it stays mine.
     func apply(to list: inout ItemList) {
         list.name = name
         list.kind = kind
         list.icon = icon
+        if let style { list.style = style }
         list.updatedAt = updatedAt
     }
 

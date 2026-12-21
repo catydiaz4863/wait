@@ -306,6 +306,14 @@ final class AppDatabase {
             }
         }
 
+        // Lists that do more (48): gone or keep when done, and pinned to the top.
+        migrator.registerMigration("v22-list-types") { db in
+            try db.alter(table: "itemList") { t in
+                t.add(column: "style", .text)
+                t.add(column: "pinnedAt", .datetime)
+            }
+        }
+
         return migrator
     }
 }

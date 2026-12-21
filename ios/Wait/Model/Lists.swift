@@ -16,6 +16,13 @@ struct ItemList: Identifiable, Equatable, Codable {
         case general
     }
 
+    /// What happens when something is done (48.2). Gone when done: check it, it clears.
+    /// Keep when done: want to → done, and it stays (movies, places, recipes).
+    enum Style: String, Codable, CaseIterable {
+        case gone
+        case keep
+    }
+
     var id: String = UUID().uuidString
     var name: String
     var kind: Kind = .general
@@ -24,11 +31,22 @@ struct ItemList: Identifiable, Equatable, Codable {
     /// Shopping lists: the stores I get these things at ("Fresh-Mart", "Costco"). At any of
     /// them that's also in My places, the whole list comes up. Nil = none picked.
     var stores: [String]?
+    /// Gone or keep when done. Nil = a list from before types (48.16): it acts as its
+    /// kind's type and asks once "Looks good / Change type".
+    var style: Style?
+    /// Pinned to the top of Lists (48.1). Mine alone: never shared.
+    var pinnedAt: Date?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?
 
     var symbol: String { icon ?? kind.defaultIcon }
+
+    /// The type it acts as: the one picked, or its kind's.
+    var type: Style { style ?? kind.defaultStyle }
+    var keepsDone: Bool { type == .keep }
+    /// Moved over from before types and not looked at yet.
+    var needsTypeCheck: Bool { style == nil }
 }
 
 extension ItemList.Kind {
@@ -40,6 +58,23 @@ extension ItemList.Kind {
         case .ideas: return "lightbulb"
         case .general: return "list.bullet"
         }
+    }
+
+    /// Places and ideas were kept already; groceries, packing and the rest clear.
+    var defaultStyle: ItemList.Style {
+        switch self {
+        case .places, .ideas: return .keep
+        case .shopping, .packing, .general: return .gone
+        }
+    }
+}
+
+extension ItemList.Style {
+    var emoji: String { self == .keep ? "📒" : "✅" }
+    var title: String { self == .keep ? "Keep when done" : "Gone when done" }
+    var blurb: String {
+        self == .keep ? "Want to → done, it stays. Movies, places, recipes."
+            : "Check it, it clears. Groceries, packing, chores."
     }
 }
 
