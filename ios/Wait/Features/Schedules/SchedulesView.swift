@@ -225,6 +225,16 @@ struct ScheduleEditorView: View {
                     Text(Schedules.summary(schedule))
                 }
 
+                if let linked = linkedCalendar {
+                    Section {
+                        Button("Use only what I typed") {
+                            CalendarService.shared.prefs.usedAs[linked.id] = nil
+                        }
+                    } footer: {
+                        Text("Days your “\(linked.title)” calendar has events use those times. Every other day uses the hours here.")
+                    }
+                }
+
                 colorSection
 
                 switch schedule.kind {
@@ -291,6 +301,13 @@ struct ScheduleEditorView: View {
     private var look: ScheduleLook {
         let others = store.schedules.filter { $0.id != schedule.id } + [schedule]
         return ScheduleLook.of(schedule, among: others)
+    }
+
+    /// The phone calendar whose events are this schedule's hours, if any.
+    private var linkedCalendar: CalendarMirror.Info? {
+        let phone = CalendarService.shared
+        guard phone.hasAccess else { return nil }
+        return CalendarMirror.linkedCalendar(of: schedule.id, calendars: phone.calendars, prefs: phone.prefs)
     }
 
     private var colorSection: some View {
