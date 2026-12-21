@@ -20,9 +20,9 @@ extension ItemStore {
 
     @discardableResult
     func createList(name: String, kind: ItemList.Kind = .general, icon: String? = nil,
-                    style: ItemList.Style? = nil) -> ItemList {
+                    style: ItemList.Style? = nil, addOns: ListAddOns? = nil) -> ItemList {
         let list = ItemList(name: name.trimmingCharacters(in: .whitespacesAndNewlines), kind: kind, icon: icon,
-                            style: style ?? kind.defaultStyle)
+                            style: style ?? kind.defaultStyle, addOns: addOns)
         write { db in try list.insert(db) }
         return list
     }
@@ -32,6 +32,47 @@ extension ItemStore {
         var changed = list
         changed.style = style
         update(changed)
+    }
+
+    /// ••• › Add-ons (48.3). Turning one off hides it; nothing on the list is lost.
+    func setAddOns(_ addOns: ListAddOns, of list: ItemList) {
+        var changed = list
+        var picked = addOns
+        picked.ratings = Array(addOns.ratings.prefix(ListAddOns.maxRatings))
+        changed.addOns = picked
+        update(changed)
+    }
+
+    /// My rating on one scale (nil takes it off). Votes: 👍 on or off.
+    func rate(_ entry: ListEntry, _ scale: RatingScale, _ value: Int?, as person: String, now: Date = Date()) {
+        guard let current = entries.first(where: { $0.id == entry.id }) else { return }
+        var changed = current
+        changed.ratings = ListItems.rated(current.ratings, scale: scale, value: value, person: person)
+        if value != nil { changed.ratedAt = now }
+        changed.updatedAt = now
+        write { db in try Self.saveRecord(changed, db) }
+    }
+
+    /// "How was it?" saved (48.6): done, with my ratings, together or not, and a note.
+    func finish(_ entry: ListEntry, ratings: [String: Int], together: Bool?, note: String?,
+                as person: String, now: Date = Date()) {
+        guard let current = entries.first(where: { $0.id == entry.id }) else { return }
+        var changed = current
+        if !changed.isDone {
+            changed.isDone = true
+            changed.doneAt = now
+        }
+        var all = current.ratings ?? [:]
+        let mine = ratings.filter { $0.value > 0 }
+        all[person] = mine.isEmpty ? nil : mine
+        changed.ratings = all.isEmpty ? nil : all
+        if !mine.isEmpty { changed.ratedAt = now }
+        changed.together = together
+        if let note = Self.nonEmpty(note) {
+            changed.note = [Self.nonEmpty(current.note), note].compactMap { $0 }.joined(separator: "\n")
+        }
+        changed.updatedAt = now
+        write { db in try Self.saveRecord(changed, db) }
     }
 
     /// Hold a list › Pin (48.1).
@@ -85,6 +126,10 @@ extension ItemStore {
         var changed = entry
         changed.store = Self.nonEmpty(entry.store)
         changed.note = Self.nonEmpty(entry.note)
+        changed.link = Self.nonEmpty(entry.link)
+        changed.forWho = Self.nonEmpty(entry.forWho)
+        changed.tags = entry.tags.flatMap { $0.isEmpty ? nil : $0 }
+        changed.quantity = entry.quantity.flatMap { $0 > 1 ? $0 : nil }
         changed.updatedAt = Date()
         write { db in try Self.saveRecord(changed, db) }
     }

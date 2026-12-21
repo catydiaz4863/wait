@@ -21,6 +21,18 @@ struct ListDetailView: View {
     @State private var sharing = false
     /// Tap a long name to see all of it (48.16).
     @State private var showsFullName = false
+    // Search and filters inside the list (48.5).
+    @State private var query = ""
+    @State private var show: ListItems.Show = .all
+    @State private var pickedTags: Set<String> = []
+    @State private var order: ListItems.Order = .usual
+    /// "How was it?" (48.6).
+    @State private var finishing: ListEntry?
+    @State private var editingAddOns = false
+    @State private var friendsList = Friends.shared
+    @State private var account = Account.shared
+
+    private var me: String { ListItems.myKey(account: account.accountId) }
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
 
     var body: some View {
@@ -36,9 +48,13 @@ struct ListDetailView: View {
 
     private func content(_ list: ItemList) -> some View {
         let all = store.entries(in: list)
-        let open = all.filter { !$0.isDone }
-        let done = all.filter(\.isDone)
+        let features = list.features
+        let shown = ListItems.filtered(all, query: query, show: show, tags: pickedTags, order: order,
+                                       scales: features.ratings)
+        let open = shown.filter { !$0.isDone }
+        let done = shown.filter(\.isDone)
         let groups = Self.groups(open, byStore: false)
+        let filtering = !query.isEmpty || show != .all || !pickedTags.isEmpty
 
         return List {
             Section {
@@ -81,7 +97,22 @@ struct ListDetailView: View {
                 }
             }
 
-            if open.isEmpty && done.isEmpty {
+            if Self.showsFilters(list, count: all.count) {
+                Section {
+                    filters(list, all: all)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                }
+            }
+
+            if filtering && open.isEmpty && done.isEmpty {
+                Section {
+                    Text("Nothing matches. Try another word or chip.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                        .listRowBackground(Color.clear)
+                }
+            } else if open.isEmpty && done.isEmpty {
                 Section {
                     Text("Nothing here yet. Add above, or tell wait. in the chat.")
                         .font(.subheadline)
@@ -183,6 +214,11 @@ struct ListDetailView: View {
                         Label("Rename", systemImage: "pencil")
                     }
                     Button {
+                        editingAddOns = true
+                    } label: {
+                        Label("Add-ons", systemImage: "slider.horizontal.3")
+                    }
+                    Button {
                         store.setPinned(list, list.pinnedAt == nil)
                     } label: {
                         Label(list.pinnedAt == nil ? "Pin to the top" : "Unpin",
@@ -255,11 +291,128 @@ struct ListDetailView: View {
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry, showsStore: false, showsPlace: list.kind != .shopping,
-                        isPlaces: list.kind == .places)
+            EntryEditor(entry: entry, showsStore: false, showsPlace: features.place,
+                        isPlaces: list.kind == .places, features: features, me: me)
                 .environment(store)
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
         }
+        .sheet(item: $finishing) { entry in
+            HowWasItSheet(entry: entry, scales: features.ratings.filter { $0.style != .votes },
+                          shared: store.isShared(list.id), me: me)
+                .environment(store)
+        }
+        .sheet(isPresented: $editingAddOns) {
+            ListAddOnsView(list: list)
+                .environment(store)
+        }
+    }
+
+    /// Ratings (one line per person) and tags under a thing (48.5).
+    @ViewBuilder
+    private func extras(_ entry: ListEntry, _ features: ListAddOns) -> some View {
+        let lines = ListItems.lines(entry, scales: features.ratings, me: me) { person in
+            friendsList.friend(person)?.displayName ?? "Someone"
+        }
+        ForEach(lines, id: \.who) { line in
+            Text("\(line.who) \(line.text)")
+                .font(.caption)
+                .foregroundStyle(line.who == "You" ? Theme.text : Theme.secondaryText)
+                .lineLimit(1)
+        }
+        if features.tags, let tags = entry.tags, !tags.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(tags.prefix(4), id: \.self) { tag in
+                    Text(tag)
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Theme.background, in: Capsule())
+                }
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    /// 👍 and how many: tap to vote, again to take it back.
+    private func voteButton(_ entry: ListEntry, _ votes: RatingScale, _ features: ListAddOns) -> some View {
+        let mine = ListItems.mine(entry.ratings, me: me)[votes.id] != nil
+        let count = ListItems.votes(entry, scales: features.ratings)
+        return Button {
+            store.rate(entry, votes, mine ? nil : 1, as: me)
+            Haptics.tap()
+        } label: {
+            Text(count > 0 ? "👍 \(count)" : "👍")
+                .font(.subheadline.weight(.bold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(mine ? Theme.primarySoft : Theme.background, in: Capsule())
+                .overlay(Capsule().strokeBorder(mine ? Theme.primary : .clear))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(mine ? "Take back your vote, \(count) votes" : "Vote for it, \(count) votes")
+    }
+
+    /// Search and chips show on lists long enough to need them, and on any keep list.
+    static func showsFilters(_ list: ItemList, count: Int) -> Bool {
+        count >= 8 || (list.keepsDone && count >= 3)
+    }
+
+    private func filters(_ list: ItemList, all: [ListEntry]) -> some View {
+        let features = list.features
+        let tags = features.tags ? ListItems.allTags(all) : []
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Theme.secondaryText)
+                TextField("Search \(list.name)", text: $query)
+                    .autocorrectionDisabled()
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if list.keepsDone {
+                        filterChip("Want to", on: show == .wantTo) { show = show == .wantTo ? .all : .wantTo }
+                        filterChip("Done", on: show == .done) { show = show == .done ? .all : .done }
+                    }
+                    if features.ratings.contains(where: { $0.style != .votes }) {
+                        filterChip("⭐ Top rated", on: order == .topRated) { order = order == .topRated ? .usual : .topRated }
+                    }
+                    if features.hasVotes {
+                        filterChip("👍 Most votes", on: order == .mostVotes) { order = order == .mostVotes ? .usual : .mostVotes }
+                    }
+                    ForEach(tags.prefix(8), id: \.self) { tag in
+                        filterChip("🏷 \(tag)", on: pickedTags.contains(tag)) {
+                            if pickedTags.contains(tag) { pickedTags.remove(tag) } else { pickedTags.insert(tag) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func filterChip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy) { action() }
+            Haptics.tap()
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(on ? Theme.onPrimary : Theme.text)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(on ? Theme.primary : Theme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// The list's name, wrapping to 2 lines (tap for all of it), and a quiet
@@ -337,8 +490,14 @@ struct ListDetailView: View {
     private func row(_ entry: ListEntry, showsStore: Bool) -> some View {
         HStack(spacing: 12) {
             Button {
-                store.toggle(entry)
                 ListUse.record(entry.listId)
+                if let owner = list(of: entry), owner.keepsDone, !entry.isDone,
+                   owner.features.ratings.contains(where: { $0.style != .votes }) {
+                    Haptics.tap()
+                    finishing = entry
+                    return
+                }
+                store.toggle(entry)
                 if !entry.isDone { Haptics.success() } else { Haptics.tap() }
             } label: {
                 Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
@@ -353,7 +512,7 @@ struct ListDetailView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(entry.text)
+                        Text(ListItems.title(entry, quantity: list(of: entry)?.features.quantity ?? false))
                             .strikethrough(entry.isDone && entry.lovedAt == nil)
                             .foregroundStyle(entry.isDone && entry.lovedAt == nil ? Theme.secondaryText : Theme.text)
                         if entry.lovedAt != nil {
@@ -369,11 +528,18 @@ struct ListDetailView: View {
                             .foregroundStyle(Theme.secondaryText)
                             .lineLimit(2)
                     }
+                    if let features = list(of: entry)?.features {
+                        extras(entry, features)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            if let features = list(of: entry)?.features,
+               let votes = features.ratings.first(where: { $0.style == .votes }) {
+                voteButton(entry, votes, features)
+            }
         }
         .listRowBackground(Theme.surface)
         .swipeActions(edge: .trailing) {
@@ -399,9 +565,12 @@ struct ListDetailView: View {
 
     private func detail(_ entry: ListEntry, showsStore: Bool) -> String? {
         let isShopping = list(of: entry)?.kind == .shopping
+        let features = list(of: entry)?.features ?? ListAddOns()
         let kind = entry.place?.category.flatMap { $0.isEmpty ? nil : $0.capitalized }
         let parts = [showsStore ? entry.store.map { "at \($0)" } : nil,
-                     isShopping ? nil : kind, isShopping ? nil : entry.place?.address, entry.note]
+                     features.forWho ? entry.forWho.map { "for \($0)" } : nil,
+                     isShopping ? nil : kind, isShopping ? nil : entry.place?.address,
+                     features.link ? ListItems.host(entry.link).map { "🔗 \($0)" } : nil, entry.note]
             .compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -463,6 +632,8 @@ private struct EntryEditor: View {
     let showsStore: Bool
     let showsPlace: Bool
     var isPlaces = false
+    var features = ListAddOns()
+    var me = "me"
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -472,12 +643,26 @@ private struct EntryEditor: View {
     @State private var whereText: String
     @State private var spot: Place?
     @State private var loved: Bool
+    @State private var link: String
+    @State private var quantity: Int
+    @State private var tagText: String
+    @State private var forWho: String
+    @State private var myRatings: [String: Int]
+    @State private var planning: AddStart?
 
-    init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false) {
+    init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false,
+         features: ListAddOns = ListAddOns(), me: String = "me") {
         self.entry = entry
         self.showsStore = showsStore
         self.showsPlace = showsPlace
         self.isPlaces = isPlaces
+        self.features = features
+        self.me = me
+        _link = State(initialValue: entry.link ?? "")
+        _quantity = State(initialValue: entry.quantity ?? 1)
+        _tagText = State(initialValue: (entry.tags ?? []).joined(separator: ", "))
+        _forWho = State(initialValue: entry.forWho ?? "")
+        _myRatings = State(initialValue: ListItems.mine(entry.ratings, me: me))
         _loved = State(initialValue: entry.lovedAt != nil)
         _text = State(initialValue: entry.text)
         _place = State(initialValue: entry.store ?? "")
@@ -506,6 +691,7 @@ private struct EntryEditor: View {
                         Text("Places you loved come first when wait. suggests somewhere to go. Notes like \"great brunch\" help too.")
                     }
                 }
+                addOnFields
                 if showsPlace {
                     Section {
                         PlaceField(prompt: "Find it on the map", text: $whereText, place: $spot)
@@ -525,6 +711,18 @@ private struct EntryEditor: View {
                         ForEach(links) { link in
                             DetailLinkRow(link: link)
                         }
+                    }
+                }
+                if features.plan {
+                    Section {
+                        Button {
+                            planning = AddStart(title: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                place: spot?.label ?? (whereText.isEmpty ? nil : whereText))
+                        } label: {
+                            Label("Plan it", systemImage: "calendar.badge.plus")
+                        }
+                    } footer: {
+                        Text("Makes a plan for it. It stays on the list.")
                     }
                 }
                 Section {
@@ -550,6 +748,21 @@ private struct EntryEditor: View {
                         changed.note = note
                         let typed = showsPlace ? whereText : place
                         changed.place = typed.trimmingCharacters(in: .whitespaces).isEmpty ? nil : spot
+                        if features.link { changed.link = link }
+                        if features.quantity { changed.quantity = quantity }
+                        if features.tags { changed.tags = ListItems.tags(from: tagText) }
+                        if features.forWho { changed.forWho = forWho }
+                        if !features.ratings.isEmpty {
+                            var all = changed.ratings ?? [:]
+                            var mine = all[me] ?? all["me"] ?? [:]
+                            for scale in features.ratings where scale.style != .votes {
+                                mine[scale.id] = myRatings[scale.id].flatMap { $0 > 0 ? $0 : nil }
+                            }
+                            if me != "me" { all["me"] = nil }
+                            all[me] = mine.isEmpty ? nil : mine
+                            if all != (entry.ratings ?? [:]) { changed.ratedAt = Date() }
+                            changed.ratings = all.isEmpty ? nil : all
+                        }
                         if isPlaces, loved != (entry.lovedAt != nil) {
                             changed.lovedAt = loved ? (entry.lovedAt ?? Date()) : nil
                             if loved {
@@ -565,5 +778,99 @@ private struct EntryEditor: View {
             }
         }
         .tint(Theme.primary)
+        .sheet(item: $planning) { start in
+            AddView(start: start)
+        }
+    }
+
+    /// The fields this list's add-ons turn on (48.3).
+    @ViewBuilder private var addOnFields: some View {
+        let scored = features.ratings.filter { $0.style != .votes }
+        if !scored.isEmpty {
+            Section {
+                ForEach(scored) { scale in
+                    RatingPicker(scale: scale, value: Binding(
+                        get: { myRatings[scale.id] ?? 0 },
+                        set: { myRatings[scale.id] = $0 }))
+                }
+            } header: {
+                Text("Your rating")
+            }
+        }
+        if features.link || features.quantity || features.tags || features.forWho {
+            Section {
+                if features.link {
+                    TextField("🔗 Link", text: $link)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if let url = ListItems.url(link) {
+                        Link(destination: url) {
+                            Label("Open \(ListItems.host(link) ?? "link")", systemImage: "arrow.up.right.square")
+                        }
+                    }
+                }
+                if features.quantity {
+                    Stepper(value: $quantity, in: 1...99) {
+                        Text(quantity > 1 ? "× \(quantity)" : "How many: 1")
+                    }
+                }
+                if features.tags {
+                    TextField("🏷 Tags (date night, quick)", text: $tagText)
+                        .textInputAutocapitalization(.never)
+                }
+                if features.forWho {
+                    TextField("🙂 For / with who", text: $forWho)
+                        .textInputAutocapitalization(.words)
+                }
+            }
+        }
+    }
+}
+
+/// Tap the icons to rate: ⭐⭐⭐⭐☆. Tap the same one again to take it off.
+struct RatingPicker: View {
+    let scale: RatingScale
+    @Binding var value: Int
+
+    var body: some View {
+        HStack {
+            Text(scale.name)
+                .font(.body.weight(.semibold))
+            Spacer()
+            switch scale.style {
+            case .ten:
+                Stepper(value: $value, in: 0...10) {
+                    Text(value == 0 ? "–" : "\(value)/10")
+                        .font(.body.weight(.bold))
+                }
+                .fixedSize()
+            case .yesNo:
+                HStack(spacing: 6) {
+                    ForEach(1...3, id: \.self) { n in
+                        Button(scale.style.text(n)) { value = value == n ? 0 : n }
+                            .buttonStyle(.bordered)
+                            .tint(value == n ? Theme.primary : Theme.secondaryText)
+                    }
+                }
+            default:
+                HStack(spacing: 4) {
+                    ForEach(1...scale.style.top, id: \.self) { n in
+                        Button {
+                            value = value == n ? 0 : n
+                            Haptics.tap()
+                        } label: {
+                            Text(scale.style.icon ?? "⭐")
+                                .font(.title3)
+                                .opacity(n <= value ? 1 : 0.25)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("\(n) of \(scale.style.top)")
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(scale.name)
     }
 }

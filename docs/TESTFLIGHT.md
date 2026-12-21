@@ -13,6 +13,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - The calendar filter only shows areas you added: no extra School button (PR 99)
 - What's new pop-up after each update, and Settings › What's new (PR 100)
 - Lists home: 📌 Pinned, 👥 Shared and 🙂 My lists, 5 each then ＋ more, fold, sort (↕), search all lists, ✅/📒 list types, long names wrap (PR 102)
+- New list screen with templates (Recipes, Gifts, Wish list, Restaurants, Movies, Date ideas, Job hunt, Groceries, Packing), Add-ons (up to 3 ratings, 👍 votes, link, tags, quantity, for who, Plan it), "How was it?", search and chips inside a list (PR 103)
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
 
 ## Already on TestFlight

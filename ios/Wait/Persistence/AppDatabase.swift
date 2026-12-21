@@ -314,6 +314,22 @@ final class AppDatabase {
             }
         }
 
+        // Add-ons (48.3): ratings, tags, links, quantity, for who.
+        migrator.registerMigration("v23-list-add-ons") { db in
+            try db.alter(table: "itemList") { t in
+                t.add(column: "addOns", .text)  // JSON
+            }
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "ratings", .text)  // JSON
+                t.add(column: "ratedAt", .datetime)
+                t.add(column: "tags", .text)  // JSON array
+                t.add(column: "link", .text)
+                t.add(column: "quantity", .integer)
+                t.add(column: "forWho", .text)
+                t.add(column: "together", .boolean)
+            }
+        }
+
         return migrator
     }
 }
