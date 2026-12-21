@@ -5,7 +5,8 @@ struct ListsView: View {
     @Environment(ItemStore.self) private var store
     @State private var path: [String] = []
     @State private var naming = false
-    @State private var newName = ""
+    /// Made with "People or a circle": share it next.
+    @State private var sharingNew: ItemList?
     @State private var router = AppRouter.shared
     /// "Show me" on What's new: ✅ To-dos glows for a moment (50.2).
     @State private var glowing = false
@@ -75,24 +76,6 @@ struct ListsView: View {
                     homeSections
                 }
 
-                if query.isEmpty {
-                    Section {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                            ForEach(ListTemplate.all) { template in
-                                TemplateTile(title: template.name, icon: template.icon) { start(template) }
-                            }
-                            TemplateTile(title: "Custom", icon: "plus") {
-                                newName = ""
-                                naming = true
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    } header: {
-                        SectionTitle("Start a list")
-                    }
-                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
@@ -107,7 +90,6 @@ struct ListsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        newName = ""
                         naming = true
                     } label: {
                         Image(systemName: "plus")
@@ -115,15 +97,16 @@ struct ListsView: View {
                     .accessibilityLabel("New list")
                 }
             }
-            .alert("New list", isPresented: $naming) {
-                TextField("Name", text: $newName)
-                Button("Create") {
-                    let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !name.isEmpty else { return }
-                    let list = store.createList(name: name)
+            .sheet(isPresented: $naming) {
+                NewListView { list, share in
                     path.append(list.id)
+                    if share { sharingNew = list }
                 }
-                Button("Cancel", role: .cancel) {}
+                .environment(store)
+            }
+            .sheet(item: $sharingNew) { list in
+                ListShareSheet(list: list)
+                    .environment(store)
             }
             .sheet(isPresented: $sorting) {
                 ListSortSheet(sortRaw: $sortRaw, firstRaw: $firstRaw, orderRaw: $orderRaw)
@@ -319,17 +302,6 @@ struct ListsView: View {
             state = list.keepsDone ? "Want to" : "To get"
         }
         return [state, entry.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    /// Opens the template's list, making it first if I don't have one by that name.
-    private func start(_ template: ListTemplate) {
-        Haptics.tap()
-        if let existing = store.lists.first(where: { $0.name.localizedCaseInsensitiveCompare(template.name) == .orderedSame }) {
-            path.append(existing.id)
-        } else {
-            let list = store.createList(name: template.name, kind: template.kind, icon: template.icon)
-            path.append(list.id)
-        }
     }
 }
 

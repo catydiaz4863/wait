@@ -36,6 +36,8 @@ struct ItemList: Identifiable, Equatable, Codable {
     var style: Style?
     /// Pinned to the top of Lists (48.1). Mine alone: never shared.
     var pinnedAt: Date?
+    /// What its things can have (48.3). Nil = what its kind always had.
+    var addOns: ListAddOns?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?
@@ -92,6 +94,17 @@ struct ListEntry: Identifiable, Equatable, Codable {
     var doneAt: Date?
     /// Places: I went and loved it ("♥ Loved it"). Counts as been, and wait. leans on it.
     var lovedAt: Date?
+    /// Each person's ratings (48.5): person (account id, or "me" signed out) → rating id → value.
+    var ratings: [String: [String: Int]]?
+    /// When it was last rated, for the wrap.
+    var ratedAt: Date?
+    var tags: [String]?
+    var link: String?
+    var quantity: Int?
+    /// For / with who: "Maya", "Siblings".
+    var forWho: String?
+    /// Done together, on a shared list (48.6).
+    var together: Bool?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?
@@ -104,23 +117,4 @@ extension ItemList: FetchableRecord, PersistableRecord {
 
 extension ListEntry: FetchableRecord, PersistableRecord {
     static let databaseTableName = "listEntry"
-}
-
-/// Ready-made lists to start from.
-struct ListTemplate: Identifiable {
-    let name: String
-    let kind: ItemList.Kind
-    let icon: String
-    let blurb: String
-
-    var id: String { name }
-
-    static let all: [ListTemplate] = [
-        ListTemplate(name: "Groceries", kind: .shopping, icon: "cart", blurb: "What you need from the store"),
-        ListTemplate(name: "Restaurants to try", kind: .places, icon: "fork.knife", blurb: "Places you want to go"),
-        ListTemplate(name: "Packing", kind: .packing, icon: "suitcase", blurb: "Studio, trip, festival"),
-        ListTemplate(name: "Trip", kind: .general, icon: "airplane", blurb: "Plans, bookings, ideas"),
-        ListTemplate(name: "Gym", kind: .shopping, icon: "dumbbell", blurb: "Gear, supplements"),
-        ListTemplate(name: "Gift ideas", kind: .ideas, icon: "gift", blurb: "For the people you love"),
-    ]
 }
