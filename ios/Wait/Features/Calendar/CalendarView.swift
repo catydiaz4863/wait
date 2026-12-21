@@ -127,6 +127,21 @@ struct CalendarView: View {
         .onChange(of: AppRouter.shared.addTap) { _, tap in
             if tap?.screen == .calendar { adding = AddStart(day: seeing ? seeDay : selected) }
         }
+        // "Plan with Angel" (47.1): straight to See with… with them picked.
+        .onChange(of: AppRouter.shared.seeWithFriend, initial: true) { _, id in
+            guard let id else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))  // once the sheets have closed
+                AppRouter.shared.seeWithFriend = nil
+                TipLog.markUsed(.seeWith)
+                if seeWith.isEmpty {
+                    seeMonth = mode == .month
+                    seeMonthShown = MonthGrid(containing: now, calendar: calendar).month
+                    seeDay = calendar.startOfDay(for: now)
+                }
+                withAnimation(.snappy) { seeWith = SeeWith(friendIds: [id]) }
+            }
+        }
         .onChange(of: AppRouter.shared.seeWithTap, initial: true) { _, tap in
             guard tap != nil else { return }
             AppRouter.shared.seeWithTap = nil

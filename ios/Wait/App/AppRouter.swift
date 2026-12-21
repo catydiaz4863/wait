@@ -25,6 +25,9 @@ final class AppRouter {
     var addTap: AddTap?
     /// A tip's "Try it" for See with… (42.5): RootView goes to the Calendar, which opens the picker.
     var seeWithTap: UUID?
+    /// "Plan with Angel" on a friend's page (47.1): the sheets close, and the Calendar
+    /// opens See with… with that friend picked. Their id.
+    var seeWithFriend: String?
     /// "Try it" on What should I do? in Things wait. can do: Home opens it.
     var showsWhatNow = false
     /// "👀 Angel wants to see your work schedule" tapped (40.7): that friend's id, for the answer sheet (40.9).

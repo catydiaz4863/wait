@@ -16,6 +16,8 @@ struct PlansSection: View {
                     Label("🎊 New occasion", systemImage: "sparkles")
                         .font(.body.weight(.semibold))
                 }
+            } header: {
+                Text("🎊 Occasions")
             } footer: {
                 Text("A party, a trip, a posada: set the day or let friends vote. Anyone with a link can come too.")
             }

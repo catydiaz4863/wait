@@ -84,6 +84,9 @@ struct RootView: View {
         .onChange(of: router.seeWithTap) { _, tap in
             if tap != nil { tab = .calendar }
         }
+        .onChange(of: router.seeWithFriend) { _, id in
+            if id != nil { tab = .calendar }
+        }
         .onChange(of: tab) { old, new in
             // The space under the button got the tap: stay put and open the chat.
             if new == .wait {

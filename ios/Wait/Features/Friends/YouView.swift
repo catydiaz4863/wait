@@ -38,86 +38,13 @@ struct YouView: View {
                         }
                     } else {
                         meSection
-                        tilesSection(scroller)
                         codeSection
-                        circlesSection
+                        tilesSection(scroller)
+                        peopleSection
                         PlansSection()
                             .id(Spot.plans)
-                        placesSection
-                        scheduleSection
-                        if !friends.requests.isEmpty || !friends.sent.isEmpty {
-                            requestsSection
-                        }
-                        if !friends.friends.isEmpty {
-                            Section {
-                                ForEach(friends.friends) { friend in
-                                    NavigationLink {
-                                        FriendView(friendId: friend.id)
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            Avatar(name: friend.displayName, id: friend.id)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(friend.displayName).font(.body.weight(.semibold))
-                                                Text(sharedCount(with: friend))
-                                                    .font(.footnote)
-                                                    .foregroundStyle(Theme.secondaryText)
-                                                if let vibe = friend.vibeText {
-                                                    Text(vibe)
-                                                        .font(.footnote.weight(.semibold))
-                                                        .foregroundStyle(Theme.primary)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .padding(.vertical, 4)
-                                    .swipeActions {
-                                        Button("Remove", role: .destructive) { removing = friend }
-                                    }
-                                }
-                            } header: {
-                                Text("Friends")
-                            }
-                            .id(Spot.friends)
-                        }
-                        if !friends.friends.isEmpty {
-                            Section {
-                                NavigationLink {
-                                    FreeTimeSettingsView()
-                                } label: {
-                                    LabeledContent {
-                                        Text(friends.freeOff ? "Off" : "On")
-                                    } label: {
-                                        Text("📅 Sharing my time")
-                                    }
-                                }
-                            } footer: {
-                                Text("Friends see when you're free and busy. Pick more or less for each one, or turn it off.")
-                            }
-                        }
-                        if !friends.blocked.isEmpty {
-                            Section {
-                                NavigationLink {
-                                    BlockedView()
-                                } label: {
-                                    LabeledContent {
-                                        Text("\(friends.blocked.count)")
-                                    } label: {
-                                        Text("🚫 Blocked")
-                                    }
-                                }
-                            }
-                        }
-                        Section {
-                            Label {
-                                Text("Friends see nothing but what you share, one thing at a time. No phone numbers or contacts: just the code.")
-                            } icon: {
-                                Image(systemName: "lock")
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(Theme.secondaryText)
-                            .listRowBackground(Color.clear)
-                        }
+                        myStuffSection
+                        privacySection
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -130,6 +57,10 @@ struct YouView: View {
             .refreshable {
                 await friends.load()
                 await SharedPlans.shared.load()
+            }
+            // "Plan with Angel" (47.1): this sheet closes for the Calendar.
+            .onChange(of: AppRouter.shared.seeWithFriend) { _, id in
+                if id != nil { dismiss() }
             }
             .navigationDestination(isPresented: $showingPicture) {
                 PictureView(name: friends.myName ?? "Me")
@@ -303,14 +234,14 @@ struct YouView: View {
     /// Where a tile jumps to.
     private enum Spot: Hashable { case friends, circles, plans, places }
 
-    /// Friends · Circles · Plans · Places, with how many (35.1).
+    /// Friends · Circles · Occasions · Places, with how many, in the page's order (47.2).
     private func tilesSection(_ scroller: ScrollViewProxy) -> some View {
         let plans = SharedPlans.shared.plans.filter { $0.state != .cancelled }.count
         return Section {
             HStack(spacing: 8) {
                 tile("👥", friends.friends.count, "Friends") { scroller.scrollTo(Spot.friends, anchor: .top) }
                 tile("🔒", store.circles.count, "Circles") { scroller.scrollTo(Spot.circles, anchor: .top) }
-                tile("🗳", plans, "Plans") { scroller.scrollTo(Spot.plans, anchor: .top) }
+                tile("🎊", plans, "Occasions") { scroller.scrollTo(Spot.plans, anchor: .top) }
                 tile("📍", places.count, "Places") { scroller.scrollTo(Spot.places, anchor: .top) }
             }
             .listRowBackground(Color.clear)
@@ -334,11 +265,45 @@ struct YouView: View {
         .accessibilityLabel("\(count) \(title)")
     }
 
-    /// 🔒 My circles: the first few, then all of them (35.1).
+    /// 👥 Friends and circles, together (47.2): requests first, then friends, then my circles.
     @ViewBuilder
-    private var circlesSection: some View {
-        if !friends.friends.isEmpty {
-            Section {
+    private var peopleSection: some View {
+        Section {
+            requestRows
+            ForEach(friends.friends) { friend in
+                NavigationLink {
+                    FriendView(friendId: friend.id)
+                } label: {
+                    HStack(spacing: 12) {
+                        Avatar(name: friend.displayName, id: friend.id)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(friend.displayName).font(.body.weight(.semibold))
+                            Text(sharedCount(with: friend))
+                                .font(.footnote)
+                                .foregroundStyle(Theme.secondaryText)
+                            if let vibe = friend.vibeText {
+                                Text(vibe)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Theme.primary)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+                .swipeActions {
+                    Button("Remove", role: .destructive) { removing = friend }
+                }
+            }
+            if friends.friends.isEmpty && friends.requests.isEmpty && friends.sent.isEmpty {
+                Text("No friends yet. Add one with their code.")
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            if !friends.friends.isEmpty {
+                Text("🔒 MY CIRCLES · ONLY YOU SEE THEM")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.top, 6)
+                    .id(Spot.circles)
                 ForEach(store.circles.prefix(3)) { circle in
                     let people = CircleText.people(in: circle, friends: friends.friends)
                     NavigationLink {
@@ -362,108 +327,132 @@ struct YouView: View {
                     Text(store.circles.isEmpty ? "🔒 Make a circle" : "See all circles")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primary)
                 }
-            } header: {
-                Text("🔒 My circles")
-            } footer: {
-                if store.circles.isEmpty { Text("Groups of friends to invite in one tap. Only you see them.") }
-            }
-            .id(Spot.circles)
-        }
-    }
-
-    /// 📍 My places, right from my profile (35.5).
-    private var placesSection: some View {
-        Section {
-            ForEach(places.prefix(3)) { place in
-                NavigationLink {
-                    MyPlacesPage()
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(place.emoji).font(.title3)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(place.name).font(.body.weight(.semibold))
-                            Text(placeSummary(place)).font(.footnote).foregroundStyle(Theme.secondaryText).lineLimit(1)
-                        }
-                    }
-                }
-            }
-            NavigationLink {
-                MyPlacesPage()
-            } label: {
-                Text(places.isEmpty ? "📍 Add a place" : "See all places")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primary)
             }
         } header: {
-            Text("📍 My places")
+            Text("👥 Friends and circles")
         } footer: {
-            if places.isEmpty { Text("Log the gym when you’re there, or get your list at the store. Your location stays on your phone.") }
+            if !friends.friends.isEmpty && store.circles.isEmpty {
+                Text("Circles are groups of friends to invite in one tap. Only you see them.")
+            }
         }
-        .id(Spot.places)
+        .id(Spot.friends)
     }
 
-    private func placeSummary(_ place: MyPlace) -> String {
-        if let habit = store.habits.first(where: { $0.id == place.habitId && $0.deletedAt == nil }) {
-            return place.mode == .auto ? "Logs “\(habit.name)” when you’re there" : "Asks to log “\(habit.name)”"
+    /// Friend requests to me, then mine still waiting.
+    @ViewBuilder
+    private var requestRows: some View {
+        ForEach(friends.requests) { request in
+            HStack(spacing: 12) {
+                Avatar(name: request.displayName, id: request.id)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(request.displayName).font(.body.weight(.semibold))
+                    Text("Wants to be friends").font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer()
+                Button("Accept") {
+                    act {
+                        try await friends.accept(request)
+                        AppRouter.shared.freeQuestion = request.id
+                    }
+                }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Theme.primary, in: Capsule())
+                    .foregroundStyle(Theme.onPrimary)
+                BlockMenu(person: request) {
+                    Button("Not now") { act { try await friends.decline(request) } }
+                }
+            }
+            .buttonStyle(.borderless)
+            .disabled(busy)
         }
-        if let shop = place.store { return "Your list when you’re at \(shop)" }
-        return place.place.label
+        ForEach(friends.sent) { asked in
+            HStack(spacing: 12) {
+                Avatar(name: asked.displayName, id: asked.id)
+                Text(asked.displayName).font(.body.weight(.semibold))
+                Spacer()
+                Text("Sent · waiting")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .swipeActions {
+                Button("Take back", role: .destructive) { act { try await friends.remove(asked) } }
+            }
+        }
     }
 
-    /// 🗓 My schedule: work or school hours, here with me, not buried in Settings.
-    private var scheduleSection: some View {
+    /// 🙋 My stuff (47.3): my schedule and my places, one row each.
+    private var myStuffSection: some View {
         Section {
             NavigationLink {
                 SchedulesView()
             } label: {
-                LabeledContent {
-                    Text(store.schedules.isEmpty ? "Add" : "\(store.schedules.count)")
-                } label: {
-                    Text("🗓 My schedule")
-                }
+                stuffRow("🗓", "My schedule", "Work or school hours",
+                         store.schedules.isEmpty ? "Add" : "\(store.schedules.count)")
             }
+            NavigationLink {
+                MyPlacesPage()
+            } label: {
+                stuffRow("📍", "My places",
+                         places.isEmpty ? "The gym, the store" : places.prefix(3).map(\.name).joined(separator: ", "),
+                         places.isEmpty ? "Add" : "\(places.count)")
+            }
+            .id(Spot.places)
+        } header: {
+            Text("🙋 My stuff")
         } footer: {
-            Text("Work or school hours. They show on your calendar and Home.")
+            Text("Your schedule shows on your calendar and Home. Places stay on your phone.")
         }
     }
 
-    private var requestsSection: some View {
-        Section("Requests") {
-            ForEach(friends.requests) { request in
-                HStack(spacing: 12) {
-                    Avatar(name: request.displayName, id: request.id)
-                    Text(request.displayName).font(.body.weight(.semibold))
-                    Spacer()
-                    Button("Accept") {
-                        act {
-                            try await friends.accept(request)
-                            AppRouter.shared.freeQuestion = request.id
-                        }
-                    }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(Theme.primary, in: Capsule())
-                        .foregroundStyle(Theme.onPrimary)
-                    BlockMenu(person: request) {
-                        Button("Not now") { act { try await friends.decline(request) } }
-                    }
-                }
-                .buttonStyle(.borderless)
-                .disabled(busy)
+    private func stuffRow(_ emoji: String, _ title: String, _ detail: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            Text(emoji).font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold))
+                Text(detail).font(.footnote).foregroundStyle(Theme.secondaryText).lineLimit(1)
             }
-            ForEach(friends.sent) { asked in
-                HStack(spacing: 12) {
-                    Avatar(name: asked.displayName, id: asked.id)
-                    Text(asked.displayName).font(.body.weight(.semibold))
-                    Spacer()
-                    Text("Sent · waiting")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
+            Spacer(minLength: 4)
+            Text(value).foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    /// 🔐 Privacy last (47.3): what friends see of my time, who's blocked, and the promise.
+    @ViewBuilder
+    private var privacySection: some View {
+        if !friends.friends.isEmpty || !friends.blocked.isEmpty {
+            Section {
+                if !friends.friends.isEmpty {
+                    NavigationLink {
+                        FreeTimeSettingsView()
+                    } label: {
+                        stuffRow("📅", "Sharing my time",
+                                 friends.freeOff ? "Friends don’t see it" : "Friends see free and busy",
+                                 friends.freeOff ? "Off" : "On")
+                    }
                 }
-                .swipeActions {
-                    Button("Take back", role: .destructive) { act { try await friends.remove(asked) } }
+                if !friends.blocked.isEmpty {
+                    NavigationLink {
+                        BlockedView()
+                    } label: {
+                        stuffRow("🚫", "Blocked", "They can’t reach you", "\(friends.blocked.count)")
+                    }
                 }
+            } header: {
+                Text("🔐 Privacy")
             }
+        }
+        Section {
+            Label {
+                Text("Friends see nothing but what you share, one thing at a time. No phone numbers or contacts: just the code.")
+            } icon: {
+                Image(systemName: "lock")
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .font(.footnote)
+            .foregroundStyle(Theme.secondaryText)
+            .listRowBackground(Color.clear)
         }
     }
 
