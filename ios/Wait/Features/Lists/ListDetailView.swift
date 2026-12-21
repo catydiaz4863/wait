@@ -19,6 +19,8 @@ struct ListDetailView: View {
     @State private var search = PlaceSearch.shared
     @State private var editingStores = false
     @State private var sharing = false
+    /// Tap a long name to see all of it (48.16).
+    @State private var showsFullName = false
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
 
     var body: some View {
@@ -64,8 +66,18 @@ struct ListDetailView: View {
                     .listRowBackground(Theme.surface)
                 }
             } header: {
-                if list.kind == .shopping {
-                    storesLine(list)
+                VStack(alignment: .leading, spacing: 6) {
+                    titleHeader(list)
+                    if list.kind == .shopping {
+                        storesLine(list)
+                    }
+                }
+                .textCase(nil)
+            }
+
+            if list.needsTypeCheck {
+                Section {
+                    typeCheck(list, count: all.count)
                 }
             }
 
@@ -86,11 +98,22 @@ struct ListDetailView: View {
                 } header: {
                     if let title = group.title {
                         Text(title)
+                    } else if list.keepsDone, !open.isEmpty {
+                        Text("Want to · \(open.count)")
                     }
                 }
             }
 
-            if !done.isEmpty {
+            // Keep when done: what I did stays, in plain sight (48.5).
+            if list.keepsDone, !done.isEmpty {
+                Section {
+                    ForEach(done) { entry in
+                        row(entry, showsStore: list.kind != .shopping)
+                    }
+                } header: {
+                    Text("Done · \(done.count)")
+                }
+            } else if !done.isEmpty {
                 Section {
                     DisclosureGroup(isExpanded: $showsDone) {
                         ForEach(done) { entry in
@@ -115,11 +138,21 @@ struct ListDetailView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         // So tapping wait. here knows "eggs" go on this list.
-        .onAppear { AppRouter.shared.openList = .init(id: list.id, name: list.name) }
+        .onAppear {
+            AppRouter.shared.openList = .init(id: list.id, name: list.name)
+            ListUse.record(list.id)
+        }
         .onDisappear {
             if AppRouter.shared.openList?.id == list.id { AppRouter.shared.openList = nil }
         }
+        // The name is the header above, so a long one wraps instead of being cut off.
         .navigationTitle(list.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("")
+            }
+        }
         .toolbar {
             if list.kind == .places, locationLevel != LocationLevel.off.rawValue {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -149,6 +182,28 @@ struct ListDetailView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
+                    Button {
+                        store.setPinned(list, list.pinnedAt == nil)
+                    } label: {
+                        Label(list.pinnedAt == nil ? "Pin to the top" : "Unpin",
+                              systemImage: list.pinnedAt == nil ? "pin" : "pin.slash")
+                    }
+                    Menu {
+                        ForEach(ItemList.Style.allCases, id: \.self) { style in
+                            Button {
+                                store.setStyle(style, of: list)
+                                Haptics.tap()
+                            } label: {
+                                if list.type == style && !list.needsTypeCheck {
+                                    Label("\(style.emoji) \(style.title)", systemImage: "checkmark")
+                                } else {
+                                    Text("\(style.emoji) \(style.title)")
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Change type", systemImage: "arrow.triangle.2.circlepath")
+                    }
                     Button(role: .destructive) {
                         confirmsDelete = true
                     } label: {
@@ -160,6 +215,7 @@ struct ListDetailView: View {
                 .confirmationDialog("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete, titleVisibility: .visible) {
                     Button("Delete list", role: .destructive) {
                         store.delete(list)
+                        ListUse.forget(list.id)
                         dismiss()
                     }
                 } message: {
@@ -206,6 +262,54 @@ struct ListDetailView: View {
         }
     }
 
+    /// The list's name, wrapping to 2 lines (tap for all of it), and a quiet
+    /// "Made Mar 3 · updated today" (48.16).
+    private func titleHeader(_ list: ItemList) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(list.name)
+                .font(.largeTitle.weight(.bold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(showsFullName ? nil : 2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .onTapGesture { withAnimation { showsFullName.toggle() } }
+                .accessibilityAddTraits(.isHeader)
+            Text(ListsHome.stamp(made: list.createdAt, updated: store.lastChange(of: list), now: Date(), calendar: .current))
+                .font(.caption2)
+                .foregroundStyle(Theme.secondaryText.opacity(0.8))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.leading, -4)
+        .padding(.bottom, 4)
+    }
+
+    /// Once, on a list from before types (48.16): what it became, and a way to change it.
+    private func typeCheck(_ list: ItemList, count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(list.type.emoji) This is now a \(list.type.title) list")
+                .font(.subheadline.weight(.bold))
+            Text(count == 0 ? list.type.blurb
+                 : "Everything on it moved over: \(count == 1 ? "1 thing" : "\(count) things"), notes and places. \(list.type.blurb)")
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+            HStack(spacing: 8) {
+                Button("Looks good") {
+                    store.setStyle(list.type, of: list)
+                    Haptics.tap()
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Change type") {
+                    store.setStyle(list.type == .keep ? .gone : .keep, of: list)
+                    Haptics.tap()
+                }
+                .buttonStyle(.bordered)
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Theme.surface)
+    }
+
     /// A small line under the title, not a box, so stores never look like items:
     /// "📍 Pops up at H-E-B and Target", or "📍 Add a store". Tap to edit.
     private func storesLine(_ list: ItemList) -> some View {
@@ -234,6 +338,7 @@ struct ListDetailView: View {
         HStack(spacing: 12) {
             Button {
                 store.toggle(entry)
+                ListUse.record(entry.listId)
                 if !entry.isDone { Haptics.success() } else { Haptics.tap() }
             } label: {
                 Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
@@ -317,6 +422,7 @@ struct ListDetailView: View {
 
     private func add(_ place: Place, to list: ItemList) {
         guard var entry = store.addEntry(place.name, to: list) else { return }
+        ListUse.record(list.id)
         entry.place = place
         store.update(entry)
         newText = ""
@@ -326,6 +432,7 @@ struct ListDetailView: View {
 
     private func add(to list: ItemList) {
         guard store.addEntry(newText, to: list) != nil else { return }
+        ListUse.record(list.id)
         newText = ""
         adding = true  // keep typing the next one
         Haptics.tap()

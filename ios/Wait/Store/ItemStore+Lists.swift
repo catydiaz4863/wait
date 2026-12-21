@@ -19,10 +19,31 @@ extension ItemStore {
     // MARK: Lists
 
     @discardableResult
-    func createList(name: String, kind: ItemList.Kind = .general, icon: String? = nil) -> ItemList {
-        let list = ItemList(name: name.trimmingCharacters(in: .whitespacesAndNewlines), kind: kind, icon: icon)
+    func createList(name: String, kind: ItemList.Kind = .general, icon: String? = nil,
+                    style: ItemList.Style? = nil) -> ItemList {
+        let list = ItemList(name: name.trimmingCharacters(in: .whitespacesAndNewlines), kind: kind, icon: icon,
+                            style: style ?? kind.defaultStyle)
         write { db in try list.insert(db) }
         return list
+    }
+
+    /// "Looks good" or "Change type" (48.16).
+    func setStyle(_ style: ItemList.Style, of list: ItemList) {
+        var changed = list
+        changed.style = style
+        update(changed)
+    }
+
+    /// Hold a list › Pin (48.1).
+    func setPinned(_ list: ItemList, _ pinned: Bool, now: Date = Date()) {
+        var changed = list
+        changed.pinnedAt = pinned ? (list.pinnedAt ?? now) : nil
+        update(changed)
+    }
+
+    /// When the list or anything on it last changed: "updated today" (48.16).
+    func lastChange(of list: ItemList) -> Date {
+        entries.filter { $0.listId == list.id }.map(\.updatedAt).reduce(list.updatedAt, max)
     }
 
     func update(_ list: ItemList) {
