@@ -135,7 +135,7 @@ final class ListAddOnsTests: XCTestCase {
 
     func testRatingVotingAndHowWasIt() throws {
         let store = ItemStore(database: try AppDatabase.empty())
-        let list = store.createList(name: "Restaurants", kind: .places, style: .keep,
+        let list = store.createList(name: "Restaurants", kind: .places, purpose: .keep,
                                     addOns: ListAddOns(ratings: [taste, vote], tags: true))
         let luce = try XCTUnwrap(store.addEntry("Bar Luce", to: list, note: "Angel's pick"))
         let now = Date(timeIntervalSince1970: 1_800_000_000)
