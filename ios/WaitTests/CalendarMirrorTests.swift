@@ -127,8 +127,36 @@ final class CalendarMirrorTests: XCTestCase {
         prefs.usedAs = ["shifts": starbucks.id]
         let shown = items([event("Shift", 13, 19, in: "shifts")], prefs: prefs, schedules: [starbucks, hospital])
         XCTAssertEqual(shown.first?.area, .work)
-        XCTAssertEqual(CalendarMirror.typed([starbucks, hospital], prefs: prefs).map(\.name), ["Hospital"])
-        XCTAssertEqual(CalendarMirror.typed([starbucks, hospital], prefs: CalendarMirror.Prefs()).count, 2)
+    }
+
+    func testLinkedCalendarOnlyReplacesTypedHoursOnDaysItHasEvents() {
+        var starbucks = Schedule(name: "Starbucks", area: .work)
+        starbucks.kind = .weekly
+        starbucks.week = (1...7).map { Schedule.DayHours(weekday: $0, start: 8 * 60, end: 17 * 60) }
+        var prefs = on
+        prefs.usedAs = ["shifts": starbucks.id]
+        let calendars = [home, shifts, holidays]
+        func typed(_ events: [CalendarMirror.Event], _ prefs: CalendarMirror.Prefs) -> [Schedule] {
+            CalendarMirror.typed([starbucks], prefs: prefs, events: events, calendars: calendars, calendar: calendar)
+        }
+        func hours(_ schedules: [Schedule], day: Int) -> Int {
+            Schedules.hours(schedules[0], on: TestClock.date(2026, 12, day, 0), calendar: calendar).count
+        }
+
+        // Nothing in the linked calendar: the typed hours stay, every day.
+        XCTAssertEqual(hours(typed([], prefs), day: 9), 1)
+        // One shift on the 9th: that day comes from the calendar, the 10th keeps the typed hours.
+        let one = typed([event("Shift", 13, 19, day: 9, in: "shifts")], prefs)
+        XCTAssertEqual(hours(one, day: 9), 0)
+        XCTAssertEqual(hours(one, day: 10), 1)
+        // Events in other calendars don't count.
+        XCTAssertEqual(hours(typed([event("Lunch", 12, 13, day: 9)], prefs), day: 9), 1)
+        // Calendar switched off, or not showing my calendar at all: typed hours everywhere.
+        var off = prefs
+        off.off = ["shifts"]
+        XCTAssertEqual(hours(typed([event("Shift", 13, 19, day: 9, in: "shifts")], off), day: 9), 1)
+        XCTAssertEqual(hours(typed([event("Shift", 13, 19, day: 9, in: "shifts")], CalendarMirror.Prefs()), day: 9), 1)
+        XCTAssertEqual(CalendarMirror.linkedCalendar(of: starbucks.id, calendars: calendars, prefs: prefs)?.id, "shifts")
     }
 
     func testGuessesWorkAndSchool() {

@@ -347,12 +347,32 @@ enum CalendarMirror {
         return schedules.first { $0.id == scheduleId }?.area
     }
 
-    /// Schedules whose hours come from a calendar now: their typed-in hours are hidden,
-    /// so nothing shows twice.
-    static func typed(_ schedules: [Schedule], prefs: Prefs) -> [Schedule] {
-        guard prefs.on else { return schedules }
-        let linked = Set(prefs.usedAs.values)
-        return schedules.filter { !linked.contains($0.id) }
+    /// Schedules whose hours come from a calendar: on a day that calendar has a timed event,
+    /// its events are the hours and the typed-in ones step aside (so nothing shows twice).
+    /// On every other day the typed-in hours still count: a calendar with only a few
+    /// events never hides a whole work week.
+    static func typed(_ schedules: [Schedule], prefs: Prefs, events: [Event], calendars: [Info],
+                      calendar: Calendar) -> [Schedule] {
+        guard prefs.on, !prefs.usedAs.isEmpty else { return schedules }
+        let shown = Set(calendars.filter { isShown($0, prefs: prefs) }.map(\.id))
+        var taken: [String: Set<String>] = [:]  // schedule id → days its calendar has events
+        for event in events where !event.isAllDay && !event.declined && shown.contains(event.calendarId) {
+            guard let id = prefs.usedAs[event.calendarId] else { continue }
+            taken[id, default: []].insert(Habits.dayKey(event.start, calendar: calendar))
+        }
+        return schedules.map { schedule in
+            guard let days = taken[schedule.id] else { return schedule }
+            var kept = schedule
+            kept.shifts.removeAll { days.contains($0.day) }
+            kept.offDays = Array(Set(kept.offDays).union(days)).sorted()
+            return kept
+        }
+    }
+
+    /// The calendar a schedule's hours come from, if any ("Hours also come from “Work”").
+    static func linkedCalendar(of scheduleId: String, calendars: [Info], prefs: Prefs) -> Info? {
+        guard prefs.on else { return nil }
+        return calendars.first { prefs.usedAs[$0.id] == scheduleId && isShown($0, prefs: prefs) }
     }
 
     /// Sounds like work or school: "Starbucks shifts", "Work", "Classes", "BIO 101 lectures".

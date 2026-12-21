@@ -47,12 +47,14 @@ extension ItemStore {
                                       now: Date(), readUntil: phone.readUntil)
     }
 
-    /// My schedules, minus the ones whose hours come from a calendar now (so they don't show twice).
+    /// My schedules, minus the days whose hours come from a linked calendar's events
+    /// (so they don't show twice). Days that calendar has nothing on keep the hours I typed.
     var typedSchedules: [Schedule] {
         // Can't see the calendar, or the linked one is gone: the hours I typed count again.
         guard !isTesting, phone.hasAccess else { return schedules }
         var prefs = phone.prefs
         for id in CalendarMirror.lostSchedules(calendars: phone.calendars, prefs: prefs) { prefs.usedAs[id] = nil }
-        return CalendarMirror.typed(schedules, prefs: prefs)
+        return CalendarMirror.typed(schedules, prefs: prefs, events: phone.events, calendars: phone.calendars,
+                                    calendar: .current)
     }
 }
