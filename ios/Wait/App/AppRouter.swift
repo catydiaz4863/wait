@@ -34,6 +34,8 @@ final class AppRouter {
     var freeAsk: String?
     /// Just became friends (40.6): what they can see of me. That friend's id.
     var freeQuestion: String?
+    /// "Show me" on What's new (50.2): Lists opens with ✅ To-dos glowing for a moment.
+    var highlightTodos: UUID?
     /// The list on screen, if one is open, so the chat knows "eggs" go on it.
     var openList: OpenList?
 

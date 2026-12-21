@@ -23,6 +23,8 @@ struct RootView: View {
     @AppStorage(FirstLookView.seenKey) private var firstLookSeen = false
     /// The swipe-through, the first time.
     @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
+    /// 🎁 What's new (50): the first time the app opens after an update.
+    @State private var whatsNew: WhatsNew.Release?
     /// The "hold to talk" hint is up.
     @State private var holdHint: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,6 +56,23 @@ struct RootView: View {
         .fullScreenCover(isPresented: $showsOnboarding) {
             OnboardingView()
         }
+        // A brand-new start counts today's notes as seen; someone set up before gets them.
+        .onAppear { WhatsNew.startTracking(isSetUp: setupDone) }
+    }
+
+    /// Closes What's new for good, and opens the spot if it was Show me.
+    private func closeWhatsNew(_ target: WhatsNew.Target?) {
+        WhatsNew.markSeen()
+        whatsNew = nil
+        switch target {
+        case .todos:
+            tab = .lists
+            router.highlightTodos = UUID()
+        case .calendar:
+            tab = .calendar
+        case nil:
+            break
+        }
     }
 
     private var tabs: some View {
@@ -80,6 +99,14 @@ struct RootView: View {
                 .tag(Tab.habits)
         }
         .tint(Theme.activeNavigation)
+        .onAppear {
+            // Only set-up people reach the tabs (a fresh start was counted in body's onAppear).
+            WhatsNew.startTracking(isSetUp: true)
+            if !showsOnboarding { whatsNew = WhatsNew.toShow(seen: WhatsNew.seen()) }
+        }
+        .fullScreenCover(item: $whatsNew) { release in
+            WhatsNewView(release: release) { target in closeWhatsNew(target) }
+        }
         // A tip's "Try it" for See with… (42.5): the Calendar opens the picker.
         .onChange(of: router.seeWithTap) { _, tap in
             if tap != nil { tab = .calendar }
