@@ -56,7 +56,7 @@ struct ThingCard: View {
                                     Text(average.text).font(.title3.weight(.heavy)).foregroundStyle(Theme.text)
                                     Text("from \(average.people.count)").font(.subheadline).foregroundStyle(Theme.secondaryText)
                                     Spacer()
-                                    FaceStack(people: average.people, name: name, size: 22, limit: 5)
+                                    RaterStack(people: average.people, name: name, size: 22, limit: 5)
                                     Text("See all ›").font(.subheadline.weight(.bold)).foregroundStyle(Theme.primary)
                                 }
                             }
@@ -258,7 +258,7 @@ struct RatingsList: View {
 }
 
 /// Little circles, stacked (54.1): who rated, without making the row longer.
-struct FaceStack: View {
+struct RaterStack: View {
     let people: [String]
     let name: (String) -> String
     var size: CGFloat = 16

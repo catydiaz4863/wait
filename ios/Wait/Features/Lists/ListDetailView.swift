@@ -671,7 +671,7 @@ struct ListDetailView: View {
                     Text(average.text)
                         .font(.caption.weight(.bold))
                     HStack(spacing: 4) {
-                        FaceStack(people: average.people, name: { name($0, in: share) ?? "Someone" })
+                        RaterStack(people: average.people, name: { name($0, in: share) ?? "Someone" })
                         Text("\(average.people.count)")
                             .font(.caption2)
                             .foregroundStyle(Theme.secondaryText)
