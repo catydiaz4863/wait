@@ -126,6 +126,8 @@ struct ListEntry: Identifiable, Equatable, Codable {
     var forAccount: String?
     /// Your own fields' values (53): field id → what was typed or picked.
     var fieldValues: [String: String]?
+    /// Its stage (55): a ListStage id from its list.
+    var stage: String?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

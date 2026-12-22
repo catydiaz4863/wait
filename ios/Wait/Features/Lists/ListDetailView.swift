@@ -11,6 +11,10 @@ struct ListDetailView: View {
     @State private var editing: ListEntry?
     /// Tap a thing on a shared list (54.2): its little card.
     @State private var carding: ListEntry?
+    /// Stages (55): swipe further to pick one; the section a drag is over; finished folded.
+    @State private var pickingStage: ListEntry?
+    @State private var dropStage: String?
+    @State private var showsFinished = false
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmsDelete = false
@@ -127,6 +131,9 @@ struct ListDetailView: View {
                 }
             }
 
+            if let stages = features.liveStages {
+                stageSections(list, stages: stages, open: open, done: done, looksOnly: looksOnly)
+            } else {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.entries) { entry in
@@ -170,6 +177,7 @@ struct ListDetailView: View {
                          ? "They leave tomorrow. To keep what's done, turn on 📒 Keep what's done in ••• › Fields."
                          : "They leave tomorrow.")
                 }
+            }
             }
         }
         .scrollContentBackground(.hidden)
@@ -303,6 +311,15 @@ struct ListDetailView: View {
             DiscoverSheet()
                 .environment(store)
                 .presentationDragIndicator(.visible)
+        }
+        .confirmationDialog("Move to…", isPresented: Binding(get: { pickingStage != nil }, set: { if !$0 { pickingStage = nil } }),
+                            titleVisibility: .visible, presenting: pickingStage) { entry in
+            ForEach(features.liveStages ?? []) { stage in
+                Button(stage.finished ? "🏁 \(stage.name)" : stage.name) {
+                    withAnimation { store.setStage(entry, stage) }
+                    Haptics.success()
+                }
+            }
         }
         .sheet(item: $carding) { entry in
             let cardShare = store.share(for: entry.listId)
@@ -697,8 +714,26 @@ struct ListDetailView: View {
                 }
             }
         }
-        .swipeActions(edge: .leading) {
-            if let owner = list(of: entry), Self.loves(owner.features) {
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            // Stages (55.4): a swipe moves it to the next one; Pick for any.
+            if let stages = list(of: entry)?.features.liveStages, !looksOnly,
+               let now = ListStages.current(entry, in: stages) {
+                if let next = ListStages.next(after: now, in: stages) {
+                    Button {
+                        withAnimation { store.setStage(entry, next) }
+                        Haptics.success()
+                    } label: {
+                        Label("→ \(next.name)", systemImage: "arrow.right")
+                    }
+                    .tint(ListStages.color(next, in: stages))
+                }
+                Button {
+                    pickingStage = entry
+                } label: {
+                    Label("Pick", systemImage: "list.bullet")
+                }
+                .tint(.gray)
+            } else if let owner = list(of: entry), Self.loves(owner.features) {
                 Button {
                     store.setLoved(entry, entry.lovedAt == nil)
                     Haptics.success()
@@ -723,6 +758,93 @@ struct ListDetailView: View {
         let parts = (ListItems.ownLine(entry, fields: features.liveOwn) + extras.compactMap { $0 })
             .filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    // MARK: Stages (55)
+
+    /// The list grouped by stage (55.3): furthest along first, finished ones last (folded
+    /// on a list that keeps them, "Done today" on one that doesn't). Hold and drag a row
+    /// into another section to move it (55.7).
+    @ViewBuilder
+    private func stageSections(_ list: ItemList, stages: [ListStage], open: [ListEntry], done: [ListEntry],
+                               looksOnly: Bool) -> some View {
+        let going = ListStages.sections(open, stages: stages)
+        ForEach(going, id: \.stage.id) { section in
+            Section {
+                ForEach(section.entries) { entry in
+                    stageRow(entry, list: list, stage: section.stage, looksOnly: looksOnly)
+                }
+            } header: {
+                stageHeader("\(section.stage.name) · \(section.entries.count)", stage: section.stage, looksOnly: looksOnly)
+            }
+        }
+        if !done.isEmpty, let ending = stages.first(where: \.finished) {
+            Section {
+                if list.keepsDone {
+                    DisclosureGroup(isExpanded: $showsFinished) {
+                        ForEach(done) { entry in
+                            stageRow(entry, list: list, stage: ListStages.current(entry, in: stages) ?? ending, looksOnly: looksOnly)
+                        }
+                    } label: {
+                        HStack {
+                            Text("🏁 Finished · \(done.count)").font(.subheadline.weight(.bold))
+                            Spacer()
+                            Text(ListStages.finishedCounts(done, stages: stages))
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                                .lineLimit(1)
+                        }
+                    }
+                    .listRowBackground(Theme.surface)
+                } else {
+                    ForEach(done) { entry in
+                        stageRow(entry, list: list, stage: ListStages.current(entry, in: stages) ?? ending, looksOnly: looksOnly)
+                    }
+                }
+            } header: {
+                stageHeader(list.keepsDone ? "🏁 Finished" : "🏁 Done today · \(done.count)", stage: ending, looksOnly: looksOnly)
+            } footer: {
+                if !list.keepsDone { Text("They leave tomorrow.") }
+            }
+        }
+    }
+
+    private func stageRow(_ entry: ListEntry, list: ItemList, stage: ListStage, looksOnly: Bool) -> some View {
+        row(entry, showsStore: list.kind != .shopping)
+            .draggable(entry.id) {
+                Text(entry.text)
+                    .font(.body.weight(.semibold))
+                    .padding(12)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .dropDestination(for: String.self) { ids, _ in
+                !looksOnly && move(ids, to: stage)
+            }
+    }
+
+    private func stageHeader(_ title: String, stage: ListStage, looksOnly: Bool) -> some View {
+        let over = dropStage == stage.id
+        return Text(title)
+            .foregroundStyle(over ? Theme.primary : Theme.secondaryText)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(over ? Theme.primarySoft.opacity(0.6) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .dropDestination(for: String.self) { ids, _ in
+                !looksOnly && move(ids, to: stage)
+            } isTargeted: { on in
+                if on { dropStage = stage.id } else if dropStage == stage.id { dropStage = nil }
+            }
+    }
+
+    private func move(_ ids: [String], to stage: ListStage) -> Bool {
+        let moving = store.entries.filter { ids.contains($0.id) }
+        guard !moving.isEmpty else { return false }
+        withAnimation {
+            for entry in moving { store.setStage(entry, stage) }
+        }
+        dropStage = nil
+        Haptics.success()
+        return true
     }
 
     /// The quiet line, and on a shared list: "💬 3 · ● Maya" (54.1). Who added it is a
@@ -795,6 +917,7 @@ private struct EntryEditor: View {
     @State private var forWho: String
     @State private var myRatings: [String: Int]
     @State private var ownValues: [String: String]
+    @State private var stage: ListStage?
     @State private var planning: AddStart?
     @State private var forAccount: String?
 
@@ -814,6 +937,7 @@ private struct EntryEditor: View {
         _forWho = State(initialValue: entry.forWho ?? "")
         _myRatings = State(initialValue: ListItems.mine(entry.ratings, me: me))
         _ownValues = State(initialValue: entry.fieldValues ?? [:])
+        _stage = State(initialValue: features.liveStages.flatMap { ListStages.current(entry, in: $0) })
         _loved = State(initialValue: entry.lovedAt != nil)
         _text = State(initialValue: entry.text)
         _place = State(initialValue: entry.store ?? "")
@@ -840,6 +964,13 @@ private struct EntryEditor: View {
                 } footer: {
                     if isPlaces {
                         Text("Places you loved come first when wait. suggests somewhere to go. Notes like \"great brunch\" help too.")
+                    }
+                }
+                if let stages = features.liveStages {
+                    Section {
+                        StagePicker(stages: stages, picked: stage) { stage = $0 }
+                    } header: {
+                        Text("🪜 Stage")
                     }
                 }
                 if !features.liveOwn.isEmpty {
@@ -940,6 +1071,9 @@ private struct EntryEditor: View {
                         guard !changed.text.isEmpty else { return }
                         store.update(changed)
                         if let rated { store.setMyRatings(changed, rated) }
+                        if let stage, stage != features.liveStages.flatMap({ ListStages.current(entry, in: $0) }) {
+                            store.setStage(changed, stage)
+                        }
                         dismiss()
                     }
                 }

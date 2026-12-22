@@ -46,6 +46,17 @@ struct ThingCard: View {
                     addedLine(entry, features)
                 }
 
+                // Stages (55): the same for everyone; change it right here.
+                if let stages = features.liveStages {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("🪜 STAGE").font(.caption.weight(.bold)).foregroundStyle(Theme.secondaryText)
+                        StagePicker(stages: stages, picked: ListStages.current(entry, in: stages)) { stage in
+                            if !looksOnly { store.setStage(entry, stage) }
+                        }
+                        .disabled(looksOnly)
+                    }
+                }
+
                 if !scored.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         if let average {

@@ -186,7 +186,27 @@ extension ItemStore {
         write { db in try Self.saveRecord(changed, db) }
     }
 
+    /// Into a stage (55): a finished one counts as done (it folds, and on a list that
+    /// doesn't keep what's done, leaves the next day); any other, not done.
+    func setStage(_ entry: ListEntry, _ stage: ListStage, now: Date = Date()) {
+        guard var changed = entries.first(where: { $0.id == entry.id }) else { return }
+        changed.stage = stage.id
+        if stage.finished != changed.isDone {
+            changed.isDone = stage.finished
+            changed.doneAt = stage.finished ? now : nil
+            changed.doneBy = stage.finished ? personKey : nil
+        }
+        changed.updatedAt = now
+        write { db in try Self.saveRecord(changed, db) }
+    }
+
     func toggle(_ entry: ListEntry) {
+        // With stages (55): checking off is the first finished stage; unchecking, the first.
+        if let stages = lists.first(where: { $0.id == entry.listId })?.features.liveStages,
+           let stage = entry.isDone ? stages.first(where: { !$0.finished }) : stages.first(where: \.finished) {
+            setStage(entry, stage)
+            return
+        }
         var changed = entry
         changed.isDone.toggle()
         changed.doneAt = changed.isDone ? Date() : nil
