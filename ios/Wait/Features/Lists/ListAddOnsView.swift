@@ -28,6 +28,10 @@ struct ListAddOnsView: View {
                 Section {
                     toggle("📒 Keep what's done", "Off: checked things fold away. On: they stay under “Done”.", $keepsDone)
                     toggle("📍 Pops up at stores", "The list comes up at H-E-B, Target… Pick them on the list.", $popsUp)
+                    if store.share(for: list.id) != nil {
+                        toggle("💬 Comments", "Everyone on it can say something about each thing.",
+                               Binding(get: { addOns.commentsOn }, set: { addOns.comments = $0 }))
+                    }
                 }
 
                 Section {

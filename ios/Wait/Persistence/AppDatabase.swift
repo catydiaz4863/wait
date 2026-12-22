@@ -376,6 +376,33 @@ final class AppDatabase {
             }
         }
 
+        // Shared lists (54): each person's own rating, and comments, as their own rows.
+        migrator.registerMigration("v28-list-ratings-comments") { db in
+            try db.create(table: "listRating") { t in
+                t.primaryKey("id", .text)
+                t.column("listId", .text).notNull().indexed()
+                t.column("entryId", .text).notNull()
+                t.column("by", .text).notNull()
+                t.column("scores", .text).notNull()  // JSON
+                t.column("forAccount", .text)
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+            try db.create(table: "listComment") { t in
+                t.primaryKey("id", .text)
+                t.column("listId", .text).notNull().indexed()
+                t.column("entryId", .text).notNull()
+                t.column("by", .text).notNull()
+                t.column("text", .text).notNull()
+                t.column("forAccount", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+                t.column("needsSync", .boolean).notNull().defaults(to: true)
+            }
+        }
+
         return migrator
     }
 }

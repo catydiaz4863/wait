@@ -69,6 +69,11 @@ extension ItemStore {
     /// My rating on one scale (nil takes it off). Votes: 👍 on or off.
     func rate(_ entry: ListEntry, _ scale: RatingScale, _ value: Int?, as person: String, now: Date = Date()) {
         guard let current = entries.first(where: { $0.id == entry.id }) else { return }
+        if person == personKey, rowsRatings(current.listId) {
+            let all = ListItems.rated(current.ratings, scale: scale, value: value, person: person)
+            setMyRatings(current, all?[person] ?? [:], now: now)
+            return
+        }
         var changed = current
         changed.ratings = ListItems.rated(current.ratings, scale: scale, value: value, person: person)
         if value != nil { changed.ratedAt = now }
@@ -86,17 +91,26 @@ extension ItemStore {
             changed.doneAt = now
             changed.doneBy = person
         }
-        var all = current.ratings ?? [:]
         let mine = ratings.filter { $0.value > 0 }
-        all[person] = mine.isEmpty ? nil : mine
-        changed.ratings = all.isEmpty ? nil : all
-        if !mine.isEmpty { changed.ratedAt = now }
+        // Shared (54): my rating goes up as my own row, after this.
+        let ownRow = person == personKey && rowsRatings(current.listId)
+        if !ownRow {
+            var all = current.ratings ?? [:]
+            all[person] = mine.isEmpty ? nil : mine
+            changed.ratings = all.isEmpty ? nil : all
+            if !mine.isEmpty { changed.ratedAt = now }
+        }
         changed.together = together
         if let note = Self.nonEmpty(note) {
             changed.note = [Self.nonEmpty(current.note), note].compactMap { $0 }.joined(separator: "\n")
         }
         changed.updatedAt = now
         write { db in try Self.saveRecord(changed, db) }
+        if ownRow {
+            var values = ListItems.mine(current.ratings, me: person)
+            for (scale, value) in ratings { values[scale] = value > 0 ? value : nil }
+            setMyRatings(changed, values, now: now)
+        }
     }
 
     /// Hold a list › Pin (48.1).

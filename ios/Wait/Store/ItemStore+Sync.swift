@@ -17,12 +17,17 @@ struct PendingChanges {
     var sharedLists: [ItemList] = []
     var sharedEntries: [ListEntry] = []
     var sharedClaims: [ListClaim] = []
+    var sharedRatings: [ListRating] = []
+    var sharedComments: [ListComment] = []
     /// Each shared event as last synced, to tell friends what changed ("Now 6:00 PM").
     var knownEvents: [String: SharedEvent] = [:]
 
     /// The backend takes at most 500 shared rows in one sync.
     static let sharedLimit = 400
-    var sharedCount: Int { sharedItems.count + sharedLists.count + sharedEntries.count + sharedClaims.count }
+    var sharedCount: Int {
+        sharedItems.count + sharedLists.count + sharedEntries.count + sharedClaims.count
+            + sharedRatings.count + sharedComments.count
+    }
 
     /// The backend takes at most this many records (lists, entries, memories, habits,
     /// check-ins) in one sync; see MAX_ITEMS_PER_SYNC in backend/src/index.ts.
@@ -80,6 +85,12 @@ extension ItemStore {
                 pending.sharedClaims = try Self.unsynced(
                     ListClaim.self, room: PendingChanges.sharedLimit - pending.sharedCount, db,
                     where: "listId IN (\(goingLists))")
+                pending.sharedRatings = try Self.unsynced(
+                    ListRating.self, room: PendingChanges.sharedLimit - pending.sharedCount, db,
+                    where: "listId IN (\(goingLists))")
+                pending.sharedComments = try Self.unsynced(
+                    ListComment.self, room: PendingChanges.sharedLimit - pending.sharedCount, db,
+                    where: "listId IN (\(goingLists))")
                 if !pending.sharedItems.isEmpty {
                     for share in try Share.fetchAll(db, keys: pending.sharedItems.map(\.id)) {
                         pending.knownEvents[share.id] = share.event
@@ -117,6 +128,8 @@ extension ItemStore {
                          + (SELECT COUNT(*) FROM schedule WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM friendCircle WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM listClaim WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM listRating WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM listComment WHERE needsSync = 1)
                     """)
             }
             return (count ?? 0) > 0
@@ -151,6 +164,16 @@ extension ItemStore {
                     try db.execute(
                         sql: "UPDATE listClaim SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [claim.id, claim.updatedAt])
+                }
+                for rating in pending.sharedRatings {
+                    try db.execute(
+                        sql: "UPDATE listRating SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [rating.id, rating.updatedAt])
+                }
+                for comment in pending.sharedComments {
+                    try db.execute(
+                        sql: "UPDATE listComment SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [comment.id, comment.updatedAt])
                 }
                 for memory in pending.memories {
                     try db.execute(

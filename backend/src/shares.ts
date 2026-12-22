@@ -22,7 +22,12 @@ import { areFriends, nameOf, readJson, type FriendsEnv } from "./friends";
 import { clip, sendPush, type PushSender } from "./push";
 
 export type ShareKind = "event" | "list";
-export type RowKind = "event" | "list" | "listEntry" | "claim";
+export type RowKind = "event" | "list" | "listEntry" | "claim" | "rating" | "comment";
+
+/** Rows that are one person's own on a list (54): who's getting it, my rating, my comment. */
+const OWN_PREFIX: Partial<Record<RowKind, string>> = { claim: "c", rating: "r", comment: "m" };
+/** A comment is a few sentences at most. */
+export const MAX_COMMENT = 500;
 
 export type ShareRowPush = {
   kind: RowKind;
@@ -58,7 +63,7 @@ export function parseShareRows(raw: unknown): ShareRowPush[] {
   if (raw.length > MAX_ROWS) throw new Error("too many shared changes in one sync");
   return raw.map((row) => {
     const r = row as Record<string, unknown>;
-    if (!["event", "list", "listEntry", "claim"].includes(r?.kind as string)) throw new Error("unknown shared kind");
+    if (!["event", "list", "listEntry", "claim", "rating", "comment"].includes(r?.kind as string)) throw new Error("unknown shared kind");
     if (typeof r.id !== "string" || !ID.test(r.id) || typeof r.groupId !== "string" || !ID.test(r.groupId)) {
       throw new Error("shared rows need an id and a groupId");
     }
@@ -83,8 +88,27 @@ export function parseShareRows(raw: unknown): ShareRowPush[] {
 
 /** A claim is mine alone: its id starts with my account, and it says it's by me. */
 export function isOwnClaim(row: ShareRowPush, accountId: string): boolean {
-  const data = row.data as { by?: unknown; entryId?: unknown };
-  return row.id.startsWith(`c-${accountId}-`) && data.by === accountId && typeof data.entryId === "string";
+  return isOwnRow(row, accountId);
+}
+
+/**
+ * Claims, ratings and comments are each person's own (54): the id starts with my account,
+ * the row says it's by me, and it's about one thing. Nobody changes someone else's.
+ */
+export function isOwnRow(row: ShareRowPush, accountId: string): boolean {
+  const prefix = OWN_PREFIX[row.kind];
+  if (!prefix) return true;
+  const data = row.data as { by?: unknown; entryId?: unknown; text?: unknown; values?: unknown };
+  if (!row.id.startsWith(`${prefix}-${accountId}-`) || data.by !== accountId || typeof data.entryId !== "string") return false;
+  if (row.kind === "comment" && !row.deletedAt) {
+    return typeof data.text === "string" && data.text.trim().length > 0 && data.text.length <= MAX_COMMENT;
+  }
+  if (row.kind === "rating" && !row.deletedAt) {
+    const values = data.values;
+    return typeof values === "object" && values !== null && !Array.isArray(values)
+      && Object.values(values).every((v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10);
+  }
+  return true;
 }
 
 /**
@@ -98,7 +122,7 @@ export function shareStatements(env: FriendsEnv, accountId: string, rows: ShareR
   const statements: D1PreparedStatement[] = [];
   const announcements: { index: number; row: ShareRowPush }[] = [];
   for (const row of rows) {
-    if (row.kind === "claim" && !isOwnClaim(row, accountId)) continue;
+    if (!isOwnRow(row, accountId)) continue;
     if (row.announce || ((row.kind === "event" || row.kind === "list") && row.deletedAt)) announcements.push({ index: statements.length, row });
     statements.push(env.DB.prepare(
       `INSERT INTO share_row (kind, id, group_id, data, updated_at, deleted_at, rev)
@@ -217,7 +241,7 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
      JOIN share_group g ON g.id = r.group_id
      WHERE (m.status = 'going' OR (m.status IN ('invited', 'maybe') AND r.kind IN ('event', 'list')))
        AND (r.rev > ?2 OR m.rev > ?2)
-       AND NOT (r.kind IN ('listEntry', 'claim') AND json_extract(r.data, '$.forAccount') IS ?1)
+       AND NOT (r.kind IN ('listEntry', 'claim', 'rating', 'comment') AND json_extract(r.data, '$.forAccount') IS ?1)
        AND NOT (r.kind = 'claim' AND g.view_only = 1 AND g.created_by = ?1)
      ORDER BY r.rev`,
   ).bind(accountId, since).all<{ kind: RowKind; id: string; group_id: string; data: string; deleted_at: string | null }>();

@@ -20,9 +20,11 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Friends' lists are theirs: on a list someone shared with you, ••• only has Pin and Leave (no Rename, Fields, Delete or inviting), and you can still add, check off, rate and say I'll get it (PR 107)
 - Make your own fields: ＋ Make your own on a new list or in ••• › Fields. Name it and it's a text box, or pick Number, Money, Yes / No, Pick one, Date or your own rating (⭐🔥❤️😂💲 1–10). Pick one and Yes / No become filter chips; rows show your fields in one quiet line; rename, reorder or remove anytime and things keep what you typed. New 📚 Books shortcut with ✍️ Author (PR 108)
 - Gone means gone: on lists that don't keep what's done, checked things show under "Done today" and leave the next day; anything deleted is erased from the phone and server about a week later; swipe right on a list to pin it (PR 109)
+- Shared lists, together: who added each thing is a small dot and name at the end of its line; the average rating and who rated sit on the right; tap a thing for a little card with everyone's ratings (See all), your rating and 💬 comments (owner can turn comments off in ••• › Fields). Ratings no longer overwrite each other when people rate at once (PR 110)
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
 - Server: only a list's owner can change its settings or invite people (PR 107). Run `npx wrangler deploy` before the build goes out.
 - Server: erasing old deletes and the privacy page (PR 109). Run `npx wrangler deploy` before the build goes out.
+- Server: ratings and comments on shared lists (PR 110). Run `npx wrangler deploy` before the build goes out.
 - Server: shared list extras (PR 104) add a database change. Run `npx wrangler d1 migrations apply wait-db --remote`, then `npx wrangler deploy`, before the build goes out.
 
 ## Already on TestFlight
