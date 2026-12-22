@@ -504,7 +504,7 @@ struct ListsView: View {
             let day = (entry.doneAt ?? entry.updatedAt).formatted(.dateTime.month(.abbreviated).day())
             state = list.keepsDone ? "Done \(day)" : "Checked \(day)"
         } else {
-            state = list.keepsDone ? "Want to" : "On the list"
+            state = "On the list"
         }
         return [state, entry.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }

@@ -23,6 +23,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Shared lists, together: who added each thing is a small dot and name at the end of its line; the average rating and who rated sit on the right; tap a thing for a little card with everyone's ratings (See all), your rating and 💬 comments (owner can turn comments off in ••• › Fields). Ratings no longer overwrite each other when people rate at once (PR 110)
 - 🪜 Stages for lists (••• › Fields, or when making a list): pick Simple (To do → Doing → Done), Reading, Watching, Job hunt, Gifts, or make your own, then rename, reorder and mark 🏁 finished. The list groups by stage; swipe right to move a thing to the next stage (or Pick), hold and drag it into another section, or change it on its card. The same for everyone on a shared list (PR 111)
 - 🪜 Stages is near the top of ••• › Fields and turns on as soon as you tap Save (PR 113)
+- Search is at the very top of every list with things on it, and stays there while you scroll. Lists that keep what's done no longer have a "Want to" heading or Want to / Done buttons (only stages group a list now); done things still sit under Done at the bottom (PR 114)
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
 - Server: only a list's owner can change its settings or invite people (PR 107). Run `npx wrangler deploy` before the build goes out.
 - Server: erasing old deletes and the privacy page (PR 109). Run `npx wrangler deploy` before the build goes out.
