@@ -20,6 +20,8 @@ struct ListQuickAdd: View {
     @State private var tagText = ""
     @State private var forWho = ""
     @State private var ratings: [String: Int] = [:]
+    /// Your own fields (53.4): field id → what's typed or picked.
+    @State private var ownValues: [String: String] = [:]
     /// A pasted link's name (51.12): from the page when it can, always mine to change.
     @State private var callIt = ""
     @State private var pastedURL: URL?
@@ -28,6 +30,7 @@ struct ListQuickAdd: View {
     private var scored: [RatingScale] { features.ratings.filter { $0.style != .votes } }
     private var hasFields: Bool {
         features.place || features.link || features.quantity || features.tags || features.forWho || !scored.isEmpty
+            || !features.liveOwn.isEmpty
     }
     private var open: Bool { (focused || !text.isEmpty) && (hasFields || pastedURL != nil) }
     private var canMap: Bool { locationLevel != LocationLevel.off.rawValue }
@@ -156,6 +159,11 @@ struct ListQuickAdd: View {
                     .textInputAutocapitalization(.words)
             }
         }
+        ForEach(features.liveOwn) { field in
+            OwnFieldInput(field: field, value: Binding(
+                get: { ownValues[field.id] ?? "" },
+                set: { ownValues[field.id] = $0 }))
+        }
         ForEach(scored) { scale in
             RatingPicker(scale: scale, value: Binding(
                 get: { ratings[scale.id] ?? 0 },
@@ -233,13 +241,15 @@ struct ListQuickAdd: View {
         if features.quantity { entry.quantity = quantity }
         if features.tags { entry.tags = ListItems.tags(from: tagText) }
         if features.forWho { entry.forWho = forWho }
+        entry.fieldValues = ListItems.merged(nil, ownValues, fields: features.liveOwn)
         let mine = ratings.filter { $0.value > 0 }
         if !mine.isEmpty {
             entry.ratings = [me: mine]
             entry.ratedAt = Date()
         }
         if entry.link != nil || entry.place != nil || entry.location != nil || entry.quantity != nil
-            || entry.tags != nil || !(entry.forWho ?? "").isEmpty || entry.ratings != nil {
+            || entry.tags != nil || !(entry.forWho ?? "").isEmpty || entry.ratings != nil
+            || entry.fieldValues != nil {
             store.update(entry)
         }
         reset()
@@ -256,6 +266,7 @@ struct ListQuickAdd: View {
         tagText = ""
         forWho = ""
         ratings = [:]
+        ownValues = [:]
         callIt = ""
         pastedURL = nil
     }

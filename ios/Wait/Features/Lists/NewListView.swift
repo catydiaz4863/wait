@@ -14,6 +14,7 @@ struct NewListView: View {
     @State private var keepsDone = false
     @State private var stores = false
     @State private var shares = false
+    @State private var making = false
     @FocusState private var naming: Bool
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -37,6 +38,19 @@ struct NewListView: View {
                     FlowLayout(spacing: 7) {
                         ForEach(ListAddOns.AddOn.allCases) { addOn in
                             chip(addOn.chip, on: addOns.has(addOn)) { addOns.set(addOn, !addOns.has(addOn)) }
+                        }
+                        // My own (53): on until tapped off.
+                        ForEach(ownRatings) { scale in
+                            chip("\(scale.icon ?? "⭐") \(scale.name)", on: true) {
+                                addOns.ratings.removeAll { $0.id == scale.id }
+                            }
+                        }
+                        ForEach(addOns.own) { field in
+                            chip(field.label, on: true) { addOns.own.removeAll { $0.id == field.id } }
+                        }
+                        chip("＋ Make your own", on: false) {
+                            naming = false
+                            making = true
                         }
                     }
                     FlowLayout(spacing: 7) {
@@ -86,13 +100,27 @@ struct NewListView: View {
                 }
             }
             .onAppear { naming = true }
+            .sheet(isPresented: $making) {
+                MakeOwnFieldSheet(canRate: addOns.ratings.count < ListAddOns.maxRatings) { made in
+                    switch made {
+                    case .field(let field): addOns.own.append(field)
+                    case .rating(let scale): addOns.ratings.append(scale)
+                    }
+                }
+            }
         }
         .tint(Theme.primary)
+    }
+
+    /// Ratings I made myself (not the plain ⭐ Rating chip): each its own chip.
+    private var ownRatings: [RatingScale] {
+        addOns.ratings.filter { !($0.name == "Rating" && $0.style == .stars && $0.emoji == nil) }
     }
 
     /// A plain list, or what's on, so nothing is a surprise.
     private var summary: String {
         let on = ListAddOns.AddOn.allCases.filter { addOns.has($0) }.map(\.title)
+            + addOns.own.map(\.name)
         if on.isEmpty && !keepsDone && !stores {
             return "Tap nothing and it's a plain list: type, Return, done. Change anytime from ••• › Fields."
         }

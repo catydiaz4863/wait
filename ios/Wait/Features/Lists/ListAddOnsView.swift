@@ -11,6 +11,8 @@ struct ListAddOnsView: View {
     @State private var ratingsOn: Bool
     @State private var keepsDone: Bool
     @State private var popsUp: Bool
+    @State private var making = false
+    @State private var editing: OwnField?
 
     init(list: ItemList) {
         self.list = list
@@ -65,6 +67,8 @@ struct ListAddOnsView: View {
                 } footer: {
                     Text("Change anytime. Off hides it, nothing is lost.")
                 }
+
+                ownSection
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
@@ -79,8 +83,84 @@ struct ListAddOnsView: View {
                         .fontWeight(.bold)
                 }
             }
+            .sheet(isPresented: $making) {
+                MakeOwnFieldSheet(canRate: !ratingsOn || addOns.ratings.count < ListAddOns.maxRatings) { made in
+                    switch made {
+                    case .field(let field):
+                        addOns.own.append(field)
+                    case .rating(let scale):
+                        if !ratingsOn { addOns.ratings = [] }
+                        ratingsOn = true
+                        addOns.ratings.append(scale)
+                    }
+                }
+            }
+            .sheet(item: $editing) { field in
+                OwnFieldEditor(field: field) { changed in
+                    if let at = addOns.own.firstIndex(where: { $0.id == changed.id }) { addOns.own[at] = changed }
+                }
+            }
         }
         .tint(Theme.primary)
+    }
+
+    /// Your own fields (53): tap one to change it, hold and drag to reorder.
+    @ViewBuilder private var ownSection: some View {
+        let removed = addOns.own.filter(\.removed)
+        Section {
+            ForEach(addOns.liveOwn) { field in
+                Button {
+                    editing = field
+                } label: {
+                    HStack {
+                        Text(field.label).foregroundStyle(Theme.text)
+                        Spacer()
+                        Text(field.kind.title)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            }
+            .onMove(perform: moveOwn)
+            Button {
+                making = true
+            } label: {
+                Label("Make your own", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+            }
+        } header: {
+            Text("Your own fields")
+        } footer: {
+            Text(addOns.liveOwn.isEmpty
+                 ? "Name it, and it's a text box. Or a number, money, yes / no, pick one, a date or your own rating."
+                 : "Tap one to rename or remove it. Hold and drag to reorder.")
+        }
+        if !removed.isEmpty {
+            Section {
+                ForEach(removed) { field in
+                    Button {
+                        if let at = addOns.own.firstIndex(where: { $0.id == field.id }) { addOns.own[at].removed = false }
+                        Haptics.tap()
+                    } label: {
+                        Label(field.label, systemImage: "arrow.uturn.backward")
+                    }
+                }
+            } header: {
+                Text("Removed · tap to bring back")
+            } footer: {
+                Text("Things kept what you typed in them.")
+            }
+        }
+    }
+
+    /// Moves among the fields that show; removed ones keep their place at the end.
+    private func moveOwn(from: IndexSet, to: Int) {
+        var live = addOns.liveOwn
+        live.move(fromOffsets: from, toOffset: to)
+        addOns.own = live + addOns.own.filter(\.removed)
     }
 
     private func save() {
@@ -107,13 +187,14 @@ struct ListAddOnsView: View {
                 .font(.body.weight(.semibold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(RatingScale.Style.allCases) { style in
-                        let on = scale.wrappedValue.style == style
+                    ForEach(RatingScale.Look.all) { look in
+                        let on = look.matches(scale.wrappedValue)
                         Button {
-                            scale.wrappedValue.style = style
+                            scale.wrappedValue.style = look.style
+                            scale.wrappedValue.emoji = look.emoji
                             Haptics.tap()
                         } label: {
-                            Text(style.chip)
+                            Text(look.chip)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(on ? Theme.onPrimary : Theme.text)
                                 .padding(.horizontal, 12)
@@ -121,7 +202,7 @@ struct ListAddOnsView: View {
                                 .background(on ? Theme.primary : Theme.background, in: Capsule())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(style.title)
+                        .accessibilityLabel(look.title)
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
