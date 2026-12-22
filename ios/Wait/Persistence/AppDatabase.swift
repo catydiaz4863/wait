@@ -403,6 +403,13 @@ final class AppDatabase {
             }
         }
 
+        // Stages (55): where each thing is.
+        migrator.registerMigration("v29-list-entry-stage") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "stage", .text)
+            }
+        }
+
         return migrator
     }
 }

@@ -13,6 +13,7 @@ struct ListAddOnsView: View {
     @State private var popsUp: Bool
     @State private var making = false
     @State private var editing: OwnField?
+    @State private var settingStages = false
 
     init(list: ItemList) {
         self.list = list
@@ -73,6 +74,26 @@ struct ListAddOnsView: View {
                 }
 
                 ownSection
+
+                Section {
+                    Button {
+                        settingStages = true
+                    } label: {
+                        HStack {
+                            Text("🪜 Stages").foregroundStyle(Theme.text)
+                            Spacer()
+                            Text(addOns.liveStages.map { $0.map(\.name).joined(separator: " → ") } ?? "Off")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                } footer: {
+                    Text("Like To do → Doing → Done, or Want to read → Reading → Read. The list groups by stage, and a swipe moves a thing along. The same for everyone on it.")
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
@@ -98,6 +119,9 @@ struct ListAddOnsView: View {
                         addOns.ratings.append(scale)
                     }
                 }
+            }
+            .sheet(isPresented: $settingStages) {
+                StagesView(stages: addOns.liveStages) { addOns.stages = $0 }
             }
             .sheet(item: $editing) { field in
                 OwnFieldEditor(field: field) { changed in

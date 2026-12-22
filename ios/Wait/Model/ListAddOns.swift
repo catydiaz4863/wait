@@ -281,12 +281,17 @@ struct ListAddOns: Codable, Equatable {
     var own: [OwnField] = []
     /// 💬 Comments on shared lists (54.5): on unless the owner turns them off.
     var comments: Bool?
+    /// 🪜 Stages (55), in order: the same for everyone on the list.
+    var stages: [ListStage]?
+    /// Stages that are on (at least two).
+    var liveStages: [ListStage]? { (stages?.count ?? 0) >= 2 ? stages : nil }
     var commentsOn: Bool { comments ?? true }
 
     init(ratings: [RatingScale] = [], link: Bool = false, place: Bool = false, tags: Bool = false,
          quantity: Bool = false, plan: Bool = false, forWho: Bool = false, claims: Bool = false,
-         own: [OwnField] = []) {
+         own: [OwnField] = [], stages: [ListStage]? = nil) {
         self.own = own
+        self.stages = stages
         self.ratings = ratings
         self.link = link
         self.place = place
@@ -310,6 +315,7 @@ struct ListAddOns: Codable, Equatable {
         claims = try c.decodeIfPresent(Bool.self, forKey: .claims) ?? false
         own = (try? c.decodeIfPresent([OwnField].self, forKey: .own)) ?? []
         comments = try? c.decodeIfPresent(Bool.self, forKey: .comments)
+        stages = try? c.decodeIfPresent([ListStage].self, forKey: .stages)
     }
 
     /// Own fields that show (not removed), in order.

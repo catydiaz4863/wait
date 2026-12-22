@@ -22,6 +22,8 @@ struct ListQuickAdd: View {
     @State private var ratings: [String: Int] = [:]
     /// Your own fields (53.4): field id → what's typed or picked.
     @State private var ownValues: [String: String] = [:]
+    /// Stages (55.5): skip it and it starts in the first.
+    @State private var stage: ListStage?
     /// A pasted link's name (51.12): from the page when it can, always mine to change.
     @State private var callIt = ""
     @State private var pastedURL: URL?
@@ -30,7 +32,7 @@ struct ListQuickAdd: View {
     private var scored: [RatingScale] { features.ratings.filter { $0.style != .votes } }
     private var hasFields: Bool {
         features.place || features.link || features.quantity || features.tags || features.forWho || !scored.isEmpty
-            || !features.liveOwn.isEmpty
+            || !features.liveOwn.isEmpty || features.liveStages != nil
     }
     private var open: Bool { (focused || !text.isEmpty) && (hasFields || pastedURL != nil) }
     private var canMap: Bool { locationLevel != LocationLevel.off.rawValue }
@@ -91,6 +93,15 @@ struct ListQuickAdd: View {
     // MARK: Fields
 
     @ViewBuilder private var fields: some View {
+        if let stages = features.liveStages {
+            HStack(spacing: 8) {
+                Text("🪜 Stage")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.secondaryText)
+                StagePicker(stages: stages, picked: stage ?? stages.first { !$0.finished }) { stage = $0 }
+            }
+            .fieldBox()
+        }
         if features.place {
             HStack(spacing: 8) {
                 if let place {
@@ -249,6 +260,7 @@ struct ListQuickAdd: View {
         }
         // Mine: on a shared list, my own row (54).
         if !mine.isEmpty { store.setMyRatings(entry, mine) }
+        if let stage, features.liveStages != nil { store.setStage(entry, stage) }
         reset()
         focused = true  // keep typing the next one
         Haptics.tap()
@@ -264,6 +276,7 @@ struct ListQuickAdd: View {
         forWho = ""
         ratings = [:]
         ownValues = [:]
+        stage = nil
         callIt = ""
         pastedURL = nil
     }

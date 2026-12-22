@@ -15,6 +15,7 @@ struct NewListView: View {
     @State private var stores = false
     @State private var shares = false
     @State private var making = false
+    @State private var settingStages = false
     @FocusState private var naming: Bool
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -47,6 +48,11 @@ struct NewListView: View {
                         }
                         ForEach(addOns.own) { field in
                             chip(field.label, on: true) { addOns.own.removeAll { $0.id == field.id } }
+                        }
+                        chip(addOns.liveStages == nil ? "🪜 Stages" : "🪜 " + (addOns.liveStages ?? []).map(\.name).joined(separator: " → "),
+                             on: addOns.liveStages != nil) {
+                            naming = false
+                            settingStages = true
                         }
                         chip("＋ Make your own", on: false) {
                             naming = false
@@ -100,6 +106,9 @@ struct NewListView: View {
                 }
             }
             .onAppear { naming = true }
+            .sheet(isPresented: $settingStages) {
+                StagesView(stages: addOns.liveStages) { addOns.stages = $0 }
+            }
             .sheet(isPresented: $making) {
                 MakeOwnFieldSheet(canRate: addOns.ratings.count < ListAddOns.maxRatings) { made in
                     switch made {
