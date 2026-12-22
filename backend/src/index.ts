@@ -41,6 +41,7 @@ import {
   setScheduledNudges, setViewOnly, shareStatements, type ShareRowPush,
 } from "./shares";
 import { transcribe, type TranscribeEnv } from "./transcribe";
+import { eraseDeleted } from "./sweep";
 
 export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv {
   DB: D1Database;
@@ -169,10 +170,13 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 
-  // Every minute (the cron in wrangler.jsonc): big cards whose time came, and shared plans' rounds.
+  // Every minute (the cron in wrangler.jsonc): big cards whose time came, shared plans' rounds,
+  // and once an hour erasing old deletes.
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(sendDueCards(env).catch((error) => console.error("wait. cards cron failed", error)));
     ctx.waitUntil(tickPlans(env).catch((error) => console.error("wait. plans cron failed", error)));
+    // Once an hour: deletes from over a week ago are erased for good (51).
+    ctx.waitUntil(eraseDeleted(env).catch((error) => console.error("wait. erase cron failed", error)));
   },
 } satisfies ExportedHandler<Env>;
 

@@ -312,6 +312,16 @@ struct ListsView: View {
         let theirs = theirShare(list)
         return NavigationLink(value: list.id) { row }
         .listRowBackground(Theme.surface)
+        // Swipe right to pin, like Notes (51); left to delete or leave.
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                withAnimation { store.setPinned(list, list.pinnedAt == nil) }
+                Haptics.tap()
+            } label: {
+                Label(list.pinnedAt == nil ? "Pin" : "Unpin", systemImage: list.pinnedAt == nil ? "pin.fill" : "pin.slash.fill")
+            }
+            .tint(.orange)
+        }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 if let theirs {
