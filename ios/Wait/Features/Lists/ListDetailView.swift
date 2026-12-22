@@ -24,6 +24,8 @@ struct ListDetailView: View {
     @State private var query = ""
     @State private var show: ListItems.Show = .all
     @State private var pickedTags: Set<String> = []
+    /// Own-field filter chips (53.5): field id → values picked.
+    @State private var pickedValues: [String: Set<String>] = [:]
     @State private var order: ListItems.Order = .usual
     /// "How was it?" (48.6).
     @State private var finishing: ListEntry?
@@ -52,11 +54,11 @@ struct ListDetailView: View {
         let all = store.entries(in: list)
         let features = list.features
         let shown = ListItems.filtered(all, query: query, show: show, tags: pickedTags, order: order,
-                                       scales: features.ratings)
+                                       scales: features.ratings, values: pickedValues)
         let open = shown.filter { !$0.isDone }
         let done = shown.filter(\.isDone)
         let groups = Self.groups(open, byStore: false)
-        let filtering = !query.isEmpty || show != .all || !pickedTags.isEmpty
+        let filtering = !query.isEmpty || show != .all || !pickedTags.isEmpty || !pickedValues.isEmpty
         let share = store.share(for: list.id)
         // Can see only, and not mine (48.11): look and claim, nothing else.
         let looksOnly = share?.looksOnly == true
@@ -462,7 +464,7 @@ struct ListDetailView: View {
 
     /// Search and chips show on lists long enough to need them, and on any keep list.
     static func showsFilters(_ list: ItemList, count: Int) -> Bool {
-        count >= 8 || (list.keepsDone && count >= 3)
+        count >= 8 || ((list.keepsDone || !list.features.filterFields.isEmpty) && count >= 3)
     }
 
     private func filters(_ list: ItemList, all: [ListEntry]) -> some View {
@@ -496,6 +498,17 @@ struct ListDetailView: View {
                     }
                     if features.hasVotes {
                         filterChip("👍 Most votes", on: order == .mostVotes) { order = order == .mostVotes ? .usual : .mostVotes }
+                    }
+                    // Pick one and Yes / No are filters on their own (53.5).
+                    ForEach(features.filterFields) { field in
+                        ForEach(field.kind == .yesNo ? [OwnField.yes] : field.choices, id: \.self) { value in
+                            let on = pickedValues[field.id]?.contains(value) == true
+                            filterChip(field.kind == .yesNo ? (field.display(value) ?? field.name) : value, on: on) {
+                                var picked = pickedValues[field.id] ?? []
+                                if on { picked.remove(value) } else { picked.insert(value) }
+                                pickedValues[field.id] = picked.isEmpty ? nil : picked
+                            }
+                        }
                     }
                     ForEach(tags.prefix(8), id: \.self) { tag in
                         filterChip("🏷 \(tag)", on: pickedTags.contains(tag)) {
@@ -666,11 +679,13 @@ struct ListDetailView: View {
     /// shows, so nothing on it is ever hidden by a list's kind.
     private func detail(_ entry: ListEntry, showsStore: Bool) -> String? {
         let features = list(of: entry)?.features ?? ListAddOns()
-        let parts = [showsStore ? entry.store.map { "at \($0)" } : nil,
-                     features.forWho ? entry.forWho.map { "for \($0)" } : nil,
-                     ListItems.whereLine(entry),
-                     ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
-            .compactMap { $0 }.filter { !$0.isEmpty }
+        let extras: [String?] = [showsStore ? entry.store.map { "at \($0)" } : nil,
+                                 features.forWho ? entry.forWho.map { "for \($0)" } : nil,
+                                 ListItems.whereLine(entry),
+                                 ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
+        // My own fields first (53.5): "Susanna Clarke · Kindle".
+        let parts = (ListItems.ownLine(entry, fields: features.liveOwn) + extras.compactMap { $0 })
+            .filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -726,6 +741,7 @@ private struct EntryEditor: View {
     @State private var tagText: String
     @State private var forWho: String
     @State private var myRatings: [String: Int]
+    @State private var ownValues: [String: String]
     @State private var planning: AddStart?
     @State private var forAccount: String?
 
@@ -744,6 +760,7 @@ private struct EntryEditor: View {
         _tagText = State(initialValue: (entry.tags ?? []).joined(separator: ", "))
         _forWho = State(initialValue: entry.forWho ?? "")
         _myRatings = State(initialValue: ListItems.mine(entry.ratings, me: me))
+        _ownValues = State(initialValue: entry.fieldValues ?? [:])
         _loved = State(initialValue: entry.lovedAt != nil)
         _text = State(initialValue: entry.text)
         _place = State(initialValue: entry.store ?? "")
@@ -770,6 +787,15 @@ private struct EntryEditor: View {
                 } footer: {
                     if isPlaces {
                         Text("Places you loved come first when wait. suggests somewhere to go. Notes like \"great brunch\" help too.")
+                    }
+                }
+                if !features.liveOwn.isEmpty {
+                    Section {
+                        ForEach(features.liveOwn) { field in
+                            OwnFieldInput(field: field, value: Binding(
+                                get: { ownValues[field.id] ?? "" },
+                                set: { ownValues[field.id] = $0 }), boxed: false)
+                        }
                     }
                 }
                 addOnFields
@@ -835,6 +861,8 @@ private struct EntryEditor: View {
                         }
                         if features.link || entry.link != nil { changed.link = link }
                         if features.quantity { changed.quantity = quantity }
+                        // Removed fields keep their values (53.6).
+                        changed.fieldValues = ListItems.merged(entry.fieldValues, ownValues, fields: features.liveOwn)
                         if features.tags { changed.tags = ListItems.tags(from: tagText) }
                         if features.forWho {
                             changed.forWho = forWho
@@ -964,7 +992,7 @@ struct RatingPicker: View {
             case .yesNo:
                 HStack(spacing: 6) {
                     ForEach(1...3, id: \.self) { n in
-                        Button(scale.style.text(n)) { value = value == n ? 0 : n }
+                        Button(scale.text(n)) { value = value == n ? 0 : n }
                             .buttonStyle(.bordered)
                             .tint(value == n ? Theme.primary : Theme.secondaryText)
                     }
@@ -976,7 +1004,7 @@ struct RatingPicker: View {
                             value = value == n ? 0 : n
                             Haptics.tap()
                         } label: {
-                            Text(scale.style.icon ?? "⭐")
+                            Text(scale.icon ?? "⭐")
                                 .font(.title3)
                                 .opacity(n <= value ? 1 : 0.25)
                         }

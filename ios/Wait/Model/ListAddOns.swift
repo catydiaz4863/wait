@@ -68,12 +68,145 @@ struct RatingScale: Codable, Equatable, Hashable, Identifiable {
     var id: String = UUID().uuidString
     var name: String
     var style: Style
+    /// Your own rating's icon (53.3): 😂 counts like ❤️ (out of 3). Older apps show the
+    /// style's own icon, so nothing breaks for them.
+    var emoji: String?
 
-    init(id: String = UUID().uuidString, name: String, style: Style) {
+    init(id: String = UUID().uuidString, name: String, style: Style, emoji: String? = nil) {
         self.id = id
         self.name = name
         self.style = style
+        self.emoji = emoji
     }
+
+    /// "⭐", "😂". Nil for the ones shown as words.
+    var icon: String? { emoji ?? style.icon }
+
+    /// "⭐⭐⭐⭐", "😂😂", "8/10", "Maybe", "👍".
+    func text(_ value: Int) -> String {
+        guard let emoji else { return style.text(value) }
+        return String(repeating: emoji, count: min(max(value, 1), style.top))
+    }
+
+    /// The looks to pick from: each style, and 😂 (53.3).
+    struct Look: Identifiable, Equatable {
+        let chip: String
+        let title: String
+        let style: Style
+        var emoji: String?
+        var id: String { chip }
+
+        static let all: [Look] = Style.allCases.flatMap { style -> [Look] in
+            let look = Look(chip: style.chip, title: style.title, style: style)
+            return style == .fire ? [look, Look(chip: "😂", title: "Laughs", style: .hearts, emoji: "😂")] : [look]
+        }
+        /// Your own rating in Make your own: ⭐🔥❤️😂💲 or 1–10.
+        static let own: [Look] = all.filter { ![.yesNo, .votes].contains($0.style) }
+
+        func matches(_ scale: RatingScale) -> Bool { scale.style == style && scale.emoji == emoji }
+    }
+}
+
+/// Your own field (53): you name it, and it's a text box unless you pick what goes in it.
+/// Things keep what was typed: removing a field hides it, adding it back brings it back.
+struct OwnField: Codable, Equatable, Hashable, Identifiable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case text, number, money, yesNo, pickOne, date
+        var id: String { rawValue }
+
+        var emoji: String {
+            switch self {
+            case .text: return "✏️"
+            case .number: return "🔢"
+            case .money: return "💲"
+            case .yesNo: return "✅"
+            case .pickOne: return "🔘"
+            case .date: return "📅"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .text: return "Text"
+            case .number: return "Number"
+            case .money: return "Money"
+            case .yesNo: return "Yes / No"
+            case .pickOne: return "Pick one"
+            case .date: return "Date"
+            }
+        }
+
+        var chip: String { "\(emoji) \(title)" }
+        /// Pick one and Yes / No become filter chips on their own (53.5).
+        var filters: Bool { self == .pickOne || self == .yesNo }
+    }
+
+    var id: String = UUID().uuidString
+    var name: String
+    var kind: Kind = .text
+    /// Its own icon ("✍️ Author"); otherwise the kind's.
+    var emoji: String?
+    /// Pick one: typed once (53.2).
+    var choices: [String] = []
+    /// Removed by the owner: hidden, and things keep their values.
+    var removed = false
+
+    init(id: String = UUID().uuidString, name: String, kind: Kind = .text, emoji: String? = nil,
+         choices: [String] = [], removed: Bool = false) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.emoji = emoji
+        self.choices = choices
+        self.removed = removed
+    }
+
+    /// Fields from a newer app decode with what this one knows: an unknown kind is text.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        kind = Kind(rawValue: (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? "") ?? .text
+        emoji = try? c.decodeIfPresent(String.self, forKey: .emoji)
+        choices = (try? c.decodeIfPresent([String].self, forKey: .choices)) ?? []
+        removed = (try? c.decodeIfPresent(Bool.self, forKey: .removed)) ?? false
+    }
+
+    /// "✍️ Author".
+    var label: String { "\(emoji ?? kind.emoji) \(name)" }
+
+    /// How a value reads in a row's quiet line (53.5): "Susanna Clarke", "476 pages",
+    /// "$18.99", "✅ Signed copy", "Kindle", "📅 Dec 3". Nil when there's nothing to say.
+    func display(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        switch kind {
+        case .text, .pickOne: return value
+        case .number: return name.isEmpty ? value : "\(value) \(name.lowercased())"
+        case .money: return "$\(value)"
+        case .yesNo:
+            guard value == Self.yes else { return nil }
+            let plain = name.trimmingCharacters(in: CharacterSet(charactersIn: "? "))
+            return "✅ \(plain)"
+        case .date:
+            guard let date = Self.day(value) else { return nil }
+            return "📅 " + date.formatted(.dateTime.month(.abbreviated).day())
+        }
+    }
+
+    /// A Yes / No value when on.
+    static let yes = "yes"
+
+    private static let dayFormat: DateFormatter = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.calendar = Calendar(identifier: .gregorian)
+        format.dateFormat = "yyyy-MM-dd"
+        return format
+    }()
+
+    /// Dates are kept as a plain day ("2026-12-03"), the same on every phone.
+    static func day(_ value: String) -> Date? { dayFormat.date(from: value) }
+    static func day(_ date: Date) -> String { dayFormat.string(from: date) }
 }
 
 /// What a list's things can have (48.3). Turn on only what a list needs; turning one off
@@ -144,9 +277,13 @@ struct ListAddOns: Codable, Equatable {
     var forWho = false
     /// 🙋 Who's getting it (50): "I'll get it" on shared 🛒 lists only.
     var claims = false
+    /// Your own fields (53), in order. Removed ones stay here, hidden.
+    var own: [OwnField] = []
 
     init(ratings: [RatingScale] = [], link: Bool = false, place: Bool = false, tags: Bool = false,
-         quantity: Bool = false, plan: Bool = false, forWho: Bool = false, claims: Bool = false) {
+         quantity: Bool = false, plan: Bool = false, forWho: Bool = false, claims: Bool = false,
+         own: [OwnField] = []) {
+        self.own = own
         self.ratings = ratings
         self.link = link
         self.place = place
@@ -168,7 +305,13 @@ struct ListAddOns: Codable, Equatable {
         plan = try c.decodeIfPresent(Bool.self, forKey: .plan) ?? false
         forWho = try c.decodeIfPresent(Bool.self, forKey: .forWho) ?? false
         claims = try c.decodeIfPresent(Bool.self, forKey: .claims) ?? false
+        own = (try? c.decodeIfPresent([OwnField].self, forKey: .own)) ?? []
     }
+
+    /// Own fields that show (not removed), in order.
+    var liveOwn: [OwnField] { own.filter { !$0.removed } }
+    /// Own fields that are filter chips (53.5).
+    var filterFields: [OwnField] { liveOwn.filter { $0.kind.filters } }
 
     func has(_ addOn: AddOn) -> Bool {
         switch addOn {
@@ -261,6 +404,10 @@ struct ListStarter: Identifiable, Equatable {
                     keepsDone: true),
         ListStarter(name: "Movies", emoji: "🎬", icon: "film", kind: .ideas,
                     addOns: ListAddOns(ratings: [RatingScale(name: "Rating", style: .stars)], tags: true),
+                    keepsDone: true),
+        ListStarter(name: "Books", emoji: "📚", icon: "books.vertical", kind: .ideas,
+                    addOns: ListAddOns(ratings: [RatingScale(name: "Rating", style: .stars)],
+                                       own: [OwnField(id: "author", name: "Author", emoji: "✍️")]),
                     keepsDone: true),
         ListStarter(name: "Gifts", emoji: "🎁", icon: "gift", kind: .ideas,
                     addOns: ListAddOns(link: true, forWho: true, claims: true)),

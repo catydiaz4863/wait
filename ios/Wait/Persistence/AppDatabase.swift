@@ -369,6 +369,13 @@ final class AppDatabase {
             }
         }
 
+        // Make your own fields (53): each thing's values, as JSON.
+        migrator.registerMigration("v27-list-entry-fields") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "fieldValues", .text)
+            }
+        }
+
         return migrator
     }
 }

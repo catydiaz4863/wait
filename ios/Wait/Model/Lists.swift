@@ -124,6 +124,8 @@ struct ListEntry: Identifiable, Equatable, Codable {
     var doneBy: String?
     /// It's for someone on the list (a gift): they never get it (backend/src/shares.ts).
     var forAccount: String?
+    /// Your own fields' values (53): field id → what was typed or picked.
+    var fieldValues: [String: String]?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

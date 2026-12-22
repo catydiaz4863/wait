@@ -49,7 +49,7 @@ enum ListItems {
         let scored = scales.filter { $0.style != .votes }
         guard !scored.isEmpty else { return [] }
         let people = (entry.ratings ?? [:]).compactMap { key, values -> (who: String, text: String, isMe: Bool)? in
-            let parts = scored.compactMap { scale in values[scale.id].map { scale.style.text($0) } }
+            let parts = scored.compactMap { scale in values[scale.id].map { scale.text($0) } }
             guard !parts.isEmpty else { return nil }
             let isMe = key == me || key == "me"
             return (isMe ? "You" : name(key), parts.joined(separator: " "), isMe)
@@ -69,8 +69,11 @@ enum ListItems {
 
     /// What a list shows: matching the search, the done/want-to chip and every picked tag,
     /// in the picked order. "Usual" keeps the list's own order.
+    /// `values`: own-field filter chips (53.5), field id → the values picked. Picks in one
+    /// field are either-or ("Kindle" or "Hardcover"); across fields, both.
     static func filtered(_ entries: [ListEntry], query: String, show: Show, tags: Set<String>,
-                         order: Order, scales: [RatingScale]) -> [ListEntry] {
+                         order: Order, scales: [RatingScale],
+                         values: [String: Set<String>] = [:]) -> [ListEntry] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let picked = Set(tags.map { $0.lowercased() })
         let kept = entries.filter { entry in
@@ -83,10 +86,14 @@ enum ListItems {
                 let mine = Set((entry.tags ?? []).map { $0.lowercased() })
                 if !picked.isSubset(of: mine) { return false }
             }
+            for (field, wanted) in values where !wanted.isEmpty {
+                guard let value = entry.fieldValues?[field], wanted.contains(value) else { return false }
+            }
             guard !q.isEmpty else { return true }
-            return [entry.text, entry.note, entry.forWho, entry.place?.name, entry.place?.address]
+            return [entry.text, entry.note, entry.forWho, entry.place?.name, entry.place?.address, entry.location]
                 .contains { ListSearch.matches($0, q) }
                 || (entry.tags ?? []).contains { ListSearch.matches($0, q) }
+                || (entry.fieldValues ?? [:]).values.contains { ListSearch.matches($0, q) }
         }
         switch order {
         case .usual:
@@ -167,5 +174,20 @@ enum ListItems {
     static func title(_ entry: ListEntry, quantity: Bool) -> String {
         guard quantity, let count = entry.quantity, count > 1 else { return entry.text }
         return "\(entry.text) × \(count)"
+    }
+
+    /// A thing's own-field values in its quiet line (53.5): "Susanna Clarke · Kindle".
+    static func ownLine(_ entry: ListEntry, fields: [OwnField]) -> [String] {
+        fields.compactMap { $0.display(entry.fieldValues?[$0.id]) }
+    }
+
+    /// Own-field values to save: empty ones dropped, values of fields not shown kept.
+    static func merged(_ old: [String: String]?, _ typed: [String: String], fields: [OwnField]) -> [String: String]? {
+        var all = old ?? [:]
+        for field in fields {
+            let value = (typed[field.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            all[field.id] = value.isEmpty ? nil : value
+        }
+        return all.isEmpty ? nil : all
     }
 }
