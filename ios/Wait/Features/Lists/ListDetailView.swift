@@ -84,6 +84,11 @@ struct ListDetailView: View {
                     if popsUp {
                         storesLine(list)
                     }
+                    // Search first, like everywhere else on iPhone.
+                    if !all.isEmpty {
+                        searchBar(list)
+                            .padding(.top, 6)
+                    }
                 }
                 .textCase(nil)
             }
@@ -107,7 +112,7 @@ struct ListDetailView: View {
                 }
             }
 
-            if Self.showsFilters(list, count: all.count) {
+            if Self.showsChips(list, count: all.count) {
                 Section {
                     filters(list, all: all)
                         .listRowBackground(Color.clear)
@@ -142,8 +147,6 @@ struct ListDetailView: View {
                 } header: {
                     if let title = group.title {
                         Text(title)
-                    } else if list.keepsDone, !open.isEmpty {
-                        Text("Want to · \(open.count)")
                     }
                 }
             }
@@ -496,15 +499,16 @@ struct ListDetailView: View {
         .accessibilityLabel(mine ? "Take back your vote, \(count) votes" : "Vote for it, \(count) votes")
     }
 
-    /// Search and chips show on lists long enough to need them, and on any keep list.
-    static func showsFilters(_ list: ItemList, count: Int) -> Bool {
-        count >= 8 || ((list.keepsDone || !list.features.filterFields.isEmpty) && count >= 3)
+    /// Chips show once there's something to sort or pick by, on 3 or more things.
+    /// Headings and chips like "Want to" are only ever stages now (55).
+    static func showsChips(_ list: ItemList, count: Int) -> Bool {
+        let features = list.features
+        return count >= 3 && (features.ratings.contains(where: { $0.style != .votes }) || features.hasVotes
+                              || !features.filterFields.isEmpty || features.tags)
     }
 
-    private func filters(_ list: ItemList, all: [ListEntry]) -> some View {
-        let features = list.features
-        let tags = features.tags ? ListItems.allTags(all) : []
-        return VStack(alignment: .leading, spacing: 8) {
+    /// At the very top of every list with things on it.
+    private func searchBar(_ list: ItemList) -> some View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Theme.secondaryText)
@@ -521,12 +525,16 @@ struct ListDetailView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .foregroundStyle(Theme.text)
+            .font(.body)
+    }
+
+    private func filters(_ list: ItemList, all: [ListEntry]) -> some View {
+        let features = list.features
+        let tags = features.tags ? ListItems.allTags(all) : []
+        return VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    if list.keepsDone {
-                        filterChip("Want to", on: show == .wantTo) { show = show == .wantTo ? .all : .wantTo }
-                        filterChip("Done", on: show == .done) { show = show == .done ? .all : .done }
-                    }
                     if features.ratings.contains(where: { $0.style != .votes }) {
                         filterChip("⭐ Top rated", on: order == .topRated) { order = order == .topRated ? .usual : .topRated }
                     }
