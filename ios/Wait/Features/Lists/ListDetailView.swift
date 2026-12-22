@@ -12,6 +12,7 @@ struct ListDetailView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmsDelete = false
+    @State private var confirmsLeave = false
     @State private var showsDone = false
     @State private var discovering = false
     @State private var search = PlaceSearch.shared
@@ -206,9 +207,10 @@ struct ListDetailView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    // Can see only (48.11): pin it for me, nothing that changes it for everyone.
-                    let looksOnly = store.share(for: list.id)?.looksOnly == true
-                    if !looksOnly {
+                    // Only the owner changes a list's settings (51.9). On a friend's list:
+                    // pin it for me, or leave it. Adding and checking off stay for everyone.
+                    let owns = store.share(for: list.id)?.isMine ?? true
+                    if owns {
                     Button {
                         newName = list.name
                         renaming = true
@@ -227,15 +229,32 @@ struct ListDetailView: View {
                         Label(list.pinnedAt == nil ? "Pin to the top" : "Unpin",
                               systemImage: list.pinnedAt == nil ? "pin" : "pin.slash")
                     }
-                    if !looksOnly {
+                    if owns {
                     Button(role: .destructive) {
                         confirmsDelete = true
                     } label: {
                         Label("Delete list", systemImage: "trash")
                     }
+                    } else {
+                    Button(role: .destructive) {
+                        confirmsLeave = true
+                    } label: {
+                        Label("Leave this list", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
+                }
+                .confirmationDialog("Leave \(list.name)?", isPresented: $confirmsLeave, titleVisibility: .visible) {
+                    Button("Leave", role: .destructive) {
+                        if let share = store.share(for: list.id) {
+                            Task { try? await friendsList.answer(share, going: false) }
+                        }
+                        Haptics.tap()
+                        dismiss()
+                    }
+                } message: {
+                    Text("It stays on everyone else's phones. Ask \(store.share(for: list.id)?.inviter?.displayName ?? "them") to add you back anytime.")
                 }
                 .confirmationDialog("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete, titleVisibility: .visible) {
                     Button("Delete list", role: .destructive) {

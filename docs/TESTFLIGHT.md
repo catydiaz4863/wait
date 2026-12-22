@@ -17,7 +17,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Shared lists: who added and got what, 🙋 I'll get it, 🛒 Heading to the store, 👀 others can only look, gifts hidden from who they're for, people added to a circle later get its lists (PR 104)
 - Lists, fixed: every list is 🛒 To get, ✅ To do or 📒 To try & keep (you pick, never guessed); new lists in 3 steps with add-ons shown and all off; old lists ask in one small line and show what will happen first; 🙋 only on 🛒 lists; swipe to delete with Undo, and Select (PR 105)
 - Lists, simple: no more types. Every list is plain text first; new lists are one screen where you tap what each thing has (or nothing) or a shortcut; the add box shows a list's fields as you type; places can be anything you type, the map only when you tap 🔎 Map; pasted links get a name you can change; ••• › Fields (Keep what's done, Pops up at stores); old lists move over on their own keeping only what they use (PR 106)
+- Friends' lists are theirs: on a list someone shared with you, ••• only has Pin and Leave (no Rename, Fields, Delete or inviting), and you can still add, check off, rate and say I'll get it (PR 107)
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
+- Server: only a list's owner can change its settings or invite people (PR 107). Run `npx wrangler deploy` before the build goes out.
 - Server: shared list extras (PR 104) add a database change. Run `npx wrangler d1 migrations apply wait-db --remote`, then `npx wrangler deploy`, before the build goes out.
 
 ## Already on TestFlight

@@ -91,7 +91,8 @@ export function isOwnClaim(row: ShareRowPush, accountId: string): boolean {
  * Writes shared rows a member changed. Only someone going can change it, only within
  * its own group, and the newest edit wins. Pushing the event or list itself as deleted
  * cancels it for everyone. On a can-see-only list only the person who shared it changes
- * it; the others can only claim. Claims are each person's own.
+ * it; the others can only claim. Claims are each person's own. A list's own settings
+ * (its name, fields, deleting it) are the owner's alone (51.9): the others add to it.
  */
 export function shareStatements(env: FriendsEnv, accountId: string, rows: ShareRowPush[], rev: number) {
   const statements: D1PreparedStatement[] = [];
@@ -104,7 +105,8 @@ export function shareStatements(env: FriendsEnv, accountId: string, rows: ShareR
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (
          SELECT 1 FROM share_member m JOIN share_group g ON g.id = m.group_id
          WHERE m.group_id = ?3 AND m.account_id = ?8 AND m.status = 'going' AND g.deleted_at IS NULL AND g.kind = ?9
-           AND (g.view_only = 0 OR g.created_by = ?8 OR ?1 = 'claim'))
+           AND (g.view_only = 0 OR g.created_by = ?8 OR ?1 = 'claim')
+           AND (?1 <> 'list' OR g.created_by = ?8))
        ON CONFLICT (kind, id) DO UPDATE SET
          data = excluded.data, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, rev = excluded.rev
        WHERE excluded.updated_at > share_row.updated_at AND share_row.group_id = excluded.group_id`,
@@ -273,9 +275,11 @@ export async function createShare(
   const existing = await env.DB.prepare("SELECT created_by, deleted_at FROM share_group WHERE id = ?1")
     .bind(id).first<{ created_by: string; deleted_at: string | null }>();
   if (existing) {
-    // Already shared: if I'm on it, this just invites more people.
+    // Already shared: if I'm on it, this just invites more people. On a list, only its owner.
     const status = await memberStatus(env, id, accountId);
-    if (status !== "going" || existing.deleted_at) return Response.json({ error: "not_yours" }, { status: 403 });
+    if (status !== "going" || existing.deleted_at || (kind === "list" && existing.created_by !== accountId)) {
+      return Response.json({ error: "not_yours" }, { status: 403 });
+    }
   }
 
   const at = now.toISOString();
@@ -323,6 +327,13 @@ export async function createShare(
 }
 
 /** Invites a friend, or asks again after a no ("let's try again"). */
+/** Anyone going can invite to an event; only the owner decides who's on a list (51.9). */
+async function mayInvite(env: FriendsEnv, groupId: string, accountId: string): Promise<boolean> {
+  const group = await env.DB.prepare("SELECT kind, created_by FROM share_group WHERE id = ?1")
+    .bind(groupId).first<{ kind: string; created_by: string }>();
+  return !!group && (group.kind !== "list" || group.created_by === accountId);
+}
+
 export async function inviteToShare(
   request: Request, env: FriendsEnv, accountId: string, push: PushSender = sendPush, now = new Date(),
 ): Promise<Response> {
@@ -330,7 +341,8 @@ export async function inviteToShare(
   const groupId = body?.groupId;
   const friendId = body?.friendId;
   if (typeof groupId !== "string" || typeof friendId !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
-  if (!(await isOpen(env, groupId)) || (await memberStatus(env, groupId, accountId)) !== "going") {
+  if (!(await isOpen(env, groupId)) || (await memberStatus(env, groupId, accountId)) !== "going"
+      || !(await mayInvite(env, groupId, accountId))) {
     return Response.json({ error: "not_yours" }, { status: 403 });
   }
   if (friendId === accountId || !(await areFriends(env, accountId, friendId))) {

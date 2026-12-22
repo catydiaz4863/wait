@@ -471,7 +471,8 @@ final class Friends {
     func inviteNewMembers(of circle: FriendCircle, _ defaults: UserDefaults = .standard) async {
         let all = defaults.dictionary(forKey: Self.circleListsKey) as? [String: [String]] ?? [:]
         for (listId, circles) in all where circles.contains(circle.id) {
-            guard let share = store.share(for: listId), share.isGoing else { continue }
+            // Only the owner decides who's on a list (51.9).
+            guard let share = store.share(for: listId), share.isGoing, share.isMine else { continue }
             let onIt = Set(share.members.filter { !$0.hasDeclined }.map(\.id))
             for friendId in circle.members where !onIt.contains(friendId) && friend(friendId) != nil {
                 try? await invite(share, friendId: friendId)

@@ -300,6 +300,31 @@ describe("a shared list", () => {
     // Nudges are only for events.
     expect((await call("cat", "POST", "/v1/shares/nudge", { groupId: "groceries", to: "angel" })).status).toBe(403);
   });
+
+  it("only the owner changes its settings or who's on it; the others add to it (51.9)", async () => {
+    await befriend("cat", "angel");
+    await account("ale", "Ale");
+    await befriend("angel", "ale");
+    const list = { kind: "list", id: "books", groupId: "books", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id: "books", name: "Books" } };
+    await call("cat", "POST", "/v1/shares", { kind: "list", id: "books", rows: [list], invite: ["angel"] });
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "books", going: true });
+
+    // Angel renames it and deletes it: neither lands.
+    await sync("angel", 0, [{ ...list, updatedAt: "2026-12-12T10:00:00.000Z", data: { id: "books", name: "Angel's books", addOns: { link: true } } }]);
+    await sync("angel", 0, [{ ...list, updatedAt: "2026-12-13T10:00:00.000Z", deletedAt: "2026-12-13T10:00:00.000Z" }]);
+    const row = (await sync("cat", 0)).body.shares.rows.find((r: any) => r.id === "books");
+    expect(row.data.name).toBe("Books");
+    expect(row.deleted).toBe(false);
+    // Angel can't bring in someone else, either way.
+    expect((await call("angel", "POST", "/v1/shares/invite", { groupId: "books", friendId: "ale" })).status).toBe(403);
+    expect((await call("angel", "POST", "/v1/shares", { kind: "list", id: "books", rows: [list], invite: ["ale"] })).status).toBe(403);
+    // But adds to it.
+    await sync("angel", 0, [{ kind: "listEntry", id: "dune", groupId: "books", updatedAt: "2026-12-12T10:00:00.000Z", deletedAt: null, data: { id: "dune", listId: "books", text: "Dune" } }]);
+    expect((await sync("cat", 0)).body.shares.rows.map((r: any) => r.id).sort()).toEqual(["books", "dune"]);
+    // Cat renames it: everyone gets it.
+    await sync("cat", 0, [{ ...list, updatedAt: "2026-12-14T10:00:00.000Z", data: { id: "books", name: "Book club" } }]);
+    expect((await sync("angel", 0)).body.shares.rows.find((r: any) => r.id === "books").data.name).toBe("Book club");
+  });
 });
 
 describe("lists that do more (48)", () => {
