@@ -35,9 +35,10 @@ enum WhatsNew {
             Feature(emoji: "✅", title: "To-dos have a home",
                     detail: "They all live in ✅ To-dos, pinned at the top of Lists. No more surprise 9 AM.", target: .todos),
             Feature(emoji: "📋", title: "Lists, made simple",
-                    detail: "Tap what each thing has, make your own fields, or add 🪜 stages. Done things leave the next day."),
-            Feature(emoji: "👥", title: "Lists, together",
-                    detail: "On shared lists, see who added what, everyone's ratings, and 💬 comments."),
+                    detail: "Make your own fields or 🪜 stages. Shared lists show who added what, everyone's ratings and 💬 comments."),
+            Feature(emoji: "💼", title: "Your work hours stay put",
+                    detail: "A linked calendar no longer hides the hours you typed, and the filter only shows what you added.",
+                    target: .calendar),
         ]),
     ]
 
