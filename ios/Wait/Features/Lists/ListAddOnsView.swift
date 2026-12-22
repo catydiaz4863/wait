@@ -36,6 +36,26 @@ struct ListAddOnsView: View {
                 }
 
                 Section {
+                    Button {
+                        settingStages = true
+                    } label: {
+                        HStack {
+                            Text("🪜 Stages").foregroundStyle(Theme.text)
+                            Spacer()
+                            Text(addOns.liveStages.map { $0.map(\.name).joined(separator: " → ") } ?? "Off")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                } footer: {
+                    Text("Like To do → Doing → Done, or Want to read → Reading → Read. The list groups by stage, and a swipe moves a thing along. The same for everyone on it.")
+                }
+
+                Section {
                     Toggle(isOn: Binding(get: { ratingsOn }, set: { on in
                         ratingsOn = on
                         if on && addOns.ratings.isEmpty {
@@ -74,26 +94,6 @@ struct ListAddOnsView: View {
                 }
 
                 ownSection
-
-                Section {
-                    Button {
-                        settingStages = true
-                    } label: {
-                        HStack {
-                            Text("🪜 Stages").foregroundStyle(Theme.text)
-                            Spacer()
-                            Text(addOns.liveStages.map { $0.map(\.name).joined(separator: " → ") } ?? "Off")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.secondaryText)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                    }
-                } footer: {
-                    Text("Like To do → Doing → Done, or Want to read → Reading → Read. The list groups by stage, and a swipe moves a thing along. The same for everyone on it.")
-                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
@@ -121,7 +121,15 @@ struct ListAddOnsView: View {
                 }
             }
             .sheet(isPresented: $settingStages) {
-                StagesView(stages: addOns.liveStages) { addOns.stages = $0 }
+                StagesView(stages: addOns.liveStages) { stages in
+                    // Saved right away: no second Done needed. The rest of Fields waits for Done.
+                    addOns.stages = stages
+                    if let current = store.lists.first(where: { $0.id == list.id }) {
+                        var saved = current.features
+                        saved.stages = stages
+                        store.setAddOns(saved, of: current)
+                    }
+                }
             }
             .sheet(item: $editing) { field in
                 OwnFieldEditor(field: field) { changed in
