@@ -78,7 +78,7 @@ struct PlaceOffer: Equatable, Identifiable {
                 line: "Want wait. to notice when you're at \(name)? It'll ask to log \(habit.name)."))
         }
         // A store on a shopping list.
-        for list in lists where list.deletedAt == nil && list.kind == .shopping {
+        for list in lists where list.deletedAt == nil && !(list.stores ?? []).isEmpty {
             for store in Visits.untagged(list, places: places) {
                 found.append(PlaceOffer(
                     name: store, emoji: "🛒", place: nil, habitId: nil, store: store,

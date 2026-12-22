@@ -300,7 +300,7 @@ private struct PlaceHit: Identifiable, Equatable {
 /// The search screen behind a PlaceField. Typing: places as I type, nearest first, and
 /// no map, so nothing jumps. Tapping one: the map with its pin and "Use this place".
 /// Google first, through the backend; Apple Maps when Google isn't available.
-private struct PlaceSearchSheet: View {
+struct PlaceSearchSheet: View {
     let prompt: String
     let start: String
     let current: Place?

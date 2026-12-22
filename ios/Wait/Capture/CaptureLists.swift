@@ -139,12 +139,16 @@ extension CaptureMapper {
             let key = name.lowercased()
             if let mine = (existing + newLists).first(where: { $0.name.lowercased() == key }) { return mine }
             let madeKind = ItemList.Kind(rawValue: kind) ?? .general
+            // A plain list with only the fields its things need (51): how many for things to
+            // get, a place for places. Stores line on grocery lists.
             var made = ItemList(name: name, kind: madeKind, style: madeKind.defaultStyle)
-            // The chat knows what it's for only when the kind says so; plain lists ask (50.4).
             switch madeKind {
-            case .shopping, .packing: made.purpose = .get
-            case .places: made.purpose = .keep
-            case .ideas, .general: break
+            case .shopping:
+                made.addOns = ListAddOns(quantity: true)
+                made.stores = []
+            case .packing: made.addOns = ListAddOns(quantity: true)
+            case .places: made.addOns = ListAddOns(place: true)
+            case .ideas, .general: made.addOns = ListAddOns()
             }
             newLists.append(made)
             return made

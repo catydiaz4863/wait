@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// ••• › Add-ons (48.3): turn on only what this list needs. Up to 3 ratings, each in its
-/// own style. Turning one off hides it; nothing on the list is lost.
+/// ••• › Fields (51.7): turn on only what this list needs, all off unless you want them.
+/// Up to 3 ratings, each in its own style. Turning one off hides it; nothing is lost.
 struct ListAddOnsView: View {
     let list: ItemList
 
@@ -9,30 +9,25 @@ struct ListAddOnsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var addOns: ListAddOns
     @State private var ratingsOn: Bool
+    @State private var keepsDone: Bool
+    @State private var popsUp: Bool
 
     init(list: ItemList) {
         self.list = list
-        // The whole set, hidden ones too, so saving never loses them.
-        _addOns = State(initialValue: list.addOns ?? .defaults(for: list.kind))
+        _addOns = State(initialValue: list.features)
         _ratingsOn = State(initialValue: list.features.hasRatings)
-    }
-
-    /// Only what the list's purpose offers (50.0). Before one is picked: all but 🙋.
-    private func offers(_ addOn: ListAddOns.AddOn) -> Bool {
-        list.purpose?.offers.contains(addOn) ?? (addOn != .claims)
+        _keepsDone = State(initialValue: list.keepsDone)
+        _popsUp = State(initialValue: list.stores != nil)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                if let purpose = list.purpose {
-                    Section {
-                        EmptyView()
-                    } footer: {
-                        Text("\(purpose.emoji) \(purpose.title): only the add-ons that fit. Change what it's for from ••• on the list.")
-                    }
+                Section {
+                    toggle("📒 Keep what's done", "Off: checked things fold away. On: they stay under “Done”.", $keepsDone)
+                    toggle("📍 Pops up at stores", "The list comes up at H-E-B, Target… Pick them on the list.", $popsUp)
                 }
-                if offers(.ratings) {
+
                 Section {
                     Toggle(isOn: Binding(get: { ratingsOn }, set: { on in
                         ratingsOn = on
@@ -40,7 +35,7 @@ struct ListAddOnsView: View {
                             addOns.ratings = [RatingScale(name: "Rating", style: .stars)]
                         }
                     })) {
-                        Label("Ratings", systemImage: "star")
+                        Label("Rating", systemImage: "star")
                     }
                     if ratingsOn {
                         ForEach($addOns.ratings) { $scale in
@@ -59,20 +54,21 @@ struct ListAddOnsView: View {
                 } footer: {
                     Text("Up to 3. Each person rates on their own. 👍 Votes: everyone taps what they want, then sort by most votes.")
                 }
-                }
 
                 Section {
-                    ForEach(ListAddOns.AddOn.allCases.filter { $0 != .ratings && offers($0) }) { addOn in
-                        toggle("\(addOn.emoji) \(addOn.title(for: list.purpose))", addOn.example(for: list.purpose),
+                    ForEach(ListAddOns.AddOn.allCases.filter { $0 != .ratings }) { addOn in
+                        toggle(addOn.chip, addOn.example,
                                Binding(get: { addOns.has(addOn) }, set: { addOns.set(addOn, $0) }))
                     }
+                } header: {
+                    Text("What each thing can have")
                 } footer: {
                     Text("Change anytime. Off hides it, nothing is lost.")
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle("Add-ons")
+            .navigationTitle("Fields")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -89,9 +85,7 @@ struct ListAddOnsView: View {
 
     private func save() {
         var picked = addOns
-        if !offers(.ratings) {
-            // Not offered here: kept as it was, just hidden.
-        } else if !ratingsOn {
+        if !ratingsOn {
             picked.ratings = []
         } else {
             picked.ratings = picked.ratings.map { scale in
@@ -102,7 +96,7 @@ struct ListAddOnsView: View {
             }
         }
         // Ratings I had and took off stay on the things; they just don't show.
-        store.setAddOns(picked, of: list)
+        store.setFields(picked, keepsDone: keepsDone, popsUp: popsUp, of: list)
         Haptics.tap()
         dismiss()
     }

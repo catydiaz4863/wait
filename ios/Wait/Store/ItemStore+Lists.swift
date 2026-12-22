@@ -20,43 +20,50 @@ extension ItemStore {
 
     @discardableResult
     func createList(name: String, kind: ItemList.Kind = .general, icon: String? = nil,
-                    purpose: ItemList.Purpose? = nil, addOns: ListAddOns? = nil, now: Date = Date()) -> ItemList {
+                    addOns: ListAddOns? = nil, keepsDone: Bool? = nil, stores: Bool? = nil) -> ItemList {
         var list = ItemList(name: name.trimmingCharacters(in: .whitespacesAndNewlines), kind: kind, icon: icon,
-                            style: purpose?.style ?? kind.defaultStyle, addOns: addOns)
-        if let purpose {
-            list.purpose = purpose
-            list.purposeBy = personKey
-            list.purposeAt = now
-        }
+                            style: keepsDone.map { $0 ? .keep : .gone } ?? kind.defaultStyle, addOns: addOns)
+        if stores ?? (kind == .shopping) { list.stores = [] }
         write { db in try list.insert(db) }
         return list
     }
 
-    /// "What's this list for?" (50.5). Nothing is deleted: checked things only show or
-    /// hide, and add-ons it doesn't offer are kept, just hidden. New add-ons optional.
-    func setPurpose(_ purpose: ItemList.Purpose, of list: ItemList, addOns: ListAddOns? = nil, now: Date = Date()) {
+    /// ••• › Fields (51.7): what each thing can have, 📒 Keep what's done and 📍 Pops up
+    /// at stores. Turning one off hides it; nothing on the list is lost.
+    func setFields(_ addOns: ListAddOns, keepsDone: Bool, popsUp: Bool, of list: ItemList) {
         guard var changed = lists.first(where: { $0.id == list.id }) else { return }
-        changed.purpose = purpose
-        changed.style = purpose.style
-        changed.purposeBy = personKey
-        changed.purposeAt = now
-        if let addOns {
-            // Merge: what this purpose doesn't offer keeps its old value, hidden.
-            var merged = changed.addOns ?? .defaults(for: changed.kind)
-            for addOn in purpose.offers { merged.set(addOn, addOns.has(addOn)) }
-            if addOns.has(.ratings) { merged.ratings = addOns.ratings }
-            changed.addOns = merged
-        }
-        update(changed)
-    }
-
-    /// ••• › Add-ons (48.3). Turning one off hides it; nothing on the list is lost.
-    func setAddOns(_ addOns: ListAddOns, of list: ItemList) {
-        var changed = list
         var picked = addOns
         picked.ratings = Array(addOns.ratings.prefix(ListAddOns.maxRatings))
         changed.addOns = picked
+        changed.style = keepsDone ? .keep : .gone
+        changed.stores = popsUp ? (changed.stores ?? []) : nil
         update(changed)
+    }
+
+    /// The same, for fields only (the chat, tests).
+    func setAddOns(_ addOns: ListAddOns, of list: ItemList) {
+        guard let current = lists.first(where: { $0.id == list.id }) else { return }
+        setFields(addOns, keepsDone: current.keepsDone, popsUp: current.stores != nil, of: current)
+    }
+
+    /// Old lists become plain lists (51.8), once, with no questions: only the fields
+    /// something on them already uses stay on, done things keep doing what they did, and
+    /// grocery lists keep their stores line. Only my own lists: a friend's is theirs.
+    func moveOverLists() {
+        let mine = lists.filter { list in
+            list.deletedAt == nil && list.addOns == nil && (share(for: list.id)?.isMine ?? true)
+        }
+        guard !mine.isEmpty else { return }
+        let all = entries
+        write { db in
+            for list in mine {
+                var moved = list
+                moved.addOns = ListAddOns.used(by: all.filter { $0.listId == list.id }, in: list)
+                moved.style = list.type
+                if list.kind == .shopping, list.stores == nil { moved.stores = [] }
+                try Self.saveRecord(moved, db)
+            }
+        }
     }
 
     /// My rating on one scale (nil takes it off). Votes: 👍 on or off.

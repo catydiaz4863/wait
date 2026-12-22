@@ -106,16 +106,15 @@ final class ListAddOnsTests: XCTestCase {
         XCTAssertFalse(decoded.tags)
     }
 
-    func testTemplatesAreListsWithAddOnsOn() {
+    func testShortcutsOnlyTapAFewChips() {
         XCTAssertTrue(ListStarter.all.allSatisfy { $0.addOns.ratings.count <= ListAddOns.maxRatings })
         let restaurants = ListStarter.all.first { $0.name == "Restaurants" }
-        XCTAssertEqual(restaurants?.purpose, .keep)
-        XCTAssertEqual(restaurants?.addOns.ratings.map(\.style), [.stars, .money, .hearts])
-        XCTAssertEqual(ListStarter.all.first { $0.name == "Groceries" }?.purpose, .get)
-        // Every template only turns on what its purpose offers.
-        for starter in ListStarter.all {
-            XCTAssertEqual(starter.addOns.masked(for: starter.purpose), starter.addOns, starter.name)
-        }
+        XCTAssertEqual(restaurants?.keepsDone, true)
+        XCTAssertEqual(restaurants?.addOns.place, true)
+        let groceries = ListStarter.all.first { $0.name == "Groceries" }
+        XCTAssertEqual(groceries?.stores, true)
+        XCTAssertEqual(groceries?.keepsDone, false)
+        XCTAssertEqual(groceries?.addOns.quantity, true)
     }
 
     func testAddOnsAreSharedWithTheListButStayOptional() {
@@ -135,8 +134,8 @@ final class ListAddOnsTests: XCTestCase {
 
     func testRatingVotingAndHowWasIt() throws {
         let store = ItemStore(database: try AppDatabase.empty())
-        let list = store.createList(name: "Restaurants", kind: .places, purpose: .keep,
-                                    addOns: ListAddOns(ratings: [taste, vote], tags: true))
+        let list = store.createList(name: "Restaurants", kind: .places,
+                                    addOns: ListAddOns(ratings: [taste, vote], tags: true), keepsDone: true)
         let luce = try XCTUnwrap(store.addEntry("Bar Luce", to: list, note: "Angel's pick"))
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 

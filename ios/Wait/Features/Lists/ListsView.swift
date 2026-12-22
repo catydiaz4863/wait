@@ -481,7 +481,7 @@ struct ListsView: View {
                     .listRowBackground(Theme.surface)
                 }
             } header: {
-                Text("\(group.list.badge) \(group.list.name.uppercased())")
+                Text(group.list.name.uppercased())
                     .font(.caption.weight(.bold))
                     .lineLimit(1)
             }
@@ -494,7 +494,7 @@ struct ListsView: View {
             let day = (entry.doneAt ?? entry.updatedAt).formatted(.dateTime.month(.abbreviated).day())
             state = list.keepsDone ? "Done \(day)" : "Checked \(day)"
         } else {
-            state = list.keepsDone ? "Want to" : "To get"
+            state = list.keepsDone ? "Want to" : "On the list"
         }
         return [state, entry.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -536,7 +536,7 @@ private struct TodosRow: View {
     }
 }
 
-/// A list in the overview: icon, name, how much is left, its type and 📌 (48.1).
+/// A list in the overview: icon, name, how much is left and 📌 (48.1). No types (51).
 private struct ListRow: View {
     let list: ItemList
     let subtitle: String
@@ -555,9 +555,6 @@ private struct ListRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
-            Text(list.badge)
-                .font(.caption)
-                .accessibilityLabel(list.purpose?.title ?? list.type.title)
             if list.pinnedAt != nil {
                 Image(systemName: "pin.fill")
                     .font(.caption)
