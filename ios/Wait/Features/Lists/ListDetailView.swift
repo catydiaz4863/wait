@@ -13,7 +13,6 @@ struct ListDetailView: View {
     @State private var newName = ""
     @State private var confirmsDelete = false
     @State private var confirmsLeave = false
-    @State private var showsDone = false
     @State private var discovering = false
     @State private var search = PlaceSearch.shared
     @State private var editingStores = false
@@ -150,21 +149,24 @@ struct ListDetailView: View {
                     Text("Done · \(done.count)")
                 }
             } else if !done.isEmpty {
+                // Gone means gone (51): checked today, gone tomorrow.
                 Section {
-                    DisclosureGroup(isExpanded: $showsDone) {
-                        ForEach(done) { entry in
-                            row(entry, showsStore: list.kind != .shopping)
-                        }
-                        Button("Clear checked-off", role: .destructive) {
+                    ForEach(done) { entry in
+                        row(entry, showsStore: list.kind != .shopping)
+                    }
+                    if !looksOnly {
+                        Button("Clear them now", role: .destructive) {
                             store.clearDone(in: list)
                             Haptics.light()
                         }
-                    } label: {
-                        Text(done.count == 1 ? "1 checked off" : "\(done.count) checked off")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.secondaryText)
+                        .font(.subheadline)
                     }
-                    .listRowBackground(Theme.surface)
+                } header: {
+                    Text("Done today · \(done.count)")
+                } footer: {
+                    Text(share?.isMine ?? true
+                         ? "They leave tomorrow. To keep what's done, turn on 📒 Keep what's done in ••• › Fields."
+                         : "They leave tomorrow.")
                 }
             }
         }

@@ -182,8 +182,10 @@ final class ItemStore {
     /// Applies the leftover rules (missed nice-to-haves, spaced check-ins, quiet drops).
     /// Run whenever the app wakes up.
     func runMaintenance(now: Date = Date()) {
+        eraseOldDeletes(now: now)
         reload()
         moveOverLists()
+        clearYesterdaysDone(now: now, calendar: calendar)
         let changes = Resurfacing.maintain(items: items, now: now, calendar: calendar)
         guard !changes.isEmpty else { return }
         let stamp = Date()

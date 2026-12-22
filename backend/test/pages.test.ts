@@ -14,6 +14,7 @@ describe("public pages", () => {
     expect(html).toContain("privacy policy");
     expect(html).toContain("Anthropic");
     expect(html).toContain("Delete your account");
+    expect(html).toContain("erased for good");
   });
 
   it("shows the support email from the secret, escaped", async () => {

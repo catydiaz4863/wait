@@ -26,6 +26,7 @@ export function privacyPage(env: PagesEnv): Response {
 <ul>
 <li><b>Your account:</b> an id from Sign in with Apple. If Apple sends us your email, we don't save it.</li>
 <li><b>Your stuff:</b> plans, to-dos, lists, habits, work or school hours, and what wait. remembers about you, so it's backed up and on all your devices.</li>
+<li><b>Gone means gone:</b> anything you delete is erased for good from your phone and our server about a week later (the week lets your other devices and friends' phones hear about it). Things you check off a list leave the next day, unless you set that list to keep what's done.</li>
 <li><b>Friends (optional):</b> the name friends see, your friend code, your picture if you add one, what you choose to share with them, and your free time if you turn that on (only busy or free, never what the plan is).</li>
 <li><b>Shared plans (optional):</b> a plan you make or are invited to, its questions and options, who's on it, their votes and RSVPs. Someone who only has the link gives a first name, and we keep it with a code, their votes and RSVP. It's all deleted 2 weeks after the plan is cancelled, or 90 days after it last changed.</li>
 <li><b>Notifications:</b> push tokens, so nudges from friends and lock-screen cards can reach you.</li>
