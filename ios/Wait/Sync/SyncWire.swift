@@ -65,6 +65,16 @@ enum SyncWire {
                       deletedAt: claim.deletedAt, data: ClaimData(claim))
         }
 
+        static func rating(_ rating: ListRating) -> SharePush {
+            SharePush(kind: "rating", id: rating.id, groupId: rating.listId, updatedAt: rating.updatedAt,
+                      deletedAt: rating.deletedAt, data: RatingData(rating))
+        }
+
+        static func comment(_ comment: ListComment) -> SharePush {
+            SharePush(kind: "comment", id: comment.id, groupId: comment.listId, updatedAt: comment.updatedAt,
+                      deletedAt: comment.deletedAt, data: CommentData(comment))
+        }
+
         static func entry(_ entry: ListEntry) -> SharePush {
             SharePush(kind: "listEntry", id: entry.id, groupId: entry.listId, updatedAt: entry.updatedAt,
                       deletedAt: entry.deletedAt, data: entry)
@@ -99,6 +109,8 @@ enum SyncWire {
         let list: SharedList?
         let entry: ListEntry?
         let claim: ClaimData?
+        let rating: RatingData?
+        let comment: CommentData?
 
         private enum CodingKeys: String, CodingKey { case kind, id, groupId, deleted, data }
 
@@ -112,6 +124,40 @@ enum SyncWire {
             list = kind == "list" ? try? c.decode(SharedList.self, forKey: .data) : nil
             entry = kind == "listEntry" ? try? c.decode(ListEntry.self, forKey: .data) : nil
             claim = kind == "claim" ? try? c.decode(ClaimData.self, forKey: .data) : nil
+            rating = kind == "rating" ? try? c.decode(RatingData.self, forKey: .data) : nil
+            comment = kind == "comment" ? try? c.decode(CommentData.self, forKey: .data) : nil
+        }
+    }
+
+    /// My rating, as it travels (54): the backend checks `by` is whoever sent it.
+    struct RatingData: Codable, Equatable {
+        let entryId: String
+        let by: String
+        let values: [String: Int]
+        let forAccount: String?
+
+        init(_ rating: ListRating) {
+            entryId = rating.entryId
+            by = rating.by
+            values = rating.scores
+            forAccount = rating.forAccount
+        }
+    }
+
+    /// A comment, as it travels (54.2).
+    struct CommentData: Codable, Equatable {
+        let entryId: String
+        let by: String
+        let text: String
+        let createdAt: Date?
+        let forAccount: String?
+
+        init(_ comment: ListComment) {
+            entryId = comment.entryId
+            by = comment.by
+            text = comment.text
+            createdAt = comment.createdAt
+            forAccount = comment.forAccount
         }
     }
 
@@ -236,6 +282,8 @@ enum SyncWire {
         shares += pending.sharedLists.map { SharePush.list($0) }
         shares += pending.sharedEntries.map { SharePush.entry($0) }
         shares += pending.sharedClaims.map { SharePush.claim($0) }
+        shares += pending.sharedRatings.map { SharePush.rating($0) }
+        shares += pending.sharedComments.map { SharePush.comment($0) }
         return Request(
             since: since,
             items: pending.items.map { item in

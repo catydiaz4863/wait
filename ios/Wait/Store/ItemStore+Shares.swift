@@ -184,6 +184,25 @@ extension ItemStore {
             claim.deletedAt = row.deleted ? Date() : nil
             try claim.save(db)
             try db.execute(sql: "UPDATE listClaim SET needsSync = 0 WHERE id = ?", arguments: [row.id])
+        } else if let data = row.rating, going {
+            // Someone's own rating (54). A change of mine not sent yet wins.
+            let unsent = try Bool.fetchOne(db, sql: "SELECT needsSync FROM listRating WHERE id = ?", arguments: [row.id])
+            if unsent == true { return }
+            var rating = ListRating(listId: row.groupId, entryId: data.entryId, by: data.by, scores: data.values,
+                                    forAccount: data.forAccount)
+            rating.id = row.id
+            rating.deletedAt = row.deleted ? Date() : nil
+            try rating.save(db)
+            try db.execute(sql: "UPDATE listRating SET needsSync = 0 WHERE id = ?", arguments: [row.id])
+        } else if let data = row.comment, going {
+            let unsent = try Bool.fetchOne(db, sql: "SELECT needsSync FROM listComment WHERE id = ?", arguments: [row.id])
+            if unsent == true { return }
+            var comment = ListComment(listId: row.groupId, entryId: data.entryId, by: data.by, text: data.text,
+                                      forAccount: data.forAccount, now: data.createdAt ?? Date())
+            comment.id = row.id
+            comment.deletedAt = row.deleted ? Date() : nil
+            try comment.save(db)
+            try db.execute(sql: "UPDATE listComment SET needsSync = 0 WHERE id = ?", arguments: [row.id])
         }
     }
 
@@ -202,9 +221,11 @@ extension ItemStore {
             try db.execute(
                 sql: "UPDATE listEntry SET deletedAt = ?, needsSync = 0 WHERE listId = ? AND deletedAt IS NULL",
                 arguments: [stamp, id])
-            try db.execute(
-                sql: "UPDATE listClaim SET deletedAt = ?, needsSync = 0 WHERE listId = ? AND deletedAt IS NULL",
-                arguments: [stamp, id])
+            for table in ["listClaim", "listRating", "listComment"] {
+                try db.execute(
+                    sql: "UPDATE \(table) SET deletedAt = ?, needsSync = 0 WHERE listId = ? AND deletedAt IS NULL",
+                    arguments: [stamp, id])
+            }
         }
     }
 }

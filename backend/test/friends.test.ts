@@ -370,6 +370,37 @@ describe("lists that do more (48)", () => {
     expect(await ids("cat")).toEqual(["c-angel-camera", "camera", "socks", "wish"]);
   });
 
+  it("ratings and comments are each person's own, and look-only friends just look (54)", async () => {
+    await befriend("cat", "angel");
+    await befriend("cat", "ale");
+    await call("cat", "POST", "/v1/shares", { kind: "list", id: "wish", rows: [list(), entry("piranesi", "wish")], invite: ["angel", "ale"] });
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "wish", answer: "yes" });
+    await call("ale", "POST", "/v1/shares/answer", { groupId: "wish", answer: "yes" });
+    const rating = (by: string, value: number, id = `r-${by}-piranesi`) => ({
+      kind: "rating", id, groupId: "wish", updatedAt: "2026-12-12T10:00:00.000Z", deletedAt: null,
+      data: { entryId: "piranesi", by, values: { stars: value } },
+    });
+    const comment = (by: string, text: string, n = 1) => ({
+      kind: "comment", id: `m-${by}-${n}`, groupId: "wish", updatedAt: "2026-12-12T10:00:00.000Z", deletedAt: null,
+      data: { entryId: "piranesi", by, text },
+    });
+    // Both rate at once: neither overwrites the other.
+    await sync("angel", 0, [rating("angel", 5), comment("angel", "The ending got me")]);
+    await sync("ale", 0, [rating("ale", 3)]);
+    // Pretending to be someone else, or a silly value, doesn't land.
+    await sync("angel", 0, [rating("ale", 1), rating("angel", 99, "r-angel-other"), comment("angel", "x".repeat(501), 2)]);
+    expect(await ids("cat")).toEqual(["m-angel-1", "piranesi", "r-ale-piranesi", "r-angel-piranesi", "wish"]);
+    const ale = (await sync("cat", 0)).body.shares.rows.find((r: any) => r.id === "r-ale-piranesi");
+    expect(ale.data.values.stars).toBe(3);
+
+    // Look-only: friends can't rate or comment, only say they're getting it.
+    await call("cat", "POST", "/v1/shares/view-only", { groupId: "wish", on: true });
+    await sync("ale", 0, [rating("ale", 5), comment("ale", "Hi", 3)]);
+    const after = (await sync("cat", 0)).body.shares.rows;
+    expect(after.find((r: any) => r.id === "r-ale-piranesi").data.values.stars).toBe(3);
+    expect(after.some((r: any) => r.id === "m-ale-3")).toBe(false);
+  });
+
   it("a gift for someone on the list never reaches them", async () => {
     await befriend("cat", "angel");
     await befriend("cat", "maya");

@@ -33,6 +33,10 @@ final class ItemStore {
     private(set) var shares: [Share] = []
     /// "I'm getting this" on shared lists (deleted ones left out). See ItemStore+Claims.
     private(set) var claims: [ListClaim] = []
+    /// Comments on shared lists (54.2), oldest first. See ItemStore+Reactions.
+    private(set) var comments: [ListComment] = []
+    /// Each person's own rating on shared lists (54), taken back ones too.
+    private(set) var ratingRows: [ListRating] = []
     /// Who I am on shared lists: my account, or "me" signed out (Account sets it).
     @ObservationIgnored var personKey = "me"
 
@@ -75,6 +79,12 @@ final class ItemStore {
                 (try FriendCircle.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                  try ListClaim.filter(Column("deletedAt") == nil).fetchAll(db))
             }
+            (comments, ratingRows) = try database.dbQueue.read { db in
+                (try ListComment.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                 try ListRating.fetchAll(db))
+            }
+            // Everyone's own rating rows count over what's on the thing itself (54).
+            entries = Self.withRatings(entries, ratingRows)
         } catch {
             print("wait.: failed to load items: \(error)")
         }

@@ -279,6 +279,9 @@ struct ListAddOns: Codable, Equatable {
     var claims = false
     /// Your own fields (53), in order. Removed ones stay here, hidden.
     var own: [OwnField] = []
+    /// 💬 Comments on shared lists (54.5): on unless the owner turns them off.
+    var comments: Bool?
+    var commentsOn: Bool { comments ?? true }
 
     init(ratings: [RatingScale] = [], link: Bool = false, place: Bool = false, tags: Bool = false,
          quantity: Bool = false, plan: Bool = false, forWho: Bool = false, claims: Bool = false,
@@ -306,6 +309,7 @@ struct ListAddOns: Codable, Equatable {
         forWho = try c.decodeIfPresent(Bool.self, forKey: .forWho) ?? false
         claims = try c.decodeIfPresent(Bool.self, forKey: .claims) ?? false
         own = (try? c.decodeIfPresent([OwnField].self, forKey: .own)) ?? []
+        comments = try? c.decodeIfPresent(Bool.self, forKey: .comments)
     }
 
     /// Own fields that show (not removed), in order.

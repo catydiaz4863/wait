@@ -43,7 +43,7 @@ extension ItemStore {
         let old = "deletedAt IS NOT NULL AND deletedAt < ?\(synced)"
         do {
             try database.dbQueue.write { db in
-                for table in ["itemList", "listEntry", "memory", "habit", "habitCheck", "schedule", "friendCircle", "listClaim"] {
+                for table in ["itemList", "listEntry", "memory", "habit", "habitCheck", "schedule", "friendCircle", "listClaim", "listRating", "listComment"] {
                     try db.execute(sql: "DELETE FROM \(table) WHERE \(old)", arguments: [cutoff])
                 }
                 try db.execute(sql: "DELETE FROM itemEvent WHERE itemId IN (SELECT id FROM item WHERE \(old))", arguments: [cutoff])

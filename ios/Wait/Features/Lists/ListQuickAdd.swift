@@ -243,15 +243,12 @@ struct ListQuickAdd: View {
         if features.forWho { entry.forWho = forWho }
         entry.fieldValues = ListItems.merged(nil, ownValues, fields: features.liveOwn)
         let mine = ratings.filter { $0.value > 0 }
-        if !mine.isEmpty {
-            entry.ratings = [me: mine]
-            entry.ratedAt = Date()
-        }
         if entry.link != nil || entry.place != nil || entry.location != nil || entry.quantity != nil
-            || entry.tags != nil || !(entry.forWho ?? "").isEmpty || entry.ratings != nil
-            || entry.fieldValues != nil {
+            || entry.tags != nil || !(entry.forWho ?? "").isEmpty || entry.fieldValues != nil {
             store.update(entry)
         }
+        // Mine: on a shared list, my own row (54).
+        if !mine.isEmpty { store.setMyRatings(entry, mine) }
         reset()
         focused = true  // keep typing the next one
         Haptics.tap()

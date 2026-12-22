@@ -190,4 +190,34 @@ enum ListItems {
         }
         return all.isEmpty ? nil : all
     }
+
+    // MARK: Shared ratings (54)
+
+    /// "⭐ 4.3 from 6": the first rating (not votes or yes / no), averaged over everyone.
+    struct Average: Equatable {
+        let scale: RatingScale
+        let value: Double
+        /// Who rated it: me first, then the rest.
+        let people: [String]
+
+        /// "⭐ 4.3", "😂 2", "7.5/10".
+        var text: String {
+            let rounded = (value * 10).rounded() / 10
+            let number = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+            if let icon = scale.icon { return "\(icon) \(number)" }
+            return "\(number)/\(scale.style.top)"
+        }
+    }
+
+    static func average(_ entry: ListEntry, scales: [RatingScale], me: String) -> Average? {
+        guard let scale = scales.first(where: { $0.style != .votes && $0.style != .yesNo }) else { return nil }
+        let rated = (entry.ratings ?? [:]).compactMap { person, values in values[scale.id].map { (person, $0) } }
+        guard !rated.isEmpty else { return nil }
+        let value = Double(rated.map(\.1).reduce(0, +)) / Double(rated.count)
+        let people = rated.map(\.0).sorted { a, b in
+            let mineA = a == me || a == "me", mineB = b == me || b == "me"
+            return mineA != mineB ? mineA : a < b
+        }
+        return Average(scale: scale, value: value, people: people)
+    }
 }

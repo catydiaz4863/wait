@@ -9,6 +9,8 @@ struct ListDetailView: View {
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var editing: ListEntry?
+    /// Tap a thing on a shared list (54.2): its little card.
+    @State private var carding: ListEntry?
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmsDelete = false
@@ -302,6 +304,17 @@ struct ListDetailView: View {
                 .environment(store)
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $carding) { entry in
+            let cardShare = store.share(for: entry.listId)
+            ThingCard(entryId: entry.id, me: me, looksOnly: cardShare?.looksOnly == true,
+                      name: { person in cardShare.flatMap { name(person, in: $0) } ?? "Someone" },
+                      onEdit: {
+                          // After the card is gone, so the two sheets don't collide.
+                          DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = entry }
+                      })
+                .environment(store)
+                .presentationDetents([.medium, .large])
+        }
         .sheet(item: $editing) { entry in
             EntryEditor(entry: entry, showsStore: false,
                         showsPlace: features.place || entry.place != nil || entry.location != nil,
@@ -377,8 +390,8 @@ struct ListDetailView: View {
             let who = name(claim.by, in: share) ?? "Someone"
             return who == "You" ? "🙋 You're getting this" : "🙋 \(who)'s getting this"
         }
-        guard let added = name(entry.addedBy, in: share), added != "You" else { return nil }
-        return "\(added) added"
+        // Who added it is the dot at the end of the gray line (54.1).
+        return nil
     }
 
     /// "I'll get it" on things to get, "I'm getting this" on keep lists. Tap again to take it back.
@@ -421,10 +434,12 @@ struct ListDetailView: View {
 
     /// Ratings (one line per person) and tags under a thing (48.5).
     @ViewBuilder
-    private func extras(_ entry: ListEntry, _ features: ListAddOns) -> some View {
-        let lines = ListItems.lines(entry, scales: features.ratings, me: me) { person in
+    private func extras(_ entry: ListEntry, _ features: ListAddOns, ratings: Bool = true) -> some View {
+        // On a shared list, ratings are the average on the right instead (54.1).
+        let all = ListItems.lines(entry, scales: features.ratings, me: me) { person in
             friendsList.friend(person)?.displayName ?? "Someone"
         }
+        let lines = ratings ? all : []
         ForEach(lines, id: \.who) { line in
             Text("\(line.who) \(line.text)")
                 .font(.caption)
@@ -611,7 +626,11 @@ struct ListDetailView: View {
             }
 
             Button {
-                if !looksOnly { editing = entry }
+                if shared {
+                    carding = entry
+                } else if !looksOnly {
+                    editing = entry
+                }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -625,14 +644,14 @@ struct ListDetailView: View {
                                 .accessibilityLabel("Loved it")
                         }
                     }
-                    if let detail = detail(entry, showsStore: showsStore) {
-                        Text(detail)
+                    if let line = grayLine(entry, showsStore: showsStore, share: shared ? share : nil) {
+                        line
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                             .lineLimit(2)
                     }
                     if let features = list(of: entry)?.features {
-                        extras(entry, features)
+                        extras(entry, features, ratings: !shared)
                     }
                     if shared, let share, let who = whoLine(entry, share, claims: claims) {
                         Text(who)
@@ -645,6 +664,21 @@ struct ListDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            if shared, let share, let features = list(of: entry)?.features,
+               let average = ListItems.average(entry, scales: features.ratings, me: me) {
+                // The average and who rated, stacked (54.1): rows never get longer.
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(average.text)
+                        .font(.caption.weight(.bold))
+                    HStack(spacing: 4) {
+                        FaceStack(people: average.people, name: { name($0, in: share) ?? "Someone" })
+                        Text("\(average.people.count)")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
             if let features = list(of: entry)?.features,
                let votes = features.ratings.first(where: { $0.style == .votes }), !looksOnly {
                 voteButton(entry, votes, features)
@@ -689,6 +723,23 @@ struct ListDetailView: View {
         let parts = (ListItems.ownLine(entry, fields: features.liveOwn) + extras.compactMap { $0 })
             .filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// The quiet line, and on a shared list: "💬 3 · ● Maya" (54.1). Who added it is a
+    /// small dot and name at the end, like a shared playlist.
+    private func grayLine(_ entry: ListEntry, showsStore: Bool, share: Share?) -> Text? {
+        var parts: [String] = []
+        if let detail = detail(entry, showsStore: showsStore) { parts.append(detail) }
+        guard let share else { return parts.isEmpty ? nil : Text(parts.joined(separator: " · ")) }
+        let said = list(of: entry)?.features.commentsOn == true ? store.comments(on: entry).count : 0
+        if said > 0 { parts.append("💬 \(said)") }
+        guard let by = entry.addedBy, let who = name(by, in: share) else {
+            return parts.isEmpty ? nil : Text(parts.joined(separator: " · "))
+        }
+        let lead = parts.isEmpty ? "" : parts.joined(separator: " · ") + " · "
+        let dot = Text(Image(systemName: "circle.fill")).font(.system(size: 7))
+            .foregroundColor(Color(uiColor: FriendFace.color(for: by)))
+        return Text(lead) + dot + Text(" " + (who == "You" ? "you" : who))
     }
 
     /// "♥ Loved it" (swipe right): lists of places with no ratings, where a heart is the rating.
@@ -870,16 +921,14 @@ private struct EntryEditor: View {
                             changed.forWho = forWho
                             changed.forAccount = forAccount
                         }
+                        // My ratings go in after: on a shared list, as my own row (54).
+                        var rated: [String: Int]?
                         if !features.ratings.isEmpty {
-                            var all = changed.ratings ?? [:]
-                            var mine = all[me] ?? all["me"] ?? [:]
+                            var mine = ListItems.mine(entry.ratings, me: me)
                             for scale in features.ratings where scale.style != .votes {
                                 mine[scale.id] = myRatings[scale.id].flatMap { $0 > 0 ? $0 : nil }
                             }
-                            if me != "me" { all["me"] = nil }
-                            all[me] = mine.isEmpty ? nil : mine
-                            if all != (entry.ratings ?? [:]) { changed.ratedAt = Date() }
-                            changed.ratings = all.isEmpty ? nil : all
+                            if mine != ListItems.mine(entry.ratings, me: me) { rated = mine }
                         }
                         if isPlaces, loved != (entry.lovedAt != nil) {
                             changed.lovedAt = loved ? (entry.lovedAt ?? Date()) : nil
@@ -890,6 +939,7 @@ private struct EntryEditor: View {
                         }
                         guard !changed.text.isEmpty else { return }
                         store.update(changed)
+                        if let rated { store.setMyRatings(changed, rated) }
                         dismiss()
                     }
                 }
