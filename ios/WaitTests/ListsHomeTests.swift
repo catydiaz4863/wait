@@ -18,36 +18,42 @@ final class ListsHomeTests: XCTestCase {
         return list
     }
 
-    // MARK: Types (48.2, 48.16)
+    // MARK: Keep what's done (51)
 
-    func testOldListsActAsTheirKindsTypeUntilLookedAt() {
+    func testOldListsKeepWhatTheyDidUntilMovedOver() {
         XCTAssertEqual(list("Restaurants", kind: .places).type, .keep)
         XCTAssertEqual(list("Gift ideas", kind: .ideas).type, .keep)
         XCTAssertEqual(list("Groceries", kind: .shopping).type, .gone)
         XCTAssertEqual(list("Packing", kind: .packing).type, .gone)
         XCTAssertEqual(list("Stuff").type, .gone)
-        XCTAssertTrue(list("Stuff").needsPurpose)
 
-        var changed = list("Restaurants", kind: .places)
-        changed.purpose = .get
-        XCTAssertEqual(changed.type, .gone)
-        XCTAssertFalse(changed.needsPurpose)
-        XCTAssertEqual(changed.badge, "🛒")
+        // A section 50 list keeps what it was for; the switch wins once set.
+        var fifty = list("Restaurants", kind: .places)
+        fifty.purpose = .get
+        XCTAssertEqual(fifty.type, .gone)
+        fifty.style = .keep
+        XCTAssertTrue(fifty.keepsDone)
     }
 
-    func testNewListsGetATypeAndKeepEverythingWhenChanged() throws {
+    func testNewListsAreWhatTheChipsSay() throws {
         let store = ItemStore(database: try AppDatabase.empty())
-        let movies = store.createList(name: "Movies", kind: .ideas, purpose: .keep)
-        XCTAssertEqual(movies.style, .keep)
-        XCTAssertFalse(movies.needsPurpose)
-        let chores = store.createList(name: "Chores", purpose: .todo)
-        XCTAssertEqual(chores.type, .gone)
-        XCTAssertEqual(chores.purposeBy, "me")
+        let plain = store.createList(name: "TWS3")
+        XCTAssertEqual(plain.type, .gone)
+        XCTAssertEqual(plain.addOns, nil)
+        XCTAssertNil(plain.stores)
+        let books = store.createList(name: "Books", addOns: ListAddOns(ratings: [RatingScale(name: "Rating", style: .stars)]),
+                                     keepsDone: true)
+        XCTAssertTrue(books.keepsDone)
+        XCTAssertNil(books.stores)
+        let groceries = store.createList(name: "Groceries", kind: .shopping)
+        XCTAssertEqual(groceries.stores, [])
+        XCTAssertTrue(groceries.popsUpAtStores(mine: true))
 
-        store.addEntry("Dune", to: movies)
-        store.setPurpose(.todo, of: movies)
-        let after = try XCTUnwrap(store.lists.first { $0.id == movies.id })
+        store.addEntry("Dune", to: books)
+        store.setFields(ListAddOns(), keepsDone: false, popsUp: true, of: books)
+        let after = try XCTUnwrap(store.lists.first { $0.id == books.id })
         XCTAssertEqual(after.type, .gone)
+        XCTAssertEqual(after.stores, [])
         XCTAssertEqual(store.entries(in: after).map(\.text), ["Dune"])
     }
 

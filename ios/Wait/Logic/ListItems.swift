@@ -138,6 +138,31 @@ enum ListItems {
         return URL(string: link.contains("://") ? link : "https://" + link)
     }
 
+    /// Something pasted that's only a link (51.12): "https://…", "www.…" or
+    /// "tiktok.com/@x/123". "Dr.Pepper" or "Mr. Smith" are names, not links.
+    static func pastedLink(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace),
+              trimmed.contains("://") || trimmed.lowercased().hasPrefix("www.") || trimmed.contains("/")
+        else { return nil }
+        return url(trimmed)
+    }
+
+    /// Where a thing is (51.4, 51.13): "📍 the truck behind Shell", "📍 210 Main St", or,
+    /// when I named it myself, "📍 Marlowe's · 210 Main St". Nil when it has no place.
+    static func whereLine(_ entry: ListEntry) -> String? {
+        if let place = entry.place {
+            let name = place.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let kind = place.category.flatMap { $0.isEmpty ? nil : $0.capitalized }
+            let renamed = !name.isEmpty && name.lowercased() != entry.text.lowercased()
+            let parts = [renamed ? name : nil, place.address.isEmpty ? kind : place.address].compactMap { $0 }
+            return parts.isEmpty ? nil : "📍 " + parts.joined(separator: " · ")
+        }
+        guard let location = entry.location?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !location.isEmpty else { return nil }
+        return "📍 \(location)"
+    }
+
     /// "Eggs × 2".
     static func title(_ entry: ListEntry, quantity: Bool) -> String {
         guard quantity, let count = entry.quantity, count > 1 else { return entry.text }

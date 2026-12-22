@@ -8,8 +8,6 @@ struct ListDetailView: View {
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var adding: Bool
-    @State private var newText = ""
     @State private var editing: ListEntry?
     @State private var renaming = false
     @State private var newName = ""
@@ -34,10 +32,6 @@ struct ListDetailView: View {
     /// "Told Angel 🛒" after Heading to the store.
     @State private var headingNote: String?
     @State private var heading = false
-    /// "What's this list for?" (50.5).
-    @State private var purposing: PurposeStart?
-    /// Old lists I said "not now" to (✕ on the small line): list ids.
-    @AppStorage("purposeLater") private var laterRaw = ""
 
     private var me: String { ListItems.myKey(account: account.accountId) }
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
@@ -65,44 +59,21 @@ struct ListDetailView: View {
         let share = store.share(for: list.id)
         // Can see only, and not mine (48.11): look and claim, nothing else.
         let looksOnly = share?.looksOnly == true
+        let popsUp = list.popsUpAtStores(mine: share?.isMine ?? true)
 
         return List {
             Section {
+                // Plain text first (51): type, Return, done. Fields show in the box.
                 if !looksOnly {
-                HStack(spacing: 12) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(Theme.primary)
-                    TextField(placeholder(list), text: $newText)
-                        .focused($adding)
-                        .submitLabel(.done)
-                        .onSubmit { add(to: list) }
-                }
-                .listRowBackground(Theme.surface)
-                .onChange(of: newText) { _, text in
-                    guard list.kind == .places, locationLevel != LocationLevel.off.rawValue, adding else {
-                        return search.clear()
-                    }
-                    search.search(text)
-                }
-                // Places lists: real places as I type; tapping one adds it with its address.
-                if list.kind == .places, !newText.isEmpty {
-                    PlaceSuggestionRows { place in
-                        add(place, to: list)
-                    }
-                    .listRowBackground(Theme.surface)
-                }
+                    ListQuickAdd(list: list, features: features, me: me)
+                        .listRowBackground(Theme.surface)
                 }
             } header: {
-                // Always this order (50.7): title, what it's for and who's on it, then add.
+                // Always this order: title, who's on it, the stores line (51.6), then add.
                 VStack(alignment: .leading, spacing: 6) {
                     titleHeader(list)
-                    if list.needsPurpose, !looksOnly, !later.contains(list.id) {
-                        PurposeStrip(onPick: { purposing = PurposeStart(purpose: $0) },
-                                     onHide: { laterRaw = (later + [list.id]).joined(separator: ",") })
-                    }
                     infoLine(list, share)
-                    if list.kind == .shopping {
+                    if popsUp {
                         storesLine(list)
                     }
                 }
@@ -110,7 +81,7 @@ struct ListDetailView: View {
             }
 
             // Groceries with others (48.4): tell them, so they can add things. Never where.
-            if let share, share.isGoing, !share.others.isEmpty, list.kind == .shopping, !looksOnly {
+            if let share, share.isGoing, !share.others.isEmpty, popsUp, !looksOnly {
                 Section {
                     Button {
                         tellHeading(share)
@@ -181,15 +152,12 @@ struct ListDetailView: View {
                         ForEach(done) { entry in
                             row(entry, showsStore: list.kind != .shopping)
                         }
-                        Button(list.kind == .places ? "Clear (keeps the ones you loved)" : "Clear checked-off",
-                               role: .destructive) {
+                        Button("Clear checked-off", role: .destructive) {
                             store.clearDone(in: list)
                             Haptics.light()
                         }
                     } label: {
-                        Text(list.kind == .places
-                             ? "Been · \(done.count)"
-                             : (done.count == 1 ? "1 checked off" : "\(done.count) checked off"))
+                        Text(done.count == 1 ? "1 checked off" : "\(done.count) checked off")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -216,7 +184,7 @@ struct ListDetailView: View {
             }
         }
         .toolbar {
-            if list.kind == .places, locationLevel != LocationLevel.off.rawValue {
+            if features.place, locationLevel != LocationLevel.off.rawValue {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         discovering = true
@@ -250,7 +218,7 @@ struct ListDetailView: View {
                     Button {
                         editingAddOns = true
                     } label: {
-                        Label("Add-ons", systemImage: "slider.horizontal.3")
+                        Label("Fields", systemImage: "slider.horizontal.3")
                     }
                     }
                     Button {
@@ -260,12 +228,6 @@ struct ListDetailView: View {
                               systemImage: list.pinnedAt == nil ? "pin" : "pin.slash")
                     }
                     if !looksOnly {
-                    Button {
-                        purposing = PurposeStart(purpose: nil)
-                    } label: {
-                        Label(list.purpose.map { "For: \($0.emoji) \($0.title)" } ?? "What's this list for?",
-                              systemImage: "arrow.triangle.2.circlepath")
-                    }
                     Button(role: .destructive) {
                         confirmsDelete = true
                     } label: {
@@ -305,7 +267,7 @@ struct ListDetailView: View {
         }
         .task(id: listId) {
             // Places picked before wait. knew kinds (café, bar…) get theirs.
-            if list.kind == .places { await search.fillKinds(in: store) }
+            if features.place { await search.fillKinds(in: store) }
         }
         .sheet(isPresented: $editingStores) {
             ListStoresSheet(listId: list.id)
@@ -318,8 +280,9 @@ struct ListDetailView: View {
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry, showsStore: false, showsPlace: features.place,
-                        isPlaces: list.kind == .places, features: features, me: me,
+            EntryEditor(entry: entry, showsStore: false,
+                        showsPlace: features.place || entry.place != nil || entry.location != nil,
+                        isPlaces: Self.loves(features), features: features, me: me,
                         people: (share?.isGoing == true ? share?.others.filter(\.isGoing) : nil) ?? [])
                 .environment(store)
                 .presentationDetents([.medium, .large])
@@ -333,20 +296,12 @@ struct ListDetailView: View {
             ListAddOnsView(list: list)
                 .environment(store)
         }
-        .sheet(item: $purposing) { start in
-            PurposeSheet(list: list, start: start.purpose)
-                .environment(store)
-                .presentationDetents([.large])
-        }
     }
 
     // MARK: Shared (48.4, 48.10, 48.11)
 
-    private var later: [String] { laterRaw.split(separator: ",").map(String.init) }
-
     private func infoParts(_ list: ItemList, _ share: Share?, shared: Bool) -> [String] {
         var parts: [String] = []
-        if let purpose = list.purpose { parts.append("\(purpose.emoji) \(purpose.title)") }
         if shared, let share {
             let names = share.others.filter(\.isGoing).map(\.displayName)
             if share.looksOnly {
@@ -360,8 +315,7 @@ struct ListDetailView: View {
         return parts
     }
 
-    /// Under the title (50.7): "🛒 To get · 👥 You & Angel", or "👀 You can see this · Cat
-    /// shared it with you". Then, for a week, "Angel set this to 🛒 To get".
+    /// Under the title: "👥 You & Angel", or "👀 You can see this · Cat shared it with you".
     @ViewBuilder
     private func infoLine(_ list: ItemList, _ share: Share?) -> some View {
         let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
@@ -371,12 +325,6 @@ struct ListDetailView: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(2)
-        }
-        if shared, let share,
-           let setBy = ListPurpose.setByLine(list, me: me, name: { self.name($0, in: share) }, now: Date()) {
-            Text(setBy)
-                .font(.caption)
-                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -605,7 +553,7 @@ struct ListDetailView: View {
         let share = store.share(for: entry.listId)
         let looksOnly = share?.looksOnly == true
         let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
-        // 🙋 only on lists with Who's getting it, which only 🛒 To get lists offer (50.0).
+        // 🙋 only on lists with Who's getting it turned on.
         let claims = list(of: entry)?.features.claims == true
         return HStack(spacing: 12) {
             if !looksOnly {
@@ -682,7 +630,7 @@ struct ListDetailView: View {
             }
         }
         .swipeActions(edge: .leading) {
-            if list(of: entry)?.kind == .places {
+            if let owner = list(of: entry), Self.loves(owner.features) {
                 Button {
                     store.setLoved(entry, entry.lovedAt == nil)
                     Haptics.success()
@@ -695,48 +643,25 @@ struct ListDetailView: View {
         }
     }
 
+    /// One quiet line under the name (51.3): what its fields hold. Whatever was typed
+    /// shows, so nothing on it is ever hidden by a list's kind.
     private func detail(_ entry: ListEntry, showsStore: Bool) -> String? {
-        let isShopping = list(of: entry)?.kind == .shopping
         let features = list(of: entry)?.features ?? ListAddOns()
-        let kind = entry.place?.category.flatMap { $0.isEmpty ? nil : $0.capitalized }
         let parts = [showsStore ? entry.store.map { "at \($0)" } : nil,
                      features.forWho ? entry.forWho.map { "for \($0)" } : nil,
-                     isShopping ? nil : kind, isShopping ? nil : entry.place?.address,
-                     features.link ? ListItems.host(entry.link).map { "🔗 \($0)" } : nil, entry.note]
+                     ListItems.whereLine(entry),
+                     ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
             .compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// "♥ Loved it" (swipe right): lists of places with no ratings, where a heart is the rating.
+    static func loves(_ features: ListAddOns) -> Bool {
+        features.place && !features.hasRatings
+    }
+
     private func list(of entry: ListEntry) -> ItemList? {
         store.lists.first { $0.id == entry.listId }
-    }
-
-    private func placeholder(_ list: ItemList) -> String {
-        switch list.kind {
-        case .shopping: return "Add something to get…"
-        case .places: return "Add a place…"
-        case .packing: return "Add something to bring…"
-        case .ideas: return "Add an idea…"
-        case .general: return "Add something…"
-        }
-    }
-
-    private func add(_ place: Place, to list: ItemList) {
-        guard var entry = store.addEntry(place.name, to: list) else { return }
-        ListUse.record(list.id)
-        entry.place = place
-        store.update(entry)
-        newText = ""
-        adding = true
-        Haptics.tap()
-    }
-
-    private func add(to list: ItemList) {
-        guard store.addEntry(newText, to: list) != nil else { return }
-        ListUse.record(list.id)
-        newText = ""
-        adding = true  // keep typing the next one
-        Haptics.tap()
     }
 
     /// Shopping lists: one section per store ("Anywhere" last). Others: one section.
@@ -804,7 +729,7 @@ private struct EntryEditor: View {
         _text = State(initialValue: entry.text)
         _place = State(initialValue: entry.store ?? "")
         _note = State(initialValue: entry.note ?? "")
-        _whereText = State(initialValue: entry.place?.label ?? "")
+        _whereText = State(initialValue: entry.place?.label ?? entry.location ?? "")
         _spot = State(initialValue: entry.place)
     }
 
@@ -831,15 +756,15 @@ private struct EntryEditor: View {
                 addOnFields
                 if showsPlace {
                     Section {
-                        PlaceField(prompt: "Find it on the map", text: $whereText, place: $spot)
+                        PlaceField(prompt: "Type it, or find it on the map", text: $whereText, place: $spot)
                         if let spot {
                             PlaceMapPreview(place: spot, height: 140)
                                 .listRowInsets(EdgeInsets())
                         }
                     } header: {
-                        Text("Where is it?")
+                        Text("📍 Place")
                     } footer: {
-                        Text("Pick it from the list, and plans there get the address and directions.")
+                        Text("Type anything, like “the truck behind Shell”. Or pick it on the map, and plans there get directions.")
                     }
                 }
                 let links = DetailLinks.find(location: nil, note: note, place: spot)
@@ -885,7 +810,11 @@ private struct EntryEditor: View {
                         changed.note = note
                         let typed = showsPlace ? whereText : place
                         changed.place = typed.trimmingCharacters(in: .whitespaces).isEmpty ? nil : spot
-                        if features.link { changed.link = link }
+                        // Typed in my own words, not from the map (51.4): kept as it is.
+                        if showsPlace {
+                            changed.location = spot == nil ? ItemStore.nonEmpty(whereText) : nil
+                        }
+                        if features.link || entry.link != nil { changed.link = link }
                         if features.quantity { changed.quantity = quantity }
                         if features.tags { changed.tags = ListItems.tags(from: tagText) }
                         if features.forWho {
@@ -937,9 +866,10 @@ private struct EntryEditor: View {
                 Text("Your rating")
             }
         }
-        if features.link || features.quantity || features.tags || features.forWho {
+        let showsLink = features.link || entry.link != nil
+        if showsLink || features.quantity || features.tags || features.forWho {
             Section {
-                if features.link {
+                if showsLink {
                     TextField("🔗 Link", text: $link)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)

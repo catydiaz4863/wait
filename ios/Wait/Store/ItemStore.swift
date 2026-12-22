@@ -183,6 +183,7 @@ final class ItemStore {
     /// Run whenever the app wakes up.
     func runMaintenance(now: Date = Date()) {
         reload()
+        moveOverLists()
         let changes = Resurfacing.maintain(items: items, now: now, calendar: calendar)
         guard !changes.isEmpty else { return }
         let stamp = Date()

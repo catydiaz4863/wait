@@ -23,16 +23,10 @@ struct ItemList: Identifiable, Equatable, Codable {
         case keep
     }
 
-    /// What a list is for (50): I pick it, the app never guesses. It decides what happens
-    /// when something's done and which add-ons are offered (you can't "get" a movie).
-    enum Purpose: String, Codable, CaseIterable, Identifiable {
-        /// Buy or bring: groceries, gifts, packing. Checked things go away.
-        case get
-        /// Chores, errands. Checked things go away.
-        case todo
-        /// Places, movies, books, ideas. Done stays.
-        case keep
-        var id: String { rawValue }
+    /// What a list was for in section 50 (🛒 ✅ 📒). Not used anymore (51: no types), but
+    /// kept so lists from those builds still read and sync.
+    enum Purpose: String, Codable, CaseIterable {
+        case get, todo, keep
     }
 
     var id: String = UUID().uuidString
@@ -43,13 +37,11 @@ struct ItemList: Identifiable, Equatable, Codable {
     /// Shopping lists: the stores I get these things at ("Fresh-Mart", "Costco"). At any of
     /// them that's also in My places, the whole list comes up. Nil = none picked.
     var stores: [String]?
-    /// Gone or keep when done. Nil = a list from before types (48.16): it acts as its
-    /// kind's type and asks once "Looks good / Change type".
+    /// 📒 Keep what's done (51): .keep stays under "Done", .gone folds away. Nil = a list
+    /// from before, which acts the way its kind always did until it's moved over.
     var style: Style?
-    /// What it's for (50). Nil = not picked yet: it works the way it always did, and asks
-    /// in one small line. Kept in step with `style` so older apps keep working.
+    /// Section 50 only (see Purpose). Read, never shown.
     var purpose: Purpose?
-    /// Who picked it last and when, so the others on a shared list see "Angel set this to 🛒".
     var purposeBy: String?
     var purposeAt: Date?
     /// Pinned to the top of Lists (48.1). Mine alone: never shared.
@@ -62,13 +54,12 @@ struct ItemList: Identifiable, Equatable, Codable {
 
     var symbol: String { icon ?? kind.defaultIcon }
 
-    /// The type it acts as: the one picked, or its kind's.
-    var type: Style { purpose?.style ?? style ?? kind.defaultStyle }
+    /// Keep or gone: the switch, or what it did before (section 50, or its kind).
+    var type: Style { style ?? purpose.map { $0 == .keep ? .keep : .gone } ?? kind.defaultStyle }
     var keepsDone: Bool { type == .keep }
-    /// From before purposes (50.4): asks "What's this list for?" in one small line.
-    var needsPurpose: Bool { purpose == nil }
-    /// 🛒 ✅ 📒 once picked; before that, the old ✅ / 📒.
-    var badge: String { purpose?.emoji ?? type.emoji }
+    /// 📍 Pops up at stores (51.6): on when it has a stores list, even an empty one.
+    /// Stores are mine alone, so on a friend's grocery list I always get to pick mine.
+    func popsUpAtStores(mine: Bool) -> Bool { stores != nil || (!mine && kind == .shopping) }
 }
 
 extension ItemList.Kind {
@@ -91,52 +82,6 @@ extension ItemList.Kind {
     }
 }
 
-extension ItemList.Purpose {
-    var emoji: String {
-        switch self {
-        case .get: return "🛒"
-        case .todo: return "✅"
-        case .keep: return "📒"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .get: return "To get"
-        case .todo: return "To do"
-        case .keep: return "To try & keep"
-        }
-    }
-
-    var blurb: String {
-        switch self {
-        case .get: return "Buy or bring. Checked things go away."
-        case .todo: return "Chores, errands. Checked things go away."
-        case .keep: return "Places, movies, books, ideas. Done stays."
-        }
-    }
-
-    var style: ItemList.Style { self == .keep ? .keep : .gone }
-
-    /// The add-ons that make sense for it (50.0).
-    var offers: [ListAddOns.AddOn] {
-        switch self {
-        case .get: return [.quantity, .claims, .place, .link, .tags, .forWho]
-        case .todo: return [.plan, .place, .link, .tags, .forWho]
-        case .keep: return [.ratings, .link, .place, .tags, .plan, .forWho]
-        }
-    }
-
-    /// A new blank list's kind, for its placeholder ("Add something to get…") and stores.
-    var blankKind: ItemList.Kind {
-        switch self {
-        case .get: return .shopping
-        case .todo: return .general
-        case .keep: return .ideas
-        }
-    }
-}
-
 extension ItemList.Style {
     var emoji: String { self == .keep ? "📒" : "✅" }
     var title: String { self == .keep ? "Keep when done" : "Gone when done" }
@@ -154,8 +99,11 @@ struct ListEntry: Identifiable, Equatable, Codable {
     /// Where to get it ("Target"), for shopping lists.
     var store: String?
     var note: String?
-    /// Where it is, for places lists ("Restaurants to try"), when picked from search.
+    /// Where it is, picked on the map (🔎 Map). Optional: `location` is enough.
     var place: Place?
+    /// Where it is in my own words (51.4): "the truck behind Shell on 10th". With a map
+    /// place, nil (the place's name and address say it).
+    var location: String?
     var isDone: Bool = false
     var doneAt: Date?
     /// Places: I went and loved it ("♥ Loved it"). Counts as been, and wait. leans on it.

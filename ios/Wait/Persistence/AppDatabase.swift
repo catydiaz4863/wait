@@ -362,6 +362,13 @@ final class AppDatabase {
             }
         }
 
+        // Lists, simple (51): where a thing is, in my own words ("the truck behind Shell").
+        migrator.registerMigration("v26-list-entry-location") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "location", .text)
+            }
+        }
+
         return migrator
     }
 }
