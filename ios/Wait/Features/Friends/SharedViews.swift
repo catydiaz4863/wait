@@ -376,10 +376,13 @@ struct ListShareSheet: View {
                     }
                 }
                 Section {
+                    // Only the owner decides who's on it (51.9).
+                    if share == nil || isMine {
                     Button {
                         picking = true
                     } label: {
                         Label("Invite a friend", systemImage: "person.badge.plus")
+                    }
                     }
                     if share != nil, !isMine {
                         Button("Leave this list", role: .destructive) { confirmsLeave = true }
