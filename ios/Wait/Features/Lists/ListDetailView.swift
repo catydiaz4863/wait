@@ -84,11 +84,6 @@ struct ListDetailView: View {
                     if popsUp {
                         storesLine(list)
                     }
-                    // Search first, like everywhere else on iPhone.
-                    if !all.isEmpty {
-                        searchBar(list)
-                            .padding(.top, 6)
-                    }
                 }
                 .textCase(nil)
             }
@@ -181,6 +176,15 @@ struct ListDetailView: View {
                          : "They leave tomorrow.")
                 }
             }
+            }
+        }
+        // Search first, like everywhere else on iPhone, and it stays put while you scroll.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !all.isEmpty {
+                searchBar(list)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Theme.background)
             }
         }
         .scrollContentBackground(.hidden)
