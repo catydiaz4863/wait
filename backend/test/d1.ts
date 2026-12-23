@@ -3,6 +3,7 @@
 // migration applied, so routes can be tested against real SQL.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
 type Value = string | number | null;
@@ -31,7 +32,8 @@ class Statement {
 
 export function makeD1(): D1Database {
   const db = new DatabaseSync(":memory:");
-  const folder = join(__dirname, "..", "migrations");
+  // Works under vitest and as a plain script (scripts/model-check.ts).
+  const folder = fileURLToPath(new URL("../migrations", import.meta.url).href);
   for (const file of readdirSync(folder).filter((f) => f.endsWith(".sql")).sort()) {
     db.exec(readFileSync(join(folder, file), "utf8"));
   }

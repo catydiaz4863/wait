@@ -71,9 +71,11 @@ const ROTATION_UNITS = ["days", "weeks", "months"] as const;
 
 // $ per million tokens: [input, output, cache read, cache write].
 const PRICES: Record<string, [number, number, number, number]> = {
+  "claude-opus-5-6": [4, 20, 0.2, 5],
   "claude-opus-5-5": [4, 20, 0.2, 5],
   "claude-opus-5": [5, 25, 0.5, 6.25],
   "claude-opus-4-8": [5, 25, 0.5, 6.25],
+  "claude-sonnet-5-6": [2, 10, 0.1, 2.5],
   "claude-sonnet-5-5": [2, 10, 0.1, 2.5],
   "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125],
 };
@@ -889,8 +891,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     client.beta.messages.create({
       model,
       max_tokens: 12000,  // room for a whole syllabus (up to 30 actions)
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...refusalFallback(model),
       output_config: strict ? { effort, format: { type: "json_schema", schema: OUTPUT_SCHEMA } } : { effort },
       system: strict
         ? [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }]
@@ -1409,6 +1410,12 @@ export function normalize<T extends ItemFields>(item: T): T {
     out.repeats = NO_REPEAT;
   }
   return out;
+}
+
+/** If the AI declines, try again on another model. Haiku has no such fallback, and
+ *  asking for one there could fail the whole message, so it's left off. */
+export function refusalFallback(model: string): { betas?: ["server-side-fallback-2026-07-01"]; fallbacks?: "default" } {
+  return model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
 }
 
 export function cost(message: Anthropic.Beta.BetaMessage): number {

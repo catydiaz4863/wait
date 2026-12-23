@@ -10,7 +10,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { cost, tellOwner, type CaptureEnv } from "./capture";
+import { cost, refusalFallback, tellOwner, type CaptureEnv } from "./capture";
 
 export interface EstimateEnv extends CaptureEnv {
   /** Optional override (Worker var). */
@@ -108,13 +108,13 @@ export async function estimate(request: Request, env: EstimateEnv, accountId: st
   }
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const model = env.ESTIMATE_MODEL ?? DEFAULT_MODEL;
   let message: Anthropic.Beta.BetaMessage;
   try {
     message = await client.beta.messages.create({
-      model: env.ESTIMATE_MODEL ?? DEFAULT_MODEL,
+      model,
       max_tokens: 3000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...refusalFallback(model),
       output_config: { format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: userMessage(body) }],
