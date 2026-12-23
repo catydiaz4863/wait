@@ -8,6 +8,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Fixed: deleting a list no longer pops a question in the wrong spot. Your own lists go right away with Undo; shared ones ask in the middle of the screen (PR 127)
 - The chat fills lists: "maya would love this candle, $24" adds it with the price and who it's for, a recipe screenshot becomes a recipe with 🛒 Pick groceries, and "got the tickets, $90" moves them to Bought. Pasting a few lines into a list's add box adds each line (PR 126)
 - Server: the chat fills list add-ons and changes things on lists (PR 125). Run `npx wrangler deploy`
 - ✨ Estimate the rest: on a list with prices and AI on, one tap guesses the prices nobody typed (shown gray with a ~). Only the things' names are sent (PR 123)

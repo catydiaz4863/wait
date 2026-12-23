@@ -262,7 +262,16 @@ struct ListDetailView: View {
                     }
                     if owns {
                     Button(role: .destructive) {
-                        confirmsDelete = true
+                        // Mine go right away, with Undo on Lists; shared ones ask first.
+                        if store.isShared(list.id) {
+                            confirmsDelete = true
+                        } else {
+                            let stamp = store.delete(list)
+                            ListUse.forget(list.id)
+                            Haptics.success()
+                            ListUndo.shared.pending = .init(text: "🗑 Deleted \(list.name)", deleted: [list.id: stamp])
+                            dismiss()
+                        }
                     } label: {
                         Label("Delete list", systemImage: "trash")
                     }
@@ -287,16 +296,15 @@ struct ListDetailView: View {
                 } message: {
                     Text("It stays on everyone else's phones. Ask \(store.share(for: list.id)?.inviter?.displayName ?? "them") to add you back anytime.")
                 }
-                .confirmationDialog("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                .alert("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete) {
                     Button("Delete list", role: .destructive) {
                         store.delete(list)
                         ListUse.forget(list.id)
                         dismiss()
                     }
+                    Button("Cancel", role: .cancel) {}
                 } message: {
-                    if store.isShared(list.id) {
-                        Text("It's shared: this deletes it for everyone on it.")
-                    }
+                    Text("It's shared: this deletes it for everyone on it.")
                 }
             }
         }
