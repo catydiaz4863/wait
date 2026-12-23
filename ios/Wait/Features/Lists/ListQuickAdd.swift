@@ -8,6 +8,8 @@ struct ListQuickAdd: View {
     let list: ItemList
     let features: ListAddOns
     let me: String
+    /// One thing added by hand (61.1): a recipe opens right away.
+    var onAdded: (ListEntry) -> Void = { _ in }
 
     @Environment(ItemStore.self) private var store
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
@@ -311,8 +313,14 @@ struct ListQuickAdd: View {
         if !mine.isEmpty { store.setMyRatings(entry, mine) }
         if let stage, features.liveStages != nil { store.setStage(entry, stage) }
         reset()
-        focused = true  // keep typing the next one
         Haptics.tap()
+        if features.recipe {
+            // 🍳 A recipe is just a name until it has ingredients: open it now (61.1).
+            focused = false
+            onAdded(entry)
+        } else {
+            focused = true  // keep typing the next one
+        }
     }
 
     private func reset() {

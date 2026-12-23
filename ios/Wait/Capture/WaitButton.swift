@@ -5,6 +5,25 @@ import SwiftUI
 enum ChatScreen: Equatable {
     case home, calendar, lists, habits
     case list(id: String, name: String)
+    /// A thing on a list, open when the chat was asked for (61): "it" and photos fill it.
+    case entry(id: String, listId: String, name: String, listName: String)
+
+    /// The pill at the top of the chat (61.3): "Caldo de res · Recipes". Nil: no pill.
+    var pill: String? {
+        switch self {
+        case .list(_, let name): return name
+        case .entry(_, _, let name, let listName): return "\(name) · \(listName)"
+        default: return nil
+        }
+    }
+
+    var listId: String? {
+        switch self {
+        case .list(let id, _): return id
+        case .entry(_, let listId, _, _): return listId
+        default: return nil
+        }
+    }
 
     /// What the backend gets: the kind, and for a list its ref in this message ("l2").
     func wire(lists: ListContext) -> CaptureService.ScreenWire? {
@@ -16,6 +35,9 @@ enum ChatScreen: Equatable {
         case .list(let id, _):
             guard let ref = lists.lists.first(where: { $0.value.id == id })?.key else { return nil }
             return .init(kind: "list", list: ref)
+        case .entry(let id, let listId, _, _):
+            guard let ref = lists.lists.first(where: { $0.value.id == listId })?.key else { return nil }
+            return .init(kind: "list", list: ref, entry: lists.entries.first(where: { $0.value.id == id })?.key)
         }
     }
 }
