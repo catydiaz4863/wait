@@ -12,7 +12,6 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Server: estimate the rest (PR 123). Run `npx wrangler deploy`
 - 🍳 Recipes on lists: turn on Recipe in ••• › Fields, tap a recipe to add ingredients and steps (paste a block and each line becomes one), then 🛒 Add to a list sends what you need to Groceries (PR 122)
 - 💲 Price on lists: turn it on in ••• › Fields, type a price on any thing, and the list shows the total. Add a budget that only you see. Gift lists say who still only has ideas (PR 121)
-- Let me check: on Home, "Someone asked you to hang out?" opens one day at a glance (work, plans, what's due, when you're free), then a ready answer to send: I'm free, Maybe, Can't, or Suggest another time. Only the answer is sent (PR 119)
 - When the app names itself in a sentence, wait. is always bold and in your theme's color, so "tell wait. in the chat" never reads like the word "wait" (PR 118)
 - Edit an occasion after it's made: ••• › Edit plan changes the name, day, time, place or who's invited. Same plan; a new day or time asks people "Still going?" (PR 120)
 - While people vote, the host can add or remove options without restarting the round, and "Start over with a new vote" is its own choice (PR 120)
