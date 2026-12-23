@@ -32,13 +32,19 @@ struct ListQuickAdd: View {
     @State private var pastedLines: [String] = []
     @State private var pastedURL: URL?
     @State private var searchingMap = false
+    /// 🖼 Its picture (64.4), saved on this phone when it's added.
+    @State private var photo: UIImage?
+    /// The camera or photo picker is up: the box stays open behind it.
+    @State private var pickingPhoto = false
 
     private var scored: [RatingScale] { features.ratings.filter { $0.style != .votes } }
     private var hasFields: Bool {
         features.place || features.link || features.quantity || features.tags || features.forWho || !scored.isEmpty
-            || !features.liveOwn.isEmpty || features.liveStages != nil
+            || !features.liveOwn.isEmpty || features.liveStages != nil || features.photos
     }
-    private var open: Bool { (focused || !text.isEmpty) && (hasFields || pastedURL != nil) }
+    private var open: Bool {
+        (focused || !text.isEmpty || photo != nil || pickingPhoto) && (hasFields || pastedURL != nil)
+    }
     private var canMap: Bool { locationLevel != LocationLevel.off.rawValue }
 
     var body: some View {
@@ -113,6 +119,9 @@ struct ListQuickAdd: View {
     // MARK: Fields
 
     @ViewBuilder private var fields: some View {
+        if features.photos {
+            pictureField
+        }
         if let stages = features.liveStages {
             HStack(spacing: 8) {
                 Text("🪜 Stage")
@@ -201,6 +210,36 @@ struct ListQuickAdd: View {
                 set: { ratings[scale.id] = $0 }))
                 .font(.caption)
         }
+    }
+
+    /// 🖼 Picture (64.4): take, pick or paste. Made smaller and the location taken out.
+    private var pictureField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let photo {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 84, height: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 6) {
+                        PhotoLockLine()
+                        Button("Remove picture", role: .destructive) { self.photo = nil }
+                            .font(.caption.weight(.bold))
+                            .buttonStyle(.borderless)
+                    }
+                    Spacer(minLength: 0)
+                }
+            } else {
+                Text("🖼 Picture")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.secondaryText)
+                PhotoSourceButtons(busy: $pickingPhoto) { picked in
+                    photo = picked
+                }
+            }
+        }
+        .fieldBox()
     }
 
     /// "🔗 You pasted a link · Call it: Birria tacos" (51.12). Like a Markdown link: a name
@@ -303,10 +342,11 @@ struct ListQuickAdd: View {
         if features.quantity { entry.quantity = quantity }
         if features.tags { entry.tags = ListItems.tags(from: tagText) }
         if features.forWho { entry.forWho = forWho }
+        if features.photos, let photo { entry.photo = ListPhotos.save(photo) }
         entry.fieldValues = ListItems.merged(nil, ownValues, fields: features.liveOwn)
         let mine = ratings.filter { $0.value > 0 }
         if entry.link != nil || entry.place != nil || entry.location != nil || entry.quantity != nil
-            || entry.tags != nil || !(entry.forWho ?? "").isEmpty || entry.fieldValues != nil {
+            || entry.tags != nil || !(entry.forWho ?? "").isEmpty || entry.fieldValues != nil || entry.photo != nil {
             store.update(entry)
         }
         // Mine: on a shared list, my own row (54).
@@ -336,6 +376,7 @@ struct ListQuickAdd: View {
         stage = nil
         callIt = ""
         pastedURL = nil
+        photo = nil
     }
 }
 

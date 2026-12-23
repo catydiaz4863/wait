@@ -44,6 +44,10 @@ struct ListDetailView: View {
     /// "Told Angel 🛒" after Heading to the store.
     @State private var headingNote: String?
     @State private var heading = false
+    /// 🖼 Pictures (64): one open big, adding one to a thing, and Rows or Grid.
+    @State private var viewingPhoto: PhotoViewing?
+    @State private var addingPhoto: ListEntry?
+    @State private var grid = false
 
     private var me: String { ListItems.myKey(account: account.accountId) }
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
@@ -130,6 +134,26 @@ struct ListDetailView: View {
                 }
             }
 
+            // ☰ Rows · ▦ Grid (64.2, 64.3), remembered for each list on this phone.
+            if features.photos, features.liveStages == nil, !all.isEmpty {
+                Section {
+                    HStack {
+                        Picker("Show as", selection: Binding(get: { grid }, set: { grid = $0; ListLayout.setGrid(list.id, $0) })) {
+                            Text("☰ Rows").tag(false)
+                            Text("▦ Grid").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                        Spacer()
+                        Text(all.count == 1 ? "1 thing" : "\(all.count) things")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                }
+            }
+
             if filtering && open.isEmpty && done.isEmpty {
                 Section {
                     Text("Nothing matches. Try another word or chip.")
@@ -149,6 +173,15 @@ struct ListDetailView: View {
             if let stages = features.liveStages {
                 stageSections(list, stages: stages, open: open, done: done, looksOnly: looksOnly)
             } else {
+            if features.photos && grid {
+                if !open.isEmpty {
+                    Section {
+                        photoGrid(open, looksOnly: looksOnly, order: (open + done).map(\.id))
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    }
+                }
+            } else {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.entries) { entry in
@@ -159,6 +192,7 @@ struct ListDetailView: View {
                         Text(title)
                     }
                 }
+            }
             }
 
             // Keep when done: what I did stays, in plain sight (48.5).
@@ -208,6 +242,7 @@ struct ListDetailView: View {
         .onAppear {
             AppRouter.shared.openList = .init(id: list.id, name: list.name)
             ListUse.record(list.id)
+            grid = ListLayout.isGrid(list.id)
         }
         .onDisappear {
             if AppRouter.shared.openList?.id == list.id { AppRouter.shared.openList = nil }
@@ -386,6 +421,141 @@ struct ListDetailView: View {
             ListAddOnsView(list: list)
                 .environment(store)
         }
+        .sheet(item: $addingPhoto) { entry in
+            AddPhotoSheet(entry: entry)
+                .environment(store)
+        }
+        .fullScreenCover(item: $viewingPhoto) { viewing in
+            ListPhotoViewer(viewing: viewing, looksOnly: looksOnly, canPlan: features.plan) { entry in
+                // After the viewer is gone, so the two don't collide.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { edit(entry) }
+            }
+            .environment(store)
+        }
+    }
+
+    // MARK: Pictures (64)
+
+    /// Tap a thing: a recipe opens, a shared thing shows its card, mine opens to edit.
+    private func edit(_ entry: ListEntry) {
+        let share = store.share(for: entry.listId)
+        let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
+        if list(of: entry)?.features.recipe == true {
+            cooking = entry
+        } else if shared {
+            carding = entry
+        } else if share?.looksOnly != true {
+            editing = entry
+        }
+    }
+
+    /// "on Ale's phone" (64.7): a picture that was saved on someone else's phone.
+    private func elsewhere(_ entry: ListEntry) -> String {
+        if let share = store.share(for: entry.listId), let by = entry.addedBy, by != me,
+           let who = name(by, in: share) {
+            return "on \(who)’s phone"
+        }
+        return "on another phone"
+    }
+
+    /// The things with a picture on this phone, in order, for flipping through.
+    private func showPhoto(_ entry: ListEntry, order: [String]) {
+        let here = order.filter { id in ListPhotos.isHere(store.entries.first { $0.id == id }?.photo) }
+        viewingPhoto = PhotoViewing(id: entry.id, order: here)
+    }
+
+    /// Tap a picture: open it; the dashed 📷: add one; someone else's: the thing itself.
+    private func tapPhoto(_ entry: ListEntry, looksOnly: Bool, order: [String]) {
+        if ListPhotos.isHere(entry.photo) {
+            showPhoto(entry, order: order)
+        } else if entry.photo == nil, !looksOnly {
+            addingPhoto = entry
+        } else {
+            edit(entry)
+        }
+    }
+
+    /// The picture where the emoji usually goes (64.2).
+    private func photoButton(_ entry: ListEntry, looksOnly: Bool) -> some View {
+        Button {
+            let order = list(of: entry).map { store.entries(in: $0).map(\.id) } ?? [entry.id]
+            tapPhoto(entry, looksOnly: looksOnly, order: order)
+        } label: {
+            ListPhotoThumb(entry: entry, elsewhere: elsewhere(entry))
+        }
+        .buttonStyle(.borderless)
+    }
+
+    /// ▦ Grid (64.3): big pictures, two across. Tap to open; hold for the rest.
+    private func photoGrid(_ entries: [ListEntry], looksOnly: Bool, order: [String]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
+            ForEach(entries) { entry in
+                VStack(alignment: .leading, spacing: 6) {
+                    Color.clear
+                        .aspectRatio(0.86, contentMode: .fit)
+                        .overlay {
+                            GeometryReader { geo in
+                                ListPhotoThumb(entry: entry, width: geo.size.width, height: geo.size.height, corner: 16,
+                                               elsewhere: elsewhere(entry))
+                            }
+                        }
+                    Text(entry.text)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(2)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { tapPhoto(entry, looksOnly: looksOnly, order: order) }
+                .contextMenu {
+                    if !looksOnly {
+                        Button {
+                            store.toggle(entry)
+                            Haptics.success()
+                        } label: {
+                            Label("Check off", systemImage: "checkmark.circle")
+                        }
+                        Button {
+                            addingPhoto = entry
+                        } label: {
+                            Label(entry.photo == nil ? "Add a picture" : "Change picture", systemImage: "camera")
+                        }
+                    }
+                    Button {
+                        edit(entry)
+                    } label: {
+                        Label(looksOnly ? "Open" : "Edit", systemImage: "pencil")
+                    }
+                    if !looksOnly {
+                        Button(role: .destructive) {
+                            store.delete(entry)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The circle that checks it off.
+    private func checkButton(_ entry: ListEntry) -> some View {
+        Button {
+            ListUse.record(entry.listId)
+            if let owner = list(of: entry), owner.keepsDone, !entry.isDone,
+               owner.features.ratings.contains(where: { $0.style != .votes }) {
+                Haptics.tap()
+                finishing = entry
+                return
+            }
+            store.toggle(entry)
+            if !entry.isDone { Haptics.success() } else { Haptics.tap() }
+        } label: {
+            Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(entry.isDone ? Theme.primary : Theme.secondaryText)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(entry.isDone ? "Uncheck" : "Check off")
     }
 
     // MARK: Shared (48.4, 48.10, 48.11)
@@ -663,25 +833,13 @@ struct ListDetailView: View {
         let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
         // 🙋 only on lists with Who's getting it turned on.
         let claims = list(of: entry)?.features.claims == true
+        // 🖼 With pictures (64.2): the picture goes first and the circle moves to the end.
+        let photos = list(of: entry)?.features.photos == true
         return HStack(spacing: 12) {
-            if !looksOnly {
-            Button {
-                ListUse.record(entry.listId)
-                if let owner = list(of: entry), owner.keepsDone, !entry.isDone,
-                   owner.features.ratings.contains(where: { $0.style != .votes }) {
-                    Haptics.tap()
-                    finishing = entry
-                    return
-                }
-                store.toggle(entry)
-                if !entry.isDone { Haptics.success() } else { Haptics.tap() }
-            } label: {
-                Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(entry.isDone ? Theme.primary : Theme.secondaryText)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(entry.isDone ? "Uncheck" : "Check off")
+            if photos {
+                photoButton(entry, looksOnly: looksOnly)
+            } else if !looksOnly {
+                checkButton(entry)
             }
 
             Button {
@@ -746,6 +904,9 @@ struct ListDetailView: View {
             }
             if shared, claims, !entry.isDone, let share {
                 claimButton(entry, share)
+            }
+            if photos, !looksOnly {
+                checkButton(entry)
             }
         }
         .listRowBackground(Theme.surface)
@@ -970,6 +1131,10 @@ private struct EntryEditor: View {
     @State private var price: String
     @State private var minutes: Int
     @State private var serves: Int
+    /// 🖼 Its picture (64): a new one to save, or the old one taken off, on Save.
+    @State private var newPhoto: UIImage?
+    @State private var photoRemoved = false
+    @State private var pickingPhoto = false
 
     init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false,
          features: ListAddOns = ListAddOns(), me: String = "me", people: [Share.Member] = []) {
@@ -1034,6 +1199,9 @@ private struct EntryEditor: View {
                                 set: { ownValues[field.id] = $0 }), boxed: false)
                         }
                     }
+                }
+                if features.photos || entry.photo != nil {
+                    pictureSection
                 }
                 addOnFields
                 if showsPlace {
@@ -1131,6 +1299,13 @@ private struct EntryEditor: View {
                             }
                         }
                         guard !changed.text.isEmpty else { return }
+                        if let newPhoto, let id = ListPhotos.save(newPhoto) {
+                            ListPhotos.remove(entry.photo)
+                            changed.photo = id
+                        } else if photoRemoved {
+                            ListPhotos.remove(entry.photo)
+                            changed.photo = nil
+                        }
                         store.update(changed)
                         if let rated { store.setMyRatings(changed, rated) }
                         if let stage, stage != features.liveStages.flatMap({ ListStages.current(entry, in: $0) }) {
@@ -1144,6 +1319,51 @@ private struct EntryEditor: View {
         .tint(Theme.primary)
         .sheet(item: $planning) { start in
             AddView(start: start)
+        }
+    }
+
+    /// 🖼 Picture (64.4): take, pick or paste; saved on this phone when I tap Save.
+    private var pictureSection: some View {
+        Section {
+            let shown: UIImage? = newPhoto ?? (photoRemoved ? nil : ListPhotos.image(entry.photo))
+            if let shown {
+                HStack {
+                    Spacer()
+                    Image(uiImage: shown)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 200, height: 230)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(alignment: .topTrailing) {
+                            Button {
+                                newPhoto = nil
+                                photoRemoved = true
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.title2)
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, .black.opacity(0.55))
+                            }
+                            .buttonStyle(.borderless)
+                            .padding(8)
+                            .accessibilityLabel("Remove picture")
+                        }
+                    Spacer()
+                }
+            } else if entry.photo != nil, !photoRemoved {
+                Text("The picture is saved on another phone. Add your own to see one here.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            PhotoSourceButtons(busy: $pickingPhoto) { image in
+                newPhoto = image
+                photoRemoved = false
+            }
+            .listRowSeparator(.hidden)
+        } header: {
+            Text("🖼 Picture")
+        } footer: {
+            PhotoLockLine()
         }
     }
 

@@ -216,7 +216,7 @@ struct ListAddOns: Codable, Equatable {
 
     /// One add-on, as a tile (50.2).
     enum AddOn: String, CaseIterable, Identifiable {
-        case ratings, quantity, claims, place, link, tags, plan, forWho, price, recipe
+        case ratings, quantity, claims, place, link, tags, plan, forWho, price, recipe, photos
         var id: String { rawValue }
 
         var emoji: String {
@@ -231,6 +231,7 @@ struct ListAddOns: Codable, Equatable {
             case .forWho: return "🙂"
             case .price: return "💲"
             case .recipe: return "🍳"
+            case .photos: return "🖼"
             }
         }
 
@@ -246,6 +247,7 @@ struct ListAddOns: Codable, Equatable {
             case .forWho: return "For who"
             case .price: return "Price"
             case .recipe: return "Recipe"
+            case .photos: return "Pictures"
             }
         }
 
@@ -261,6 +263,7 @@ struct ListAddOns: Codable, Equatable {
             case .forWho: return "A person or a 🔒 circle"
             case .price: return "“$24” on a thing, and a total"
             case .recipe: return "Ingredients and steps"
+            case .photos: return "A photo on each thing · rows or a grid"
             }
         }
 
@@ -293,6 +296,8 @@ struct ListAddOns: Codable, Equatable {
     var showsTotal: Bool { price && (priceTotal ?? true) }
     /// 🍳 Recipe (59.3): ingredients, steps, time and how many it serves.
     var recipe = false
+    /// 🖼 Pictures (64): a photo on each thing, kept on this phone.
+    var photos = false
     /// Your own fields (53), in order. Removed ones stay here, hidden.
     var own: [OwnField] = []
     /// 💬 Comments on shared lists (54.5): on unless the owner turns them off.
@@ -332,6 +337,7 @@ struct ListAddOns: Codable, Equatable {
         price = (try? c.decodeIfPresent(Bool.self, forKey: .price)) ?? false
         priceTotal = try? c.decodeIfPresent(Bool.self, forKey: .priceTotal)
         recipe = (try? c.decodeIfPresent(Bool.self, forKey: .recipe)) ?? false
+        photos = (try? c.decodeIfPresent(Bool.self, forKey: .photos)) ?? false
         own = (try? c.decodeIfPresent([OwnField].self, forKey: .own)) ?? []
         comments = try? c.decodeIfPresent(Bool.self, forKey: .comments)
         stages = try? c.decodeIfPresent([ListStage].self, forKey: .stages)
@@ -354,6 +360,7 @@ struct ListAddOns: Codable, Equatable {
         case .forWho: return forWho
         case .price: return price
         case .recipe: return recipe
+        case .photos: return photos
         }
     }
 
@@ -370,6 +377,7 @@ struct ListAddOns: Codable, Equatable {
         case .forWho: forWho = on
         case .price: price = on
         case .recipe: recipe = on
+        case .photos: photos = on
         }
     }
 
@@ -385,6 +393,7 @@ struct ListAddOns: Codable, Equatable {
         if live.contains(where: { $0.forWho != nil }) { picked.forWho = true }
         if live.contains(where: { $0.price != nil }) { picked.price = true }
         if live.contains(where: { !($0.ingredients ?? []).isEmpty || !($0.steps ?? []).isEmpty }) { picked.recipe = true }
+        if live.contains(where: { $0.photo != nil }) { picked.photos = true }
         if live.contains(where: { !($0.ratings ?? [:]).isEmpty }) {
             let scales = list.addOns?.ratings ?? []
             picked.ratings = scales.isEmpty ? [RatingScale(name: "Rating", style: .stars)] : scales
@@ -409,6 +418,13 @@ struct ListAddOns: Codable, Equatable {
     }
 
     var hasRatings: Bool { !ratings.isEmpty }
+
+    /// The same add-ons with 🖼 Pictures on or off (64), for the templates.
+    func with(photos: Bool) -> ListAddOns {
+        var copy = self
+        copy.photos = photos
+        return copy
+    }
     var hasVotes: Bool { ratings.contains { $0.style == .votes } }
 }
 
@@ -445,9 +461,11 @@ struct ListStarter: Identifiable, Equatable {
                                        own: [OwnField(id: "author", name: "Author", emoji: "✍️")]),
                     keepsDone: true),
         ListStarter(name: "Gifts", emoji: "🎁", icon: "gift", kind: .ideas,
-                    addOns: ListAddOns(link: true, forWho: true, claims: true)),
+                    addOns: ListAddOns(link: true, forWho: true, claims: true).with(photos: true)),
         ListStarter(name: "Wish list", emoji: "✨", icon: "sparkles", kind: .ideas,
-                    addOns: ListAddOns(link: true, claims: true)),
+                    addOns: ListAddOns(link: true, claims: true).with(photos: true)),
+        ListStarter(name: "Outfits", emoji: "👕", icon: "tshirt", kind: .ideas,
+                    addOns: ListAddOns(tags: true).with(photos: true), keepsDone: true),
         ListStarter(name: "Date ideas", emoji: "💡", icon: "lightbulb", kind: .ideas,
                     addOns: ListAddOns(ratings: [RatingScale(name: "Want to", style: .votes)], place: true, plan: true),
                     keepsDone: true),
