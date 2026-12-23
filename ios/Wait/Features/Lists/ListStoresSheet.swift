@@ -52,7 +52,7 @@ struct ListStoresSheet: View {
                 } header: {
                     Text("Stores for \(list?.name ?? "this list")")
                 } footer: {
-                    Text("At any of these, wait. shows you the whole list. Grab whatever they have.")
+                    Text(brand: "At any of these, wait. shows you the whole list. Grab whatever they have.")
                 }
 
                 if !fromMyPlaces.isEmpty {

@@ -47,7 +47,7 @@ struct DeveloperSettingsView: View {
                     Label("Notification lab", systemImage: "flask")
                 }
             } footer: {
-                Text("Previews and tests for notifications. For building wait., not everyday use.")
+                Text(brand: "Previews and tests for notifications. For building wait., not everyday use.")
             }
         }
         .scrollContentBackground(.hidden)

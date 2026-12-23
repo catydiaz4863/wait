@@ -173,10 +173,81 @@ describe("voting in rounds", () => {
     // The host changes the time: everyone who might come hears.
     pushes = [];
     await call("cat", "POST", "/v1/plans/edit", { id: "plan-posada-1", winners: { 1: 2 } });
-    expect(pushedTo("angel")).toEqual([{ title: "✏️ Posada changed", body: "Now Sun 20 · 12 PM. Still going?" }]);
-    expect(pushedTo("maya")).toEqual([]); // said no
+    expect(pushedTo("angel")).toEqual([{ title: "Cat", body: "changed Posada: Sun 20 11 AM → Sun 20 12 PM. Still going?" }]);
+    expect(pushedTo("maya")).toEqual([{ title: "Cat", body: "changed Posada: Sun 20 11 AM → Sun 20 12 PM. Can you make it?" }]);
     p = await plan("angel");
     expect(p.final.time.label).toBe("12 PM");
+    // 58.3: asked again, with what they'd said before.
+    expect(p.me).toMatchObject({ rsvp: null, oldRsvp: "yes" });
+    expect(p.change).toMatchObject({ by: "Cat", what: "time", from: "Sun 20 11 AM", to: "Sun 20 12 PM" });
+    await call("angel", "POST", "/v1/plans/rsvp", { id: "plan-posada-1", rsvp: "yes" });
+    expect((await plan("angel")).me).toMatchObject({ rsvp: "yes", oldRsvp: null });
+  });
+});
+
+describe("editing after it's made (58)", () => {
+  const decided = async () => {
+    await call("cat", "POST", "/v1/plans", posada());
+    for (const who of ["angel", "maya"]) {
+      await call(who, "POST", "/v1/plans/vote", { id: "plan-posada-1", votes: { 0: [1] } });
+    }
+    for (const who of ["angel", "maya"]) {
+      await call(who, "POST", "/v1/plans/vote", { id: "plan-posada-1", votes: { 1: [1] } });
+    }
+    pushes = [];
+  };
+
+  it("a new day from the host: same plan, everyone asked again", async () => {
+    await decided();
+    const res = await call("cat", "POST", "/v1/plans/edit", { id: "plan-posada-1", fixed: { day: { label: "Sat 26", value: "2026-12-26" } } });
+    expect(res.status).toBe(200);
+    expect(res.body.plan.final.day.label).toBe("Sat 26");
+    expect(res.body.plan.state).toBe("decided");
+    expect(pushedTo("angel")).toEqual([{ title: "Cat", body: "changed Posada: Sun 20 11 AM → Sat 26 11 AM. Still going?" }]);
+    expect((await plan("maya")).change.what).toBe("day");
+    // Only the host edits.
+    expect((await call("angel", "POST", "/v1/plans/edit", { id: "plan-posada-1", title: "Mine" })).status).toBe(404);
+  });
+
+  it("a new name or place is just news", async () => {
+    await decided();
+    await call("cat", "POST", "/v1/plans/edit", { id: "plan-posada-1", title: "Tamalada" });
+    expect(pushedTo("angel")).toEqual([{ title: "Cat", body: "renamed Posada to Tamalada" }]);
+    const p = await plan("angel");
+    expect(p.me.rsvp).toBe("yes");
+    expect(p.change).toBeNull();
+  });
+
+  it("can't set what people are voting on right now", async () => {
+    await call("cat", "POST", "/v1/plans", posada());
+    const res = await call("cat", "POST", "/v1/plans/edit", { id: "plan-posada-1", fixed: { day: { label: "Sat 26" } } });
+    expect(res.status).toBe(409);
+  });
+
+  it("options while voting: votes kept, only people who lost every pick are asked again", async () => {
+    await befriend("cat", "leo");
+    await call("cat", "POST", "/v1/plans", posada({ invite: ["angel", "maya", "leo"] })); // Leo hasn't voted: still open
+    await call("angel", "POST", "/v1/plans/vote", { id: "plan-posada-1", votes: { 0: [0] } });
+    await call("maya", "POST", "/v1/plans/vote", { id: "plan-posada-1", votes: { 0: [1, 2] } });
+    pushes = [];
+    const res = await call("cat", "POST", "/v1/plans/options", { id: "plan-posada-1", idx: 0, add: [{ label: "Wed 23" }], remove: [0] });
+    expect(res.status).toBe(200);
+    const q = res.body.plan.questions[0];
+    expect(q.options.map((o: any) => o.label)).toEqual(["Sun 20", "Mon 21", "Tue 22", "Wed 23"]);
+    expect(q.options[0].voters).toEqual(["a:maya"]); // Sun 20 moved from 1 to 0
+    expect(q.options[1].voters).toEqual(["a:maya"]);
+    expect(res.body.plan.round).toBe(0);
+    expect(pushedTo("angel")).toEqual([{ title: "Cat", body: "changed the days for Posada. Vote again?" }]);
+    expect(pushedTo("maya")).toEqual([]);
+  });
+
+  it("start over: same plan, a fresh vote", async () => {
+    await decided();
+    const res = await call("cat", "POST", "/v1/plans/restart", { id: "plan-posada-1" });
+    expect(res.body.plan).toMatchObject({ state: "voting", round: 0 });
+    expect(res.body.plan.questions.every((q: any) => q.winner === null && q.options.every((o: any) => o.voters.length === 0))).toBe(true);
+    expect(res.body.plan.people.every((x: any) => x.rsvp === null)).toBe(true);
+    expect(pushedTo("angel")).toEqual([{ title: "Cat", body: "started a new vote for Posada. Pick what works." }]);
   });
 });
 

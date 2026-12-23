@@ -80,7 +80,7 @@ struct FriendAskSendCard: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
             } else {
-                Text("\(draft.friendName.capitalized) isn't your friend on wait. yet. Add your friend code in You, or keep it for yourself.")
+                Text(brand: "\(draft.friendName.capitalized) isn't your friend on wait. yet. Add your friend code in You, or keep it for yourself.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

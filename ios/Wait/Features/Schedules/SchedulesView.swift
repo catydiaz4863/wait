@@ -46,7 +46,7 @@ struct SchedulesView: View {
                 }
             } footer: {
                 if mine.isEmpty {
-                    Text("Optional. wait. plans around these, understands \"after work\" or \"after school\", and gives you a heads-up the night before.")
+                    Text(brand: "Optional. wait. plans around these, understands \"after work\" or \"after school\", and gives you a heads-up the night before.")
                 }
             }
 
@@ -185,7 +185,7 @@ struct ScheduleEditorView: View {
                                 .frame(width: 40, height: 40)
                                 .background(Theme.primary, in: RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Complicated? Just tell wait.")
+                                Text(brand: "Complicated? Just tell wait.")
                                     .font(.body.weight(.semibold))
                                     .foregroundStyle(Theme.text)
                                 Text("Say \"I work Mon–Fri 9 to 5\" or send a screenshot of your schedule.")

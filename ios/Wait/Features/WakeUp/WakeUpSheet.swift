@@ -266,7 +266,7 @@ struct StayHeadsUpOverlay: View {
                         .font(.title3.weight(.heavy))
                         .multilineTextAlignment(.center)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("After the alarm, wait. sends you a few quick questions so you don't fall back asleep.")
+                        Text(brand: "After the alarm, wait. sends you a few quick questions so you don't fall back asleep.")
                         VStack(alignment: .leading, spacing: 4) {
                             Text("• Answer each one: tap a button or type a word")
                             Text("• Skip one and the alarm rings again")
@@ -364,7 +364,7 @@ struct WakeUpDefaultsView: View {
                 }
             } footer: {
                 if practiceSet == false {
-                    Text("wait. isn't allowed to set alarms (needs iOS 26). Check Settings → wait. → Alarms.")
+                    Text(brand: "wait. isn't allowed to set alarms (needs iOS 26). Check Settings → wait. → Alarms.")
                 } else if practiceSet == true {
                     Text("Lock your phone to see it like in the morning.")
                 }

@@ -93,7 +93,7 @@ struct DebriefView: View {
             Text("How'd today go?")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(Theme.text)
-            Text("Just talk. What you did, what didn't happen, anywhere you went and loved (or didn't). wait. checks things off and learns what you like.")
+            Text(brand: "Just talk. What you did, what didn't happen, anywhere you went and loved (or didn't). wait. checks things off and learns what you like.")
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Label("The recording and what you say aren't saved. Only what changed is.", systemImage: "lock")
@@ -194,7 +194,7 @@ struct DebriefView: View {
             case .ready where !aiConsent && sync.config != nil:
                 // Talking it through needs the AI: ask first.
                 VStack(spacing: 8) {
-                    Text("Talking it through uses wait.'s AI chat, which is off.")
+                    Text(brand: "Talking it through uses wait.'s AI chat, which is off.")
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                         .multilineTextAlignment(.center)

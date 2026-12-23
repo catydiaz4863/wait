@@ -47,7 +47,7 @@ struct SignInView: View {
                     .disabled(isWorking)
                     if isWorking { ProgressView() }
                 }
-                Text("Only Apple's sign-in: no password, and wait. never sees your email.")
+                Text(brand: "Only Apple's sign-in: no password, and wait. never sees your email.")
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)

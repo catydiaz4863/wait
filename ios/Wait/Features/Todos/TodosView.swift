@@ -38,7 +38,7 @@ struct TodosView: View {
         return List {
             if groups.openCount == 0 && groups.doneToday.isEmpty {
                 Section {
-                    Text("Nothing to do ✨ Add one below, or tell wait. \u{201C}I need to fix my bike light\u{201D}.")
+                    Text(brand: "Nothing to do ✨ Add one below, or tell wait. \u{201C}I need to fix my bike light\u{201D}.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                         .listRowBackground(Theme.surface)
