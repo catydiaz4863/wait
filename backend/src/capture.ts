@@ -807,6 +807,9 @@ const Screen = z.object({
   list: z.string().max(10).optional(),
   // A thing on that list they had open (61): "it" and "this" mean that.
   entry: z.string().max(10).optional(),
+  // That thing's recipe (62.4), only for the one on screen: "in English", "double it".
+  ingredients: z.array(z.string().max(200)).max(60).optional(),
+  steps: z.array(z.string().max(600)).max(40).optional(),
 });
 type Screen = z.infer<typeof Screen>;
 
@@ -1107,7 +1110,7 @@ export function whereTheyAre(screen: Screen | undefined, lists: ExistingList[]):
       if (!list) return "";
       const entry = screen.entry ? list.entries.find((e) => e.ref === screen.entry) : undefined;
       if (entry) {
-        return `They're looking at ${entry.ref} "${entry.text}" on their list ${list.ref} "${list.name}". "It", "this" and anything they list, describe or show you (a photo, a screenshot, a link) are about that thing: fill it with update (entryRef ${entry.ref}), using the add-ons that list has. Only add new entries when they clearly mean something else.\n\n`;
+        return `They're looking at ${entry.ref} "${entry.text}" on their list ${list.ref} "${list.name}". "It", "this" and anything they list, describe or show you (a photo, a screenshot, a link) are about that thing: fill it with update (entryRef ${entry.ref}), using the add-ons that list has. Only add new entries when they clearly mean something else.${recipeNow(screen)}\n\n`;
       }
       return `They're looking at their list ${list.ref} "${list.name}". Things to add (buy, pack, try, watch…) go on it unless they name another list or it's clearly a plan or to-do; questions like "what am I missing?" are about it.\n\n`;
     }
@@ -1120,6 +1123,20 @@ export function whereTheyAre(screen: Screen | undefined, lists: ExistingList[]):
     default:
       return "";
   }
+}
+
+/** 62.4: the open recipe's words, so they can have it changed ("in English", "for 2", "sin cilantro"). */
+function recipeNow(screen: Screen): string {
+  const ingredients = screen.ingredients ?? [];
+  const steps = screen.steps ?? [];
+  if (!ingredients.length && !steps.length) return "";
+  const parts = [" Its recipe now —"];
+  if (ingredients.length) parts.push(`ingredients: ${ingredients.map((i) => JSON.stringify(i)).join(", ")}.`);
+  if (steps.length) parts.push(`steps: ${steps.map((t, i) => `${i + 1}) ${JSON.stringify(t)}`).join(" ")}.`);
+  parts.push(
+    'To change it (translate it, scale it, swap or drop something), send one update with the whole new ingredients and steps lists, kept in the same order, and serves if it changed; leave a list [] only if it stays the same. Translate exactly, without adding or dropping anything.',
+  );
+  return parts.join(" ");
 }
 
 /** "l1 Groceries (shopping): e1 Eggs; e2 Conditioner [Target]" */

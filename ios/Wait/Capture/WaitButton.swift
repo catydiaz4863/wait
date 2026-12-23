@@ -37,7 +37,14 @@ enum ChatScreen: Equatable {
             return .init(kind: "list", list: ref)
         case .entry(let id, let listId, _, _):
             guard let ref = lists.lists.first(where: { $0.value.id == listId })?.key else { return nil }
-            return .init(kind: "list", list: ref, entry: lists.entries.first(where: { $0.value.id == id })?.key)
+            guard let open = lists.entries.first(where: { $0.value.id == id }) else {
+                return .init(kind: "list", list: ref)
+            }
+            // Only this one recipe's words go along (62.4); others stay "13 ingredients".
+            let ingredients = open.value.ingredients ?? [], steps = open.value.steps ?? []
+            return .init(kind: "list", list: ref, entry: open.key,
+                         ingredients: ingredients.isEmpty ? nil : Array(ingredients.prefix(60)),
+                         steps: steps.isEmpty ? nil : Array(steps.prefix(40)))
         }
     }
 }

@@ -302,6 +302,9 @@ extension CaptureService {
         let list: String?
         /// A thing on that list that was open (61): "it" means that.
         var entry: String? = nil
+        /// 62.4: that thing's recipe, so "in English" or "double it" can change it.
+        var ingredients: [String]? = nil
+        var steps: [String]? = nil
     }
 
     /// chat: the usual. debrief: the evening "tell me about your day", where wait.

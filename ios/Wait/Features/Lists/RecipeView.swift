@@ -19,6 +19,8 @@ struct RecipeView: View {
     @State private var chip: Chip?
     @State private var linkText = ""
     @FocusState private var typingIngredient: Bool
+    /// Steps I've tapped done while cooking (62.2): they fade. Gone when it closes.
+    @State private var doneSteps: Set<Int> = []
 
     private enum Chip { case time, serves, link }
 
@@ -82,7 +84,8 @@ struct RecipeView: View {
 
             Section {
                 ForEach(Array(ingredients.enumerated()), id: \.offset) { _, line in
-                    Text(line)
+                    ingredientRow(line)
+                        .listRowSeparator(.hidden)
                 }
                 .onDelete(perform: looksOnly ? nil : { offsets in
                     var changed = entry
@@ -113,8 +116,10 @@ struct RecipeView: View {
             }
 
             Section {
+                let current = steps.indices.first { !doneSteps.contains($0) }
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, line in
-                    Text("\(index + 1). \(line)")
+                    stepRow(index, line, ingredients: ingredients, now: index == current)
+                        .listRowSeparator(.hidden)
                 }
                 .onDelete(perform: looksOnly ? nil : { offsets in
                     var changed = entry
@@ -146,6 +151,15 @@ struct RecipeView: View {
                     }
                 }
             }
+            if aiOn && !looksOnly {
+                // 62.4: "make it in English", "double it", "sin cilantro".
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { handOff(entry, start: .typing) } label: {
+                        Image(systemName: "bubble.left.and.text.bubble.right")
+                    }
+                    .accessibilityLabel("Ask wait. about this recipe")
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }.fontWeight(.bold)
             }
@@ -155,6 +169,82 @@ struct RecipeView: View {
                 .environment(store)
                 .presentationDetents([.medium, .large])
         }
+    }
+
+    /// 62.1: how much on the side, in my color, so the names line up.
+    private func ingredientRow(_ line: String) -> some View {
+        let split = Recipes.split(line)
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(split.amount ?? "")
+                .font(.subheadline.weight(.heavy))
+                .foregroundStyle(Theme.primary)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 76, alignment: .trailing)
+            Text(split.name)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Soft pill colors, from the theme, one after another.
+    private static var pillColors: [Color] { [
+        Theme.primarySoft, Theme.complementarySoft, Theme.success.opacity(0.28),
+        Theme.warning.opacity(0.28), Theme.tentative.opacity(0.35),
+    ] }
+
+    /// 62.2: done steps fade, the one I'm on stands out with what goes in, the rest stay quiet.
+    private func stepRow(_ index: Int, _ line: String, ingredients: [String], now: Bool) -> some View {
+        let done = doneSteps.contains(index)
+        let pills = now ? Recipes.used(in: line, ingredients: ingredients) : []
+        return HStack(alignment: .top, spacing: 12) {
+            Button {
+                withAnimation(.easeOut(duration: 0.25)) {
+                    if done { doneSteps.remove(index) } else { doneSteps.insert(index) }
+                }
+                Haptics.tap()
+            } label: {
+                ZStack {
+                    Circle().fill(Theme.primary)
+                    if done {
+                        Image(systemName: "checkmark").font(.caption.weight(.heavy))
+                    } else {
+                        Text("\(index + 1)").font(.subheadline.weight(.heavy))
+                    }
+                }
+                .foregroundStyle(Theme.onPrimary)
+                .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(done ? "Step \(index + 1), done. Tap to undo" : "Mark step \(index + 1) done")
+            VStack(alignment: .leading, spacing: 8) {
+                Text(line)
+                    .font(now ? .title3 : .body)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !pills.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(Array(pills.enumerated()), id: \.offset) { number, pill in
+                            Text(pill)
+                                .font(.caption.weight(.heavy))
+                                .foregroundStyle(Theme.text)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3)
+                                .background(Self.pillColors[number % Self.pillColors.count], in: Capsule())
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(now ? 10 : 0)
+        .background {
+            if now {
+                RoundedRectangle(cornerRadius: 14).fill(Theme.surfaceSecondary)
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.primary, lineWidth: 2))
+            }
+        }
+        .opacity(done ? 0.4 : 1)
+        .padding(.vertical, 2)
     }
 
     private func listName(_ entry: ListEntry) -> String {

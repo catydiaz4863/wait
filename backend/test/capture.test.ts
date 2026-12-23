@@ -307,6 +307,12 @@ group("where the chat was opened", () => {
     const hint = whereTheyAre({ kind: "list", list: "l2", entry: "e5" }, [groceries, recipes]);
     expect(hint).toContain('e5 "Caldo de res" on their list l2 "Recipes"');
     expect(hint).toContain("update (entryRef e5)");
+    // 62.4: the open recipe's words go along, only when sent.
+    expect(hint).not.toContain("Its recipe now");
+    const withRecipe = whereTheyAre({ kind: "list", list: "l2", entry: "e5", ingredients: ["2 papas", "Sal al gusto"], steps: ["Hierve la carne."] }, [recipes]);
+    expect(withRecipe).toContain('ingredients: "2 papas", "Sal al gusto".');
+    expect(withRecipe).toContain('steps: 1) "Hierve la carne."');
+    expect(withRecipe).toContain("whole new ingredients and steps");
     // An entry that isn't there: just the list.
     expect(whereTheyAre({ kind: "list", list: "l2", entry: "e99" }, [recipes])).toContain('list l2 "Recipes". Things to add');
     expect(whereTheyAre({ kind: "list", list: "l9" }, [groceries])).toBe("");

@@ -8,6 +8,8 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- 🍳 Recipes are easier to read: amounts sit on the side, the step you're on stands out with what goes in, and tapping a step's number fades it. 💬 on a recipe asks the chat to change it ("in English", "double it", "sin cilantro") (PR 129)
+- Server: the chat can see and change the recipe you have open (PR 129). Run `npx wrangler deploy`
 - Fixed: deleting a list no longer pops a question in the wrong spot. Your own lists go right away with Undo; shared ones ask in the middle of the screen (PR 127)
 - 🍳 Adding a recipe opens it right away: type or paste the ingredients, take a picture, or tell wait. in the chat. Time and servings are one-tap chips. The chat now shows what it's looking at (like "Groceries") with ✕ to talk about anything else (PR 128)
 - Server: the chat knows which thing on a list you had open (PR 128). Run `npx wrangler deploy`
