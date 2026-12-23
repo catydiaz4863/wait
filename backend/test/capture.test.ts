@@ -301,6 +301,14 @@ group("where the chat was opened", () => {
 
   it("says nothing for Home, an unknown list, or the evening debrief", () => {
     expect(whereTheyAre({ kind: "home" }, [groceries])).toBe("");
+    const recipes: ExistingList = { ref: "l2", name: "Recipes", kind: "general", fields: ["recipe (ingredients, steps, minutes, serves)"], entries: [
+      { ref: "e5", text: "Caldo de res", store: "", note: "", type: "", been: false, loved: false, details: "" },
+    ] };
+    const hint = whereTheyAre({ kind: "list", list: "l2", entry: "e5" }, [groceries, recipes]);
+    expect(hint).toContain('e5 "Caldo de res" on their list l2 "Recipes"');
+    expect(hint).toContain("update (entryRef e5)");
+    // An entry that isn't there: just the list.
+    expect(whereTheyAre({ kind: "list", list: "l2", entry: "e99" }, [recipes])).toContain('list l2 "Recipes". Things to add');
     expect(whereTheyAre({ kind: "list", list: "l9" }, [groceries])).toBe("");
     expect(whereTheyAre(undefined, [groceries])).toBe("");
     expect(userMessage({ ...base, lists: [groceries], mode: "debrief", screen: { kind: "list", list: "l1" } })).not.toContain("looking at their list");

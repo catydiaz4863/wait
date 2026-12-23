@@ -9,7 +9,7 @@ struct CaptureView: View {
     /// button, or holding wait. and talking (that recording, to write down and send).
     /// recorded: a hold on the wait. button, with the words heard live as a preview.
     /// prefilled: words from a tip, in the box; nothing sends until I tap send.
-    enum Start { case typing, voice, photos, recorded(URL, preview: String), whatNow, prefilled(String) }
+    enum Start { case typing, voice, photos, camera, recorded(URL, preview: String), whatNow, prefilled(String) }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -24,6 +24,9 @@ struct CaptureView: View {
     @FocusState private var focused: Bool
 
     @State private var draft = ""
+    /// What it was opened on (61): tapping ✕ on the pill talks about anything instead.
+    @State private var contextOn = true
+    private var shownScreen: ChatScreen { contextOn ? screen : .home }
     /// Sent while offline: kept, and sent once the phone is back online.
     @State private var offlineQueue: PendingSend?
     @State private var net = Connectivity.shared
@@ -80,8 +83,15 @@ struct CaptureView: View {
                     // A plain VStack: a lazy one could leave the view scrolled past its end
                     // (all blank) when "Thinking…" went away as the reply came in.
                     VStack(alignment: .leading, spacing: 14) {
+                        if let pill = shownScreen.pill {
+                            contextPill(pill)
+                        }
                         if chat.messages.isEmpty {
-                            welcome
+                            if shownScreen.pill != nil {
+                                contextStarters
+                            } else {
+                                welcome
+                            }
                         }
                         ForEach(chat.messages) { message in
                             row(message)
@@ -172,6 +182,58 @@ struct CaptureView: View {
     }
 
     // MARK: - Messages
+
+    /// "🍳 Caldo de res · Recipes ✕" (61.3): what the chat is looking at.
+    private func contextPill(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            if let id = shownScreen.listId, let list = store.lists.first(where: { $0.id == id }) {
+                Image(systemName: list.symbol)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.primary)
+            }
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Button {
+                withAnimation { contextOn = false }
+                Haptics.tap()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .accessibilityLabel("Talk about anything instead")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.surface, in: Capsule())
+        .frame(maxWidth: .infinity)
+    }
+
+    /// 61.4: opened on a list or a thing, a picture is one tap.
+    private var contextStarters: some View {
+        VStack(spacing: 10) {
+            if case .entry(_, _, let name, _) = shownScreen {
+                Text("Tell me what's in \(name), or show me a picture.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            } else if case .list(_, let name) = shownScreen {
+                Text("Opened from \(name)")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            if imagesAvailable {
+                HStack(spacing: 8) {
+                    Button { showsCamera = true } label: { Label("Take a picture", systemImage: "camera") }
+                    Button { showsPhotos = true } label: { Label("Add from a picture", systemImage: "photo") }
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -571,6 +633,8 @@ struct CaptureView: View {
             Task { await startListening() }
         case .photos where imagesAvailable:
             showsPhotos = true
+        case .camera where imagesAvailable:
+            showsCamera = true
         case .recorded(let file, let preview):
             Task { await heard(file, preview: preview) }
         case .whatNow:
@@ -626,8 +690,8 @@ struct CaptureView: View {
             if keepPrivate { item.keepPrivate = true }
             return CaptureResult(created: [item], changes: [], summary: nil, question: nil)
         }
-        if let open = AppRouter.shared.openList,
-           let list = store.lists.first(where: { $0.id == open.id }),
+        if contextOn, let openId = shownScreen.listId ?? AppRouter.shared.openList?.id,
+           let list = store.lists.first(where: { $0.id == openId }),
            let entries = SimpleAdd.listEntries(from: text) {
             let changes = entries.map { entry in
                 ListChange(kind: .added, list: list, before: nil, after: ListEntry(listId: list.id, text: entry))
@@ -654,7 +718,7 @@ struct CaptureView: View {
             let linked = await CaptureMapper.resolvingMapLinks(in: message.text)
             let plan = try await CaptureService.plan(
                 linked.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
-                memories: memories, habits: habits, schedules: schedules, screen: screen,
+                memories: memories, habits: habits, schedules: schedules, screen: shownScreen,
                 friends: Friends.shared.friends.compactMap(\.name))
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
