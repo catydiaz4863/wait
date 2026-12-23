@@ -8,6 +8,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Your name first: right after signing in, "What should friends call you?" with an optional picture. Anyone without a name (showing as "A friend") sees it once (PR 117)
+- Friend notifications lead with the person: "Cat · wants to be friends with you", "Angel · accepted your friend request" (PR 117)
+- Server: friend notifications lead with the name (PR 117). Run `npx wrangler deploy` before the build goes out.
 - To-dos have a home: pinned ✅ To-dos in Lists, no date by default, no surprise 9 AM, chat buttons (PR 98)
 - Work hours stay put when a phone or Google calendar is linked (PR 97)
 - The calendar filter only shows areas you added: no extra School button (PR 99)

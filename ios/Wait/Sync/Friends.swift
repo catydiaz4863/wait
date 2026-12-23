@@ -50,6 +50,8 @@ final class Friends {
 
     /// The name friends see; nil until I pick one.
     private(set) var myName: String?
+    /// My profile came back from the server at least once (57.1 asks only then).
+    private(set) var loadedOnce = false
     /// "K7M-4QX". Nil until loaded.
     private(set) var myCode: String?
     private(set) var friends: [Friend] = []
@@ -132,6 +134,7 @@ final class Friends {
         guard let (data, code) = try? await send("v1/friends", method: "GET"), code == 200,
               let response = try? JSONDecoder().decode(ListResponse.self, from: data) else { return }
         myName = response.me.name
+        loadedOnce = true
         myCode = response.me.code
         friends = response.friends
         requests = response.requests ?? []
@@ -819,6 +822,7 @@ final class Friends {
     /// Signed out: nothing of friends stays on this phone.
     func forget() {
         myName = nil
+        loadedOnce = false
         myCode = nil
         friends = []
         requests = []
