@@ -25,15 +25,12 @@ struct ListsView: View {
     @State private var picked: Set<String> = []
     @State private var confirming: [ItemList] = []
     @State private var leaving: Share?
-    @State private var undo: Undo?
+    /// 🗑 Deleted, with Undo for a few seconds: here or from inside the list.
+    @State private var undos = ListUndo.shared
+    private var undo: ListUndo.Pending? { undos.pending }
     @State private var friends = Friends.shared
 
     /// "🗑 Deleted Books · Undo", for a few seconds.
-    private struct Undo: Equatable {
-        let id = UUID()
-        let text: String
-        let deleted: [String: Date]
-    }
 
     private var sort: ListsHome.Sort { ListsHome.Sort(rawValue: sortRaw) ?? .mostUsed }
     private var first: ListsHome.First { ListsHome.First(rawValue: firstRaw) ?? .shared }
@@ -133,23 +130,23 @@ struct ListsView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { bottomBar }
-            .confirmationDialog(confirmTitle, isPresented: Binding(get: { !confirming.isEmpty }, set: { if !$0 { confirming = [] } }),
-                                titleVisibility: .visible) {
+            // Only shared lists ask (they go for everyone). A box in the middle, not a bubble
+            // pointing at the wrong place. Mine just go, with Undo.
+            .alert(confirmTitle, isPresented: Binding(get: { !confirming.isEmpty }, set: { if !$0 { confirming = [] } })) {
                 Button(confirming.count == 1 ? "Delete list" : "Delete \(confirming.count) lists", role: .destructive) {
                     delete(confirming)
                     confirming = []
                 }
+                Button("Cancel", role: .cancel) { confirming = [] }
             } message: {
-                if confirming.contains(where: { store.isShared($0.id) }) {
-                    Text("Shared lists are deleted for everyone on them.")
-                }
+                Text("Shared lists are deleted for everyone on them.")
             }
-            .confirmationDialog("Leave \(leaving?.listName ?? "this list")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
-                                titleVisibility: .visible) {
+            .alert("Leave \(leaving?.listName ?? "this list")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } })) {
                 Button("Leave", role: .destructive) {
                     if let share = leaving { leave([share]) }
                     leaving = nil
                 }
+                Button("Cancel", role: .cancel) { leaving = nil }
             } message: {
                 Text("It goes away from your lists. The others keep it.")
             }
@@ -326,7 +323,7 @@ struct ListsView: View {
             Button(role: .destructive) {
                 if let theirs {
                     leaving = theirs
-                } else if store.entries.contains(where: { $0.listId == list.id }) || store.isShared(list.id) {
+                } else if store.isShared(list.id) {
                     confirming = [list]
                 } else {
                     delete([list])
@@ -377,7 +374,9 @@ struct ListsView: View {
                     let theirs = lists.compactMap { theirShare($0) }
                     leave(theirs)
                     let mine = lists.filter { theirShare($0) == nil }
-                    if !mine.isEmpty { confirming = mine }
+                    delete(mine.filter { !store.isShared($0.id) })
+                    let shared = mine.filter { store.isShared($0.id) }
+                    if !shared.isEmpty { confirming = shared }
                     stopSelecting()
                 } label: {
                     Text(lists.isEmpty ? "Delete" : "Delete \(lists.count)")
@@ -399,7 +398,7 @@ struct ListsView: View {
                 Spacer()
                 Button("Undo") {
                     for (id, stamp) in undo.deleted { store.restore(id, deletedAt: stamp) }
-                    self.undo = nil
+                    undos.pending = nil
                     Haptics.tap()
                 }
                 .fontWeight(.bold)
@@ -412,7 +411,7 @@ struct ListsView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: undo.id) {
                 try? await Task.sleep(for: .seconds(6))
-                withAnimation { if self.undo?.id == undo.id { self.undo = nil } }
+                withAnimation { if undos.pending?.id == undo.id { undos.pending = nil } }
             }
         }
     }
@@ -424,6 +423,7 @@ struct ListsView: View {
 
     /// Deleted, with Undo for a few seconds. Shared ones are gone for everyone, so no Undo.
     private func delete(_ lists: [ItemList]) {
+        guard !lists.isEmpty else { return }
         var deleted: [String: Date] = [:]
         for list in lists {
             let shared = store.isShared(list.id)
@@ -434,7 +434,7 @@ struct ListsView: View {
         Haptics.success()
         guard !deleted.isEmpty else { return }
         let text = lists.count == 1 ? "🗑 Deleted \(lists[0].name)" : "🗑 Deleted \(lists.count) lists"
-        withAnimation { undo = Undo(text: text, deleted: deleted) }
+        withAnimation { undos.pending = .init(text: text, deleted: deleted) }
     }
 
     private func leave(_ shares: [Share]) {
