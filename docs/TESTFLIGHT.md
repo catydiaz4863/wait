@@ -9,6 +9,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 ## Not on TestFlight yet
 
 - Let me check: on Home, "Someone asked you to hang out?" opens one day at a glance (work, plans, what's due, when you're free), then a ready answer to send: I'm free, Maybe, Can't, or Suggest another time. Only the answer is sent (PR 119)
+- Your name first: right after signing in, "What should friends call you?" with an optional picture. Anyone without a name (showing as "A friend") sees it once (PR 117)
+- Friend notifications lead with the person: "Cat · wants to be friends with you", "Angel · accepted your friend request" (PR 117)
+- Server: friend notifications lead with the name (PR 117). Run `npx wrangler deploy` before the build goes out.
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
 - Server: only a list's owner can change its settings or invite people (PR 107). Run `npx wrangler deploy` before the build goes out.
 - Server: erasing old deletes and the privacy page (PR 109). Run `npx wrangler deploy` before the build goes out.

@@ -20,6 +20,7 @@ struct RootView: View {
     @AppStorage(TestMode.hidesTagKey) private var hidesTestTag = false
     @State private var account = Account.shared
     @AppStorage(SetupAnswers.doneKey) private var setupDone = false
+    @AppStorage(NameStep.doneKey) private var nameStepDone = false
     @AppStorage(FirstLookView.seenKey) private var firstLookSeen = false
     /// The swipe-through, the first time.
     @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
@@ -42,6 +43,11 @@ struct RootView: View {
         Group {
             if account.needsSignIn {
                 SignInView()
+            } else if NameStep.needed(signedIn: account.accountId != nil, setupDone: setupDone,
+                                      loaded: Friends.shared.loadedOnce, name: Friends.shared.myName,
+                                      stepDone: nameStepDone) {
+                // 57.1: a name first, so nobody shows up as "A friend".
+                NameStep()
             } else if !setupDone {
                 SetupView()
             } else {
@@ -58,6 +64,10 @@ struct RootView: View {
         }
         // A brand-new start counts today's notes as seen; someone set up before gets them.
         .onAppear { WhatsNew.startTracking(isSetUp: setupDone) }
+        // Know my name early, so a missing one is asked for before anything else (57.1).
+        .task(id: account.accountId) {
+            if account.accountId != nil, !Friends.shared.loadedOnce { await Friends.shared.load() }
+        }
     }
 
     /// Closes What's new for good, and opens the spot if it was Show me.
