@@ -90,6 +90,9 @@ struct HomeView: View {
                 // Friend requests, invites, asks and what I put off: one line that folds open.
                 InboxFold(entries: waiting, onOpenInbox: { showsInbox = true })
 
+                // "Can you hang out Saturday?" Let me check (56.1): the day in one card, then an answer.
+                LetMeCheckLine()
+
                 // At night, talking the day through comes first.
                 if Debrief.offers(now: now, handled: debriefDay) {
                     debriefSection
