@@ -91,3 +91,56 @@ enum ListBudget {
         if let cents, cents > 0 { defaults.set(cents, forKey: key(listId)) } else { defaults.removeObject(forKey: key(listId)) }
     }
 }
+
+/// ✨ Estimate the rest (59.5): only with AI on, only when tapped. Sends just the names
+/// (and how many) of things with no price; the guesses come back gray with a ~.
+@MainActor
+enum ListEstimate {
+    struct Guess: Decodable, Equatable { let ref: String; let cents: Int }
+
+    /// What gets sent: things still open with no typed price and no guess yet, at most 60.
+    static func toAsk(_ entries: [ListEntry], keepsDone: Bool) -> [ListEntry] {
+        Array(entries.filter { $0.deletedAt == nil && (keepsDone || !$0.isDone) && $0.price == nil && $0.priceGuess == nil }
+            .prefix(60))
+    }
+
+    static func body(_ entries: [ListEntry], currency: String = Locale.current.currency?.identifier ?? "USD") -> [String: Any] {
+        let things: [[String: Any]] = entries.enumerated().map { index, entry in
+            var thing: [String: Any] = ["ref": "e\(index + 1)", "text": String(entry.text.prefix(120))]
+            if let quantity = entry.quantity, quantity > 1 { thing["quantity"] = min(quantity, 99) }
+            return thing
+        }
+        return ["things": things, "currency": currency.count == 3 ? currency.uppercased() : "USD"]
+    }
+
+    /// Guesses matched back to things by their place in what was sent.
+    static func apply(_ guesses: [Guess], to asked: [ListEntry]) -> [ListEntry] {
+        guesses.compactMap { guess in
+            guard guess.ref.hasPrefix("e"), let n = Int(guess.ref.dropFirst()), asked.indices.contains(n - 1) else { return nil }
+            var changed = asked[n - 1]
+            changed.priceGuess = guess.cents
+            return changed
+        }
+    }
+
+    enum Failure: Error { case offline, limit, failed }
+
+    static func fetch(_ asked: [ListEntry]) async -> Result<[Guess], Failure> {
+        guard let config = SyncService.shared.config,
+              let data = try? JSONSerialization.data(withJSONObject: body(asked)) else { return .failure(.offline) }
+        var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/estimate"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        guard let (reply, response) = try? await URLSession.shared.upload(for: request, from: data) else { return .failure(.offline) }
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200:
+            struct Answer: Decodable { let guesses: [Guess] }
+            guard let answer = try? JSONDecoder().decode(Answer.self, from: reply) else { return .failure(.failed) }
+            return .success(answer.guesses)
+        case 429: return .failure(.limit)
+        default: return .failure(.failed)
+        }
+    }
+}

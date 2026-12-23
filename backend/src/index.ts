@@ -23,6 +23,7 @@
 // Auth: `Authorization: Bearer <key>`, the key the phone got when it signed in
 // (or, until it's removed, the old shared API_TOKEN, as the owner).
 
+import { estimate, type EstimateEnv } from "./estimate";
 import { block, handleReport, listReports, report, unblock } from "./block";
 import { answerSee, askToSee, freeOf, pictureOf, saveBlocks, setFreeOff, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
@@ -43,7 +44,7 @@ import {
 import { transcribe, type TranscribeEnv } from "./transcribe";
 import { eraseDeleted } from "./sweep";
 
-export interface Env extends CaptureEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv {
+export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv {
   DB: D1Database;
 }
 
@@ -140,6 +141,9 @@ export default {
         }
         if (url.pathname === "/v1/capture" && request.method === "POST") {
           return await capture(request, env, caller.accountId);
+        }
+        if (url.pathname === "/v1/estimate" && request.method === "POST") {
+          return await estimate(request, env, caller.accountId);
         }
         if (url.pathname === "/v1/transcribe" && request.method === "POST") {
           return await transcribe(request, env);

@@ -53,3 +53,26 @@ final class ListPricesTests: XCTestCase {
         XCTAssertNil(ListBudget.cents(for: "l", defaults))
     }
 }
+
+/// ✨ Estimate the rest (59.5): only names go out, guesses land on the right things.
+@MainActor
+final class ListEstimateTests: XCTestCase {
+    func testSendsOnlyUnpricedNames() {
+        var priced = ListEntry(listId: "l", text: "Candle"); priced.price = 2400
+        var guessed = ListEntry(listId: "l", text: "Eggs"); guessed.priceGuess = 500
+        var chiles = ListEntry(listId: "l", text: "Ancho chiles"); chiles.quantity = 2; chiles.note = "the big ones"
+        let tortillas = ListEntry(listId: "l", text: "Tortillas")
+        let asked = ListEstimate.toAsk([priced, guessed, chiles, tortillas], keepsDone: false)
+        XCTAssertEqual(asked.map(\.text), ["Ancho chiles", "Tortillas"])
+        let body = ListEstimate.body(asked, currency: "usd")
+        XCTAssertEqual(body["currency"] as? String, "USD")
+        let things = body["things"] as? [[String: Any]] ?? []
+        XCTAssertEqual(things.count, 2)
+        XCTAssertEqual(things[0]["text"] as? String, "Ancho chiles")
+        XCTAssertEqual(things[0]["quantity"] as? Int, 2)
+        XCTAssertEqual(Set(things[0].keys), ["ref", "text", "quantity"])  // no note
+        let changed = ListEstimate.apply([.init(ref: "e2", cents: 400), .init(ref: "e9", cents: 1)], to: asked)
+        XCTAssertEqual(changed.map(\.text), ["Tortillas"])
+        XCTAssertEqual(changed.first?.priceGuess, 400)
+    }
+}

@@ -8,6 +8,8 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- ✨ Estimate the rest: on a list with prices and AI on, one tap guesses the prices nobody typed (shown gray with a ~). Only the things' names are sent (PR 123)
+- Server: estimate the rest (PR 123). Run `npx wrangler deploy`
 - 🍳 Recipes on lists: turn on Recipe in ••• › Fields, tap a recipe to add ingredients and steps (paste a block and each line becomes one), then 🛒 Add to a list sends what you need to Groceries (PR 122)
 - 💲 Price on lists: turn it on in ••• › Fields, type a price on any thing, and the list shows the total. Add a budget that only you see. Gift lists say who still only has ideas (PR 121)
 - Let me check: on Home, "Someone asked you to hang out?" opens one day at a glance (work, plans, what's due, when you're free), then a ready answer to send: I'm free, Maybe, Can't, or Suggest another time. Only the answer is sent (PR 119)
