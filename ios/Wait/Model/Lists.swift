@@ -128,6 +128,16 @@ struct ListEntry: Identifiable, Equatable, Codable {
     var fieldValues: [String: String]?
     /// Its stage (55): a ListStage id from its list.
     var stage: String?
+    /// 💲 Price (59), in cents, as typed. Nil: none.
+    var price: Int?
+    /// ✨ A guess for it (59.5), in cents: shown gray with a ~ until a real price replaces it.
+    var priceGuess: Int?
+    /// 🍳 Recipe (59.3): one per line, in order.
+    var ingredients: [String]?
+    var steps: [String]?
+    /// ⏱ How long it takes, in minutes, and 🍽 how many it serves.
+    var minutes: Int?
+    var serves: Int?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

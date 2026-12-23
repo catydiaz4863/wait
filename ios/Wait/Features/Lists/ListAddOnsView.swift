@@ -14,6 +14,8 @@ struct ListAddOnsView: View {
     @State private var making = false
     @State private var editing: OwnField?
     @State private var settingStages = false
+    /// 💲 The budget (59.1): kept on this phone only.
+    @State private var budget: String
 
     init(list: ItemList) {
         self.list = list
@@ -21,6 +23,7 @@ struct ListAddOnsView: View {
         _ratingsOn = State(initialValue: list.features.hasRatings)
         _keepsDone = State(initialValue: list.keepsDone)
         _popsUp = State(initialValue: list.stores != nil)
+        _budget = State(initialValue: ListBudget.cents(for: list.id).map { ListPrices.text($0) } ?? "")
     }
 
     var body: some View {
@@ -83,7 +86,7 @@ struct ListAddOnsView: View {
                 }
 
                 Section {
-                    ForEach(ListAddOns.AddOn.allCases.filter { $0 != .ratings }) { addOn in
+                    ForEach(ListAddOns.AddOn.offered.filter { $0 != .ratings }) { addOn in
                         toggle(addOn.chip, addOn.example,
                                Binding(get: { addOns.has(addOn) }, set: { addOns.set(addOn, $0) }))
                     }
@@ -91,6 +94,25 @@ struct ListAddOnsView: View {
                     Text("What each thing can have")
                 } footer: {
                     Text("Change anytime. Off hides it, nothing is lost.")
+                }
+
+                if addOns.price {
+                    Section {
+                        toggle("Show the total at the top", "“$185 so far”",
+                               Binding(get: { addOns.priceTotal ?? true }, set: { addOns.priceTotal = $0 }))
+                        HStack {
+                            Text("Budget")
+                            Spacer()
+                            TextField("None", text: $budget)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 140)
+                        }
+                    } header: {
+                        Text("💲 Price")
+                    } footer: {
+                        Text("Nothing asks for a price: open a thing to type one. 🔒 The budget stays on your phone, so people you share with never see it.")
+                    }
                 }
 
                 ownSection
@@ -211,6 +233,7 @@ struct ListAddOnsView: View {
                 return named
             }
         }
+        ListBudget.set(picked.price ? ListPrices.parse(budget) : ListBudget.cents(for: list.id), for: list.id)
         // Ratings I had and took off stay on the things; they just don't show.
         store.setFields(picked, keepsDone: keepsDone, popsUp: popsUp, of: list)
         Haptics.tap()

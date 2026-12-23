@@ -107,6 +107,14 @@ struct ListDetailView: View {
                 }
             }
 
+            // 💲 What it adds up to (59.2), and the budget only I see.
+            if features.showsTotal, !all.isEmpty {
+                Section {
+                    PriceTotalCard(list: list, entries: all, stages: features.liveStages, showsIdeas: features.forWho)
+                        .listRowBackground(Theme.surface)
+                }
+            }
+
             if Self.showsChips(list, count: all.count) {
                 Section {
                     filters(list, all: all)
@@ -764,6 +772,7 @@ struct ListDetailView: View {
         let features = list(of: entry)?.features ?? ListAddOns()
         let extras: [String?] = [showsStore ? entry.store.map { "at \($0)" } : nil,
                                  features.forWho ? entry.forWho.map { "for \($0)" } : nil,
+                                 features.price ? entry.price.map { ListPrices.text($0) } : nil,
                                  ListItems.whereLine(entry),
                                  ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
         // My own fields first (53.5): "Susanna Clarke · Kindle".
@@ -932,6 +941,7 @@ private struct EntryEditor: View {
     @State private var stage: ListStage?
     @State private var planning: AddStart?
     @State private var forAccount: String?
+    @State private var price: String
 
     init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false,
          features: ListAddOns = ListAddOns(), me: String = "me", people: [Share.Member] = []) {
@@ -943,6 +953,7 @@ private struct EntryEditor: View {
         self.me = me
         self.people = people
         _forAccount = State(initialValue: entry.forAccount)
+        _price = State(initialValue: entry.price.map { ListPrices.text($0) } ?? "")
         _link = State(initialValue: entry.link ?? "")
         _quantity = State(initialValue: entry.quantity ?? 1)
         _tagText = State(initialValue: (entry.tags ?? []).joined(separator: ", "))
@@ -1057,6 +1068,11 @@ private struct EntryEditor: View {
                         }
                         if features.link || entry.link != nil { changed.link = link }
                         if features.quantity { changed.quantity = quantity }
+                        if features.price || entry.price != nil {
+                            changed.price = ListPrices.parse(price)
+                            // A real price replaces the guess (59.5).
+                            if changed.price != nil { changed.priceGuess = nil }
+                        }
                         // Removed fields keep their values (53.6).
                         changed.fieldValues = ListItems.merged(entry.fieldValues, ownValues, fields: features.liveOwn)
                         if features.tags { changed.tags = ListItems.tags(from: tagText) }
@@ -1112,6 +1128,16 @@ private struct EntryEditor: View {
             }
         }
         let showsLink = features.link || entry.link != nil
+        if features.price || entry.price != nil {
+            Section {
+                HStack {
+                    Text("💲 Price")
+                    TextField(entry.priceGuess.map { "about \(ListPrices.text($0))" } ?? "None", text: $price)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
         if showsLink || features.quantity || features.tags || features.forWho {
             Section {
                 if showsLink {
@@ -1214,5 +1240,54 @@ struct RatingPicker: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(scale.name)
+    }
+}
+
+/// 59.2: "$185 of $300", a bar, and on a gift list "Still just ideas for: Mom, Leo".
+/// The budget is mine alone (ListBudget): never synced, never shown to people it's shared with.
+struct PriceTotalCard: View {
+    let list: ItemList
+    let entries: [ListEntry]
+    let stages: [ListStage]?
+    let showsIdeas: Bool
+
+    var body: some View {
+        let total = ListPrices.total(entries, keepsDone: list.keepsDone)
+        let budget = ListBudget.cents(for: list.id)
+        let ideas = showsIdeas ? stages.map { ListPrices.stillIdeas(entries, stages: $0) } ?? [] : []
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text((total.guessed > 0 ? "About " : "") + ListPrices.text(total.all))
+                    .font(.title3.weight(.heavy))
+                if let budget {
+                    Text("of \(ListPrices.text(budget))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer()
+                if budget != nil {
+                    Text("🔒 only you see the budget")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            if let budget {
+                ProgressView(value: min(Double(total.all), Double(budget)), total: Double(budget))
+                    .tint(total.all > budget ? Theme.error : Theme.primary)
+            }
+            if total.guessed > 0 {
+                Text("\(ListPrices.text(total.typed)) you typed + about \(ListPrices.text(total.guessed)) guessed")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            } else if total.priced == 0 {
+                Text("Open a thing to type its price.")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+            if !ideas.isEmpty {
+                Text("Still just ideas for: \(ideas.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }

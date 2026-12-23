@@ -37,7 +37,7 @@ struct NewListView: View {
 
                     header("Each thing has · tap any")
                     FlowLayout(spacing: 7) {
-                        ForEach(ListAddOns.AddOn.allCases) { addOn in
+                        ForEach(ListAddOns.AddOn.offered) { addOn in
                             chip(addOn.chip, on: addOns.has(addOn)) { addOns.set(addOn, !addOns.has(addOn)) }
                         }
                         // My own (53): on until tapped off.
@@ -128,7 +128,7 @@ struct NewListView: View {
 
     /// A plain list, or what's on, so nothing is a surprise.
     private var summary: String {
-        let on = ListAddOns.AddOn.allCases.filter { addOns.has($0) }.map(\.title)
+        let on = ListAddOns.AddOn.offered.filter { addOns.has($0) }.map(\.title)
             + addOns.own.map(\.name)
         if on.isEmpty && !keepsDone && !stores {
             return "Tap nothing and it's a plain list: type, Return, done. Change anytime from ••• › Fields."
