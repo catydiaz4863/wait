@@ -264,8 +264,8 @@ struct ListAddOns: Codable, Equatable {
             }
         }
 
-        /// The ones people can turn on in this build (🍳 Recipe comes in 59 part 2).
-        static var offered: [AddOn] { allCases.filter { $0 != .recipe } }
+        /// The ones people can turn on.
+        static var offered: [AddOn] { allCases }
 
         /// What it says on a chip: "⭐ Rating".
         var chip: String { "\(emoji) \(title)" }

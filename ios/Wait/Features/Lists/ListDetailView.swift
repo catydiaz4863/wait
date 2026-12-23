@@ -11,6 +11,8 @@ struct ListDetailView: View {
     @State private var editing: ListEntry?
     /// Tap a thing on a shared list (54.2): its little card.
     @State private var carding: ListEntry?
+    /// 🍳 A recipe, open (59.3).
+    @State private var cooking: ListEntry?
     /// Stages (55): swipe further to pick one; the section a drag is over; finished folded.
     @State private var pickingStage: ListEntry?
     @State private var dropStage: String?
@@ -347,6 +349,12 @@ struct ListDetailView: View {
                 .environment(store)
                 .presentationDetents([.medium, .large])
         }
+        .sheet(item: $cooking) { entry in
+            RecipeView(entryId: entry.id, looksOnly: store.share(for: entry.listId)?.looksOnly == true,
+                       onEdit: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = entry } })
+                .environment(store)
+                .presentationDetents([.large])
+        }
         .sheet(item: $editing) { entry in
             EntryEditor(entry: entry, showsStore: false,
                         showsPlace: features.place || entry.place != nil || entry.location != nil,
@@ -663,7 +671,9 @@ struct ListDetailView: View {
             }
 
             Button {
-                if shared {
+                if list(of: entry)?.features.recipe == true {
+                    cooking = entry
+                } else if shared {
                     carding = entry
                 } else if !looksOnly {
                     editing = entry
@@ -773,6 +783,7 @@ struct ListDetailView: View {
         let extras: [String?] = [showsStore ? entry.store.map { "at \($0)" } : nil,
                                  features.forWho ? entry.forWho.map { "for \($0)" } : nil,
                                  features.price ? entry.price.map { ListPrices.text($0) } : nil,
+                                 features.recipe ? Recipes.summary(entry) : nil,
                                  ListItems.whereLine(entry),
                                  ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
         // My own fields first (53.5): "Susanna Clarke · Kindle".
@@ -942,6 +953,8 @@ private struct EntryEditor: View {
     @State private var planning: AddStart?
     @State private var forAccount: String?
     @State private var price: String
+    @State private var minutes: Int
+    @State private var serves: Int
 
     init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false,
          features: ListAddOns = ListAddOns(), me: String = "me", people: [Share.Member] = []) {
@@ -954,6 +967,8 @@ private struct EntryEditor: View {
         self.people = people
         _forAccount = State(initialValue: entry.forAccount)
         _price = State(initialValue: entry.price.map { ListPrices.text($0) } ?? "")
+        _minutes = State(initialValue: entry.minutes ?? 0)
+        _serves = State(initialValue: entry.serves ?? 0)
         _link = State(initialValue: entry.link ?? "")
         _quantity = State(initialValue: entry.quantity ?? 1)
         _tagText = State(initialValue: (entry.tags ?? []).joined(separator: ", "))
@@ -1068,6 +1083,10 @@ private struct EntryEditor: View {
                         }
                         if features.link || entry.link != nil { changed.link = link }
                         if features.quantity { changed.quantity = quantity }
+                        if features.recipe {
+                            changed.minutes = minutes > 0 ? minutes : nil
+                            changed.serves = serves > 0 ? serves : nil
+                        }
                         if features.price || entry.price != nil {
                             changed.price = ListPrices.parse(price)
                             // A real price replaces the guess (59.5).
@@ -1128,6 +1147,20 @@ private struct EntryEditor: View {
             }
         }
         let showsLink = features.link || entry.link != nil
+        if features.recipe {
+            Section {
+                Stepper(value: $minutes, in: 0...(24 * 60), step: minutes < 60 ? 5 : 15) {
+                    Text(minutes > 0 ? "⏱ \(Recipes.time(minutes))" : "⏱ How long: not set")
+                }
+                Stepper(value: $serves, in: 0...50) {
+                    Text(serves > 0 ? "🍽 Serves \(serves)" : "🍽 Serves: not set")
+                }
+            } header: {
+                Text("🍳 Recipe")
+            } footer: {
+                Text("Ingredients and steps are on the recipe itself: tap it on the list.")
+            }
+        }
         if features.price || entry.price != nil {
             Section {
                 HStack {
