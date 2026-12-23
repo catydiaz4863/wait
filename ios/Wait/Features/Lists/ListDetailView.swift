@@ -364,8 +364,7 @@ struct ListDetailView: View {
         }
         .sheet(item: $cooking) { entry in
             RecipeView(entryId: entry.id, looksOnly: store.share(for: entry.listId)?.looksOnly == true,
-                       justAdded: cookingNew,
-                       onEdit: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = entry } })
+                       justAdded: cookingNew)
                 .onDisappear { cookingNew = false }
                 .environment(store)
                 .presentationDetents([.large])

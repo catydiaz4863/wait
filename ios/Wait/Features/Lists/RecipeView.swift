@@ -7,8 +7,6 @@ struct RecipeView: View {
     let looksOnly: Bool
     /// Just added (61.1): it opened by itself, so it says so.
     var justAdded = false
-    /// Opens the full editor.
-    let onEdit: () -> Void
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -21,6 +19,15 @@ struct RecipeView: View {
     @FocusState private var typingIngredient: Bool
     /// Steps I've tapped done while cooking (62.2): they fade. Gone when it closes.
     @State private var doneSteps: Set<Int> = []
+    /// Edit (63.3): the same page, editable. Nothing changes until Save.
+    @State private var draft: Draft?
+
+    private struct Draft {
+        var name: String
+        var note: String
+        var ingredients: [String]
+        var steps: [String]
+    }
 
     private enum Chip { case time, serves, link }
 
@@ -30,7 +37,11 @@ struct RecipeView: View {
     var body: some View {
         NavigationStack {
             if let entry = store.entries.first(where: { $0.id == entryId }) {
-                content(entry)
+                if draft != nil {
+                    editing(entry)
+                } else {
+                    content(entry)
+                }
             } else {
                 Text("This is gone.")
                     .foregroundStyle(Theme.secondaryText)
@@ -136,7 +147,7 @@ struct RecipeView: View {
                         }
                 }
             } header: {
-                Text("Steps · \(steps.count)")
+                Text(steps.isEmpty ? "Steps · 0" : "Steps · \(steps.count) · tap a step when it's done")
             }
         }
         .scrollContentBackground(.hidden)
@@ -146,8 +157,10 @@ struct RecipeView: View {
             if !looksOnly {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Edit") {
-                        dismiss()
-                        onEdit()
+                        withAnimation {
+                            draft = Draft(name: entry.text, note: entry.note ?? "",
+                                          ingredients: entry.ingredients ?? [], steps: entry.steps ?? [])
+                        }
                     }
                 }
             }
@@ -169,6 +182,115 @@ struct RecipeView: View {
                 .environment(store)
                 .presentationDetents([.medium, .large])
         }
+    }
+
+    /// 63.3: Edit turns this same page editable: fix a line, ⊖ to remove, ≡ to move.
+    private func editing(_ entry: ListEntry) -> some View {
+        List {
+            Section {
+                TextField("Name", text: draftBinding(\.name))
+                    .font(.title3.weight(.bold))
+                TextField("Note (optional)", text: draftBinding(\.note), axis: .vertical)
+            }
+            Section {
+                ForEach(Array((draft?.ingredients ?? []).indices), id: \.self) { index in
+                    TextField("Ingredient", text: lineBinding(\.ingredients, index), axis: .vertical)
+                }
+                .onDelete { draft?.ingredients.remove(atOffsets: $0) }
+                .onMove { draft?.ingredients.move(fromOffsets: $0, toOffset: $1) }
+                TextField("+ Ingredient (or paste a bunch)", text: $newIngredient, axis: .vertical)
+                    .onSubmit { addToDraft(steps: false) }
+                    .onChange(of: newIngredient) { _, text in
+                        if text.contains("\n") { addToDraft(steps: false) }
+                    }
+            } header: {
+                Text("Ingredients · \(draft?.ingredients.count ?? 0)")
+            }
+            Section {
+                ForEach(Array((draft?.steps ?? []).indices), id: \.self) { index in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(index + 1)")
+                            .font(.body.weight(.heavy))
+                            .foregroundStyle(Theme.primary)
+                        TextField("Step", text: lineBinding(\.steps, index), axis: .vertical)
+                    }
+                }
+                .onDelete { draft?.steps.remove(atOffsets: $0) }
+                .onMove { draft?.steps.move(fromOffsets: $0, toOffset: $1) }
+                TextField("+ Step (or paste them all)", text: $newStep, axis: .vertical)
+                    .onSubmit { addToDraft(steps: true) }
+                    .onChange(of: newStep) { _, text in
+                        if text.contains("\n") { addToDraft(steps: true) }
+                    }
+            } header: {
+                Text("Steps · \(draft?.steps.count ?? 0)")
+            }
+            Section {
+                Button("Delete recipe", role: .destructive) {
+                    store.delete(entry)
+                    Haptics.tap()
+                    dismiss()
+                }
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Edit")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { withAnimation { draft = nil } }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save(entry) }
+                    .fontWeight(.bold)
+                    .disabled((draft?.name ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    private func draftBinding(_ path: WritableKeyPath<Draft, String>) -> Binding<String> {
+        Binding(get: { draft?[keyPath: path] ?? "" }, set: { draft?[keyPath: path] = $0 })
+    }
+
+    private func lineBinding(_ path: WritableKeyPath<Draft, [String]>, _ index: Int) -> Binding<String> {
+        Binding(
+            get: { draft.map { $0[keyPath: path] }.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? "" },
+            set: { value in
+                guard let lines = draft?[keyPath: path], lines.indices.contains(index) else { return }
+                // Return inside a line just ends it.
+                draft?[keyPath: path][index] = value.replacingOccurrences(of: "\n", with: " ")
+            })
+    }
+
+    private func addToDraft(steps: Bool) {
+        let lines = Recipes.lines(steps ? newStep : newIngredient, numbered: steps)
+        if steps { newStep = "" } else { newIngredient = "" }
+        guard !lines.isEmpty else { return }
+        if steps { draft?.steps.append(contentsOf: lines) } else { draft?.ingredients.append(contentsOf: lines) }
+        Haptics.tap()
+    }
+
+    private func save(_ entry: ListEntry) {
+        guard let draft else { return }
+        // A line still in the + box counts.
+        var ingredients = draft.ingredients + Recipes.lines(newIngredient)
+        var steps = draft.steps + Recipes.lines(newStep, numbered: true)
+        ingredients = ingredients.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        steps = steps.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var changed = entry
+        changed.text = draft.name.trimmingCharacters(in: .whitespaces)
+        let note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        changed.note = note.isEmpty ? nil : note
+        changed.ingredients = ingredients.isEmpty ? nil : ingredients
+        changed.steps = steps.isEmpty ? nil : steps
+        store.update(changed)
+        newIngredient = ""
+        newStep = ""
+        doneSteps = []
+        Haptics.success()
+        withAnimation { self.draft = nil }
     }
 
     /// 62.1: how much on the side, in my color, so the names line up.
@@ -197,25 +319,10 @@ struct RecipeView: View {
         let done = doneSteps.contains(index)
         let pills = now ? Recipes.used(in: line, ingredients: ingredients) : []
         return HStack(alignment: .top, spacing: 12) {
-            Button {
-                withAnimation(.easeOut(duration: 0.25)) {
-                    if done { doneSteps.remove(index) } else { doneSteps.insert(index) }
-                }
-                Haptics.tap()
-            } label: {
-                ZStack {
-                    Circle().fill(Theme.primary)
-                    if done {
-                        Image(systemName: "checkmark").font(.caption.weight(.heavy))
-                    } else {
-                        Text("\(index + 1)").font(.subheadline.weight(.heavy))
-                    }
-                }
-                .foregroundStyle(Theme.onPrimary)
-                .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(done ? "Step \(index + 1), done. Tap to undo" : "Mark step \(index + 1) done")
+            Text("\(index + 1)")
+                .font((now ? Font.title3 : .body).weight(.heavy))
+                .foregroundStyle(Theme.primary)
+                .frame(minWidth: 18, alignment: .leading)
             VStack(alignment: .leading, spacing: 8) {
                 Text(line)
                     .font(now ? .title3 : .body)
@@ -235,7 +342,31 @@ struct RecipeView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // 63.2: a circle like a to-do, so it's clear what to tap. The words work too.
+            ZStack {
+                Circle().strokeBorder(Theme.primary, lineWidth: 2)
+                if done {
+                    Circle().fill(Theme.primary)
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(Theme.onPrimary)
+                }
+            }
+            .frame(width: 26, height: 26)
         }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // 63.1: the whole step is the button.
+            withAnimation(.easeOut(duration: 0.25)) {
+                if done { doneSteps.remove(index) } else { doneSteps.insert(index) }
+            }
+            Haptics.tap()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Step \(index + 1): \(line)")
+        .accessibilityValue(done ? "Done" : "")
+        .accessibilityHint(done ? "Tap to undo" : "Tap when it's done")
         .padding(now ? 10 : 0)
         .background {
             if now {
