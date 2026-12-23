@@ -67,7 +67,7 @@ struct CalendarEventSheet: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 } footer: {
-                    Text("👥 Invitees and notes are in your Calendar app. wait. only reads the name, time and place, and never changes anything there.")
+                    Text(brand: "👥 Invitees and notes are in your Calendar app. wait. only reads the name, time and place, and never changes anything there.")
                         .padding(.top, 6)
                 }
 
@@ -78,7 +78,7 @@ struct CalendarEventSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Label("Make it a wait. plan", systemImage: "sparkles")
                                 .font(.body.weight(.semibold))
-                            Text("wait. makes its own copy to share or drag around. Changes in wait. won't change your Calendar app.")
+                            Text(brand: "wait. makes its own copy to share or drag around. Changes in wait. won't change your Calendar app.")
                                 .font(.footnote)
                                 .foregroundStyle(Theme.secondaryText)
                         }
@@ -161,7 +161,7 @@ private struct MakePlanSheet: View {
                     .frame(width: 44, height: 44)
                     .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Make “\(item.title)” a wait. plan?")
+                    Text(brand: "Make “\(item.title)” a wait. plan?")
                         .font(.headline)
                         .lineLimit(2)
                     if let start = item.startAt {
@@ -187,7 +187,7 @@ private struct MakePlanSheet: View {
                     secondary("Just this one") { make(false) }
                 } else {
                     button("Make it a wait. plan") { make(false) }
-                    Text("It repeats in a way wait. can't copy, so this makes just this one.")
+                    Text(brand: "It repeats in a way wait. can't copy, so this makes just this one.")
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                 }

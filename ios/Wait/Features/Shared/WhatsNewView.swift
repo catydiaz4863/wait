@@ -53,7 +53,7 @@ struct WhatsNewView: View {
                 .font(.caption.weight(.heavy))
                 .tracking(0.6)
                 .opacity(0.9)
-            Text("wait. just\ngot better ✨")
+            Text(brand: "wait. just\ngot better ✨")
                 .font(.system(size: 30, weight: .black))
                 .fixedSize(horizontal: false, vertical: true)
             Text(Self.versionLine(date: release.date))

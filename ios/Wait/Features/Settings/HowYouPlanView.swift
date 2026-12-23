@@ -165,7 +165,7 @@ struct HowYouPlanView: View {
             } header: {
                 Text("While you plan")
             } footer: {
-                Text("From the third time you move something yourself, wait. asks: move it, drop it, or leave it.")
+                Text(brand: "From the third time you move something yourself, wait. asks: move it, drop it, or leave it.")
             }
 
             Section {

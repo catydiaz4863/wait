@@ -90,6 +90,9 @@ struct HomeView: View {
                 // Friend requests, invites, asks and what I put off: one line that folds open.
                 InboxFold(entries: waiting, onOpenInbox: { showsInbox = true })
 
+                // "Can you hang out Saturday?" Let me check (56.1): the day in one card, then an answer.
+                LetMeCheckLine()
+
                 // At night, talking the day through comes first.
                 if Debrief.offers(now: now, handled: debriefDay) {
                     debriefSection
@@ -325,7 +328,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("How'd today go?")
                             .font(.body.weight(.semibold))
-                        Text("Talk it through. wait. checks things off and learns what you like. Not now? Just tell wait. later.")
+                        Text(brand: "Talk it through. wait. checks things off and learns what you like. Not now? Just tell wait. later.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -375,7 +378,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Add your work or school hours?")
                             .font(.body.weight(.semibold))
-                        Text("Optional. wait. will plan around them and know what \"after work\" means. You can also just tell wait. or send a screenshot.")
+                        Text(brand: "Optional. wait. will plan around them and know what \"after work\" means. You can also just tell wait. or send a screenshot.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)

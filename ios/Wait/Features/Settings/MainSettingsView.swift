@@ -264,7 +264,7 @@ struct AccountView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This can't be undone. Apple asks you to confirm, so wait. is disconnected from your Apple ID too.")
+            Text(brand: "This can't be undone. Apple asks you to confirm, so wait. is disconnected from your Apple ID too.")
         }
     }
 
@@ -306,7 +306,7 @@ struct AppearanceView: View {
             } header: {
                 Text("Voice")
             } footer: {
-                Text("How wait. turns what you say into text.")
+                Text(brand: "How wait. turns what you say into text.")
             }
         }
         .scrollContentBackground(.hidden)

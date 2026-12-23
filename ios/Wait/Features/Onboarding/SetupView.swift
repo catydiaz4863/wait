@@ -182,10 +182,10 @@ struct SetupView: View {
             title("Bring in your calendar? 📅",
                   "Apple Calendar, plus Google or Outlook if they're on this iPhone. Your events show up in wait. so it plans around them.")
             VStack(alignment: .leading, spacing: 8) {
-                Text("👀 **Read only.** wait. never changes or deletes your events.")
-                Text("📱 **Stays on this phone.** Not copied to wait.'s servers.")
+                Text(brand: "👀 **Read only.** wait. never changes or deletes your events.")
+                Text(brand: "📱 **Stays on this phone.** Not copied to wait.'s servers.")
                 Text("🧩 **Plans around them.** Ideas and free times see them.")
-                Text("🔔 **No double alerts.** wait. only reminds you when your calendar doesn't.")
+                Text(brand: "🔔 **No double alerts.** wait. only reminds you when your calendar doesn't.")
             }
             .font(.subheadline)
             .foregroundStyle(Theme.text)

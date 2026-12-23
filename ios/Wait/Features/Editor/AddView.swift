@@ -643,7 +643,7 @@ struct InvitePeopleSheet: View {
                         Toggle(isOn: $draft.link) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("🔗 Invite with a link").font(.body.weight(.semibold))
-                                Text("For people without wait. They answer in their browser.")
+                                Text(brand: "For people without wait. They answer in their browser.")
                                     .font(.footnote).foregroundStyle(Theme.secondaryText)
                             }
                         }

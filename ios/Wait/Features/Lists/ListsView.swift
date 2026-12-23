@@ -266,7 +266,7 @@ struct ListsView: View {
         }
         if store.lists.isEmpty {
             Section {
-                Text("Lists hold the stuff that isn't on your schedule: groceries, places to try, packing, gift ideas. Tell wait. \u{201C}need eggs\u{201D} or \u{201C}I want to try that ramen place\u{201D} and it files it for you.")
+                Text(brand: "Lists hold the stuff that isn't on your schedule: groceries, places to try, packing, gift ideas. Tell wait. \u{201C}need eggs\u{201D} or \u{201C}I want to try that ramen place\u{201D} and it files it for you.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
                     .listRowBackground(Theme.surface)

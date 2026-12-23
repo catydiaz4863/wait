@@ -45,7 +45,7 @@ struct MyPlacesSection: View {
         } header: {
             Text("My places")
         } footer: {
-            Text("wait. only notices these. Driving past doesn't count: you have to stay a bit. "
+            Text(brand: "wait. only notices these. Driving past doesn't count: you have to stay a bit. "
                  + "Kept on this phone only.")
         }
     }
