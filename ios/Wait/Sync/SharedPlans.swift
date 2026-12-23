@@ -94,6 +94,43 @@ final class SharedPlans {
                                                  addressMode: everyone ? "everyone" : "approve"))
     }
 
+    // MARK: - 58 Editing after it's made
+
+    /// The host changes the name, emoji, day, time or place: the same plan, everyone told.
+    /// Only what changed is sent. A new day or time asks everyone "Still going?".
+    func edit(_ plan: SharedPlan, title: String, emoji: String, fixed: [SharedPlan.Kind: SharedPlan.Option]) async throws {
+        struct Body: Encodable {
+            let id: String; let title: String?; let emoji: String?; let fixed: [String: SharedPlan.Option]?
+        }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let emoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        let changed = fixed.filter { kind, option in
+            let now: SharedPlan.Option? = switch kind {
+            case .day: plan.final.day
+            case .time: plan.final.time
+            case .place: plan.final.place
+            case .other: plan.final.other
+            }
+            return now?.label != option.label || now?.value != option.value
+        }
+        let wire = Dictionary(uniqueKeysWithValues: changed.map { ($0.key.rawValue, SharedPlan.Option(label: $0.value.label, value: $0.value.value)) })
+        try await planCall("v1/plans/edit", Body(
+            id: plan.id, title: title.isEmpty || title == plan.title ? nil : title,
+            emoji: emoji == plan.emoji ? nil : emoji, fixed: wire.isEmpty ? nil : wire))
+    }
+
+    /// 58.4: add or take away options while people vote. Votes so far stay.
+    func editOptions(_ plan: SharedPlan, question: Int, add: [SharedPlan.Option], remove: [Int]) async throws {
+        struct Body: Encodable { let id: String; let idx: Int; let add: [SharedPlan.Option]; let remove: [Int] }
+        try await planCall("v1/plans/options", Body(id: plan.id, idx: question,
+                                                    add: add.map { .init(label: $0.label, value: $0.value) }, remove: remove))
+    }
+
+    /// 58.1 "Start over with a new vote": same plan and questions, everyone votes again.
+    func restart(_ plan: SharedPlan) async throws {
+        try await planCall("v1/plans/restart", IdBody(id: plan.id))
+    }
+
     func setLink(_ plan: SharedPlan, on: Bool, renew: Bool = false) async throws {
         struct Body: Encodable { let id: String; let on: Bool; let renew: Bool }
         let (data, code) = try await send("v1/plans/link", encodable: Body(id: plan.id, on: on, renew: renew))
@@ -314,6 +351,18 @@ struct SharedPlan: Codable, Equatable, Identifiable {
         let askedAddress: Bool
         let canSeeAddress: Bool
         let votes: [String: [Int]]
+        /// 58.3: what I'd said before a new day or time asked me again.
+        var oldRsvp: Rsvp? = nil
+    }
+
+    /// 58.3: the last change to the day or time ("Sat 19 7 PM" → "Sun 20 6 PM").
+    struct Change: Codable, Equatable {
+        let by: String
+        /// "day", "time" or "when" (both).
+        let what: String
+        let from: String
+        let to: String
+        let at: String
     }
 
     struct Final: Codable, Equatable {
@@ -349,6 +398,7 @@ struct SharedPlan: Codable, Equatable, Identifiable {
     var link: String?
     let nudgesLeft: Int?
     let me: Me
+    var change: Change? = nil
 
     /// The server counts rounds from 0; people count from 1.
     var roundNumber: Int { round + 1 }
