@@ -90,7 +90,7 @@ describe("friend codes", () => {
   it("is a request until they accept, and then both ways", async () => {
     const asked = await request("cat", "angel");
     expect(asked.body).toEqual({ requested: { id: "angel", name: "Angel" } });
-    expect(pushedTo("angel")).toEqual([{ title: "Friend request", body: "Cat wants to be friends" }]);
+    expect(pushedTo("angel")).toEqual([{ title: "Cat", body: "wants to be friends with you" }]);
     expect((await call("angel", "GET", "/v1/friends")).body).toMatchObject({
       friends: [], requests: [{ id: "cat", name: "Cat" }], sent: [],
     });
@@ -99,7 +99,7 @@ describe("friend codes", () => {
     expect((await call("cat", "POST", "/v1/shares", { kind: "event", id: "date-night", rows: [event()], invite: ["angel"] })).status).toBe(403);
 
     expect((await call("angel", "POST", "/v1/friends/accept", { id: "cat" })).body).toEqual({ friend: { id: "cat", name: "Cat" } });
-    expect(pushedTo("cat")).toEqual([{ title: "New friend", body: "Angel accepted your friend request" }]);
+    expect(pushedTo("cat")).toEqual([{ title: "Angel", body: "accepted your friend request" }]);
     expect((await call("angel", "GET", "/v1/friends")).body).toMatchObject({ friends: [{ id: "cat", name: "Cat" }], requests: [] });
     expect((await call("cat", "GET", "/v1/friends")).body).toMatchObject({ friends: [{ id: "angel", name: "Angel" }], sent: [] });
     // Cat's own plans never reach Angel.
