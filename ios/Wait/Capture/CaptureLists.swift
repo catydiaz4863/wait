@@ -17,11 +17,15 @@ struct ExistingList: Encodable, Equatable {
         var type: String = ""
         var been: Bool = false
         var loved: Bool = false
+        /// What its add-ons hold now (60): "for Maya · $24 · Idea".
+        var details: String = ""
     }
 
     var ref: String
     var name: String
     var kind: String
+    /// The add-ons it has on (60): "price", "stages: Idea, Bought, Given", "Format (one of: Kindle, Hardcover)".
+    var fields: [String] = []
     var entries: [Entry]
 }
 
@@ -63,9 +67,11 @@ struct ListContext {
                     wire.been = entry.isDone || entry.lovedAt != nil
                     wire.loved = entry.lovedAt != nil
                 }
+                wire.details = ListFill.details(entry, features: list.features)
                 wireEntries.append(wire)
             }
-            context.wire.append(ExistingList(ref: listRef, name: list.name, kind: list.kind.rawValue, entries: wireEntries))
+            context.wire.append(ExistingList(ref: listRef, name: list.name, kind: list.kind.rawValue,
+                                             fields: ListFill.fields(list.features), entries: wireEntries))
         }
         return context
     }
@@ -73,7 +79,13 @@ struct ListContext {
 
 /// Add to a list (maybe a new one), check something off, or take it off.
 struct ListAction: Decodable, Equatable {
-    enum Kind: String, Decodable { case add, check, remove, love }
+    enum Kind: String, Decodable { case add, check, remove, love, update }
+
+    /// One of the list's own fields, by name (60).
+    struct Field: Decodable, Equatable {
+        var name: String
+        var value: String
+    }
 
     var type: Kind
     var listRef: String = ""
@@ -83,8 +95,23 @@ struct ListAction: Decodable, Equatable {
     var text: String = ""
     var store: String = ""
     var note: String = ""
+    // Add-ons (60): filled only for what that list has on; ListFill checks again.
+    var price: Double = 0
+    var forWho: String = ""
+    var link: String = ""
+    var quantity: Int = 0
+    var tags: [String] = []
+    var stage: String = ""
+    var fields: [Field] = []
+    var ingredients: [String] = []
+    var steps: [String] = []
+    var minutes: Int = 0
+    var serves: Int = 0
 
-    enum CodingKeys: String, CodingKey { case type, listRef, newList, newListKind, entryRef, text, store, note }
+    enum CodingKeys: String, CodingKey {
+        case type, listRef, newList, newListKind, entryRef, text, store, note
+        case price, forWho, link, quantity, tags, stage, fields, ingredients, steps, minutes, serves
+    }
 
     init(type: Kind, listRef: String = "", newList: String = "", newListKind: String = "general",
          entryRef: String = "", text: String = "", store: String = "", note: String = "") {
@@ -109,12 +136,23 @@ struct ListAction: Decodable, Equatable {
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         store = try c.decodeIfPresent(String.self, forKey: .store) ?? ""
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        price = (try? c.decodeIfPresent(Double.self, forKey: .price)) ?? 0
+        forWho = (try? c.decodeIfPresent(String.self, forKey: .forWho)) ?? ""
+        link = (try? c.decodeIfPresent(String.self, forKey: .link)) ?? ""
+        quantity = (try? c.decodeIfPresent(Int.self, forKey: .quantity)) ?? 0
+        tags = (try? c.decodeIfPresent([String].self, forKey: .tags)) ?? []
+        stage = (try? c.decodeIfPresent(String.self, forKey: .stage)) ?? ""
+        fields = (try? c.decodeIfPresent([Field].self, forKey: .fields)) ?? []
+        ingredients = (try? c.decodeIfPresent([String].self, forKey: .ingredients)) ?? []
+        steps = (try? c.decodeIfPresent([String].self, forKey: .steps)) ?? []
+        minutes = (try? c.decodeIfPresent(Int.self, forKey: .minutes)) ?? 0
+        serves = (try? c.decodeIfPresent(Int.self, forKey: .serves)) ?? 0
     }
 }
 
 /// One thing a capture did to a list.
 struct ListChange: Identifiable {
-    enum Kind { case added, checked, removed, loved }
+    enum Kind { case added, checked, removed, loved, updated }
 
     var kind: Kind
     var list: ItemList
@@ -171,6 +209,7 @@ extension CaptureMapper {
                 listId: target.id, text: text,
                 store: ItemStore.nonEmpty(action.store), note: ItemStore.nonEmpty(action.note),
                 createdAt: now, updatedAt: now)
+            ListFill.apply(action, to: &entry, features: target.features, now: now)
             if loved {
                 entry.isDone = true
                 entry.doneAt = now
@@ -188,6 +227,19 @@ extension CaptureMapper {
                 // A place I loved that isn't on a list yet: added, already loved.
                 guard let change = newEntry(action, loved: true) else { continue }
                 changes.append(change)
+            case .update:
+                guard let entry = context.entries[action.entryRef], !touched.contains(entry.id),
+                      let owner = context.lists.values.first(where: { $0.id == entry.listId }) else { continue }
+                var after = entry
+                let name = action.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty { after.text = name }
+                let note = action.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !note.isEmpty { after.note = [entry.note, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
+                ListFill.apply(action, to: &after, features: owner.features, now: now)
+                guard after != entry else { continue }
+                touched.insert(entry.id)
+                after.updatedAt = now
+                changes.append(ListChange(kind: .updated, list: owner, before: entry, after: after))
             case .check, .remove, .love:
                 guard let entry = context.entries[action.entryRef], !touched.contains(entry.id),
                       let owner = context.lists.values.first(where: { $0.id == entry.listId }) else { continue }

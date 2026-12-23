@@ -26,6 +26,8 @@ struct ListQuickAdd: View {
     @State private var stage: ListStage?
     /// A pasted link's name (51.12): from the page when it can, always mine to change.
     @State private var callIt = ""
+    /// Pasted a bunch (60.4): each line becomes its own thing, once I tap Add.
+    @State private var pastedLines: [String] = []
     @State private var pastedURL: URL?
     @State private var searchingMap = false
 
@@ -43,13 +45,29 @@ struct ListQuickAdd: View {
                 Image(systemName: "plus.circle.fill")
                     .font(.title3)
                     .foregroundStyle(Theme.primary)
-                TextField("Add something…", text: $text)
+                // Grows for a pasted block, so its lines survive; Return still adds (60.4).
+                TextField("Add something…", text: $text, axis: .vertical)
                     .font(open ? .body.weight(.semibold) : .body)
                     .focused($focused)
                     .submitLabel(.done)
                     .onSubmit { add() }
             }
-            .onChange(of: text) { _, typed in noticeLink(typed) }
+            .onChange(of: text) { _, typed in
+                guard typed.contains(where: \.isNewline) else { noticeLink(typed); return }
+                let lines = Recipes.lines(typed, numbered: true)
+                if lines.count > 1 {
+                    pastedLines = lines
+                    text = ""
+                } else {
+                    // Return on one line: add it, like before.
+                    text = lines.first ?? ""
+                    if !text.isEmpty { add() }
+                }
+            }
+
+            if !pastedLines.isEmpty {
+                pastedBox
+            }
 
             if let pastedURL {
                 linkName(pastedURL)
@@ -211,6 +229,37 @@ struct ListQuickAdd: View {
                 .font(.subheadline)
         }
         .fieldBox()
+    }
+
+    /// "You pasted 5 lines · Add 5" (60.4).
+    private var pastedBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(pastedLines.prefix(8).joined(separator: "\n") + (pastedLines.count > 8 ? "\n+ \(pastedLines.count - 8) more" : ""))
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Text("You pasted \(pastedLines.count) lines")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer()
+                Button("Cancel") { pastedLines = [] }
+                    .font(.subheadline)
+                    .buttonStyle(.borderless)
+                Button {
+                    for line in pastedLines.prefix(100) { store.addEntry(line, to: list) }
+                    ListUse.record(list.id)
+                    pastedLines = []
+                    Haptics.success()
+                } label: {
+                    Text("Add \(min(pastedLines.count, 100))")
+                        .font(.subheadline.weight(.bold))
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(10)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: Adding
