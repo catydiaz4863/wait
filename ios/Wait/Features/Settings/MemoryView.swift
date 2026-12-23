@@ -83,7 +83,7 @@ struct MemoryView: View {
                 } header: {
                     Label("Places you loved", systemImage: "heart")
                 } footer: {
-                    Text("From your lists. wait. suggests these first, and fits picks to the time of day: cafés for brunch, bars late at night.")
+                    Text(brand: "From your lists. wait. suggests these first, and fits picks to the time of day: cafés for brunch, bars late at night.")
                 }
             }
 
@@ -109,7 +109,7 @@ struct MemoryView: View {
                         }
                 }
             } footer: {
-                Text("wait. uses these to understand you: who \"my sister\" is, when you're usually free, what you like. They're sent with what you tell the chat, like your schedule. wait. never keeps health, money or other sensitive details unless you ask it to.")
+                Text(brand: "wait. uses these to understand you: who \"my sister\" is, when you're usually free, what you like. They're sent with what you tell the chat, like your schedule. wait. never keeps health, money or other sensitive details unless you ask it to.")
             }
         }
         .scrollContentBackground(.hidden)

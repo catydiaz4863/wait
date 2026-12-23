@@ -778,7 +778,7 @@ struct YoureGoingSheet: View {
                         let people = Self.strangers(in: plan)
                         if !people.isEmpty {
                             PlanCard(title: "👋 Going too, not friends yet") {
-                                Text("They’re on wait. Add them so you can plan together next time.")
+                                Text(brand: "They’re on wait. Add them so you can plan together next time.")
                                     .font(.footnote).foregroundStyle(Theme.secondaryText)
                                 ForEach(people) { person in
                                     HStack(spacing: 12) {
@@ -799,7 +799,7 @@ struct YoureGoingSheet: View {
                                         }
                                     }
                                 }
-                                Text("Guests aren’t on wait., so they won’t show here.")
+                                Text(brand: "Guests aren’t on wait., so they won’t show here.")
                                     .font(.caption).foregroundStyle(Theme.secondaryText)
                             }
                         }

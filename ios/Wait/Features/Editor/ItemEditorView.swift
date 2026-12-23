@@ -341,7 +341,7 @@ struct ItemEditorView: View {
                     Label("Location", systemImage: "mappin.and.ellipse")
                 } footer: {
                     if remindHere && place.map(canTagHere) == true {
-                        Text("When you get there, wait. reminds you. It never checks it off for you.")
+                        Text(brand: "When you get there, wait. reminds you. It never checks it off for you.")
                     }
                 }
 
@@ -465,7 +465,7 @@ struct ItemEditorView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Easier to just say it? 🎙")
                             .font(.body.weight(.semibold))
-                        Text("Talk, or snap a pic of a flyer or a text, and wait. fills it in.")
+                        Text(brand: "Talk, or snap a pic of a flyer or a text, and wait. fills it in.")
                             .font(.footnote)
                             .foregroundStyle(Theme.secondaryText)
                     }

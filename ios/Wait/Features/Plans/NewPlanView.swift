@@ -471,7 +471,7 @@ private struct NewPlanTiming: View {
                 stepperButton("plus") { draft.expected = min(500, draft.expected + 1) }
                 Spacer()
             }
-            Text("Not everyone has wait., so this is how I know it’s a clear win (\((draft.expected + 1) / 2) votes).")
+            Text(brand: "Not everyone has wait., so this is how I know it’s a clear win (\((draft.expected + 1) / 2) votes).")
                 .font(.subheadline).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center).frame(maxWidth: .infinity)
         }
     }

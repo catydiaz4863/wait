@@ -40,7 +40,7 @@ struct LocationSettingsView: View {
                     .buttonStyle(.plain)
                 }
             } footer: {
-                Text("Your location stays on your phone. It's never sent to wait.'s backup or to the AI, only the places you pick. "
+                Text(brand: "Your location stays on your phone. It's never sent to wait.'s backup or to the AI, only the places you pick. "
                      + "My places never keeps a record of where you've been.")
             }
 
@@ -66,7 +66,7 @@ struct LocationSettingsView: View {
                             }
                         }
                     } footer: {
-                        Text("To notice you're at the gym when wait. is closed, iOS needs location set to \"Always\". "
+                        Text(brand: "To notice you're at the gym when wait. is closed, iOS needs location set to \"Always\". "
                              + "Only your tagged places are watched, by the iPhone itself.")
                     }
                 }

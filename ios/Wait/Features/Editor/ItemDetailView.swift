@@ -188,7 +188,7 @@ struct ItemDetailView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.secondaryText)
                 if sessions.isEmpty {
-                    Text("None yet. wait. can find time for it in the days before it's due.")
+                    Text(brand: "None yet. wait. can find time for it in the days before it's due.")
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }

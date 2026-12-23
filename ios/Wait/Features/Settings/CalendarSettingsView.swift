@@ -64,7 +64,7 @@ struct CalendarSettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("🔔 Who lets you know?")
                             .font(.body.weight(.semibold))
-                        Text("Your Calendar app alerts you like always. Want wait. to do it instead? Tap a calendar.")
+                        Text(brand: "Your Calendar app alerts you like always. Want wait. to do it instead? Tap a calendar.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -99,7 +99,7 @@ struct CalendarSettingsView: View {
 
             Section {
                 DisclosureGroup("Using Google or Outlook?") {
-                    Text("Add the account to your iPhone once, and wait. sees it too:\n1. iPhone Settings → Apps → Calendar\n2. Calendar Accounts → Add Account\n3. Pick Google or Outlook and turn on Calendars")
+                    Text(brand: "Add the account to your iPhone once, and wait. sees it too:\n1. iPhone Settings → Apps → Calendar\n2. Calendar Accounts → Add Account\n3. Pick Google or Outlook and turn on Calendars")
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                         .padding(.vertical, 4)
@@ -165,7 +165,7 @@ struct CalendarDetailView: View {
             Section {
                 Toggle(isOn: Binding(get: { shown }, set: show)) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Show it in wait.")
+                        Text(brand: "Show it in wait.")
                         Text(info.source.isEmpty ? "On Home and in your calendar" : "From \(info.source) · on Home and in your calendar")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
@@ -183,7 +183,7 @@ struct CalendarDetailView: View {
                     DisclosureGroup("Only want alerts from wait.?") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Turn off your Calendar app's alerts (optional):\n1. Open iPhone Settings\n2. Tap Notifications, then Calendar\n3. Turn off Allow Notifications")
-                            Text("This turns off alerts for all your calendars in the Calendar app. wait. can't do it for you.")
+                            Text(brand: "This turns off alerts for all your calendars in the Calendar app. wait. can't do it for you.")
                                 .foregroundStyle(Theme.secondaryText)
                         }
                         .font(.footnote)
@@ -245,7 +245,7 @@ struct CalendarDetailView: View {
             Button("＋ My classes") { link(to: newSchedule(area: .school)) }
             Button("No, just events") { unlink() }
         } message: {
-            Text("Then wait. treats these events as those hours: no typing your shifts twice.")
+            Text(brand: "Then wait. treats these events as those hours: no typing your shifts twice.")
         }
     }
 

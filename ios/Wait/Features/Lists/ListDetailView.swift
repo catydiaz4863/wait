@@ -975,7 +975,7 @@ private struct EntryEditor: View {
                     }
                 } footer: {
                     if isPlaces {
-                        Text("Places you loved come first when wait. suggests somewhere to go. Notes like \"great brunch\" help too.")
+                        Text(brand: "Places you loved come first when wait. suggests somewhere to go. Notes like \"great brunch\" help too.")
                     }
                 }
                 if let stages = features.liveStages {

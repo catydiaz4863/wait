@@ -8,6 +8,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- When the app names itself in a sentence, wait. is always bold and in your theme's color, so "tell wait. in the chat" never reads like the word "wait" (PR 118)
 - To-dos have a home: pinned ✅ To-dos in Lists, no date by default, no surprise 9 AM, chat buttons (PR 98)
 - Work hours stay put when a phone or Google calendar is linked (PR 97)
 - The calendar filter only shows areas you added: no extra School button (PR 99)

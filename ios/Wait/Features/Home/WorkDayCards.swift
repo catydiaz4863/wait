@@ -145,7 +145,7 @@ struct WorkDaySection: View {
             Text("📸 Your \(schedule.area == .school ? "classes" : "shifts") end \(when)")
                 .font(.headline)
                 .foregroundStyle(Theme.onPrimarySoft)
-            Text("Add next week so wait. can plan around it.")
+            Text(brand: "Add next week so wait. can plan around it.")
                 .font(.footnote)
                 .foregroundStyle(Theme.onPrimarySoft)
             HStack(spacing: 8) {
