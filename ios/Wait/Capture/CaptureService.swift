@@ -300,6 +300,8 @@ extension CaptureService {
     struct ScreenWire: Encodable, Equatable {
         let kind: String
         let list: String?
+        /// A thing on that list that was open (61): "it" means that.
+        var entry: String? = nil
     }
 
     /// chat: the usual. debrief: the evening "tell me about your day", where wait.

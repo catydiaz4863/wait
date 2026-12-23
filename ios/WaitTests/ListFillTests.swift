@@ -115,3 +115,18 @@ final class ListFillTests: XCTestCase {
         XCTAssertEqual(update.price, 28)
     }
 }
+
+/// 61: the chat opened on a thing knows which one.
+final class ChatHandOffTests: XCTestCase {
+    func testOpenThingGoesWithTheList() {
+        let list = ItemList(name: "Recipes")
+        let caldo = ListEntry(listId: list.id, text: "Caldo de res")
+        let context = ListContext.build(lists: [list], entries: [caldo])
+        let screen = ChatScreen.entry(id: caldo.id, listId: list.id, name: "Caldo de res", listName: "Recipes")
+        XCTAssertEqual(screen.wire(lists: context), .init(kind: "list", list: "l1", entry: "e1"))
+        XCTAssertEqual(screen.pill, "Caldo de res · Recipes")
+        XCTAssertEqual(screen.listId, list.id)
+        XCTAssertEqual(ChatScreen.list(id: list.id, name: "Recipes").wire(lists: context), .init(kind: "list", list: "l1"))
+        XCTAssertNil(ChatScreen.home.pill)
+    }
+}

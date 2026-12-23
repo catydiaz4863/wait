@@ -805,6 +805,8 @@ type CaptureRequest = {
 const Screen = z.object({
   kind: z.enum(["home", "calendar", "lists", "list", "habits"]),
   list: z.string().max(10).optional(),
+  // A thing on that list they had open (61): "it" and "this" mean that.
+  entry: z.string().max(10).optional(),
 });
 type Screen = z.infer<typeof Screen>;
 
@@ -1103,6 +1105,10 @@ export function whereTheyAre(screen: Screen | undefined, lists: ExistingList[]):
     case "list": {
       const list = lists.find((l) => l.ref === screen.list);
       if (!list) return "";
+      const entry = screen.entry ? list.entries.find((e) => e.ref === screen.entry) : undefined;
+      if (entry) {
+        return `They're looking at ${entry.ref} "${entry.text}" on their list ${list.ref} "${list.name}". "It", "this" and anything they list, describe or show you (a photo, a screenshot, a link) are about that thing: fill it with update (entryRef ${entry.ref}), using the add-ons that list has. Only add new entries when they clearly mean something else.\n\n`;
+      }
       return `They're looking at their list ${list.ref} "${list.name}". Things to add (buy, pack, try, watch…) go on it unless they name another list or it's clearly a plan or to-do; questions like "what am I missing?" are about it.\n\n`;
     }
     case "habits":

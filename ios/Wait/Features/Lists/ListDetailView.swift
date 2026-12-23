@@ -13,6 +13,8 @@ struct ListDetailView: View {
     @State private var carding: ListEntry?
     /// 🍳 A recipe, open (59.3).
     @State private var cooking: ListEntry?
+    /// It opened by itself because it was just added (61.1).
+    @State private var cookingNew = false
     /// Stages (55): swipe further to pick one; the section a drag is over; finished folded.
     @State private var pickingStage: ListEntry?
     @State private var dropStage: String?
@@ -75,7 +77,10 @@ struct ListDetailView: View {
             Section {
                 // Plain text first (51): type, Return, done. Fields show in the box.
                 if !looksOnly {
-                    ListQuickAdd(list: list, features: features, me: me)
+                    ListQuickAdd(list: list, features: features, me: me) { entry in
+                        cookingNew = true
+                        cooking = entry
+                    }
                         .listRowBackground(Theme.surface)
                 }
             } header: {
@@ -351,7 +356,9 @@ struct ListDetailView: View {
         }
         .sheet(item: $cooking) { entry in
             RecipeView(entryId: entry.id, looksOnly: store.share(for: entry.listId)?.looksOnly == true,
+                       justAdded: cookingNew,
                        onEdit: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = entry } })
+                .onDisappear { cookingNew = false }
                 .environment(store)
                 .presentationDetents([.large])
         }
