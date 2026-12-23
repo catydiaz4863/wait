@@ -23,6 +23,8 @@ import {
   type ScheduleAction,
   type KnownSchedule,
   cleanListActions,
+  describeList,
+  type ListAction,
   cleanMemories,
   cleanRepeats,
   cleanSuggestions,
@@ -165,18 +167,22 @@ group("describe", () => {
 });
 
 const lists: ExistingList[] = [
-  { ref: "l1", name: "Groceries", kind: "shopping", entries: [
-    { ref: "e1", text: "Eggs", store: "", note: "", type: "", been: false, loved: false },
+  { ref: "l1", name: "Groceries", kind: "shopping", fields: [], entries: [
+    { ref: "e1", text: "Eggs", store: "", note: "", type: "", been: false, loved: false, details: "" },
   ] },
-  { ref: "l2", name: "Restaurants to try", kind: "places", entries: [
-    { ref: "e2", text: "Marlowe's", store: "", note: "", type: "café", been: false, loved: true },
+  { ref: "l2", name: "Restaurants to try", kind: "places", fields: [], entries: [
+    { ref: "e2", text: "Marlowe's", store: "", note: "", type: "café", been: false, loved: true, details: "" },
+  ] },
+  { ref: "l3", name: "Holiday gifts", kind: "ideas", fields: ["price", "for who", "link", "stages: Idea, Bought, Given"], entries: [
+    { ref: "e3", text: "Concert tickets", store: "", note: "", type: "", been: false, loved: false, details: "for Maya · Idea" },
   ] },
 ];
 
 group("cleanListActions", () => {
-  const list = (fields: object) => ({
-    type: "add" as const, listRef: "", newList: "", newListKind: "general" as const, entryRef: "", text: "",
-    store: "", note: "", ...fields,
+  const list = (fields: Partial<ListAction>): ListAction => ({
+    type: "add", listRef: "", newList: "", newListKind: "general", entryRef: "", text: "",
+    store: "", note: "", price: 0, forWho: "", link: "", quantity: 0, tags: [], stage: "", fields: [],
+    ingredients: [], steps: [], minutes: 0, serves: 0, ...fields,
   });
 
   it("adds to real lists, or makes a named new one", () => {
@@ -196,6 +202,35 @@ group("cleanListActions", () => {
       list({ type: "check", entryRef: "e9" }),
     ], lists);
     expect(out.map((a) => a.type)).toEqual(["check"]);
+  });
+
+  it("fills add-ons within reason (60)", () => {
+    const [candle] = cleanListActions([list({
+      listRef: "l3", text: "Candle", price: 24.499, forWho: " Maya ", link: "etsy.com/x", quantity: 1,
+      tags: ["#cozy", "cozy", " "], fields: [{ name: "Shop", value: " Etsy " }, { name: "", value: "x" }],
+    })], lists);
+    expect(candle).toMatchObject({ price: 24.5, forWho: "Maya", link: "", quantity: 0, tags: ["cozy"], fields: [{ name: "Shop", value: "Etsy" }] });
+    const [tacos] = cleanListActions([list({
+      listRef: "l3", text: "Birria", ingredients: ["3 lb chuck", "", "salt"], steps: ["Toast", "Braise"], minutes: 180.4, serves: -2, price: -5,
+      link: "https://tiktok.com/@a/1",
+    })], lists);
+    expect(tacos).toMatchObject({ ingredients: ["3 lb chuck", "salt"], steps: ["Toast", "Braise"], minutes: 180, serves: 0, price: 0, link: "https://tiktok.com/@a/1" });
+  });
+
+  it("updates real entries once (60)", () => {
+    const out = cleanListActions([
+      list({ type: "update", entryRef: "e3", stage: "Bought", price: 90 }),
+      list({ type: "update", entryRef: "e3", price: 1 }),
+      list({ type: "update", entryRef: "e42", price: 1 }),
+    ], lists);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ type: "update", entryRef: "e3", stage: "Bought", price: 90 });
+  });
+
+  it("shows each list's add-ons and what things hold (60)", () => {
+    expect(describeList(lists[2])).toBe(
+      "l3 Holiday gifts (ideas) [has: price; for who; link; stages: Idea, Bought, Given]: e3 Concert tickets {for Maya · Idea}");
+    expect(describeList(lists[0])).toBe("l1 Groceries (shopping): e1 Eggs");
   });
 
   it("loving a place that isn't on a list adds it", () => {

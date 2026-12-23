@@ -59,7 +59,7 @@ const MAX_MEMORIES = 80;
 const MEMORY_CATEGORIES = ["routine", "people", "likes", "other"] as const;
 const MAX_LIST_ENTRIES = 250; // across all lists
 const LIST_KINDS = ["shopping", "places", "packing", "ideas", "general"] as const;
-const LIST_ACTION_TYPES = ["add", "check", "remove", "love"] as const;
+const LIST_ACTION_TYPES = ["add", "check", "remove", "love", "update"] as const;
 const MAX_EXISTING = 80;
 const MAX_HABITS = 20;
 const HABIT_DAYS_BACK = 60; // how far back the chat can log a habit
@@ -130,6 +130,28 @@ const ITEM_FIELDS = {
 } as const;
 
 /** JSON schema Claude must follow. "" means "not given". */
+/** What a list's add-ons hold (60): only the ones that list has on are filled; else empty. */
+const LIST_FIELDS = {
+  price: { type: "number", description: "💲 Price in their currency (24.5); 0 when none or not changing" },
+  forWho: { type: "string", description: "🙂 Who it's for; else empty" },
+  link: { type: "string", description: "🔗 A link for it; else empty" },
+  quantity: { type: "integer", description: "🔢 How many, when more than 1; else 0" },
+  tags: { type: "array", items: { type: "string" }, description: "🏷 Tags; else []" },
+  stage: { type: "string", description: "🪜 One of that list's stages, by name; else empty" },
+  fields: {
+    type: "array",
+    description: "That list's own fields, by name: [{name, value}]; else []",
+    items: {
+      type: "object", additionalProperties: false, required: ["name", "value"],
+      properties: { name: { type: "string" }, value: { type: "string" } },
+    },
+  },
+  ingredients: { type: "array", items: { type: "string" }, description: "🍳 Recipe: one ingredient each, with amounts; else []" },
+  steps: { type: "array", items: { type: "string" }, description: "🍳 Recipe: one step each, in order, no numbers; else []" },
+  minutes: { type: "integer", description: "🍳 Recipe: how long in all, in minutes; else 0" },
+  serves: { type: "integer", description: "🍳 Recipe: how many it serves; else 0" },
+} as const;
+
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -153,15 +175,16 @@ const OUTPUT_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["type", "listRef", "newList", "newListKind", "entryRef", "text", "note"],
+        required: ["type", "listRef", "newList", "newListKind", "entryRef", "text", "note", ...Object.keys(LIST_FIELDS)],
         properties: {
-          type: { type: "string", description: "One of: add, check, remove, love" },
+          type: { type: "string", description: "One of: add, check, remove, love, update" },
           listRef: { type: "string", description: "The list's ref (l2) for add; empty when making a new list" },
           newList: { type: "string", description: "Name of a new list to make for add; else empty" },
           newListKind: { type: "string", description: "One of: shopping, places, packing, ideas, general" },
           entryRef: { type: "string", description: "The entry's ref (e7) for check/remove/love; else empty" },
           text: { type: "string" },
           note: { type: "string" },
+          ...LIST_FIELDS,
         },
       },
     },
@@ -316,6 +339,18 @@ const ListAction = z.object({
   text: z.string().max(200),
   store: z.string().max(60).default(""),  // no longer asked for: lists have their own stores
   note: z.string().max(500),
+  // Add-ons (60): filled only for what the list has on. The phone checks again.
+  price: z.number().catch(0).default(0),
+  forWho: z.string().max(60).catch("").default(""),
+  link: z.string().max(500).catch("").default(""),
+  quantity: z.number().int().catch(0).default(0),
+  tags: z.array(z.string().max(40)).catch([]).default([]),
+  stage: z.string().max(40).catch("").default(""),
+  fields: z.array(z.object({ name: z.string().max(40), value: z.string().max(200) })).catch([]).default([]),
+  ingredients: z.array(z.string().max(200)).catch([]).default([]),
+  steps: z.array(z.string().max(600)).catch([]).default([]),
+  minutes: z.number().int().catch(0).default(0),
+  serves: z.number().int().catch(0).default(0),
 });
 export type ListAction = z.infer<typeof ListAction>;
 
@@ -415,7 +450,12 @@ const ExistingList = z.object({
     type: z.string().max(40).default(""),
     been: z.boolean().default(false),
     loved: z.boolean().default(false),
+    // What its add-ons hold now (60): "for Maya · $24 · Idea".
+    details: z.string().max(200).default(""),
   })),
+  // The add-ons this list has on (60): "price", "for who", "stages: Idea, Bought, Given",
+  // "Author (text)", "Format (one of: Kindle, Hardcover)".
+  fields: z.array(z.string().max(160)).max(20).default([]),
 });
 export type ExistingList = z.infer<typeof ExistingList>;
 
@@ -615,6 +655,9 @@ Lists ("Their lists" in the message)
 - note: useful details (address, who recommended it, a link); otherwise empty.
 - "got the eggs", "bought conditioner", "tried Ramen Kiko" → check that entry (entryRef). "take X off the list" → remove it.
 - On list actions, fields that don't apply are empty strings; newListKind is "general" when not making a list.
+- Add-ons (a list's [has: …]): when adding, fill what they told you into the add-ons that list has, and only those: price, forWho, link, quantity, tags, stage (one of its stages, by name), fields (its own fields, by name; a "one of" field takes one of its choices), and for recipe: ingredients, steps, minutes, serves. "maya would love this candle, $24 etsy.com/…" on a gift list with price, for who and link → text "Candle", forWho "Maya", price 24, link the URL. Never put an add-on value in text. Something that fits no add-on it has goes in note. Leave the rest empty (0, "", []). Don't guess prices, and don't make up stages or fields it doesn't have.
+- A recipe (typed, a link, or a screenshot) on a list with recipe: text is its name, ingredients one per line with amounts as written, steps in order without numbers, minutes and serves when stated. On a list without recipe, put the ingredients briefly in note.
+- update: change something already on a list (entryRef, which shows what it holds in {…}). "got maya the concert tickets, $90" → update with stage "Bought" (its stage for that) and price 90. "piranesi is by susanna clarke, on kindle" → fields. "the candle was actually $28" → price 28. Only fill what changes; text only to rename it. Checking off is still check.
 - Questions about lists ("what's on my grocery list?") get answered in answer from "Their lists". answerRefs stays for schedule items only.
 - Mention list changes in summary ("Added conditioner and eggs to Groceries.").
 - Places lists show what each place is when known (<café>, <bar>, <restaurant>…), and (been) or (loved it) for places they went to.
@@ -1078,9 +1121,11 @@ export function describeList(list: ExistingList): string {
   const entries = list.entries.map(
     (entry) =>
       `${entry.ref} ${entry.text}${entry.type ? ` <${entry.type}>` : ""}${entry.store ? ` [${entry.store}]` : ""}` +
-      `${entry.note ? ` (${entry.note})` : ""}${entry.loved ? " (loved it)" : entry.been ? " (been)" : ""}`,
+      `${entry.note ? ` (${entry.note})` : ""}${entry.loved ? " (loved it)" : entry.been ? " (been)" : ""}` +
+      `${entry.details ? ` {${entry.details}}` : ""}`,
   );
-  return `${list.ref} ${list.name} (${list.kind}): ${entries.length ? entries.join("; ") : "(empty)"}`;
+  const fields = list.fields?.length ? ` [has: ${list.fields.join("; ")}]` : "";
+  return `${list.ref} ${list.name} (${list.kind})${fields}: ${entries.length ? entries.join("; ") : "(empty)"}`;
 }
 
 /** "h1 Gym (3× a week), done on: 2026-12-06, 2026-12-08" */
@@ -1111,6 +1156,25 @@ export function cleanHabitChecks(checks: HabitCheck[], habits: KnownHabit[], tod
   return out.slice(0, 20);
 }
 
+/** Add-on values within reason (60): the phone keeps only what that list has on. */
+export function cleanListFields(action: ListAction) {
+  const lines = (list: string[], max: number) => list.map((line) => line.trim()).filter(Boolean).slice(0, max);
+  const whole = (n: number, max: number) => (Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), max) : 0);
+  return {
+    price: Number.isFinite(action.price) && action.price > 0 && action.price < 100_000 ? Math.round(action.price * 100) / 100 : 0,
+    forWho: action.forWho.trim(),
+    link: /^https?:\/\/\S+$/i.test(action.link.trim()) ? action.link.trim() : "",
+    quantity: whole(action.quantity, 99) > 1 ? whole(action.quantity, 99) : 0,
+    tags: [...new Set(lines(action.tags, 8).map((tag) => tag.replace(/^#/, "")))],
+    stage: action.stage.trim(),
+    fields: action.fields.map((f) => ({ name: f.name.trim(), value: f.value.trim() })).filter((f) => f.name && f.value).slice(0, 10),
+    ingredients: lines(action.ingredients, 60),
+    steps: lines(action.steps, 40),
+    minutes: whole(action.minutes, 48 * 60),
+    serves: whole(action.serves, 100),
+  };
+}
+
 /** Keeps list actions that point at real lists and entries; new lists need a name. */
 export function cleanListActions(actions: ListAction[], lists: ExistingList[]): ListAction[] {
   const listRefs = new Set(lists.map((list) => list.ref));
@@ -1124,6 +1188,7 @@ export function cleanListActions(actions: ListAction[], lists: ExistingList[]): 
       store: action.store.trim(),
       note: action.note.trim(),
       newList: action.newList.trim(),
+      ...cleanListFields(action),
     };
     if (tidy.type === "add" || (tidy.type === "love" && !entryRefs.has(tidy.entryRef))) {
       // A loved place that isn't on a list yet is added (as loved) like any new entry.

@@ -8,6 +8,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Server: the chat fills list add-ons and changes things on lists (PR 125). Run `npx wrangler deploy`
 - ✨ Estimate the rest: on a list with prices and AI on, one tap guesses the prices nobody typed (shown gray with a ~). Only the things' names are sent (PR 123)
 - Server: estimate the rest (PR 123). Run `npx wrangler deploy`
 - 🍳 Recipes on lists: turn on Recipe in ••• › Fields, tap a recipe to add ingredients and steps (paste a block and each line becomes one), then 🛒 Add to a list sends what you need to Groceries (PR 122)
