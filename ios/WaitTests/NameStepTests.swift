@@ -19,6 +19,6 @@ final class NameStepTests: XCTestCase {
 
     func testNamesAreTrimmedAndShort() {
         XCTAssertEqual(NameStep.clean("  Cat \n"), "Cat")
-        XCTAssertEqual(NameStep.clean(String(repeating: "a", count: 60)).count, 40)
+        XCTAssertEqual(NameStep.clean(String(repeating: "a", count: 60)).count, 30)
     }
 }

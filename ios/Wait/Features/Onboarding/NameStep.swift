@@ -15,7 +15,7 @@ struct NameStep: View {
     }
 
     static func clean(_ name: String) -> String {
-        String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
     }
 
     @State private var friends = Friends.shared
