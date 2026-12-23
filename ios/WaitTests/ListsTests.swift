@@ -49,7 +49,7 @@ final class ListsTests: XCTestCase {
         let context = ListContext.build(lists: store.lists, entries: store.entries)
 
         XCTAssertEqual(context.wire, [
-            ExistingList(ref: "l1", name: "Groceries", kind: "shopping",
+            ExistingList(ref: "l1", name: "Groceries", kind: "shopping", fields: ["how many"],
                          entries: [.init(ref: "e1", text: "Milk", store: "Target")]),
         ])
         XCTAssertEqual(context.entries["e1"]?.id, milk.id)

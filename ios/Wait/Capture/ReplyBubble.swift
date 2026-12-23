@@ -49,6 +49,8 @@ struct ReplyBubble: View {
     @State private var tagged: Set<String> = []
     /// "🗳 Make it a shared plan": the New plan screen it opens.
     @State private var makingPlan: SharedPlanDraft?
+    /// 🛒 Pick groceries for a recipe the chat just added (60.2).
+    @State private var pickingFor: ListEntry?
 
     /// "🏋️ Gym logged for today · 2 of 3 this week"
     private func habitLine(_ change: HabitChange) -> String {
@@ -90,6 +92,13 @@ struct ReplyBubble: View {
                     Button { openLink(.list(row.list.id)) } label: { ListCard(row: row) }
                         .buttonStyle(.plain)
                         .disabled(undone)
+                    if let recipe = row.recipe, !undone {
+                        Button("🛒 Pick groceries") { pickingFor = recipe }
+                            .font(.subheadline.weight(.bold))
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
+                            .tint(Theme.primary)
+                    }
                 }
 
                 if !undone {
@@ -372,6 +381,11 @@ struct ReplyBubble: View {
                         .buttonStyle(PlainPlanButtonStyle())
                 }
             }
+        }
+        .sheet(item: $pickingFor) { recipe in
+            AddToListSheet(entry: ItemStore.shared.entries.first { $0.id == recipe.id } ?? recipe)
+                .environment(ItemStore.shared)
+                .presentationDetents([.medium, .large])
         }
         .sheet(item: $makingPlan) { draft in
             NewPlanView(draft: draft)
@@ -811,8 +825,12 @@ private struct SuggestionChip: View {
 /// What one reply did to one list: "Groceries · Added: eggs, conditioner".
 private struct ListCardRow: Identifiable {
     let list: ItemList
+    /// "Added Candle set to Holiday gifts" (60.1); the list's name when it did several kinds of things.
+    var title: String
     let lines: [String]
     let isNew: Bool
+    /// A recipe it added with ingredients, for 🛒 Pick groceries (60.2).
+    var recipe: ListEntry? = nil
 
     var id: String { list.id }
 
@@ -829,14 +847,32 @@ private struct ListCardRow: Identifiable {
         }
         return order.compactMap { id in
             guard let group = byList[id] else { return nil }
+            let changes = group.changes
+            let name = group.list.name
+            let recipe = group.list.features.recipe
+                ? changes.first { $0.kind == .added && !($0.after.ingredients ?? []).isEmpty }?.after : nil
+            let isNew = newIds.contains(id)
+            // One thing, or only adds: say it the way it reads (60.1).
+            if changes.count == 1, let only = changes.first, only.kind == .added || only.kind == .updated {
+                let verb = only.kind == .added ? "Added \(only.after.text) to" : "Updated \(only.after.text) on"
+                let line = ListFill.summary(only)
+                return ListCardRow(list: group.list, title: "\(verb) \(name)", lines: line.isEmpty ? [] : [line],
+                                   isNew: isNew, recipe: recipe)
+            }
+            if changes.allSatisfy({ $0.kind == .added }) {
+                let quantity = group.list.features.quantity
+                let texts = changes.map { ListItems.title($0.after, quantity: quantity) }
+                return ListCardRow(list: group.list, title: "Added \(changes.count) to \(name)",
+                                   lines: [texts.joined(separator: " · ")], isNew: isNew, recipe: recipe)
+            }
             var lines: [String] = []
-            for (kind, label) in [(ListChange.Kind.added, "Added"), (.loved, "♥ Loved"), (.checked, "Checked off"), (.removed, "Removed")] {
-                let texts = group.changes.filter { $0.kind == kind }.map { change in
+            for (kind, label) in [(ListChange.Kind.added, "Added"), (.updated, "Updated"), (.loved, "♥ Loved"), (.checked, "Checked off"), (.removed, "Removed")] {
+                let texts = changes.filter { $0.kind == kind }.map { change in
                     change.after.store.map { "\(change.after.text) (\($0))" } ?? change.after.text
                 }
                 if !texts.isEmpty { lines.append("\(label): " + texts.joined(separator: ", ")) }
             }
-            return ListCardRow(list: group.list, lines: lines, isNew: newIds.contains(id))
+            return ListCardRow(list: group.list, title: name, lines: lines, isNew: isNew, recipe: recipe)
         }
     }
 }
@@ -848,8 +884,9 @@ private struct ListCard: View {
         HStack(alignment: .top, spacing: 12) {
             ListIcon(symbol: row.list.symbol, size: 40)
             VStack(alignment: .leading, spacing: 3) {
-                Text(row.list.name)
+                Text(row.title)
                     .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(row.lines, id: \.self) { line in
                     Text(line)
                         .font(.caption)
