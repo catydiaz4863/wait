@@ -209,7 +209,7 @@ export async function requestFriend(
   ).bind(accountId, other.id, now.toISOString()).run();
   if ((result.meta?.changes ?? 0) > 0) {
     const name = await nameOf(env, accountId);
-    await push(env, [other.id], { title: "Friend request", body: `${name} wants to be friends`, from: { id: accountId, name } });
+    await push(env, [other.id], { title: name, body: "wants to be friends with you", from: { id: accountId, name } });
   }
   return Response.json({ requested: other });
 }
@@ -252,7 +252,7 @@ async function befriend(
     ...defaultShares(env, accountId, other.id),
   ]);
   const name = await nameOf(env, accountId);
-  await push(env, [other.id], { title: "New friend", body: `${name} accepted your friend request`, from: { id: accountId, name } });
+  await push(env, [other.id], { title: name, body: "accepted your friend request", from: { id: accountId, name } });
   return Response.json({ friend: other });
 }
 

@@ -359,7 +359,7 @@ describe("going too, not friends yet", () => {
     pushes = [];
     const asked = await call("angel", "POST", "/v1/plans/befriend", { id: "plan-posada-1", who: "a:maya" });
     expect(asked.body.requested.id).toBe("maya");
-    expect(pushedTo("maya")).toEqual([{ title: "Friend request", body: "Angel wants to be friends" }]);
+    expect(pushedTo("maya")).toEqual([{ title: "Angel", body: "wants to be friends with you" }]);
     // Maya asking back is a yes.
     const back = await call("maya", "POST", "/v1/plans/befriend", { id: "plan-posada-1", who: "a:angel" });
     expect(back.body.friend.id).toBe("angel");

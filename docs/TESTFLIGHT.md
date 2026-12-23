@@ -9,6 +9,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 ## Not on TestFlight yet
 
 - When the app names itself in a sentence, wait. is always bold and in your theme's color, so "tell wait. in the chat" never reads like the word "wait" (PR 118)
+- Your name first: right after signing in, "What should friends call you?" with an optional picture. Anyone without a name (showing as "A friend") sees it once (PR 117)
+- Friend notifications lead with the person: "Cat · wants to be friends with you", "Angel · accepted your friend request" (PR 117)
+- Server: friend notifications lead with the name (PR 117). Run `npx wrangler deploy` before the build goes out.
 - Server: the chat's instructions changed for to-dos (PR 98). Run `npx wrangler deploy` before the build goes out.
 - Server: only a list's owner can change its settings or invite people (PR 107). Run `npx wrangler deploy` before the build goes out.
 - Server: erasing old deletes and the privacy page (PR 109). Run `npx wrangler deploy` before the build goes out.
