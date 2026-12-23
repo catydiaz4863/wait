@@ -1323,7 +1323,7 @@ export function normalize<T extends ItemFields>(item: T): T {
   return out;
 }
 
-function cost(message: Anthropic.Beta.BetaMessage): number {
+export function cost(message: Anthropic.Beta.BetaMessage): number {
   const [input, output, cacheRead, cacheWrite] = PRICES[message.model] ?? UNKNOWN_PRICE;
   const usage = message.usage;
   return (

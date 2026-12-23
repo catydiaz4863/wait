@@ -782,7 +782,8 @@ struct ListDetailView: View {
         let features = list(of: entry)?.features ?? ListAddOns()
         let extras: [String?] = [showsStore ? entry.store.map { "at \($0)" } : nil,
                                  features.forWho ? entry.forWho.map { "for \($0)" } : nil,
-                                 features.price ? entry.price.map { ListPrices.text($0) } : nil,
+                                 features.price ? (entry.price.map { ListPrices.text($0) }
+                                                   ?? entry.priceGuess.map { "~\(ListPrices.text($0))" }) : nil,
                                  features.recipe ? Recipes.summary(entry) : nil,
                                  ListItems.whereLine(entry),
                                  ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
@@ -1284,8 +1285,14 @@ struct PriceTotalCard: View {
     let stages: [ListStage]?
     let showsIdeas: Bool
 
+    @Environment(ItemStore.self) private var store
+    @AppStorage(AIConsent.key) private var aiOn = false
+    @State private var guessing = false
+    @State private var note: String?
+
     var body: some View {
         let total = ListPrices.total(entries, keepsDone: list.keepsDone)
+        let toAsk = ListEstimate.toAsk(entries, keepsDone: list.keepsDone)
         let budget = ListBudget.cents(for: list.id)
         let ideas = showsIdeas ? stages.map { ListPrices.stillIdeas(entries, stages: $0) } ?? [] : []
         VStack(alignment: .leading, spacing: 6) {
@@ -1319,8 +1326,42 @@ struct PriceTotalCard: View {
                 Text("Still just ideas for: \(ideas.joined(separator: ", "))")
                     .font(.caption).foregroundStyle(Theme.secondaryText)
             }
+            // ✨ Only with AI on, and only when tapped (59.5). Off: no button, typed prices only.
+            if aiOn, !toAsk.isEmpty, store.share(for: list.id)?.looksOnly != true {
+                Button {
+                    estimate(toAsk)
+                } label: {
+                    Text(guessing ? "Guessing…" : "✨ Estimate the rest (\(toAsk.count))")
+                        .font(.subheadline.weight(.bold))
+                }
+                .buttonStyle(.borderless)
+                .disabled(guessing)
+                Text("Sends only their names. Guesses show gray with a ~; type a price to replace one.")
+                    .font(.caption2).foregroundStyle(Theme.secondaryText)
+            }
+            if let note {
+                Text(note).font(.caption).foregroundStyle(Theme.secondaryText)
+            }
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func estimate(_ asked: [ListEntry]) {
+        guessing = true
+        note = nil
+        Task {
+            let result = await ListEstimate.fetch(asked)
+            guessing = false
+            switch result {
+            case .success(let guesses):
+                let changed = ListEstimate.apply(guesses, to: asked)
+                for entry in changed { store.update(entry) }
+                note = changed.isEmpty ? "Couldn't guess those. Type a price instead." : nil
+                Haptics.success()
+            case .failure(.limit): note = "That's all the AI for today. Try again tomorrow."
+            case .failure(.offline): note = "Can't reach wait. right now. Try again in a bit."
+            case .failure(.failed): note = "Couldn't guess right now. Try again in a bit."
+            }
+        }
     }
 }
