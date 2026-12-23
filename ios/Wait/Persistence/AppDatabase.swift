@@ -410,6 +410,18 @@ final class AppDatabase {
             }
         }
 
+        // Prices and recipes (59): a price and a guess (cents), ingredients and steps (JSON).
+        migrator.registerMigration("v30-list-entry-price-recipe") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "price", .integer)
+                t.add(column: "priceGuess", .integer)
+                t.add(column: "ingredients", .text)
+                t.add(column: "steps", .text)
+                t.add(column: "minutes", .integer)
+                t.add(column: "serves", .integer)
+            }
+        }
+
         return migrator
     }
 }

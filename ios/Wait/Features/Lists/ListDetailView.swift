@@ -11,6 +11,8 @@ struct ListDetailView: View {
     @State private var editing: ListEntry?
     /// Tap a thing on a shared list (54.2): its little card.
     @State private var carding: ListEntry?
+    /// 🍳 A recipe, open (59.3).
+    @State private var cooking: ListEntry?
     /// Stages (55): swipe further to pick one; the section a drag is over; finished folded.
     @State private var pickingStage: ListEntry?
     @State private var dropStage: String?
@@ -104,6 +106,14 @@ struct ListDetailView: View {
                     .listRowInsets(EdgeInsets())
                 } footer: {
                     Text(headingNote ?? "Tells \(Self.names(share.others.filter(\.isGoing).map(\.displayName))) you're going, so they can add things. It never shares where you are.")
+                }
+            }
+
+            // 💲 What it adds up to (59.2), and the budget only I see.
+            if features.showsTotal, !all.isEmpty {
+                Section {
+                    PriceTotalCard(list: list, entries: all, stages: features.liveStages, showsIdeas: features.forWho)
+                        .listRowBackground(Theme.surface)
                 }
             }
 
@@ -338,6 +348,12 @@ struct ListDetailView: View {
                       })
                 .environment(store)
                 .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $cooking) { entry in
+            RecipeView(entryId: entry.id, looksOnly: store.share(for: entry.listId)?.looksOnly == true,
+                       onEdit: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = entry } })
+                .environment(store)
+                .presentationDetents([.large])
         }
         .sheet(item: $editing) { entry in
             EntryEditor(entry: entry, showsStore: false,
@@ -655,7 +671,9 @@ struct ListDetailView: View {
             }
 
             Button {
-                if shared {
+                if list(of: entry)?.features.recipe == true {
+                    cooking = entry
+                } else if shared {
                     carding = entry
                 } else if !looksOnly {
                     editing = entry
@@ -764,6 +782,8 @@ struct ListDetailView: View {
         let features = list(of: entry)?.features ?? ListAddOns()
         let extras: [String?] = [showsStore ? entry.store.map { "at \($0)" } : nil,
                                  features.forWho ? entry.forWho.map { "for \($0)" } : nil,
+                                 features.price ? entry.price.map { ListPrices.text($0) } : nil,
+                                 features.recipe ? Recipes.summary(entry) : nil,
                                  ListItems.whereLine(entry),
                                  ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
         // My own fields first (53.5): "Susanna Clarke · Kindle".
@@ -932,6 +952,9 @@ private struct EntryEditor: View {
     @State private var stage: ListStage?
     @State private var planning: AddStart?
     @State private var forAccount: String?
+    @State private var price: String
+    @State private var minutes: Int
+    @State private var serves: Int
 
     init(entry: ListEntry, showsStore: Bool, showsPlace: Bool, isPlaces: Bool = false,
          features: ListAddOns = ListAddOns(), me: String = "me", people: [Share.Member] = []) {
@@ -943,6 +966,9 @@ private struct EntryEditor: View {
         self.me = me
         self.people = people
         _forAccount = State(initialValue: entry.forAccount)
+        _price = State(initialValue: entry.price.map { ListPrices.text($0) } ?? "")
+        _minutes = State(initialValue: entry.minutes ?? 0)
+        _serves = State(initialValue: entry.serves ?? 0)
         _link = State(initialValue: entry.link ?? "")
         _quantity = State(initialValue: entry.quantity ?? 1)
         _tagText = State(initialValue: (entry.tags ?? []).joined(separator: ", "))
@@ -1057,6 +1083,15 @@ private struct EntryEditor: View {
                         }
                         if features.link || entry.link != nil { changed.link = link }
                         if features.quantity { changed.quantity = quantity }
+                        if features.recipe {
+                            changed.minutes = minutes > 0 ? minutes : nil
+                            changed.serves = serves > 0 ? serves : nil
+                        }
+                        if features.price || entry.price != nil {
+                            changed.price = ListPrices.parse(price)
+                            // A real price replaces the guess (59.5).
+                            if changed.price != nil { changed.priceGuess = nil }
+                        }
                         // Removed fields keep their values (53.6).
                         changed.fieldValues = ListItems.merged(entry.fieldValues, ownValues, fields: features.liveOwn)
                         if features.tags { changed.tags = ListItems.tags(from: tagText) }
@@ -1112,6 +1147,30 @@ private struct EntryEditor: View {
             }
         }
         let showsLink = features.link || entry.link != nil
+        if features.recipe {
+            Section {
+                Stepper(value: $minutes, in: 0...(24 * 60), step: minutes < 60 ? 5 : 15) {
+                    Text(minutes > 0 ? "⏱ \(Recipes.time(minutes))" : "⏱ How long: not set")
+                }
+                Stepper(value: $serves, in: 0...50) {
+                    Text(serves > 0 ? "🍽 Serves \(serves)" : "🍽 Serves: not set")
+                }
+            } header: {
+                Text("🍳 Recipe")
+            } footer: {
+                Text("Ingredients and steps are on the recipe itself: tap it on the list.")
+            }
+        }
+        if features.price || entry.price != nil {
+            Section {
+                HStack {
+                    Text("💲 Price")
+                    TextField(entry.priceGuess.map { "about \(ListPrices.text($0))" } ?? "None", text: $price)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
         if showsLink || features.quantity || features.tags || features.forWho {
             Section {
                 if showsLink {
@@ -1214,5 +1273,54 @@ struct RatingPicker: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(scale.name)
+    }
+}
+
+/// 59.2: "$185 of $300", a bar, and on a gift list "Still just ideas for: Mom, Leo".
+/// The budget is mine alone (ListBudget): never synced, never shown to people it's shared with.
+struct PriceTotalCard: View {
+    let list: ItemList
+    let entries: [ListEntry]
+    let stages: [ListStage]?
+    let showsIdeas: Bool
+
+    var body: some View {
+        let total = ListPrices.total(entries, keepsDone: list.keepsDone)
+        let budget = ListBudget.cents(for: list.id)
+        let ideas = showsIdeas ? stages.map { ListPrices.stillIdeas(entries, stages: $0) } ?? [] : []
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text((total.guessed > 0 ? "About " : "") + ListPrices.text(total.all))
+                    .font(.title3.weight(.heavy))
+                if let budget {
+                    Text("of \(ListPrices.text(budget))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer()
+                if budget != nil {
+                    Text("🔒 only you see the budget")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            if let budget {
+                ProgressView(value: min(Double(total.all), Double(budget)), total: Double(budget))
+                    .tint(total.all > budget ? Theme.error : Theme.primary)
+            }
+            if total.guessed > 0 {
+                Text("\(ListPrices.text(total.typed)) you typed + about \(ListPrices.text(total.guessed)) guessed")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            } else if total.priced == 0 {
+                Text("Open a thing to type its price.")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+            if !ideas.isEmpty {
+                Text("Still just ideas for: \(ideas.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
