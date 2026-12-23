@@ -37,3 +37,42 @@ final class RecipesTests: XCTestCase {
         XCTAssertEqual(Recipes.targets([todo, groceries]).map(\.name), ["Groceries", "To do"])
     }
 }
+
+/// 62: recipes that are easy to read, in English, Spanish and Spanglish.
+final class RecipeReadingTests: XCTestCase {
+    private func split(_ line: String) -> [String?] {
+        let out = Recipes.split(line)
+        return [out.amount, out.name]
+    }
+
+    func testAmountsGoOnTheSide() {
+        XCTAssertEqual(split("2 chayotes medianos"), ["2", "chayotes medianos"])
+        XCTAssertEqual(split("1 o 2 camotes medianos"), ["1–2", "camotes medianos"])
+        XCTAssertEqual(split("1-2 limones"), ["1–2", "limones"])
+        XCTAssertEqual(split("medio kilo de carne de res"), ["½ kilo", "carne de res"])
+        XCTAssertEqual(split("2 cucharadas de aceite"), ["2 cdas", "aceite"])
+        XCTAssertEqual(split("1 1/2 tazas de harina"), ["1 ½ tazas", "harina"])
+        XCTAssertEqual(split("1/2 cup rice"), ["½ cup", "rice"])
+        XCTAssertEqual(split("2 lb beef shank"), ["2 lb", "beef shank"])
+        XCTAssertEqual(split("Sal al gusto"), ["al gusto", "Sal"])
+        XCTAssertEqual(split("salt to taste"), ["to taste", "salt"])
+        XCTAssertEqual(split("una taza de leche"), ["1 taza", "leche"])
+    }
+
+    func testNoAmountStaysAsIs() {
+        XCTAssertEqual(split("Fresh cilantro"), [nil, "Fresh cilantro"])
+        XCTAssertEqual(split("un poco de sal"), [nil, "un poco de sal"])
+        XCTAssertEqual(split("Knorr Tomate"), [nil, "Knorr Tomate"])
+    }
+
+    func testStepsFindTheirIngredients() {
+        let ingredients = ["3 zanahorias", "2 elotes cortados en trozos", "2 papas", "Sal al gusto",
+                           "1 plátano macho maduro", "2 limones", "Cilantro al gusto"]
+        XCTAssertEqual(Recipes.used(in: "Agrega las zanahorias, los elotes y las papas. Cocina 20 min.", ingredients: ingredients),
+                       ["3 zanahorias", "2 elotes", "2 papas"])
+        // Accents and plurals don't matter; "al gusto" has no amount on its pill.
+        XCTAssertEqual(Recipes.used(in: "Añade el platano, el jugo de limón y el cilantro.", ingredients: ingredients),
+                       ["1 plátano", "2 limones", "Cilantro"])
+        XCTAssertEqual(Recipes.used(in: "Deja reposar 10 min.", ingredients: ingredients), [])
+    }
+}
