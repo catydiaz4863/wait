@@ -19,7 +19,10 @@
 //   POST /v1/plans/link           {id, on, renew?} → {link}                         (auth, host)
 //   POST /v1/plans/remove         {id, who: "a:…"|"g:…"}                            (auth, host)
 //   POST /v1/plans/approve        {id, who} → they can see the address              (auth, host)
-//   POST /v1/plans/edit           {id, title?, emoji?, address?, area?, addressMode?, winners?} (auth, host)
+//   POST /v1/plans/edit           {id, title?, emoji?, address?, area?, addressMode?, winners?, fixed?} (auth, host)
+//                                  fixed: {day?, time?, place?: Option | null}: a new day, time or place (58.2)
+//   POST /v1/plans/options        {id, idx, add?: [Option], remove?: [optionIdx]} → an open question, votes kept (58.4)
+//   POST /v1/plans/restart        {id} → everyone votes again on the same questions (58.1)
 //   POST /v1/plans/cancel         {id}                                              (auth, host)
 //
 // Guests, by the link only (no account, no notifications):
@@ -84,11 +87,15 @@ type PlanRow = {
   expected: number; tz: string; fixed: string; address: string | null; area: string | null;
   address_mode: "everyone" | "approve"; link_token: string | null; host_nudges: number; told: string;
   code_tries: number; code_tries_hour: string | null; version: number; created_at: string; updated_at: string;
+  last_change?: string | null;
 };
+/** 58.3: the last change to the day or time, shown in the plan until it's old news. */
+type Change = { by: string; what: "day" | "time" | "when"; from: string; to: string; at: string };
 type QuestionRow = { plan_id: string; idx: number; kind: Kind; text: string; options: string; winner: number | null };
 type MemberRow = {
   plan_id: string; account_id: string; via: string; rsvp: Rsvp | null; address_ok: number;
   wants_address: number; nudged: number; removed: number; added_at: string; name: string | null;
+  old_rsvp?: Rsvp | null;
 };
 type GuestRow = {
   id: string; plan_id: string; name: string; code: string; rsvp: Rsvp | null; address_ok: number;
@@ -288,12 +295,13 @@ async function view(env: PlansEnv, p: Loaded, accountId: string) {
       })),
     })),
     fixed: JSON.parse(p.plan.fixed), final: final(p), people,
+    change: p.plan.last_change ? (JSON.parse(p.plan.last_change) as Change) : null,
     address: seeAddress ? p.plan.address : null, area: p.plan.area,
     ...(isHost ? {
       addressMode: p.plan.address_mode, link: p.plan.link_token, nudgesLeft: Math.max(0, MAX_NUDGES - p.plan.host_nudges),
     } : {}),
     me: {
-      rsvp: me?.rsvp ?? null, askedAddress: me?.wants_address === 1, canSeeAddress: seeAddress,
+      rsvp: me?.rsvp ?? null, oldRsvp: me?.old_rsvp ?? null, askedAddress: me?.wants_address === 1, canSeeAddress: seeAddress,
       votes: Object.fromEntries([...p.votes.entries()].filter(([, m]) => m.has(voterOf(accountId)))
         .map(([i, m]) => [i, m.get(voterOf(accountId))])),
     },
@@ -761,9 +769,10 @@ export const rsvpPlan: Handler = async (request, env, accountId, push = sendPush
   const rsvp = RSVPS.includes(b?.rsvp as Rsvp) ? (b!.rsvp as Rsvp) : null;
   if (!rsvp) return bad();
   const me = p.members.find((m) => m.account_id === accountId)!;
-  if (me.rsvp === rsvp) return Response.json({ plan: await view(env, p, accountId) });
-  await env.DB.prepare("UPDATE plan_member SET rsvp = ?1 WHERE plan_id = ?2 AND account_id = ?3").bind(rsvp, p.plan.id, accountId).run();
+  if (me.rsvp === rsvp && !me.old_rsvp) return Response.json({ plan: await view(env, p, accountId) });
+  await env.DB.prepare("UPDATE plan_member SET rsvp = ?1, old_rsvp = NULL WHERE plan_id = ?2 AND account_id = ?3").bind(rsvp, p.plan.id, accountId).run();
   me.rsvp = rsvp;
+  me.old_rsvp = null;
   if (accountId !== p.plan.host_id) {
     const name = await nameOf(env, accountId);
     await tellHostRsvp(env, p, name, rsvp, { id: accountId, name }, push);
@@ -1022,12 +1031,18 @@ export const approveAddress: Handler = async (request, env, accountId) => {
   return Response.json({ plan: await view(env, (await load(env, p.plan.id))!, accountId) });
 };
 
+/** "Sat 19 10 AM": the day and time as people read them. */
+function whenOf(f: Partial<Record<Kind, Option>>): string {
+  return [f.day?.label, f.time?.label].filter(Boolean).join(" ");
+}
+
 export const editPlan: Handler = async (request, env, accountId, push = sendPush, now = new Date()) => {
   const b = await body(request);
   const p = await hosted(env, b?.id, accountId);
   if (!p || !b) return notFound();
   if (p.plan.state === "cancelled") return tooLate(p.plan.state);
-  const before = { summary: summary(p), title: p.plan.title, address: p.plan.address };
+  const was = final(p);
+  const before = { when: whenOf(was), title: p.plan.title, address: p.plan.address, place: was.place?.label ?? null };
   const title = b.title === undefined ? p.plan.title : clean(b.title, 80);
   const emoji = typeof b.emoji === "string" ? [...b.emoji.trim()].slice(0, 4).join("") : p.plan.emoji;
   const address = b.address === undefined ? p.plan.address : b.address === null ? null : clean(b.address, 200);
@@ -1043,27 +1058,137 @@ export const editPlan: Handler = async (request, env, accountId, push = sendPush
       winners.set(q.idx, value);
     }
   }
-  if (!(await claim(env, p.plan, now, "title = ?4, emoji = ?5, address = ?6, area = ?7, address_mode = ?8",
-    title, emoji, address, area, mode))) return tooLate("changed");
-  Object.assign(p.plan, { title, emoji, address, area, address_mode: mode });
+  // 58.2: a new day, time or place, straight from the host. Not one people are voting on right now.
+  const fixed = JSON.parse(p.plan.fixed) as Partial<Record<Kind, Option>>;
+  const open = new Set(openIdx(p).map((i) => p.questions.find((q) => q.idx === i)!.kind));
+  for (const kind of [...winners.keys()].map((i) => p.questions.find((q) => q.idx === i)!.kind)) delete fixed[kind];
+  if (b.fixed && typeof b.fixed === "object") {
+    for (const kind of ["day", "time", "place"] as Kind[]) {
+      const raw = (b.fixed as Record<string, unknown>)[kind];
+      if (raw === undefined) continue;
+      if (open.has(kind)) return tooLate("voting");
+      if (raw === null) { delete fixed[kind]; continue; }
+      const option = parseOption(raw);
+      if (!option) return bad();
+      fixed[kind] = option;
+    }
+    if (p.plan.mode === "rsvp" && !fixed.day) return bad();
+  }
+  if (!(await claim(env, p.plan, now, "title = ?4, emoji = ?5, address = ?6, area = ?7, address_mode = ?8, fixed = ?9",
+    title, emoji, address, area, mode, JSON.stringify(fixed)))) return tooLate("changed");
+  Object.assign(p.plan, { title, emoji, address, area, address_mode: mode, fixed: JSON.stringify(fixed) });
   for (const [idx, w] of winners) {
     await env.DB.prepare("UPDATE plan_question SET winner = ?1 WHERE plan_id = ?2 AND idx = ?3").bind(w, p.plan.id, idx).run();
     p.questions.find((q) => q.idx === idx)!.winner = w;
   }
-  // Once it's decided, people who might come hear what changed.
-  if (p.plan.state === "decided") {
-    const now_ = summary(p);
+  const after = final(p);
+  const when = whenOf(after);
+  const hostName = await nameOf(env, accountId);
+  const from = hostFrom(p, hostName);
+  const decided = p.plan.state === "decided";
+  // 58.3: a new day or time asks everyone again ("Still going?"): their yes was for the old one.
+  // What they'd said is kept to show "You said Going for the old time."
+  if (decided && when !== before.when && before.when) {
+    const what: Change["what"] = was.day?.label !== after.day?.label && was.time?.label !== after.time?.label ? "when"
+      : was.day?.label !== after.day?.label ? "day" : "time";
+    const change: Change = { by: hostName, what, from: before.when, to: when, at: now.toISOString() };
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE plan_member SET old_rsvp = COALESCE(old_rsvp, rsvp), rsvp = NULL
+                      WHERE plan_id = ?1 AND account_id != ?2 AND removed = 0 AND rsvp IS NOT NULL`).bind(p.plan.id, accountId),
+      env.DB.prepare("UPDATE plan_guest SET rsvp = NULL WHERE plan_id = ?1").bind(p.plan.id),
+      env.DB.prepare("UPDATE plan SET last_change = ?1 WHERE id = ?2").bind(JSON.stringify(change), p.plan.id),
+    ]);
+    for (const m of p.members) {
+      if (m.account_id === accountId) continue;
+      const asked = m.rsvp === "yes" || m.rsvp === "maybe" ? "Still going?" : "Can you make it?";
+      await push(env, [m.account_id], {
+        title: hostName, body: `changed ${p.plan.title}: ${before.when} → ${when}. ${asked}`, planId: p.plan.id, from,
+      });
+    }
+  } else {
+    // Anything else is just news, for people who might come.
     const changes = [
-      now_ !== before.summary ? `Now ${now_}.` : "",
-      title !== before.title ? `Now called ${title}.` : "",
-      address !== before.address && address ? "New address." : "",
-    ].filter(Boolean).join(" ");
-    if (changes) {
+      title !== before.title ? `renamed ${before.title} to ${title}` : "",
+      (address !== before.address && address) || (after.place?.label ?? null) !== before.place ? `changed where ${title} is` : "",
+      decided && when !== before.when ? `set ${title} for ${when}` : "",
+    ].filter(Boolean);
+    if (changes.length > 0) {
       const coming = p.members.filter((m) => m.account_id !== accountId && m.rsvp !== "no").map((m) => m.account_id);
-      const hostName = await nameOf(env, accountId);
-      await push(env, coming, { title: `✏️ ${p.plan.title} changed`, body: `${changes} Still going?`, planId: p.plan.id, from: hostFrom(p, hostName) });
+      await push(env, coming, { title: hostName, body: changes.join(", and "), planId: p.plan.id, from });
     }
   }
+  return Response.json({ plan: await view(env, (await load(env, p.plan.id))!, accountId) });
+};
+
+/** 58.4: add or take away options while people vote. Votes so far stay; someone whose only
+ *  picks were taken away is asked to vote again. Rounds don't restart. */
+export const editOptions: Handler = async (request, env, accountId, push = sendPush, now = new Date()) => {
+  const b = await body(request);
+  const p = await hosted(env, b?.id, accountId);
+  if (!p || !b) return notFound();
+  if (p.plan.state !== "voting") return tooLate(p.plan.state);
+  const q = p.questions.find((x) => x.idx === b.idx);
+  if (!q || !openIdx(p).includes(q.idx)) return bad();
+  const add: Option[] = [];
+  for (const raw of Array.isArray(b.add) ? b.add : []) {
+    const option = parseOption(raw);
+    if (!option) return bad();
+    if (!q.opts.some((o) => o.label === option.label) && !add.some((o) => o.label === option.label)) add.push(option);
+  }
+  const remove = new Set((Array.isArray(b.remove) ? b.remove : []).filter((i): i is number =>
+    typeof i === "number" && Number.isInteger(i) && i >= 0 && i < q.opts.length));
+  const kept = q.opts.map((o, i) => ({ o, i })).filter(({ i }) => !remove.has(i));
+  const opts = [...kept.map(({ o }) => o), ...add];
+  if (opts.length < 2 || opts.length > MAX_OPTIONS) return bad();
+  if (!(await claim(env, p.plan, now))) return tooLate("changed");
+  const moved = new Map(kept.map(({ i }, at) => [i, at]));
+  const statements = [env.DB.prepare("UPDATE plan_question SET options = ?1 WHERE plan_id = ?2 AND idx = ?3")
+    .bind(JSON.stringify(opts), p.plan.id, q.idx)];
+  const lost: string[] = [];
+  for (const [voter, picks] of p.votes.get(q.idx) ?? new Map<string, number[]>()) {
+    const next = picks.filter((i) => moved.has(i)).map((i) => moved.get(i)!);
+    if (next.length === picks.length && next.every((x, k) => x === picks[k])) continue;
+    if (next.length === 0) {
+      statements.push(env.DB.prepare("DELETE FROM plan_vote WHERE plan_id = ?1 AND idx = ?2 AND voter = ?3").bind(p.plan.id, q.idx, voter));
+      if (voter.startsWith("a:") && voter.slice(2) !== accountId) lost.push(voter.slice(2));
+    } else {
+      statements.push(env.DB.prepare("UPDATE plan_vote SET picks = ?1 WHERE plan_id = ?2 AND idx = ?3 AND voter = ?4")
+        .bind(JSON.stringify(next), p.plan.id, q.idx, voter));
+    }
+  }
+  await env.DB.batch(statements);
+  const hostName = await nameOf(env, accountId);
+  if (lost.length > 0) {
+    await push(env, lost, { title: hostName, body: `changed the ${KIND_PLURAL[q.kind]} for ${p.plan.title}. Vote again?`, planId: p.plan.id, from: hostFrom(p, hostName) });
+  }
+  return Response.json({ plan: await view(env, (await load(env, p.plan.id))!, accountId) });
+};
+
+/** 58.1 "Start over with a new vote": same plan, same questions, a fresh vote as long as the first. */
+export const restartPlan: Handler = async (request, env, accountId, push = sendPush, now = new Date()) => {
+  const b = await body(request);
+  const p = await hosted(env, b?.id, accountId);
+  if (!p) return notFound();
+  if (p.plan.state === "cancelled") return tooLate(p.plan.state);
+  if (p.plan.mode === "rsvp" || p.questions.length === 0) return bad();
+  const length = p.plan.ends_at ? Math.min(Math.max(Date.parse(p.plan.ends_at) - Date.parse(p.plan.starts_at), DAY), 60 * DAY) : 3 * DAY;
+  const at = now.toISOString();
+  const endsAt = new Date(now.getTime() + length).toISOString();
+  const rounds = p.plan.mode === "rounds" ? p.questions.length : 1;
+  const roundEnds = p.plan.advance === "manual" ? null : new Date(now.getTime() + length / rounds).toISOString();
+  if (!(await claim(env, p.plan, now,
+    "state = 'voting', round = 0, round_started_at = ?4, round_ends_at = ?5, starts_at = ?4, ends_at = ?6, host_nudges = 0, told = '{}', last_change = NULL",
+    at, roundEnds, endsAt))) return tooLate("changed");
+  await env.DB.batch([
+    env.DB.prepare("UPDATE plan_question SET winner = NULL WHERE plan_id = ?1").bind(p.plan.id),
+    env.DB.prepare("DELETE FROM plan_vote WHERE plan_id = ?1").bind(p.plan.id),
+    env.DB.prepare("UPDATE plan_member SET rsvp = NULL, old_rsvp = NULL, nudged = 0 WHERE plan_id = ?1").bind(p.plan.id),
+    env.DB.prepare("UPDATE plan_guest SET rsvp = NULL WHERE plan_id = ?1").bind(p.plan.id),
+  ]);
+  const hostName = await nameOf(env, accountId);
+  await push(env, others(p, accountId), {
+    title: hostName, body: `started a new vote for ${p.plan.title}. Pick what works.`, planId: p.plan.id, from: hostFrom(p, hostName),
+  });
   return Response.json({ plan: await view(env, (await load(env, p.plan.id))!, accountId) });
 };
 
@@ -1309,5 +1434,7 @@ export const PLAN_ROUTES: Record<string, Handler> = {
   "POST /v1/plans/remove": removeFromPlan,
   "POST /v1/plans/approve": approveAddress,
   "POST /v1/plans/edit": editPlan,
+  "POST /v1/plans/options": editOptions,
+  "POST /v1/plans/restart": restartPlan,
   "POST /v1/plans/cancel": cancelPlan,
 };
