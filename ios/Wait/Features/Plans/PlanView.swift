@@ -18,6 +18,9 @@ struct PlanView: View {
     @State private var changing: SharedPlan.Question?
     @State private var confirmsCancel = false
     @State private var confirmsLeave = false
+    /// 58: Edit plan, and "Start over with a new vote".
+    @State private var editing = false
+    @State private var confirmsRestart = false
 
     var body: some View {
         NavigationStack {
@@ -48,6 +51,9 @@ struct PlanView: View {
         }
         .sheet(isPresented: $showsGoing) {
             if let plan = plans.plan(planId) { YoureGoingSheet(plan: plan) }
+        }
+        .sheet(isPresented: $editing) {
+            if let plan = plans.plan(planId) { EditPlanSheet(plan: plan) }
         }
         .sheet(item: $changing) { question in
             if let plan = plans.plan(planId) { ChangeOptionsSheet(plan: plan, question: question) }
@@ -143,6 +149,10 @@ struct PlanView: View {
                     }
                 }
                 if plan.isHost {
+                    // 58.4: change the options without restarting the round.
+                    Button("+ Add or remove a \(question.kind == .other ? "option" : question.kind.shortName)") { changing = question }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Button("See who voted for what ›") { showsEveryone = true }
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
@@ -279,6 +289,9 @@ struct PlanView: View {
         if showsButton {
             onMyWayButton(plan, me: me)
         }
+        if let change = plan.change, !plan.isHost, plan.me.rsvp == nil {
+            changeCard(plan, change)
+        } else {
         PlanCard(title: plan.isHost ? "You’re hosting" : "Are you going?") {
             HStack(spacing: 8) {
                 rsvpButton(plan, .yes, "✅ Yes")
@@ -286,6 +299,7 @@ struct PlanView: View {
                 rsvpButton(plan, .no, "❌ No")
             }
             Text(rsvpNote(plan)).font(.footnote).foregroundStyle(Theme.secondaryText)
+        }
         }
         addressCard(plan)
         if showsButton || anyOnTheWay {
@@ -367,6 +381,31 @@ struct PlanView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// 58.3: the host changed the day or time. One update in the same plan, asking again.
+    private func changeCard(_ plan: SharedPlan, _ change: SharedPlan.Change) -> some View {
+        PlanCard(title: nil) {
+            HStack(spacing: 8) {
+                Avatar(name: change.by, id: plan.host.id, size: 28)
+                Text("**\(change.by)** changed the \(change.what == "when" ? "day and time" : change.what)")
+                    .font(.subheadline)
+            }
+            HStack(spacing: 6) {
+                Text(change.from).strikethrough().foregroundStyle(Theme.secondaryText)
+                Text("→")
+                Text(change.to).font(.body.weight(.heavy))
+            }
+            if let old = plan.me.oldRsvp {
+                Text("You said \(old == .yes ? "Going" : old == .maybe ? "Maybe" : "No") for the old time.")
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+            }
+            HStack(spacing: 8) {
+                rsvpButton(plan, .yes, plan.me.oldRsvp == .yes ? "Still going" : "✅ Yes")
+                rsvpButton(plan, .maybe, "🤔 Maybe")
+                rsvpButton(plan, .no, "❌ Can’t")
+            }
+        }
+    }
+
     private func rsvpButton(_ plan: SharedPlan, _ answer: SharedPlan.Rsvp, _ label: String) -> some View {
         let on = plan.me.rsvp == answer
         return Button {
@@ -433,6 +472,7 @@ struct PlanView: View {
     private func menu(_ plan: SharedPlan) -> some View {
         Menu {
             if plan.isHost {
+                Button { editing = true } label: { Label("Edit plan", systemImage: "pencil") }
                 if let url = plans.shareURL(for: plan) {
                     ShareLink(item: url) { Label("Share the link", systemImage: "link") }
                 }
@@ -448,6 +488,11 @@ struct PlanView: View {
                     }
                 }
                 Button { showsEveryone = true } label: { Label("Everyone", systemImage: "person.2") }
+                if plan.mode != .rsvp, !plan.questions.isEmpty {
+                    Button { confirmsRestart = true } label: {
+                        Label("Start over with a new vote", systemImage: "arrow.counterclockwise")
+                    }
+                }
                 Button(role: .destructive) { confirmsCancel = true } label: { Label("Cancel the plan", systemImage: "xmark.circle") }
             } else {
                 Button { showsEveryone = true } label: { Label("Everyone", systemImage: "person.2") }
@@ -462,6 +507,12 @@ struct PlanView: View {
             Button("Keep it", role: .cancel) {}
         } message: {
             Text("Everyone on it hears it’s off.")
+        }
+        .confirmationDialog("Start over with a new vote?", isPresented: $confirmsRestart, titleVisibility: .visible) {
+            Button("Start over") { run { try await plans.restart(plan) } }
+            Button("Keep it as it is", role: .cancel) {}
+        } message: {
+            Text("Same plan and questions, but everyone votes again. Votes and answers so far are cleared. To just fix the day, time or name, use Edit plan instead.")
         }
         .confirmationDialog("Leave \(plan.title)?", isPresented: $confirmsLeave, titleVisibility: .visible) {
             Button("Leave", role: .destructive) {
@@ -836,6 +887,8 @@ struct ChangeOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var plans = SharedPlans.shared
     @State private var options: [SharedPlan.Option]
+    /// 58.4: while people vote, votes so far stay (no "vote again" for everyone).
+    private let keepsVotes: Bool
     @State private var adding = false
     @State private var busy = false
     @State private var problem: String?
@@ -844,6 +897,7 @@ struct ChangeOptionsSheet: View {
         planId = plan.id
         self.question = question
         _options = State(initialValue: question.options.map { .init(label: $0.label, value: $0.value) })
+        keepsVotes = plan.state == .voting
     }
 
     var body: some View {
@@ -857,18 +911,20 @@ struct ChangeOptionsSheet: View {
                 } header: {
                     Text("\(question.kind.icon) \(question.text)")
                 } footer: {
-                    Text("Everyone votes on this question again. Swipe to remove one.")
+                    Text(keepsVotes
+                         ? "Votes so far stay. Swipe to remove one: only people who picked just that one are asked to vote again."
+                         : "Everyone votes on this question again. Swipe to remove one.")
                 }
                 if let problem { Text(problem).foregroundStyle(Theme.error) }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle("Change the options")
+            .navigationTitle(keepsVotes ? "Change the \(question.kind == .other ? "options" : question.kind.shortName + "s")" : "Change the options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Vote again") { save() }.disabled(options.count < 2 || busy)
+                    Button(keepsVotes ? "Save" : "Vote again") { save() }.disabled(options.count < 2 || busy)
                 }
             }
             .sheet(isPresented: $adding) {
@@ -887,7 +943,15 @@ struct ChangeOptionsSheet: View {
         Task {
             defer { busy = false }
             do {
-                try await plans.decide(plan, question: question.idx, .options(options))
+                if keepsVotes {
+                    let labels = Set(options.map(\.label))
+                    let remove = question.options.indices.filter { !labels.contains(question.options[$0].label) }
+                    let before = Set(question.options.map(\.label))
+                    try await plans.editOptions(plan, question: question.idx,
+                                                add: options.filter { !before.contains($0.label) }, remove: remove)
+                } else {
+                    try await plans.decide(plan, question: question.idx, .options(options))
+                }
                 dismiss()
             } catch {
                 problem = error.localizedDescription

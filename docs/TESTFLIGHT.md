@@ -9,6 +9,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 ## Not on TestFlight yet
 
 - When the app names itself in a sentence, wait. is always bold and in your theme's color, so "tell wait. in the chat" never reads like the word "wait" (PR 118)
+- Edit an occasion after it's made: ••• › Edit plan changes the name, day, time, place or who's invited. Same plan; a new day or time asks people "Still going?" (PR 120)
+- While people vote, the host can add or remove options without restarting the round, and "Start over with a new vote" is its own choice (PR 120)
+- Server: editing occasions (PR 120) adds a database change. Run `npx wrangler d1 migrations apply wait-db --remote`, then `npx wrangler deploy`, before the build goes out.
 - Your name first: right after signing in, "What should friends call you?" with an optional picture. Anyone without a name (showing as "A friend") sees it once (PR 117)
 - Friend notifications lead with the person: "Cat · wants to be friends with you", "Angel · accepted your friend request" (PR 117)
 - Server: friend notifications lead with the name (PR 117). Run `npx wrangler deploy` before the build goes out.
