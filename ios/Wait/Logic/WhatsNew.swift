@@ -31,6 +31,14 @@ enum WhatsNew {
 
     /// Newest first.
     static let all: [Release] = [
+        Release(id: "2026-12-24", date: "Dec 24", features: [
+            Feature(emoji: "📸", title: "Pictures and diaries",
+                    detail: "Add a photo to anything on a list. New 📸 Diary lists keep each day: try Outfit of the day or Journal."),
+            Feature(emoji: "🍳", title: "Recipes and prices",
+                    detail: "Recipes with steps you check off, 🛒 what you need sent to Groceries, and 💲 prices with a total."),
+            Feature(emoji: "💬", title: "The chat fills your lists",
+                    detail: "Say “maya would love this candle, $24” and it lands on Gifts with the price. Replies come faster too."),
+        ]),
         Release(id: "2026-12-22", date: "Dec 22", features: [
             Feature(emoji: "✅", title: "To-dos have a home",
                     detail: "They all live in ✅ To-dos, pinned at the top of Lists. No more surprise 9 AM.", target: .todos),
