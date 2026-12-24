@@ -298,6 +298,9 @@ struct ListAddOns: Codable, Equatable {
     var recipe = false
     /// 🖼 Pictures (64): a photo on each thing, kept on this phone.
     var photos = false
+    /// 📸 A diary (65): no checking, each thing has a day, newest first. Not something
+    /// each thing has, so it isn't an AddOn tile: it's a switch like 📒 Keep what's done.
+    var diary = false
     /// Your own fields (53), in order. Removed ones stay here, hidden.
     var own: [OwnField] = []
     /// 💬 Comments on shared lists (54.5): on unless the owner turns them off.
@@ -338,6 +341,7 @@ struct ListAddOns: Codable, Equatable {
         priceTotal = try? c.decodeIfPresent(Bool.self, forKey: .priceTotal)
         recipe = (try? c.decodeIfPresent(Bool.self, forKey: .recipe)) ?? false
         photos = (try? c.decodeIfPresent(Bool.self, forKey: .photos)) ?? false
+        diary = (try? c.decodeIfPresent(Bool.self, forKey: .diary)) ?? false
         own = (try? c.decodeIfPresent([OwnField].self, forKey: .own)) ?? []
         comments = try? c.decodeIfPresent(Bool.self, forKey: .comments)
         stages = try? c.decodeIfPresent([ListStage].self, forKey: .stages)
@@ -402,6 +406,7 @@ struct ListAddOns: Codable, Equatable {
         if let had = list.addOns {
             if had.claims { picked.claims = true }
             if had.plan { picked.plan = true }
+            if had.diary { picked.diary = true }
         }
         return picked
     }
@@ -425,12 +430,20 @@ struct ListAddOns: Codable, Equatable {
         copy.photos = photos
         return copy
     }
+    /// The same add-ons as a 📸 diary (65), for the templates.
+    func with(diary: Bool) -> ListAddOns {
+        var copy = self
+        copy.diary = diary
+        return copy
+    }
     var hasVotes: Bool { ratings.contains { $0.style == .votes } }
 }
 
 extension ItemList {
     /// Its fields (51): the ones picked, or, on a list not moved over yet, what its kind had.
     var features: ListAddOns { addOns ?? .defaults(for: kind) }
+    /// 📸 A diary (65): dated things, no checking.
+    var isDiary: Bool { features.diary }
 }
 
 /// A shortcut (52 A): it just taps a few chips. Nothing is locked; the kind only matters
@@ -445,6 +458,8 @@ struct ListStarter: Identifiable, Equatable {
     var keepsDone = false
     /// 📍 Pops up at stores.
     var stores = false
+    /// ⏰ A diary whose daily reminder starts on (65.9).
+    var reminds = false
     var id: String { name }
 
     static let all: [ListStarter] = [
@@ -466,6 +481,16 @@ struct ListStarter: Identifiable, Equatable {
                     addOns: ListAddOns(link: true, claims: true).with(photos: true)),
         ListStarter(name: "Outfits", emoji: "👕", icon: "tshirt", kind: .ideas,
                     addOns: ListAddOns(tags: true).with(photos: true), keepsDone: true),
+        ListStarter(name: "Outfit of the day", emoji: "👕", icon: "camera", kind: .ideas,
+                    addOns: ListAddOns(tags: true).with(photos: true).with(diary: true), keepsDone: true, reminds: true),
+        ListStarter(name: "Journal", emoji: "✍️", icon: "book.closed", kind: .general,
+                    addOns: ListAddOns().with(diary: true), keepsDone: true),
+        ListStarter(name: "Notes", emoji: "📝", icon: "note.text", kind: .general,
+                    addOns: ListAddOns(tags: true).with(diary: true), keepsDone: true),
+        ListStarter(name: "Plant care", emoji: "🪴", icon: "leaf", kind: .general,
+                    addOns: ListAddOns().with(photos: true).with(diary: true), keepsDone: true),
+        ListStarter(name: "Reading log", emoji: "📖", icon: "book", kind: .ideas,
+                    addOns: ListAddOns().with(diary: true), keepsDone: true),
         ListStarter(name: "Date ideas", emoji: "💡", icon: "lightbulb", kind: .ideas,
                     addOns: ListAddOns(ratings: [RatingScale(name: "Want to", style: .votes)], place: true, plan: true),
                     keepsDone: true),

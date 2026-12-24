@@ -141,6 +141,9 @@ struct ListEntry: Identifiable, Equatable, Codable {
     /// 🖼 Its picture (64): the name of a photo file saved on this phone (ListPhotos).
     /// Only the name syncs, never the photo: elsewhere it shows "on Ale's phone".
     var photo: String?
+    /// 📸 Its day on a diary list (65): "2026-12-24", local. Today unless changed;
+    /// nil = the day it was added (see Diary.day).
+    var day: String?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

@@ -206,6 +206,14 @@ struct RootView: View {
             SchedulePhotoSheet(scheduleId: target.id)
                 .environment(store)
         }
+        // 📸 A diary's reminder or calendar block tapped (65.8): the camera, or today's page.
+        .fullScreenCover(item: Binding(
+            get: { router.diaryCapture.map(PhotoTarget.init) },
+            set: { router.diaryCapture = $0?.id })
+        ) { target in
+            DiaryCaptureView(listId: target.id)
+                .environment(store)
+        }
         // "👀 Angel wants to see your work schedule" tapped (40.7 → 40.9).
         .sheet(item: Binding(
             get: { router.freeAsk.map(PhotoTarget.init) },

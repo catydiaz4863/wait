@@ -8,6 +8,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- 📸 Diary lists: a list with no checking where each thing keeps its day, newest first. New templates: Outfit of the day, Journal, Notes, Plant care and Reading log (or turn on 📸 Diary in ••• › Fields). Tap 📷 Today’s picture or ✍️ Write today’s; open one for a big page to write on. ••• › Daily reminder sends a reminder at your time and puts a small block on your calendar; tapping either opens the camera and saves to the list. 🔥 counts days in a row. Reminders stay on your phone (PR 135)
 - Server: the chat's answer format is smaller, so the AI accepts it again instead of every message being asked twice (PR 132). Run `npx wrangler deploy`
 - 🖼 Pictures on lists: turn on Pictures in ••• › Fields (Gifts, Wish list and the new Outfits template start with it on). Take, pick or paste a photo for each thing, see the list as ☰ Rows or ▦ Grid, and tap a picture to flip through them big. A picture sent in the chat stays on what it adds. Photos stay on your phone, smaller and with the location taken out (PR 133)
 - 🍳 Recipe steps have a check circle, and tapping anywhere on a step checks it off. Edit on a recipe now edits it right there: fix a line, remove it or drag it up or down (PR 130)

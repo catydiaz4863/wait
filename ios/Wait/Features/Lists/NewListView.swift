@@ -60,7 +60,10 @@ struct NewListView: View {
                         }
                     }
                     FlowLayout(spacing: 7) {
+                        chip("📸 Diary", on: addOns.diary) { addOns.diary.toggle() }
+                        if !addOns.diary {
                         chip("📒 Keep what's done", on: keepsDone) { keepsDone.toggle() }
+                        }
                         chip("📍 Pops up at stores", on: stores) { stores.toggle() }
                     }
                     Text(summary)
@@ -130,6 +133,10 @@ struct NewListView: View {
     private var summary: String {
         let on = ListAddOns.AddOn.offered.filter { addOns.has($0) }.map(\.title)
             + addOns.own.map(\.name)
+        if addOns.diary {
+            let extra = on.isEmpty ? "" : " Each one can have: \(on.joined(separator: ", "))."
+            return "A diary: no checking, each one keeps its day, newest first.\(extra)"
+        }
         if on.isEmpty && !keepsDone && !stores {
             return "Tap nothing and it's a plain list: type, Return, done. Change anytime from ••• › Fields."
         }
@@ -162,7 +169,23 @@ struct NewListView: View {
         // its chips weren't changed into something else.
         let fitting = starter.flatMap { $0.addOns == addOns ? $0 : nil }
         let list = store.createList(name: trimmed, kind: fitting?.kind ?? .general, icon: fitting?.icon,
-                                   addOns: addOns, keepsDone: keepsDone, stores: stores)
+                                   addOns: addOns, keepsDone: keepsDone || addOns.diary, stores: stores)
+        // 📸 A diary template (65.9): its emoji on the reminder, and Outfit of the day's
+        // reminder starts on at 8 AM. Picked on purpose, so iOS asks about notifications now.
+        if addOns.diary {
+            var reminder = DiaryReminder()
+            if let fitting {
+                reminder.emoji = fitting.emoji
+                reminder.on = fitting.reminds
+            }
+            DiaryReminder.set(reminder, for: list.id)
+            if reminder.on {
+                Task {
+                    _ = await NotificationManager.shared.requestPermission()
+                    DiaryNotifications.sync()
+                }
+            }
+        }
         Haptics.success()
         dismiss()
         onCreate(list, canShare && shares)

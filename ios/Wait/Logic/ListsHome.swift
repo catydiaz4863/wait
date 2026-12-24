@@ -114,6 +114,8 @@ struct ListsHome: Equatable {
     /// "4 want to", "3 left", "All done ✓", "Empty".
     static func subtitle(_ list: ItemList, open: Int, done: Int) -> String {
         if open == 0 && done == 0 { return "Empty" }
+        // 📸 A diary (65) has nothing to check off: just how many so far.
+        if list.isDiary { return "\(open + done) so far" }
         if list.keepsDone {
             if open == 0 { return done == 1 ? "1 done" : "\(done) done" }
             return done == 0 ? "\(open) want to" : "\(done) done · \(open) want to"

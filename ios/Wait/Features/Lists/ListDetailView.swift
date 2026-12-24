@@ -48,6 +48,10 @@ struct ListDetailView: View {
     @State private var viewingPhoto: PhotoViewing?
     @State private var addingPhoto: ListEntry?
     @State private var grid = false
+    /// 📸 Diary (65): a day's page, today's picture, the daily reminder.
+    @State private var diaryPage: DiaryPageTarget?
+    @State private var diaryCamera = false
+    @State private var remindering = false
 
     private var me: String { ListItems.myKey(account: account.accountId) }
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
@@ -76,16 +80,27 @@ struct ListDetailView: View {
         // Can see only, and not mine (48.11): look and claim, nothing else.
         let looksOnly = share?.looksOnly == true
         let popsUp = list.popsUpAtStores(mine: share?.isMine ?? true)
+        let diary = list.isDiary
 
         return List {
             Section {
                 // Plain text first (51): type, Return, done. Fields show in the box.
                 if !looksOnly {
+                    if diary {
+                        // 📸 No typing box (65.2): today's picture, or today's page.
+                        DiaryTopButtons(list: list, hasToday: Diary.days(all, calendar: .current)
+                                            .contains(Habits.dayKey(Date(), calendar: .current)),
+                                        onCamera: { diaryCamera = true },
+                                        onWrite: { diaryPage = DiaryPageTarget(entryId: nil) })
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    } else {
                     ListQuickAdd(list: list, features: features, me: me) { entry in
                         cookingNew = true
                         cooking = entry
                     }
                         .listRowBackground(Theme.surface)
+                    }
                 }
             } header: {
                 // Always this order: title, who's on it, the stores line (51.6), then add.
@@ -135,17 +150,19 @@ struct ListDetailView: View {
             }
 
             // ☰ Rows · ▦ Grid (64.2, 64.3), remembered for each list on this phone.
-            if features.photos, features.liveStages == nil, !all.isEmpty {
+            if diary || (features.photos && features.liveStages == nil), !all.isEmpty {
                 Section {
                     HStack {
+                        if features.photos {
                         Picker("Show as", selection: Binding(get: { grid }, set: { grid = $0; ListLayout.setGrid(list.id, $0) })) {
                             Text("☰ Rows").tag(false)
                             Text("▦ Grid").tag(true)
                         }
                         .pickerStyle(.segmented)
                         .fixedSize()
+                        }
                         Spacer()
-                        Text(all.count == 1 ? "1 thing" : "\(all.count) things")
+                        Text(diary ? Self.diaryCount(list, all) : all.count == 1 ? "1 thing" : "\(all.count) things")
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -163,14 +180,26 @@ struct ListDetailView: View {
                 }
             } else if open.isEmpty && done.isEmpty {
                 Section {
-                    Text(looksOnly ? "Nothing here yet." : "Nothing here yet. Add above, or tell wait. in the chat.")
+                    Text(looksOnly ? "Nothing here yet."
+                         : diary ? "Nothing here yet. Add today’s above: each one keeps its day."
+                         : "Nothing here yet. Add above, or tell wait. in the chat.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                         .listRowBackground(Color.clear)
                 }
             }
 
-            if let stages = features.liveStages {
+            if diary {
+                DiarySections(entries: shown, grid: features.photos && grid, looksOnly: looksOnly,
+                              elsewhere: { elsewhere($0) },
+                              onOpen: { diaryPage = DiaryPageTarget(entryId: $0.id) },
+                              onPhoto: { entry, order in showPhoto(entry, order: order) },
+                              onDelete: { entry in
+                                  store.delete(entry)
+                                  DiaryNotifications.sync()
+                                  Haptics.tap()
+                              })
+            } else if let stages = features.liveStages {
                 stageSections(list, stages: stages, open: open, done: done, looksOnly: looksOnly)
             } else {
             if features.photos && grid {
@@ -294,6 +323,14 @@ struct ListDetailView: View {
                         Label("Fields", systemImage: "slider.horizontal.3")
                     }
                     }
+                    // ⏰ Mine alone (65.6), so anyone on a shared diary can set theirs.
+                    if list.isDiary, store.share(for: list.id)?.looksOnly != true {
+                        Button {
+                            remindering = true
+                        } label: {
+                            Label("Daily reminder", systemImage: "alarm")
+                        }
+                    }
                     Button {
                         store.setPinned(list, list.pinnedAt == nil)
                     } label: {
@@ -308,6 +345,7 @@ struct ListDetailView: View {
                         } else {
                             let stamp = store.delete(list)
                             ListUse.forget(list.id)
+                            DiaryNotifications.sync()
                             Haptics.success()
                             ListUndo.shared.pending = .init(text: "🗑 Deleted \(list.name)", deleted: [list.id: stamp])
                             dismiss()
@@ -421,12 +459,25 @@ struct ListDetailView: View {
             ListAddOnsView(list: list)
                 .environment(store)
         }
+        .sheet(item: $diaryPage) { target in
+            DiaryPage(listId: list.id, entryId: target.entryId, looksOnly: looksOnly)
+                .environment(store)
+        }
+        .fullScreenCover(isPresented: $diaryCamera) {
+            DiaryCaptureView(listId: list.id)
+                .environment(store)
+        }
+        .sheet(isPresented: $remindering) {
+            DiaryReminderSheet(list: list)
+                .environment(store)
+        }
         .sheet(item: $addingPhoto) { entry in
             AddPhotoSheet(entry: entry)
                 .environment(store)
         }
         .fullScreenCover(item: $viewingPhoto) { viewing in
-            ListPhotoViewer(viewing: viewing, looksOnly: looksOnly, canPlan: features.plan) { entry in
+            ListPhotoViewer(viewing: viewing, looksOnly: looksOnly, canPlan: features.plan && !list.isDiary,
+                            diary: list.isDiary) { entry in
                 // After the viewer is gone, so the two don't collide.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { edit(entry) }
             }
@@ -440,13 +491,23 @@ struct ListDetailView: View {
     private func edit(_ entry: ListEntry) {
         let share = store.share(for: entry.listId)
         let shared = share.map { $0.isGoing && !$0.others.isEmpty } ?? false
-        if list(of: entry)?.features.recipe == true {
+        if list(of: entry)?.isDiary == true {
+            diaryPage = DiaryPageTarget(entryId: entry.id)
+        } else if list(of: entry)?.features.recipe == true {
             cooking = entry
         } else if shared {
             carding = entry
         } else if share?.looksOnly != true {
             editing = entry
         }
+    }
+
+    /// "🔥 6 days in a row" (65.2) when counting is on, else how many days.
+    static func diaryCount(_ list: ItemList, _ entries: [ListEntry]) -> String {
+        let streak = Diary.streak(entries, now: Date(), calendar: .current)
+        if streak >= 2, DiaryReminder.get(list.id).streak { return "🔥 \(streak) days in a row" }
+        let days = Diary.days(entries, calendar: .current).count
+        return days == 1 ? "1 day" : "\(days) days"
     }
 
     /// "on Ale's phone" (64.7): a picture that was saved on someone else's phone.

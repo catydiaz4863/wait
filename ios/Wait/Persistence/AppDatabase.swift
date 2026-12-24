@@ -429,6 +429,12 @@ final class AppDatabase {
             }
         }
 
+        migrator.registerMigration("v32-list-entry-day") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "day", .text)
+            }
+        }
+
         return migrator
     }
 }
