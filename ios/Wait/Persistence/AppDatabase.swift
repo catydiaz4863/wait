@@ -422,6 +422,13 @@ final class AppDatabase {
             }
         }
 
+        // Pictures (64): the name of a photo saved on this phone.
+        migrator.registerMigration("v31-list-entry-photo") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "photo", .text)
+            }
+        }
+
         return migrator
     }
 }
