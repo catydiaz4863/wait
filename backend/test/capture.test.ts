@@ -33,6 +33,10 @@ import {
   parseCaptureRequest,
   userMessage,
   whereTheyAre,
+  describeRepeats as describeRepeatsLine,
+  parsePoll,
+  parseRepeats,
+  withAddOns,
 } from "../src/capture";
 
 const NEVER = { every: 1, unit: "" as const, weekdays: [], monthDay: 0, until: "" };
@@ -182,7 +186,7 @@ group("cleanListActions", () => {
   const list = (fields: Partial<ListAction>): ListAction => ({
     type: "add", listRef: "", newList: "", newListKind: "general", entryRef: "", text: "",
     store: "", note: "", price: 0, forWho: "", link: "", quantity: 0, tags: [], stage: "", fields: [],
-    ingredients: [], steps: [], minutes: 0, serves: 0, ...fields,
+    ingredients: [], steps: [], minutes: 0, serves: 0, addOns: "", ...fields,
   });
 
   it("adds to real lists, or makes a named new one", () => {
@@ -522,5 +526,49 @@ group("shared plan offers (34.24)", () => {
     expect(cleanPoll(posada, ["thinking"])).toBeNull();
     expect(cleanPoll({ ...posada, title: "" }, ["polls"])).toBeNull();
     expect(cleanPoll({ ...posada, questions: [posada.questions[2]] }, ["polls"])).toBeNull();
+  });
+});
+
+group("one-line answers (a smaller answer format)", () => {
+  it("reads repeats the way the schedule writes them", () => {
+    for (const rule of [
+      { every: 1, unit: "week" as const, weekdays: ["tue" as const, "thu" as const], monthDay: 0, until: "2027-05-08" },
+      { every: 2, unit: "week" as const, weekdays: [], monthDay: 0, until: "" },
+      { every: 1, unit: "month" as const, weekdays: [], monthDay: 15, until: "" },
+      { every: 1, unit: "day" as const, weekdays: [], monthDay: 0, until: "" },
+    ]) {
+      expect(parseRepeats(describeRepeatsLine(rule))).toEqual(rule);
+    }
+    expect(parseRepeats("every other week").every).toBe(2);
+    expect(parseRepeats("Every Week on Mon, Wed, Fri").weekdays).toEqual(["mon", "wed", "fri"]);
+    expect(parseRepeats("").unit).toBe("");
+    expect(parseRepeats("sometimes").unit).toBe("");
+  });
+
+  it("reads a poll", () => {
+    const poll = parsePoll("🌮 Taco night | day: Which day? = Sat 19 (2026-12-19); Sun 20 (2026-12-20) | place: Where? = Marlowe's; Home");
+    expect(poll.title).toBe("Taco night");
+    expect(poll.emoji).toBe("🌮");
+    expect(poll.questions).toEqual([
+      { kind: "day", text: "Which day?", options: [{ label: "Sat 19", value: "2026-12-19" }, { label: "Sun 20", value: "2026-12-20" }] },
+      { kind: "place", text: "Where?", options: [{ label: "Marlowe's", value: "" }, { label: "Home", value: "" }] },
+    ]);
+    expect(parsePoll("").title).toBe("");
+  });
+
+  it("reads list add-ons into their fields", () => {
+    const base = {
+      type: "add" as const, listRef: "l3", newList: "", newListKind: "general" as const, entryRef: "", text: "Candle",
+      store: "", note: "", price: 0, forWho: "", link: "", quantity: 0, tags: [], stage: "", fields: [],
+      ingredients: [], steps: [], minutes: 0, serves: 0,
+    };
+    const out = withAddOns({ ...base, addOns: "price: $24.50 | for: Maya | link: https://etsy.com/x?a=1 | how many: 2 | tags: cozy, gift | stage: Idea | serves: 6 | Author: Ann Patchett" });
+    expect(out).toMatchObject({
+      price: 24.5, forWho: "Maya", link: "https://etsy.com/x?a=1", quantity: 2, tags: ["cozy", "gift"], stage: "Idea", serves: 6,
+      fields: [{ name: "Author", value: "Ann Patchett" }],
+    });
+    // Already filled (an older answer format) wins; nothing to read changes nothing.
+    expect(withAddOns({ ...base, price: 10, addOns: "price: 24" }).price).toBe(10);
+    expect(withAddOns({ ...base, addOns: "" })).toEqual({ ...base, addOns: "" });
   });
 });

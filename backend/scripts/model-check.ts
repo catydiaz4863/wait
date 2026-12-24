@@ -75,9 +75,9 @@ const CASES: Case[] = [
   },
   {
     name: "move a plan",
-    text: "move the dentist to friday same time",
+    text: "move the dentist to monday same time",
     items: [dentist],
-    check: (r) => has(r, "update").some((a) => a.ref === "i1" && a.date === "2026-12-12") ? null : "dentist not moved to Friday",
+    check: (r) => has(r, "update").some((a) => a.ref === "i1" && a.date === "2026-12-14" && a.time === "15:00") ? null : "dentist not moved to Monday at 3",
   },
   {
     name: "add to the open list",

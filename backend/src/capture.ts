@@ -117,41 +117,20 @@ const ITEM_FIELDS = {
   wakeUp: { type: "boolean", description: "They asked to be woken up for this morning plan" },
   forFriend: { type: "string", description: "A friend's name when it's that friend's to-do, not theirs (\"remind Angel to…\"), else empty" },
   repeats: {
-    type: "object",
-    additionalProperties: false,
-    required: ["every", "unit", "weekdays", "monthDay", "until"],
-    description: "How it repeats; unit \"\" when it doesn't",
-    properties: {
-      every: { type: "integer", description: "Every N units (1 = every, 2 = every other)" },
-      unit: { type: "string", description: "One of: empty (none), day, week, month, year" },
-      weekdays: { type: "array", items: { type: "string", description: "One of: sun, mon, tue, wed, thu, fri, sat" }, description: "For weekly: which days; [] = the day of date" },
-      monthDay: { type: "integer", description: "For monthly: day of the month (1-31); 0 = the day of date" },
-      until: { type: "string", description: "YYYY-MM-DD of the last one, or empty" },
-    },
+    type: "string",
+    description: "How it repeats, one line written like the schedule shows it: \"every week on tue, thu\", \"every 2 weeks\", \"every month on day 15\", \"every day until 2027-06-01\", \"every year\"; empty when it doesn't",
   },
 } as const;
 
 /** JSON schema Claude must follow. "" means "not given". */
 /** What a list's add-ons hold (60): only the ones that list has on are filled; else empty. */
 const LIST_FIELDS = {
-  price: { type: "number", description: "💲 Price in their currency (24.5); 0 when none or not changing" },
-  forWho: { type: "string", description: "🙂 Who it's for; else empty" },
-  link: { type: "string", description: "🔗 A link for it; else empty" },
-  quantity: { type: "integer", description: "🔢 How many, when more than 1; else 0" },
-  tags: { type: "array", items: { type: "string" }, description: "🏷 Tags; else []" },
-  stage: { type: "string", description: "🪜 One of that list's stages, by name; else empty" },
-  fields: {
-    type: "array",
-    description: "That list's own fields, by name: [{name, value}]; else []",
-    items: {
-      type: "object", additionalProperties: false, required: ["name", "value"],
-      properties: { name: { type: "string" }, value: { type: "string" } },
-    },
+  addOns: {
+    type: "string",
+    description: "The add-ons that list has, filled, one line: \"price: 24 | for: Maya | link: https://… | how many: 2 | tags: cozy, gift | stage: Bought | minutes: 180 | serves: 6 | Author: Ann Patchett\" (its own fields by name); only what they told you; else empty",
   },
   ingredients: { type: "array", items: { type: "string" }, description: "🍳 Recipe: one ingredient each, with amounts; else []" },
   steps: { type: "array", items: { type: "string" }, description: "🍳 Recipe: one step each, in order, no numbers; else []" },
-  minutes: { type: "integer", description: "🍳 Recipe: how long in all, in minutes; else 0" },
-  serves: { type: "integer", description: "🍳 Recipe: how many it serves; else 0" },
 } as const;
 
 const OUTPUT_SCHEMA = {
@@ -253,38 +232,8 @@ const OUTPUT_SCHEMA = {
     thinking: { type: "boolean", description: "True when talking it through (see Thinking it through): actions are only a proposal" },
     choices: { type: "array", items: { type: "string" }, description: "While thinking, or with an answer that offers something: up to 3 short replies they can tap, else []" },
     poll: {
-      type: "object",
-      additionalProperties: false,
-      required: ["title", "emoji", "questions"],
-      description: "A group plan with the day/time/place still open, offered as a shared plan to vote on (see Shared plans); title \"\" for none",
-      properties: {
-        title: { type: "string" },
-        emoji: { type: "string" },
-        questions: {
-          type: "array",
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["kind", "text", "options"],
-            properties: {
-              kind: { type: "string", description: "One of: day, time, place, other" },
-              text: { type: "string", description: "\"Which day?\", \"What time?\", \"Where?\"" },
-              options: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["label", "value"],
-                  properties: {
-                    label: { type: "string", description: "\"Sat 19\", \"10 AM\", \"Marlowe's\"" },
-                    value: { type: "string", description: "day: YYYY-MM-DD; time: HH:MM 24-hour; else empty" },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+      type: "string",
+      description: "A group plan with the day/time/place still open, offered as a shared plan to vote on (see Shared plans), one line: \"🌮 Taco night | day: Which day? = Sat 19 (2026-12-19); Sun 20 (2026-12-20) | time: What time? = 10 AM (10:00); 11 AM (11:00) | place: Where? = Marlowe's; Home\"; empty for none",
     },
   },
 } as const;
@@ -325,14 +274,15 @@ const ItemFields = z.object({
   sessions: z.number().int().default(0),
   wakeUp: z.boolean().default(false),
   forFriend: z.string().max(60).default(""),
-  repeats: Repeats.default(NO_REPEAT),
+  // One line in the answer format ("every week on tue, thu"); the object still reads.
+  repeats: z.union([z.string().max(200).transform(parseRepeats), Repeats]).catch(NO_REPEAT).default(NO_REPEAT),
 });
 export type ItemFields = z.infer<typeof ItemFields>;
 
 const Action = ItemFields.extend({ type: z.enum(ACTION_TYPES), ref: z.string() });
 export type Action = z.infer<typeof Action>;
 
-const ListAction = z.object({
+const ListActionBase = z.object({
   type: z.enum(LIST_ACTION_TYPES),
   listRef: z.string(),
   newList: z.string().max(60),
@@ -353,7 +303,10 @@ const ListAction = z.object({
   steps: z.array(z.string().max(600)).catch([]).default([]),
   minutes: z.number().int().catch(0).default(0),
   serves: z.number().int().catch(0).default(0),
+  // The add-ons as one line in the answer format (keeps it small): read into the fields above.
+  addOns: z.string().max(2000).catch("").default(""),
 });
+const ListAction = ListActionBase.transform(withAddOns);
 export type ListAction = z.infer<typeof ListAction>;
 
 const CaptureOutput = z.object({
@@ -374,7 +327,8 @@ const CaptureOutput = z.object({
   answerRefs: z.array(z.string()).max(30),
   thinking: z.boolean().catch(false).default(false),
   choices: z.array(z.string()).catch([]).default([]),
-  poll: z.object({
+  // One line in the answer format; the object still reads.
+  poll: z.union([z.string().max(2000).transform(parsePoll), z.object({
     title: z.string().max(80),
     emoji: z.string().max(16),
     questions: z.array(z.object({
@@ -382,7 +336,7 @@ const CaptureOutput = z.object({
       text: z.string().max(120),
       options: z.array(z.object({ label: z.string().max(80), value: z.string().max(20) })).max(20),
     })).max(6),
-  }).catch({ title: "", emoji: "", questions: [] }).default({ title: "", emoji: "", questions: [] }),
+  })]).catch({ title: "", emoji: "", questions: [] }).default({ title: "", emoji: "", questions: [] }),
 });
 
 export type PollOffer = { title: string; emoji: string; questions: { kind: string; text: string; options: { label: string; value?: string }[] }[] };
@@ -625,7 +579,7 @@ Classes and a semester (typed, or a screenshot of a class schedule, syllabus, po
 - Every assignment, quiz, paper or project with a due date becomes its own deadline task, titled with the short class name first: "Bio: Ch. 12 quiz", "Stats: Problem set 2". Use the same short class name every time for the same class, matching what's already on their schedule. Skip ones already there (same class and title).
 - An exam is two things: a locked plan at the exam time ("Bio: Exam 2"), and a deadline task to study, due when the exam starts ("Bio: Study for Exam 2", sessions 3 to 4, minutes 60 to 90).
 - Lots at once is fine (a whole syllabus): up to the next 6 weeks of deadlines and exams; mention in summary that later ones can be added any time. Readings with no due date are not tasks.
-- Ending a semester ("classes are done", "semester's over"): drop the class plans (drop with repeats unit "" so no more come).
+- Ending a semester ("classes are done", "semester's over"): drop the class plans (drop with repeats "" so no more come).
 - Harder classes: if what you know about them says a class is hard or takes them longer ("Biology needs extra time"), or they say so now ("bio is kicking my butt"), give its deadlines one more session than you would (max 4). When they say a class is hard and you don't know it yet, remember it ("Biology takes them longer than planned").
 To-dos: every to-do lives in their To-dos list. When they say a day or part of day without a clock time ("laundry saturday", "dishes tonight"), keep that precision; don't invent a clock time. A to-do with no date stays with no date (it goes in To-dos › Anytime, and the app offers a day). The app never picks a time on its own; only when they ask ("find me a time for laundry") does it look for one.
 summary: one short, friendly sentence saying what you did ("Moved brunch to Sunday at 11 and the cake pickup to Saturday."). Don't state a clock time for a to-do they gave none for ("Added laundry for Saturday."). With no date: "Added fixing your bike light to your to-dos." Same for work sessions before a deadline: say what's due and when ("Added your bio quiz, due Friday 11:59 PM."); the app adds the sessions it booked. Empty if there are no actions.
@@ -657,8 +611,8 @@ Lists ("Their lists" in the message)
 - note: useful details (address, who recommended it, a link); otherwise empty.
 - "got the eggs", "bought conditioner", "tried Ramen Kiko" → check that entry (entryRef). "take X off the list" → remove it.
 - On list actions, fields that don't apply are empty strings; newListKind is "general" when not making a list.
-- Add-ons (a list's [has: …]): when adding, fill what they told you into the add-ons that list has, and only those: price, forWho, link, quantity, tags, stage (one of its stages, by name), fields (its own fields, by name; a "one of" field takes one of its choices), and for recipe: ingredients, steps, minutes, serves. "maya would love this candle, $24 etsy.com/…" on a gift list with price, for who and link → text "Candle", forWho "Maya", price 24, link the URL. Never put an add-on value in text. Something that fits no add-on it has goes in note. Leave the rest empty (0, "", []). Don't guess prices, and don't make up stages or fields it doesn't have.
-- A recipe (typed, a link, or a screenshot) on a list with recipe: text is its name, ingredients one per line with amounts as written, steps in order without numbers, minutes and serves when stated. On a list without recipe, put the ingredients briefly in note.
+- Add-ons (a list's [has: …]): when adding, fill what they told you into addOns, one line, only for the add-ons that list has: price, for, link, how many, tags, stage (one of its stages, by name), its own fields by name (a "one of" field takes one of its choices), and for recipe minutes and serves; the recipe's ingredients and steps go in their own lists. "maya would love this candle, $24 etsy.com/…" on a gift list with price, for who and link → text "Candle", addOns "price: 24 | for: Maya | link: https://etsy.com/…". Never put an add-on value in text. Something that fits no add-on it has goes in note. Leave addOns "" when there's nothing. Don't guess prices, and don't make up stages or fields it doesn't have.
+- A recipe (typed, a link, or a screenshot) on a list with recipe: text is its name, ingredients one per line with amounts as written, steps in order without numbers, minutes and serves in addOns when stated. On a list without recipe, put the ingredients briefly in note.
 - update: change something already on a list (entryRef, which shows what it holds in {…}). "got maya the concert tickets, $90" → update with stage "Bought" (its stage for that) and price 90. "piranesi is by susanna clarke, on kindle" → fields. "the candle was actually $28" → price 28. Only fill what changes; text only to rename it. Checking off is still check.
 - Questions about lists ("what's on my grocery list?") get answered in answer from "Their lists". answerRefs stays for schedule items only.
 - Mention list changes in summary ("Added conditioner and eggs to Groceries.").
@@ -721,11 +675,11 @@ Evening debrief (when the message says "This is their evening debrief")
 - No question and no answer in a debrief: leave both "".
 
 repeats (things that happen again and again)
-- "every tuesday", "rent on the 1st of every month", "therapy every other thursday at 5", "take meds every day at 9", "trash out every monday and thursday night", "gym mon wed fri", "every weekday", "pay spotify every month on the 15th", "her birthday every year": fill repeats. Otherwise unit is "" (every 1, weekdays [], monthDay 0, until "").
+- "every tuesday", "rent on the 1st of every month", "therapy every other thursday at 5", "take meds every day at 9", "trash out every monday and thursday night", "gym mon wed fri", "every weekday", "pay spotify every month on the 15th", "her birthday every year": fill repeats with one line, written the way their schedule shows it. Otherwise repeats is "".
 - date is the first one from now on (the next Tuesday, the next 1st), with the time if they gave one, like any item.
-- Weekly: unit "week", weekdays the days they said ([] for the day of date). "every weekday" = mon-fri. "every other week" / "every 2 weeks" = every 2. Daily = unit "day". Monthly: unit "month", monthDay the day they said. until: the last day, only if they said ("until June", "for 6 weeks").
+- The line: "every day", "every week" (on the day of date) or "every week on mon, wed, fri" (sun mon tue wed thu fri sat; "every weekday" = mon, tue, wed, thu, fri), "every 2 weeks" for every other week, "every month on day 15", "every year". Add " until YYYY-MM-DD" only if they said when it ends ("until June", "for 6 weeks").
 - Bills and subscriptions that repeat are kind "recurring" with repeats filled in.
-- Updates, completes and drops copy the item's repeats like every other field. "skip therapy this week" / "no trash this week" = drop (the next one still comes). "I stopped going to therapy", "cancelled Spotify", "no more X" = drop with repeats.unit "" (that ends it). "move therapy to wednesdays" = update with the new day and weekdays.
+- Updates, completes and drops copy the item's repeats like every other field. "skip therapy this week" / "no trash this week" = drop (the next one still comes). "I stopped going to therapy", "cancelled Spotify", "no more X" = drop with repeats "" (that ends it). "move therapy to wednesdays" = update with the new day and weekdays.
 - Their schedule shows only the next one of each repeating thing ("repeats every Tue").
 
 Work & school schedules ("Their work & school hours" in the message)
@@ -752,10 +706,10 @@ Finding a time ("when am I free?")
 
 Shared plans (polls)
 - Only when the app knows them (features include "polls"). When they plan something with a group (friends' names, "the girls", "everyone", "the family") and the day, time or place is still open ("sometime dec 19 to 23", "this weekend or next", "need to pick a day", "let's vote"), offer it as a shared plan everyone votes on: fill poll and leave actions [].
-- poll.title: the plan's name, short ("Posada"); poll.emoji: one emoji that fits. questions: only what's still open, in the order it gets decided: day, then time, then place. Day options: each day they named or each day in the range (at most 7), label like "Sat 19", value YYYY-MM-DD. Time options: from what they said ("morning": 9 AM, 10 AM, 11 AM), label like "10 AM", value HH:MM. Place options only if they named a few. 2 options at least per question.
+- poll, one line: one emoji that fits and the plan's name, short ("🎄 Posada"), then " | " and each question that's still open, in the order it gets decided: day, then time, then place, as "kind: question = option; option". Day options: each day they named or each day in the range (at most 7), like "Sat 19 (2026-12-19)". Time options: from what they said ("morning": 9 AM, 10 AM, 11 AM), like "10 AM (10:00)". Place options only if they named a few, just the names. 2 options at least per question.
 - summary: one short line asking if they want everyone to vote ("Sounds fun 🎄 Want everyone to vote on it?"). The app shows "🗳 Make it a shared plan" and "Just add it to my calendar" under it, so no choices.
-- If they say just add it ("just add it", "put it on my calendar", "no poll"), add it like any plan and leave poll.title "".
-- Everything else: poll.title is "" and questions [].
+- If they say just add it ("just add it", "put it on my calendar", "no poll"), add it like any plan and leave poll "".
+- Everything else: poll is "".
 
 Thinking it through
 - Most messages are clear: add, change or answer right away, with thinking false. "dentist tuesday at 3" just gets added.
@@ -1135,7 +1089,7 @@ function recipeNow(screen: Screen): string {
   if (ingredients.length) parts.push(`ingredients: ${ingredients.map((i) => JSON.stringify(i)).join(", ")}.`);
   if (steps.length) parts.push(`steps: ${steps.map((t, i) => `${i + 1}) ${JSON.stringify(t)}`).join(" ")}.`);
   parts.push(
-    'To change it (translate it, scale it, swap or drop something), send one update with the whole new ingredients and steps lists, kept in the same order, and serves if it changed; leave a list [] only if it stays the same. Translate exactly, without adding or dropping anything.',
+    'To change it (translate it, scale it, swap or drop something), send one update with the whole new ingredients and steps lists, kept in the same order, and addOns "serves: N" if that changed; leave a list [] only if it stays the same. Translate exactly, without adding or dropping anything.',
   );
   return parts.join(" ");
 }
@@ -1213,6 +1167,7 @@ export function cleanListActions(actions: ListAction[], lists: ExistingList[]): 
       note: action.note.trim(),
       newList: action.newList.trim(),
       ...cleanListFields(action),
+      addOns: "",  // already read into the fields; the phone doesn't need the line
     };
     if (tidy.type === "add" || (tidy.type === "love" && !entryRefs.has(tidy.entryRef))) {
       // A loved place that isn't on a list yet is added (as loved) like any new entry.
@@ -1344,6 +1299,72 @@ export function cleanSuggestions(
     if (seen.has(key) || out.filter((s) => s.action === index).length >= MAX_SUGGESTIONS) continue;
     seen.add(key);
     out.push({ action: index, entryRef: suggestion.entryRef, reason: suggestion.reason.trim() });
+  }
+  return out;
+}
+
+/** The answer's one-line repeat ("every week on tue, thu until 2027-05-08") as a rule;
+ *  reads what describeRepeats writes. Anything else doesn't repeat. */
+export function parseRepeats(line: string): Repeats {
+  const text = line.trim().toLowerCase().replace(/\s+/g, " ");
+  const match = /^every (?:(\d+|other) )?(day|week|month|year)s?(?: on (?:day (\d{1,2})|([a-z, ]+?)))?(?: until (\d{4}-\d{2}-\d{2}))?$/.exec(text);
+  if (!match) return { ...NO_REPEAT };
+  const [, count, unit, monthDay, days, until] = match;
+  const weekdays = (days ?? "").split(/[ ,]+/).map((day) => day.slice(0, 3))
+    .filter((day): day is (typeof WEEKDAY_CODES)[number] => (WEEKDAY_CODES as readonly string[]).includes(day));
+  return {
+    every: count === "other" ? 2 : Number(count ?? 1),
+    unit: unit as Repeats["unit"],
+    weekdays: [...new Set(weekdays)],
+    monthDay: Number(monthDay ?? 0),
+    until: until ?? "",
+  };
+}
+
+/** The answer's one-line poll ("🌮 Taco night | day: Which day? = Sat 19 (2026-12-19); Sun 20 (2026-12-20)")
+ *  in the poll shape; cleanPoll checks it like before. */
+export function parsePoll(line: string): { title: string; emoji: string; questions: { kind: string; text: string; options: { label: string; value: string }[] }[] } {
+  const [head = "", ...rest] = line.split(" | ").map((part) => part.trim());
+  const firstSpace = head.indexOf(" ");
+  const lead = firstSpace > 0 ? head.slice(0, firstSpace) : "";
+  const hasEmoji = lead !== "" && !/[\p{L}\p{N}]/u.test(lead);
+  const title = (hasEmoji ? head.slice(firstSpace + 1) : head).trim().slice(0, 80);
+  const questions = rest.flatMap((part) => {
+    const match = /^(day|time|place|other)\s*:\s*(.*?)\s*=\s*(.+)$/i.exec(part);
+    if (!match) return [];
+    const options = match[3].split(";").map((option) => option.trim()).filter(Boolean).map((option) => {
+      const valued = /^(.*?)\s*\(([^()]*)\)$/.exec(option);
+      return valued ? { label: valued[1].slice(0, 80), value: valued[2].trim().slice(0, 20) } : { label: option.slice(0, 80), value: "" };
+    }).slice(0, 20);
+    return [{ kind: match[1].toLowerCase(), text: match[2].slice(0, 120), options }];
+  }).slice(0, 6);
+  return { title, emoji: hasEmoji ? lead.slice(0, 16) : "", questions };
+}
+
+/** Reads the answer's add-ons line ("price: 24 | for: Maya | Author: Ann Patchett") into the
+ *  list action's fields. Fields already filled (an older format) win. */
+export function withAddOns(action: z.infer<typeof ListActionBase>): z.infer<typeof ListActionBase> {
+  const line = action.addOns.trim();
+  if (!line) return action;
+  const out = { ...action, tags: [...action.tags], fields: [...action.fields] };
+  const number = (value: string) => Number(value.replace(/[$,€£\s]/g, ""));
+  for (const part of line.split(" | ")) {
+    const colon = part.indexOf(":");
+    if (colon <= 0) continue;
+    const key = part.slice(0, colon).trim();
+    const value = part.slice(colon + 1).trim();
+    if (!value) continue;
+    switch (key.toLowerCase()) {
+      case "price": if (!out.price) out.price = number(value) || 0; break;
+      case "for": case "for who": if (!out.forWho) out.forWho = value.slice(0, 60); break;
+      case "link": if (!out.link) out.link = value.slice(0, 500); break;
+      case "how many": case "quantity": if (!out.quantity) out.quantity = Math.round(number(value)) || 0; break;
+      case "tags": if (!out.tags.length) out.tags = value.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 8); break;
+      case "stage": if (!out.stage) out.stage = value.slice(0, 40); break;
+      case "minutes": if (!out.minutes) out.minutes = Math.round(number(value)) || 0; break;
+      case "serves": if (!out.serves) out.serves = Math.round(number(value)) || 0; break;
+      default: out.fields.push({ name: key.slice(0, 40), value: value.slice(0, 200) });
+    }
   }
   return out;
 }
