@@ -138,6 +138,9 @@ struct ListEntry: Identifiable, Equatable, Codable {
     /// ⏱ How long it takes, in minutes, and 🍽 how many it serves.
     var minutes: Int?
     var serves: Int?
+    /// 🖼 Its picture (64): the name of a photo file saved on this phone (ListPhotos).
+    /// Only the name syncs, never the photo: elsewhere it shows "on Ale's phone".
+    var photo: String?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?

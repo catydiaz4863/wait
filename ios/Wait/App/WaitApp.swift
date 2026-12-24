@@ -24,6 +24,11 @@ private struct ThemedRoot: View {
                 Chrome.apply()
                 // On launch the window can attach just after the first appear.
                 DispatchQueue.main.async { Chrome.applyMode(theme.mode) }
+                // 🖼 Photos nothing uses anymore are deleted (64), once things have loaded.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+                    let keep = ListPhotos.kept(ItemStore.shared.entries)
+                    DispatchQueue.global(qos: .utility).async { ListPhotos.sweep(keeping: keep) }
+                }
             }
             .onChange(of: theme.mode) {
                 Chrome.applyMode(theme.mode)

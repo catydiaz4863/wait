@@ -728,6 +728,10 @@ struct CaptureView: View {
                 learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, said: linked.text,
                 now: Date(), calendar: .current)
             CaptureMapper.attach(linked.places, to: &result)
+            // 🖼 A picture sent here stays on what it added (64.6), on this phone.
+            if !message.images.isEmpty, !result.proposal {
+                ListPhotos.attach(message.images.map(\.jpeg), to: &result)
+            }
             if result.freeTimes != nil { TipLog.markUsed(.freeTime) }
             if result.proposal || (result.isEmpty && !result.choices.isEmpty) {
                 // Talking it through: nothing is saved until I tap Add these.
