@@ -30,7 +30,10 @@ struct ListAddOnsView: View {
         NavigationStack {
             Form {
                 Section {
+                    toggle("📸 Diary", "No checking: each thing keeps its day, newest first. Outfits, a journal, notes.", $addOns.diary)
+                    if !addOns.diary {
                     toggle("📒 Keep what's done", "Off: checked things fold away. On: they stay under “Done”.", $keepsDone)
+                    }
                     toggle("📍 Pops up at stores", "The list comes up at H-E-B, Target… Pick them on the list.", $popsUp)
                     if store.share(for: list.id) != nil {
                         toggle("💬 Comments", "Everyone on it can say something about each thing.",
@@ -235,7 +238,9 @@ struct ListAddOnsView: View {
         }
         ListBudget.set(picked.price ? ListPrices.parse(budget) : ListBudget.cents(for: list.id), for: list.id)
         // Ratings I had and took off stay on the things; they just don't show.
-        store.setFields(picked, keepsDone: keepsDone, popsUp: popsUp, of: list)
+        // A diary keeps everything (65): nothing is ever checked off to clear.
+        store.setFields(picked, keepsDone: keepsDone || picked.diary, popsUp: popsUp, of: list)
+        if picked.diary != list.isDiary { DiaryNotifications.sync() }
         Haptics.tap()
         dismiss()
     }

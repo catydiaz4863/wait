@@ -1255,6 +1255,8 @@ private struct DayColumnsView: View {
                 blockLayer(block, day: day.date, width: width)
             }
 
+            diaryBlocks(day.date, width: width)
+
             if calendar.isDate(day.date, inSameDayAs: now) {
                 let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
                 HStack(spacing: 0) {
@@ -1671,6 +1673,36 @@ private struct DayColumnsView: View {
                     .offset(y: top)
                     .allowsHitTesting(false)
                     .accessibilityLabel("Usually \(usual.name)")
+            }
+        }
+    }
+
+    /// 📸 A diary's daily reminder (65.7): a small block at its time, not a plan. It's never
+    /// busy for friends. Tap it: today's picture or page. Done for that day: ✓, faded.
+    @ViewBuilder
+    private func diaryBlocks(_ day: Date, width: CGFloat) -> some View {
+        if let next = calendar.date(byAdding: .day, value: 1, to: day) {
+            ForEach(Array(DiaryReminders.blocks(lists: store.lists, entries: store.entries, from: day, to: next,
+                                                calendar: calendar, reminder: { DiaryReminder.get($0) }).enumerated()),
+                    id: \.offset) { _, block in
+                let top = CGFloat(block.start.timeIntervalSince(day) / 3600) * hourHeight
+                Button {
+                    Haptics.tap()
+                    AppRouter.shared.diaryCapture = block.listId
+                } label: {
+                    Text(block.done ? "\(block.title) ✓" : block.title)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(block.done ? Theme.secondaryText : Theme.onPrimary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .frame(width: max(width * 0.62, 60), height: max(hourHeight / 2 - 2, 14), alignment: .leading)
+                        .background(block.done ? Theme.surface : Theme.primary.opacity(0.85),
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .opacity(block.done ? 0.7 : 1)
+                }
+                .buttonStyle(.plain)
+                .offset(x: width * 0.38 - 2, y: top + 1)
+                .accessibilityLabel(block.done ? "\(block.title), done today" : "\(block.title). Tap to add today’s")
             }
         }
     }

@@ -265,6 +265,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 self.handleWakeResponse(response, completion: completionHandler)
                 return
             }
+            // ⏰ A diary reminder (65.8): the camera, or today's page, for that list.
+            if userInfo["source"] as? String == "diary", let listId = userInfo["listId"] as? String {
+                MainActor.assumeIsolated { AppRouter.shared.diaryCapture = listId }
+                completionHandler()
+                return
+            }
             if userInfo["source"] as? String == "wrap" {
                 let monthly = userInfo["monthly"] as? Bool ?? false
                 MainActor.assumeIsolated { AppRouter.shared.wrap = WrapRequest(monthly: monthly) }

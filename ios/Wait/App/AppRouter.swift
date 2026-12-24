@@ -36,6 +36,8 @@ final class AppRouter {
     var freeQuestion: String?
     /// "Show me" on What's new (50.2): Lists opens with ✅ To-dos glowing for a moment.
     var highlightTodos: UUID?
+    /// 📸 Today's for a diary list (65.8): its reminder or calendar block was tapped. Its id.
+    var diaryCapture: String?
     /// The list on screen, if one is open, so the chat knows "eggs" go on it.
     var openList: OpenList?
 

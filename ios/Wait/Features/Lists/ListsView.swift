@@ -486,7 +486,8 @@ struct ListsView: View {
                 }
                 ForEach(group.entries.prefix(10)) { entry in
                     NavigationLink(value: group.list.id) {
-                        SearchHit(title: entry.text, detail: hitDetail(entry, in: group.list))
+                        SearchHit(title: entry.text.isEmpty ? (entry.note ?? "📸") : entry.text,
+                                  detail: hitDetail(entry, in: group.list))
                     }
                     .listRowBackground(Theme.surface)
                 }
@@ -500,7 +501,9 @@ struct ListsView: View {
 
     private func hitDetail(_ entry: ListEntry, in list: ItemList) -> String {
         let state: String
-        if entry.isDone {
+        if list.isDiary {
+            state = Diary.longDay(Diary.date(entry, calendar: .current), calendar: .current)
+        } else if entry.isDone {
             let day = (entry.doneAt ?? entry.updatedAt).formatted(.dateTime.month(.abbreviated).day())
             state = list.keepsDone ? "Done \(day)" : "Checked \(day)"
         } else {

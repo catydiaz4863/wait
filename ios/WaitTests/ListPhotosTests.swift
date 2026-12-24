@@ -25,7 +25,7 @@ final class ListPhotosTests: XCTestCase {
 
     func testTemplatesWithPictures() {
         let on = ListStarter.all.filter(\.addOns.photos).map(\.name)
-        XCTAssertEqual(Set(on), ["Gifts", "Wish list", "Outfits"])
+        XCTAssertEqual(Set(on), ["Gifts", "Wish list", "Outfits", "Outfit of the day", "Plant care"])
     }
 
     func testAListThatHasPicturesKeepsThemOn() {

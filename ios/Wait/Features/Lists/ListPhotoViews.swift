@@ -177,6 +177,8 @@ struct ListPhotoViewer: View {
     let viewing: PhotoViewing
     var looksOnly = false
     var canPlan = false
+    /// 📸 A diary (65): its day instead of ✓ Done.
+    var diary = false
     let onEdit: (ListEntry) -> Void
 
     @Environment(ItemStore.self) private var store
@@ -185,10 +187,12 @@ struct ListPhotoViewer: View {
     @State private var drop: CGFloat = 0
     @State private var planning: AddStart?
 
-    init(viewing: PhotoViewing, looksOnly: Bool = false, canPlan: Bool = false, onEdit: @escaping (ListEntry) -> Void) {
+    init(viewing: PhotoViewing, looksOnly: Bool = false, canPlan: Bool = false, diary: Bool = false,
+         onEdit: @escaping (ListEntry) -> Void) {
         self.viewing = viewing
         self.looksOnly = looksOnly
         self.canPlan = canPlan
+        self.diary = diary
         self.onEdit = onEdit
         _current = State(initialValue: viewing.id)
     }
@@ -270,9 +274,22 @@ struct ListPhotoViewer: View {
 
     private func details(_ entry: ListEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(entry.text)
-                .font(.title3.weight(.heavy))
-                .foregroundStyle(.white)
+            if diary {
+                Text(Diary.longDay(Diary.date(entry, calendar: .current), calendar: .current))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            if !entry.text.isEmpty {
+                Text(entry.text)
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(.white)
+            }
+            if diary, let note = entry.note, !note.isEmpty {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(3)
+            }
             if let tags = entry.tags, !tags.isEmpty {
                 Text(tags.map { "#\($0)" }.joined(separator: "  "))
                     .font(.caption.weight(.bold))
@@ -280,9 +297,11 @@ struct ListPhotoViewer: View {
             }
             if !looksOnly {
                 HStack(spacing: 8) {
+                    if !diary {
                     pill(entry.isDone ? "Not done" : "✓ Done", on: !entry.isDone) {
                         store.toggle(entry)
                         if entry.isDone { Haptics.tap() } else { Haptics.success() }
+                    }
                     }
                     if canPlan {
                         pill("📅 Plan it") {

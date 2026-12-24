@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import GRDB
 
 /// Lists: groceries, restaurants to try, packing… Same rules as items: every
@@ -169,6 +170,25 @@ extension ItemStore {
         var entry = ListEntry(listId: list.id, text: trimmed, store: Self.nonEmpty(store), note: Self.nonEmpty(note))
         entry.addedBy = personKey
         write { db in try entry.insert(db) }
+        return entry
+    }
+
+    /// 📸 Something for a diary's day (65): a picture, words, or both. The title can be
+    /// empty. The picture is made small and saved on this phone (ListPhotos).
+    @discardableResult
+    func addDiaryEntry(to list: ItemList, title: String = "", note: String? = nil, image: UIImage? = nil,
+                       day: Date = Date(), tags: [String]? = nil) -> ListEntry? {
+        let photo = image.flatMap { ListPhotos.save($0) }
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = Self.nonEmpty(note?.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !text.isEmpty || words != nil || photo != nil else { return nil }
+        var entry = ListEntry(listId: list.id, text: text, note: words)
+        entry.photo = photo
+        entry.day = Habits.dayKey(day, calendar: .current)
+        entry.tags = tags.flatMap { $0.isEmpty ? nil : $0 }
+        entry.addedBy = personKey
+        write { db in try entry.insert(db) }
+        DiaryNotifications.sync()
         return entry
     }
 
