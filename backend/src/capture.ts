@@ -34,6 +34,8 @@ export interface CaptureEnv extends PushEnv {
   /** Optional overrides (Worker vars); defaults below. */
   CAPTURE_MODEL?: string;
   CAPTURE_EFFORT?: string;
+  /** "1" tries the strict answer format first (it was refused as too big, so it's off). */
+  CAPTURE_STRICT?: string;
   DAILY_BUDGET_USD?: string;
   /** What one account may spend a day. */
   ACCOUNT_DAILY_BUDGET_USD?: string;
@@ -853,13 +855,21 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
       messages: [{ role: "user", content: userContent(body) }],
     });
   try {
-    try {
-      message = await ask(true);
-    } catch (error) {
-      // The AI service caps how big the answer format may be. If it ever refuses ours,
-      // ask again with the format written out instead, so the chat keeps working.
-      if (!(error instanceof Anthropic.BadRequestError) || !/grammar|schema/i.test(error.message)) throw error;
-      console.error("wait. capture: answer format refused, asking without it:", error.message);
+    if (env.CAPTURE_STRICT === "1") {
+      try {
+        message = await ask(true);
+      } catch (error) {
+        // The AI service caps how big the answer format may be. If it refuses ours,
+        // ask again with the format written out instead, so the chat keeps working.
+        if (!(error instanceof Anthropic.BadRequestError) || !/grammar|schema/i.test(error.message)) throw error;
+        console.error("wait. capture: answer format refused, asking without it:", error.message);
+        message = await ask(false);
+      }
+    } else {
+      // The format is written into the instructions. The strict format was refused as
+      // too big on every model, so trying it first only added a wasted request; the model
+      // check (scripts/model-check.ts) got every case right this way. CAPTURE_STRICT=1
+      // tries the strict format first again.
       message = await ask(false);
     }
   } catch (error) {
