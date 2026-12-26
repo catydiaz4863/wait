@@ -34,6 +34,7 @@ struct CalendarView: View {
     /// a day of the week in Week.
     @State private var selected: Date
     @State private var editorTarget: ItemEditorView.Target?
+    @State private var editorOccurrence: Date?
     /// The + and tapping an empty spot (37.1): the simple Add form.
     @State private var adding: AddStart?
     /// A calendar event from the phone: its own read-only sheet.
@@ -75,6 +76,8 @@ struct CalendarView: View {
         } else if CalendarMirror.isEvent(item) {
             phoneEvent = item
         } else {
+            // A later date of a repeat opens on that date (Skip, Delete act on it).
+            editorOccurrence = Repeats.isProjection(item) ? item.startAt : nil
             editorTarget = .edit(store.seriesItem(for: item))
         }
     }
@@ -168,7 +171,7 @@ struct CalendarView: View {
                 .environment(store)
         }
         .sheet(item: $editorTarget) { target in
-            ItemEditorView(target: target)
+            ItemEditorView(target: target, occurrence: editorOccurrence)
                 .environment(store)
         }
         .sheet(item: $adding) { start in

@@ -7,12 +7,25 @@ struct ItemDetailView: View {
     let itemId: String
     /// The editor version I first opened, in case it's gone from the list (deleted).
     let fallback: Item
+    /// A later date of a repeat, opened from the calendar: shown, skipped or deleted on its own.
+    var occurrence: Date? = nil
     let onEdit: () -> Void
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
     private var item: Item { store.items.first { $0.id == itemId } ?? fallback }
+    /// The repeat's date I'm on: a later one, or nil for the real (next) one.
+    private var laterDate: Date? {
+        guard let occurrence, item.repeatRule != nil,
+              !Repeats.isOwnDay(item, occurrence, calendar: .current) else { return nil }
+        return occurrence
+    }
+    /// What's shown: the item, or the repeat on the later date I opened.
+    private var shown: Item { laterDate.map { Repeats.occurrence(of: item, at: $0) } ?? item }
+    /// The date Skip and Delete act on.
+    private var thisDate: Date { laterDate ?? item.startAt ?? Date() }
+    @State private var asksRepeatDelete = false
     @State private var confirmsDrop = false
     /// "Ask every time" (36.6): keep it crossed out, or take it off.
     @State private var asksCantGo = false
@@ -69,7 +82,7 @@ struct ItemDetailView: View {
     /// The date tile, the title and its tags.
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
-            if let start = item.startAt, item.timePrecision != .none {
+            if let start = shown.startAt, item.timePrecision != .none {
                 DateTile(date: start)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -107,7 +120,7 @@ struct ItemDetailView: View {
     /// When, repeat, waiting on, where (with its map) and who, as one card of rows.
     private var infoCard: some View {
         VStack(spacing: 0) {
-            if let due = item.dueAt {
+            if let due = shown.dueAt {
                 infoRow("flag", Deadlines.label(due, now: Date(), calendar: .current),
                         detail: Deadlines.countdown(to: due, now: Date(), calendar: .current))
                 divider
@@ -126,8 +139,7 @@ struct ItemDetailView: View {
             }
             if let rule = item.repeatRule {
                 divider
-                infoRow("repeat", Repeats.describe(rule, start: item.startAt, calendar: .current),
-                        detail: "Finishing or skipping one brings the next")
+                repeatRow(rule)
             }
             if let waitingOn = item.waitingOn, !waitingOn.isEmpty {
                 divider
@@ -148,6 +160,49 @@ struct ItemDetailView: View {
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// "Every Thursday", what this date is, and the dates that are off, each with a
+    /// way back; "Keep it going" when it has an end.
+    private func repeatRow(_ rule: RepeatRule) -> some View {
+        let skipped = Repeats.skippedDays(of: item, calendar: .current)
+        let day = Date.FormatStyle().month(.abbreviated).day()
+        let detail: String = laterDate != nil ? "This is one date of it. The rest stay as they are."
+            : skipped.isEmpty ? "Finishing or skipping one brings the next"
+            : "Not on " + skipped.map { $0.formatted(day) }.joined(separator: ", ")
+        return HStack(alignment: .top, spacing: 14) {
+            IconBubble(systemName: "repeat")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Repeats.describe(rule, start: item.startAt, calendar: .current))
+                    .foregroundStyle(Theme.text)
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+                if isOpen {
+                    ForEach(skipped.prefix(3), id: \.self) { date in
+                        Button("Bring \(date.formatted(day)) back") {
+                            store.bringBack(item, on: date)
+                            Haptics.success()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                        .padding(.top, 4)
+                    }
+                    if rule.until != nil {
+                        Button("Keep it going") {
+                            store.keepGoing(item)
+                            Haptics.success()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                        .padding(.top, 4)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private var divider: some View {
@@ -252,7 +307,14 @@ struct ItemDetailView: View {
     @ViewBuilder
     private var actions: some View {
         HStack(spacing: 8) {
-            if isOpen {
+            if isOpen, let laterDate {
+                // A later date of a repeat: only that date moves, skips or goes.
+                if Repeats.dayAfter(item, from: laterDate, now: Date(), calendar: .current) != nil {
+                    action("Next day", "arrow.turn.up.right") { store.moveToNextDay(item, from: laterDate) }
+                }
+                action("Skip", "forward.end") { store.skip(item, on: laterDate) }
+                repeatDeleteButton
+            } else if isOpen {
                 if !isUpcomingPlan {
                     action("Done", "checkmark.circle", tinted: true) { store.complete(item) }
                 }
@@ -262,7 +324,9 @@ struct ItemDetailView: View {
                     }
                 }
                 if item.repeatRule != nil {
+                    // Skip covers Can't go on a repeat.
                     action("Skip", "forward.end") { store.drop(item) }
+                    repeatDeleteButton
                 } else if rsvpSource != nil {
                     // Answered with the card above.
                     EmptyView()
@@ -322,6 +386,39 @@ struct ItemDetailView: View {
         .padding(.top, 10)
         .padding(.bottom, 8)
         .background(Theme.background)
+    }
+
+    /// Delete on a repeat asks which: only this date, this and all after, or the whole series.
+    private var repeatDeleteButton: some View {
+        let rule = item.repeatRule
+        let day = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
+        let last = Repeats.lastBefore(item, thisDate, calendar: .current)
+        let described = rule.map { Repeats.describe($0, start: item.startAt, calendar: .current) } ?? ""
+        let repeats: String = described.prefix(1).lowercased() + String(described.dropFirst())
+        let lastLine: String = last.map { "With this and all after, \($0.formatted(day)) is the last one. " } ?? ""
+        return Button { asksRepeatDelete = true } label: { actionLabel("Delete", "trash", tinted: false) }
+            .buttonStyle(.plain)
+            .confirmationDialog("Delete \(item.title)?", isPresented: $asksRepeatDelete, titleVisibility: .visible) {
+                Button("Only this one · \(thisDate.formatted(day))") {
+                    store.deleteOne(item, on: thisDate)
+                    Haptics.success()
+                    dismiss()
+                }
+                if last != nil {
+                    Button("This and all after") {
+                        store.deleteFrom(item, on: thisDate)
+                        Haptics.success()
+                        dismiss()
+                    }
+                }
+                Button("The whole series", role: .destructive) {
+                    store.delete(item)
+                    Haptics.success()
+                    dismiss()
+                }
+            } message: {
+                Text("It repeats \(repeats). \(lastLine)Past ones stay done.")
+            }
     }
 
     /// "Drop it?" / "Can't make it?", right by the button that asked (35.7).
@@ -432,7 +529,7 @@ struct ItemDetailView: View {
 
     /// "Today · in 3 hours", "Tomorrow", "In 5 days", "2 days ago".
     private var whenDetail: String? {
-        guard item.timePrecision != .none, let start = item.startAt else { return nil }
+        guard item.timePrecision != .none, let start = shown.startAt else { return nil }
         let now = Date()
         let day = ItemFormat.relativeDay(start, now: now)
         if item.timePrecision == .exact, start > now, start.timeIntervalSince(now) < 12 * 3600 {
@@ -445,6 +542,7 @@ struct ItemDetailView: View {
 
     /// "Mon, Dec 7 · 7:00 – 8:30 PM", "Mon, Dec 7 – Sun, Dec 13", "No date".
     private var whenText: String {
+        let item = shown
         guard item.timePrecision != .none, let start = item.startAt else { return "No date" }
         let day = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
         switch item.timePrecision {

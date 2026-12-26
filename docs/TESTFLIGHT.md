@@ -13,6 +13,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Links in notes show as just the site ("From TikTok"), and the chat keeps links in the link field (PR 137)
 - Fixed: the list going black at the bottom after adding a recipe (PR 137)
 - Server: the chat stops repeating fields in the note. Run `npx wrangler deploy` (PR 137)
+- Repeats: Skip or Delete just one date, even a later one on the calendar. Delete asks: only this one, this and all after, or the whole series (PR 138)
 
 ## Already on TestFlight
 
