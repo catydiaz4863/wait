@@ -2,7 +2,8 @@
 //
 //   GET /privacy → the privacy policy, in plain words
 //   GET /support → how to get help
-//   GET /        → the home page, a plain file: public/index.html
+//   GET /        → the home page, a plain file: public/index.html (styles: public/site.css)
+//   POST /waitlist → the home page's Android "Notify me" box (an email, kept until Android ships)
 //
 // The support email is a secret the owner sets, so it's never in the repo:
 //   npx wrangler secret put SUPPORT_EMAIL
@@ -14,11 +15,11 @@ export interface PagesEnv {
   SUPPORT_EMAIL?: string;
 }
 
-const UPDATED = "December 18, 2026";
+const UPDATED = "December 26, 2026";
 
 export function privacyPage(env: PagesEnv): Response {
   return page("Privacy", `
-<h1>wait. privacy policy</h1>
+<h1 class="d">wait. privacy policy</h1>
 <p class="muted">Last updated ${UPDATED}</p>
 
 <p>wait. is a planner that helps you remember plans and to-dos. It keeps only what it needs to work. No ads, no tracking, no selling your data. Ever.</p>
@@ -34,6 +35,7 @@ export function privacyPage(env: PagesEnv): Response {
 <li><b>Usage counts:</b> how much you used the AI each day, to keep costs fair.</li>
 <li><b>Crash reports:</b> if the app crashes or freezes, Apple's report of what broke (no account, no content), kept 30 days. Turn it off in Settings → Help.</li>
 <li><b>Reports:</b> if you report someone, what you sent and their name and picture at that moment, so we can look into it.</li>
+<li><b>Android waitlist (optional):</b> if you leave your email on our website, we keep it only to tell you when wait. is on Android, then delete it. To be taken off sooner, email us.</li>
 </ul>
 
 <h2>What we don't keep</h2>
@@ -76,7 +78,7 @@ export function privacyPage(env: PagesEnv): Response {
 
 export function supportPage(env: PagesEnv): Response {
   return page("Support", `
-<h1>wait. support</h1>
+<h1 class="d">wait. support</h1>
 <p>Stuck, found a bug, or have an idea? We'd love to hear it.</p>
 <p>${contact(env)}</p>
 
@@ -115,22 +117,15 @@ function page(title: string, body: string): Response {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>wait. · ${title}</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 28px; margin-bottom: 4px; }
-  h2 { font-size: 20px; margin-top: 32px; }
-  h3 { font-size: 17px; margin: 20px 0 4px; }
-  ul { padding-left: 20px; }
-  li { margin: 6px 0; }
-  .muted { opacity: 0.6; margin-top: 0; }
-  a { color: #9D5F6B; }
-  .nav { margin-top: 48px; font-size: 15px; }
-</style>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
+<header class="text-head"><div class="wrap"><nav class="nav" aria-label="Main"><a class="logo" href="/">wait.</a>
+<div class="links"><a href="/support">Support</a><a href="/privacy">Privacy</a><a class="btn btn-dark" href="/#get">Join the beta</a></div></nav></div></header>
+<main class="text">
 ${body.trim()}
-<p class="nav"><a href="/">wait.</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy policy</a></p>
+</main>
 </body>
 </html>
 `;
@@ -138,8 +133,47 @@ ${body.trim()}
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=3600",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+      "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff",
     },
+  });
+}
+
+// The Android "Notify me" box on the home page posts a plain form here (no script on
+// the page). Emails sit in android_waitlist until Android ships, then the table is
+// emptied. To read it: npx wrangler d1 execute wait-db --remote --command "SELECT email FROM android_waitlist"
+const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
+
+export async function joinWaitlist(request: Request, db: D1Database): Promise<Response> {
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return waitlistPage(false);
+  }
+  // A hidden field people never see: bots fill it in. Act like it worked.
+  if (String(form.get("website") ?? "").trim()) return waitlistPage(true);
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  if (email.length > 254 || !EMAIL.test(email)) return waitlistPage(false);
+  await db
+    .prepare("INSERT OR IGNORE INTO android_waitlist (email, created_at) VALUES (?, ?)")
+    .bind(email, new Date().toISOString())
+    .run();
+  return waitlistPage(true);
+}
+
+function waitlistPage(ok: boolean): Response {
+  const response = ok
+    ? page("You're on the list", `
+<h1 class="d">You're on the list.</h1>
+<p>We'll email you once, the day wait. is on Android. Until then, nothing.</p>
+<p><a href="/">Back to wait.</a></p>`)
+    : page("Check your email", `
+<h1 class="d">That email doesn't look right.</h1>
+<p>Check it for a typo and try again.</p>
+<p><a href="/#android">Back to the form</a></p>`);
+  return new Response(response.body, {
+    status: ok ? 200 : 400,
+    headers: { ...Object.fromEntries(response.headers), "cache-control": "no-store" },
   });
 }

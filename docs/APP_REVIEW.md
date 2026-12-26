@@ -16,8 +16,15 @@ waitplanner.com is a custom domain on the wait-backend worker (Workers & Pages â
 wait-backend â†’ Domains). The app still talks to the workers.dev address, which keeps
 working, so changing the domain never needs a new build.
 
-Once the app is live, put the App Store link in `backend/public/index.html` (two comments
-show where) and run `npm run deploy` in `backend/`.
+The home page's look lives in `backend/public/site.css` (Graphite + Olive), which the
+privacy and support pages share. Before the beta button works, put the TestFlight public
+link in `backend/public/index.html` (search for TESTFLIGHT). Once the app is live, add the
+App Store id there too, then run `npm run deploy` in `backend/`.
+
+Android waitlist: the home page's "Notify me" box saves emails in `android_waitlist`.
+See who signed up with
+`npx wrangler d1 execute wait-db --remote --command "SELECT email FROM android_waitlist"`.
+Email them once Android ships, then empty the table, as the privacy policy promises.
 - Before submitting: `cd backend && npx wrangler secret put SUPPORT_EMAIL && cd ..`, then open both pages.
 - Also set `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (see `backend/src/apple.ts`), so deleting an account cancels Sign in with Apple.
 

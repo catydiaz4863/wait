@@ -3,6 +3,7 @@
 //   GET  /            → hello
 //   GET  /health      → {"app":"wait.","ok":true}             (no auth)
 //   GET  /privacy, /support → public pages for the App Store   (no auth; see pages.ts)
+//   POST /waitlist          → the website's Android "Notify me" box (no auth; see pages.ts)
 //   POST /v1/auth/apple → Sign in with Apple → this phone's key (no auth; see auth.ts)
 //   POST /v1/auth/signout → forget this phone's key            (auth)
 //   DELETE /v1/account → delete my account and all my data     (auth)
@@ -32,7 +33,7 @@ import { capture, type CaptureEnv } from "./capture";
 import { answerAsk, dropAsk, listAsks, nudgeAsk, sendAsk, setTrust } from "./asks";
 import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, setVibe, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
-import { privacyPage, supportPage, type PagesEnv } from "./pages";
+import { joinWaitlist, privacyPage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
@@ -97,6 +98,9 @@ export default {
     }
     if (request.method === "GET" && (url.pathname === "/privacy" || url.pathname === "/support")) {
       return url.pathname === "/privacy" ? privacyPage(env) : supportPage(env);
+    }
+    if (url.pathname === "/waitlist" && request.method === "POST") {
+      return joinWaitlist(request, env.DB);
     }
 
     if (url.pathname === "/v1/auth/apple" && request.method === "POST") {

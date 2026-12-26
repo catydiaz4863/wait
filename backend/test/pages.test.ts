@@ -1,6 +1,7 @@
 // The public privacy and support pages.
 import { describe, expect, it } from "vitest";
 import worker, { type Env } from "../src/index";
+import { makeD1 } from "./d1";
 
 const get = (path: string, env: Partial<Env> = {}) =>
   worker.fetch(new Request(`https://wait.test${path}`), env as Env);
@@ -33,5 +34,40 @@ describe("public pages", () => {
   it("only answers GET", async () => {
     const response = await worker.fetch(new Request("https://wait.test/privacy", { method: "POST" }), {} as Env);
     expect(response.status).not.toBe(200);
+  });
+
+  describe("Android waitlist", () => {
+    const post = (db: D1Database, fields: Record<string, string>) =>
+      worker.fetch(
+        new Request("https://wait.test/waitlist", { method: "POST", body: new URLSearchParams(fields) }),
+        { DB: db } as Env,
+      );
+    const emails = async (db: D1Database) =>
+      (await db.prepare("SELECT email FROM android_waitlist").all<{ email: string }>()).results.map((r) => r.email);
+
+    it("keeps a good email once, lower-cased", async () => {
+      const db = makeD1();
+      expect((await post(db, { email: " Ana@Example.com " })).status).toBe(200);
+      expect((await post(db, { email: "ana@example.com" })).status).toBe(200);
+      expect(await emails(db)).toEqual(["ana@example.com"]);
+    });
+
+    it("turns away a bad email and keeps nothing", async () => {
+      const db = makeD1();
+      const response = await post(db, { email: "<script>@x" });
+      expect(response.status).toBe(400);
+      expect(await response.text()).not.toContain("<script>");
+      expect(await emails(db)).toEqual([]);
+    });
+
+    it("quietly drops bots that fill the hidden field", async () => {
+      const db = makeD1();
+      expect((await post(db, { email: "bot@example.com", website: "spam.biz" })).status).toBe(200);
+      expect(await emails(db)).toEqual([]);
+    });
+  });
+
+  it("mentions the waitlist in the privacy policy", async () => {
+    expect(await (await get("/privacy")).text()).toContain("Android waitlist");
   });
 });
