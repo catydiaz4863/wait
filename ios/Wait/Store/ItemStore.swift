@@ -46,7 +46,7 @@ final class ItemStore {
     @ObservationIgnored var clock: () -> Date = { Date() }
 
     @ObservationIgnored private(set) var database: AppDatabase
-    private let calendar: Calendar
+    let calendar: Calendar
 
     init(database: AppDatabase, calendar: Calendar = .current) {
         self.database = database

@@ -819,6 +819,7 @@ enum CaptureMapper {
             after.partOfDay = fresh.partOfDay
             if action.item.repeats != nil {
                 after.repeatRule = fresh.repeatRule
+                after.repeatRule?.skips = existing.repeatRule?.skips  // dates I skipped stay off
             } else if after.timePrecision == .none {
                 after.repeatRule = nil  // nothing to repeat from
             }

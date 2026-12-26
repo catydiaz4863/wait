@@ -8,6 +8,8 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Repeats: Skip or Delete just one date, even a later one on the calendar. Delete asks: only this one, this and all after, or the whole series.
+
 ## Already on TestFlight
 
 - Everything up to and including PR 135 (build 11, Dec 24).
