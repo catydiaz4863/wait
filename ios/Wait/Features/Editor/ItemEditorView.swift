@@ -29,6 +29,8 @@ struct ItemEditorView: View {
     private enum Field: Hashable { case when, kind, importance, firmness, area }
 
     let target: Target
+    /// Opened from a later date of a repeat on the calendar: that date.
+    let occurrence: Date?
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -96,8 +98,9 @@ struct ItemEditorView: View {
 
     private static let kindOptions: [Item.Kind] = [.task, .plan, .loop, .money]
 
-    init(target: Target) {
+    init(target: Target, occurrence: Date? = nil) {
         self.target = target
+        self.occurrence = occurrence
         let item: Item? = {
             if case .edit(let item) = target { return item }
             return nil
@@ -205,7 +208,7 @@ struct ItemEditorView: View {
         Group {
             if showsDetails, case .edit(let item) = target {
                 ItemDetailView(
-                    itemId: item.id, fallback: item,
+                    itemId: item.id, fallback: item, occurrence: occurrence,
                     onEdit: {
                         if let editedItem { fill(from: editedItem) }
                         showsDetails = false
@@ -1088,6 +1091,7 @@ struct ItemEditorView: View {
         let first = start ?? Calendar.current.startOfDay(for: Date())
         rule.until = RepeatEnd.until(repeatEnd, rule: rule, start: first, date: repeatEndDate,
                                      times: repeatTimes, calendar: .current)
+        rule.skips = editedItem?.repeatRule?.skips  // dates I skipped stay off
         return rule
     }
 
