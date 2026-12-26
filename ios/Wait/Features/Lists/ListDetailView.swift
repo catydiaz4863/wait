@@ -1022,7 +1022,7 @@ struct ListDetailView: View {
                                                    ?? entry.priceGuess.map { "~\(ListPrices.text($0))" }) : nil,
                                  features.recipe ? Recipes.summary(entry) : nil,
                                  ListItems.whereLine(entry),
-                                 ListItems.host(entry.link).map { "🔗 \($0)" }, entry.note]
+                                 ListItems.host(entry.link).map { "🔗 \($0)" }, ListItems.shortNote(entry.note)]
         // My own fields first (53.5): "Susanna Clarke · Kindle".
         let parts = (ListItems.ownLine(entry, fields: features.liveOwn) + extras.compactMap { $0 })
             .filter { !$0.isEmpty }
