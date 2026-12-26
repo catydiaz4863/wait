@@ -356,8 +356,11 @@ struct ListQuickAdd: View {
         Haptics.tap()
         if features.recipe {
             // 🍳 A recipe is just a name until it has ingredients: open it now (61.1).
+            // The keyboard goes first, then the recipe opens: opening it while the keyboard
+            // was still closing left the list short, with a black gap where the keyboard was.
             focused = false
-            onAdded(entry)
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onAdded(entry) }
         } else {
             focused = true  // keep typing the next one
         }

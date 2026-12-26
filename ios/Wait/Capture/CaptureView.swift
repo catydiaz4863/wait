@@ -9,7 +9,7 @@ struct CaptureView: View {
     /// button, or holding wait. and talking (that recording, to write down and send).
     /// recorded: a hold on the wait. button, with the words heard live as a preview.
     /// prefilled: words from a tip, in the box; nothing sends until I tap send.
-    enum Start { case typing, voice, photos, camera, recorded(URL, preview: String), whatNow, prefilled(String) }
+    enum Start { case typing, voice, photos, camera, recorded(URL, preview: String), whatNow, prefilled(String), pasted(UIImage) }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -641,6 +641,10 @@ struct CaptureView: View {
             chat.askFocus()
         case .prefilled(let text):
             draft = text
+            focused = true
+        case .pasted(let picture) where imagesAvailable:
+            // A copied screenshot (a recipe): ready to send, room to add words.
+            if let image = CaptureImage(picture) { pending.append(image) }
             focused = true
         default:
             focused = true
