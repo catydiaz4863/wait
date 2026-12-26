@@ -5,8 +5,19 @@ Fill in the URLs with your worker's address (the one in `Config/Backend.xcconfig
 
 ## Links for the listing
 
-- Privacy Policy URL: `https://<your worker>/privacy`
-- Support URL: `https://<your worker>/support`
+The worker is also the website: `/` is the home page (`backend/public/index.html`),
+`/privacy` and `/support` come from `backend/src/pages.ts`.
+
+- Marketing URL: `https://waitplanner.com/`
+- Privacy Policy URL: `https://waitplanner.com/privacy`
+- Support URL: `https://waitplanner.com/support`
+
+waitplanner.com is a custom domain on the wait-backend worker (Workers & Pages →
+wait-backend → Domains). The app still talks to the workers.dev address, which keeps
+working, so changing the domain never needs a new build.
+
+Once the app is live, put the App Store link in `backend/public/index.html` (two comments
+show where) and run `npm run deploy` in `backend/`.
 - Before submitting: `cd backend && npx wrangler secret put SUPPORT_EMAIL && cd ..`, then open both pages.
 - Also set `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (see `backend/src/apple.ts`), so deleting an account cancels Sign in with Apple.
 

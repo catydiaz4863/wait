@@ -2,6 +2,7 @@
 //
 //   GET /privacy → the privacy policy, in plain words
 //   GET /support → how to get help
+//   GET /        → the home page, a plain file: public/index.html
 //
 // The support email is a secret the owner sets, so it's never in the repo:
 //   npx wrangler secret put SUPPORT_EMAIL
@@ -91,7 +92,6 @@ export function supportPage(env: PagesEnv): Response {
 <h3>How do I delete my account?</h3>
 <p>Settings → tap your account at the top → Delete my account. Everything goes with it.</p>
 
-<p><a href="/privacy">Privacy policy</a></p>
 `);
 }
 
@@ -124,11 +124,13 @@ function page(title: string, body: string): Response {
   ul { padding-left: 20px; }
   li { margin: 6px 0; }
   .muted { opacity: 0.6; margin-top: 0; }
-  a { color: #6b5bd6; }
+  a { color: #9D5F6B; }
+  .nav { margin-top: 48px; font-size: 15px; }
 </style>
 </head>
 <body>
 ${body.trim()}
+<p class="nav"><a href="/">wait.</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy policy</a></p>
 </body>
 </html>
 `;
