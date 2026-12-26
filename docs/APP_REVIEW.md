@@ -8,14 +8,13 @@ Fill in the URLs with your worker's address (the one in `Config/Backend.xcconfig
 The worker is also the website: `/` is the home page (`backend/public/index.html`),
 `/privacy` and `/support` come from `backend/src/pages.ts`.
 
-- Marketing URL: `https://<your domain>/`
-- Privacy Policy URL: `https://<your domain>/privacy`
-- Support URL: `https://<your domain>/support`
+- Marketing URL: `https://waitplanner.com/`
+- Privacy Policy URL: `https://waitplanner.com/privacy`
+- Support URL: `https://waitplanner.com/support`
 
-To use your own domain: buy it on Cloudflare (Domains → Register), or move an existing
-one's DNS to Cloudflare. Then Workers & Pages → wait-backend → Settings → Domains & Routes
-→ Add → Custom domain, and type it. The worker's old address keeps working, so the app
-doesn't need a new build. Until then, use `https://<your worker>/…` for the three links.
+waitplanner.com is a custom domain on the wait-backend worker (Workers & Pages →
+wait-backend → Domains). The app still talks to the workers.dev address, which keeps
+working, so changing the domain never needs a new build.
 
 Once the app is live, put the App Store link in `backend/public/index.html` (two comments
 show where) and run `npm run deploy` in `backend/`.
