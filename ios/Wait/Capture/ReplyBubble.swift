@@ -72,7 +72,7 @@ struct ReplyBubble: View {
                         .font(.body)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
-                    cards(result.answerItems.map { CardRow(item: $0, tag: nil, change: nil) })
+                    cards(result.answerItems.map { CardRow(item: $0, tag: PastPlans.tag($0), change: nil) })
                 }
 
                 if let summary = result.summary {
@@ -87,6 +87,9 @@ struct ReplyBubble: View {
                 if let poll = result.poll { pollCard(poll) }
 
                 cards(result.created.filter { $0.sessionFor == nil }.map { CardRow(item: $0, tag: "New", change: nil) })
+                ForEach(result.created.filter { result.copiedFrom[$0.id] != nil }) { made in
+                    if let past = result.copiedFrom[made.id] { CopiedFromView(past: past, made: made) }
+                }
                 cards(result.changes.map { CardRow(item: $0.after, tag: Self.tag(for: $0.kind), change: $0) })
                 ForEach(ListCardRow.rows(for: result)) { row in
                     Button { openLink(.list(row.list.id)) } label: { ListCard(row: row) }
@@ -255,6 +258,8 @@ struct ReplyBubble: View {
                 }
 
                 choicesRow
+
+                if let look = result.pastLook { PastFootnote(look: look) }
 
                 if !result.isEmpty {
                     HStack {
@@ -740,7 +745,8 @@ struct ReplyBubble: View {
                     .buttonStyle(.plain)
                     .disabled(undone)
                     // "with Angel" and Angel is my friend: invite him to it.
-                    if !undone, row.change?.kind != .completed, row.change?.kind != .dropped {
+                    if !undone, row.change?.kind != .completed, row.change?.kind != .dropped,
+                       row.item.status != .done, row.item.status != .dropped {
                         ChatFriendInvites(item: current(row.item))
                     }
                 }
@@ -913,7 +919,7 @@ private struct ListCard: View {
 }
 
 /// One item inside a reply: date tile, title, when and where, and what happened.
-private struct ItemCard: View {
+struct ItemCard: View {
     let item: Item
     let tag: String?
     let change: CaptureChange?

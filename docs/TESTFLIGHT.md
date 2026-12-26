@@ -17,6 +17,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Plans are Locked, Flexible or Maybe, with one tap on the plan's page to change it. "Set time" is now called Locked (PR 139)
 - A poster on its own asks Going, Maybe or Just save it; "got the tickets" locks the plan; maybes come back when you ask what's going on (PR 139)
 - Server: concerts and weddings stay Flexible until you have tickets. Run `npx wrangler deploy` (PR 139)
+- Chat remembers past plans: "another vet visit like this morning's" copies it, "where did Sam and I go last month?" gets an answer, and it says so when nothing's saved (PR 140)
+- Chat: "What was sent" under those answers shows what stayed on your phone and what went to AI. "Don't send to AI" plans never go (PR 140)
+- Server: the chat reads the past plans the phone sends. Run `npx wrangler deploy` (PR 140)
 
 ## Already on TestFlight
 

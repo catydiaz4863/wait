@@ -139,6 +139,10 @@ struct CaptureResult {
     var choices: [String] = []
     /// "🗳 Make it a shared plan": the New plan screen, filled in (34.24).
     var poll: SharedPlanDraft? = nil
+    /// The past plans the phone searched for this message, and what it sent (see PastPlans).
+    var pastLook: PastLook? = nil
+    /// "Like this morning's": each new thing's id → the past plan it was copied from.
+    var copiedFrom: [String: Item] = [:]
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool {
@@ -294,6 +298,8 @@ extension CaptureService {
         var features = ["thinking"]
         /// My friends' names, so "kat" means Cat.
         var friends: [String] = []
+        /// Past plans the phone matched for this message (see PastPlans). Nil: it didn't look.
+        var past: [ExistingItem]? = nil
     }
 
     /// Where the chat was opened: "list" with the list's ref, "habits", "calendar"…
@@ -355,7 +361,8 @@ extension CaptureService {
         _ text: String, images: [Data] = [], history: [Turn] = [], context: [String: Item],
         lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
         habits: HabitContext = HabitContext(), schedules: ScheduleContext = ScheduleContext(),
-        mode: Mode = .chat, screen: ChatScreen = .home, friends: [String] = [], now: Date = Date()
+        mode: Mode = .chat, screen: ChatScreen = .home, friends: [String] = [], past: PastLook? = nil,
+        now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -379,7 +386,11 @@ extension CaptureService {
                 history: history, lists: lists.wire, memories: memories.wire, habits: habits.wire,
                 schedules: schedules.wire, mode: mode,
                 screen: screen.wire(lists: lists),
-                features: SharedPlans.shared.isAvailable ? ["thinking", "polls"] : ["thinking"], friends: friends))
+                features: SharedPlans.shared.isAvailable ? ["thinking", "polls"] : ["thinking"], friends: friends,
+                past: past.map { look in
+                    look.sent.sorted { (Int($0.key.dropFirst()) ?? 0) < (Int($1.key.dropFirst()) ?? 0) }
+                        .map { ExistingItem(ref: $0.key, item: $0.value, calendar: .current, status: PastPlans.status($0.value)) }
+                }))
 
         let data: Data
         let response: URLResponse
@@ -460,14 +471,15 @@ struct ExistingItem: Encodable, Equatable {
     var dueTime: String
     var area: String
 
-    init(ref: String, item: Item, calendar: Calendar) {
+    /// `status`: for a past plan, what happened to it ("done", "dropped", "passed").
+    init(ref: String, item: Item, calendar: Calendar, status: String? = nil) {
         let captured = CaptureMapper.captured(from: item, calendar: calendar)
         self.ref = ref
         title = captured.title
         kind = captured.kind
         importance = captured.importance
         firmness = captured.firmness
-        status = item.status == .waiting ? "waiting" : "open"
+        self.status = status ?? (item.status == .waiting ? "waiting" : "open")
         precision = captured.precision
         date = captured.date
         time = captured.time
