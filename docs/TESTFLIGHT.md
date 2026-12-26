@@ -13,6 +13,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Links in notes show as just the site ("From TikTok"), and the chat keeps links in the link field (PR 137)
 - Fixed: the list going black at the bottom after adding a recipe (PR 137)
 - Server: the chat stops repeating fields in the note. Run `npx wrangler deploy` (PR 137)
+- Repeats: Skip or Delete just one date, even a later one on the calendar. Delete asks: only this one, this and all after, or the whole series (PR 138)
 - Chat remembers past plans: "another vet visit like this morning's" copies it, "where did Sam and I go last month?" gets an answer, and it says so when nothing's saved (PR 140)
 - Chat: "What was sent" under those answers shows what stayed on your phone and what went to AI. "Don't send to AI" plans never go (PR 140)
 - Server: the chat reads the past plans the phone sends. Run `npx wrangler deploy` (PR 140)

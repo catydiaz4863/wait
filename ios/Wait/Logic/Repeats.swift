@@ -16,13 +16,17 @@ struct RepeatRule: Codable, Equatable {
     var monthDay: Int?
     /// None after this day.
     var until: Date?
+    /// Days that are off ("not on Jan 7"), as "2027-01-07". Skipped or deleted one by one.
+    var skips: [String]?
 
-    init(every: Int = 1, unit: Unit, weekdays: [Int]? = nil, monthDay: Int? = nil, until: Date? = nil) {
+    init(every: Int = 1, unit: Unit, weekdays: [Int]? = nil, monthDay: Int? = nil, until: Date? = nil,
+         skips: [String]? = nil) {
         self.every = every
         self.unit = unit
         self.weekdays = weekdays
         self.monthDay = monthDay
         self.until = until
+        self.skips = skips
     }
 }
 
@@ -38,9 +42,11 @@ enum Repeats {
     static func forEach(_ rule: RepeatRule, after start: Date, calendar: Calendar, _ body: (Date) -> Bool) {
         let every = max(rule.every, 1)
         let untilDay = rule.until.map { calendar.startOfDay(for: $0) }
+        let skips = Set(rule.skips ?? [])
         let time = calendar.dateComponents([.hour, .minute, .second], from: start)
         func emit(_ date: Date) -> Bool {
             if let untilDay, calendar.startOfDay(for: date) > untilDay { return false }
+            if !skips.isEmpty, skips.contains(Habits.dayKey(date, calendar: calendar)) { return true }
             return body(date)
         }
         func atStartTime(_ day: Date) -> Date {
@@ -156,6 +162,108 @@ enum Repeats {
     /// The real item a calendar copy came from.
     static func sourceId(of item: Item) -> String {
         item.id.split(separator: "~").first.map(String.init) ?? item.id
+    }
+
+    // MARK: - One date of a series
+
+    /// The series as it would be on `date` (one of its dates), for showing that date.
+    static func occurrence(of item: Item, at date: Date) -> Item {
+        moved(item, to: date)
+    }
+
+    /// `date` is the real item's own day, not a later one.
+    static func isOwnDay(_ item: Item, _ date: Date, calendar: Calendar) -> Bool {
+        guard let start = item.startAt else { return true }
+        return calendar.isDate(start, inSameDayAs: date)
+    }
+
+    /// "Skip" or "Only this one" on a later date: that day is off, the rest stay.
+    /// Days already behind the series are let go.
+    static func skipping(_ item: Item, on date: Date, calendar: Calendar) -> Item {
+        guard var rule = item.repeatRule else { return item }
+        let first = item.startAt.map { Habits.dayKey($0, calendar: calendar) } ?? ""
+        var keys = Set((rule.skips ?? []).filter { $0 >= first })
+        keys.insert(Habits.dayKey(date, calendar: calendar))
+        rule.skips = keys.sorted()
+        var copy = item
+        copy.repeatRule = rule
+        return copy
+    }
+
+    /// "Bring Jan 7 back".
+    static func bringingBack(_ item: Item, _ date: Date, calendar: Calendar) -> Item {
+        guard var rule = item.repeatRule else { return item }
+        let key = Habits.dayKey(date, calendar: calendar)
+        let keys = (rule.skips ?? []).filter { $0 != key }
+        rule.skips = keys.isEmpty ? nil : keys
+        var copy = item
+        copy.repeatRule = rule
+        return copy
+    }
+
+    /// Days off from the real item's day on, in order.
+    static func skippedDays(of item: Item, calendar: Calendar) -> [Date] {
+        guard let keys = item.repeatRule?.skips, let start = item.startAt else { return [] }
+        let first = calendar.startOfDay(for: start)
+        return keys.compactMap { Habits.date(fromKey: $0, calendar: calendar) }.filter { $0 >= first }.sorted()
+    }
+
+    /// "Only this one" on the real item's own day: the same item on the next date.
+    /// Nil when that was the last one.
+    static func movedPast(_ item: Item, calendar: Calendar) -> Item? {
+        guard let start = item.startAt,
+              let firstDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: start)),
+              let date = firstOccurrence(of: item, onOrAfter: firstDay, calendar: calendar) else { return nil }
+        return moved(item, to: date)
+    }
+
+    /// "This and all after" on a later date: the series ends the day before.
+    static func ending(_ item: Item, before date: Date, calendar: Calendar) -> Item {
+        guard var rule = item.repeatRule,
+              let dayBefore = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: date))
+        else { return item }
+        rule.until = dayBefore
+        var copy = item
+        copy.repeatRule = rule
+        return copy
+    }
+
+    /// The last date left before `date` (the real item's own date counts), for
+    /// "Dec 31 is the last one". Nil when there's none.
+    static func lastBefore(_ item: Item, _ date: Date, calendar: Calendar) -> Date? {
+        guard let rule = item.repeatRule, let start = item.startAt else { return nil }
+        let day = calendar.startOfDay(for: date)
+        guard calendar.startOfDay(for: start) < day else { return nil }
+        var last = start
+        forEach(rule, after: start, calendar: calendar) { next in
+            guard calendar.startOfDay(for: next) < day else { return false }
+            last = next
+            return true
+        }
+        return last
+    }
+
+    /// "Next day" on a later date: that date as a one-off the day after. Nil when
+    /// the series is already on that day.
+    static func dayAfter(_ item: Item, from date: Date, now: Date, calendar: Calendar) -> Item? {
+        guard let start = item.startAt, let rule = item.repeatRule,
+              let newDate = calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
+        var taken = false
+        forEach(rule, after: start, calendar: calendar) { next in
+            let day = calendar.startOfDay(for: next), target = calendar.startOfDay(for: newDate)
+            if day == target { taken = true }
+            return day < target
+        }
+        if taken { return nil }
+        var single = moved(item, to: newDate)
+        single.id = UUID().uuidString
+        single.repeatRule = nil
+        single.seriesId = nil
+        single.status = item.kind == .loop ? .waiting : .open
+        single.completedAt = nil
+        single.createdAt = now
+        single.updatedAt = now
+        return single
     }
 
     private static func firstOccurrence(of item: Item, onOrAfter firstDay: Date, calendar: Calendar) -> Date? {

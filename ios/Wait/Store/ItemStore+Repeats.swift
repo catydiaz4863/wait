@@ -44,6 +44,60 @@ extension ItemStore {
         return items + Repeats.projections(items, through: end, calendar: calendar) + phoneEvents + answers
     }
 
+    // MARK: - One date of a series
+
+    /// Skip on any date: the real one is skipped as before (the next one comes);
+    /// a later date is just off.
+    func skip(_ item: Item, on date: Date) {
+        if Repeats.isOwnDay(item, date, calendar: calendar) {
+            drop(item)
+        } else {
+            update(Repeats.skipping(item, on: date, calendar: calendar))
+        }
+    }
+
+    /// Delete › Only this one: that date is gone, the rest stay.
+    func deleteOne(_ item: Item, on date: Date) {
+        if !Repeats.isOwnDay(item, date, calendar: calendar) {
+            update(Repeats.skipping(item, on: date, calendar: calendar))
+        } else if let next = Repeats.movedPast(item, calendar: calendar) {
+            update(next)
+        } else {
+            delete(item)
+        }
+    }
+
+    /// Delete › This and all after: the series ends before `date`. From the real
+    /// one's own day that's the whole series.
+    func deleteFrom(_ item: Item, on date: Date) {
+        if Repeats.isOwnDay(item, date, calendar: calendar) {
+            delete(item)
+        } else {
+            update(Repeats.ending(item, before: date, calendar: calendar))
+        }
+    }
+
+    /// Next day on a later date: that date moves to the day after, on its own.
+    func moveToNextDay(_ item: Item, from date: Date) {
+        guard let single = Repeats.dayAfter(item, from: date, now: clock(), calendar: calendar) else { return }
+        update(Repeats.skipping(item, on: date, calendar: calendar))
+        add(single)
+    }
+
+    /// "Bring Jan 7 back".
+    func bringBack(_ item: Item, on date: Date) {
+        update(Repeats.bringingBack(item, date, calendar: calendar))
+    }
+
+    /// "Keep it going": no end date.
+    func keepGoing(_ item: Item) {
+        guard var rule = item.repeatRule else { return }
+        rule.until = nil
+        var copy = item
+        copy.repeatRule = rule
+        update(copy)
+    }
+
     /// The real item behind a calendar copy (or the item itself).
     func seriesItem(for item: Item) -> Item {
         guard Repeats.isProjection(item) else { return item }
