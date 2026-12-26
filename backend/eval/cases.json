@@ -3422,6 +3422,86 @@
       ],
       "now": "2026-12-05T14:03:00-05:00",
       "timeZone": "America/New_York"
+    },
+    {
+      "id": "concert-not-booked-is-flexible",
+      "text": "concert with jess friday at 8",
+      "items": [
+        {
+          "titleHas": [
+            "concert"
+          ],
+          "kind": "plan",
+          "firmness": "flexible",
+          "precision": "exact",
+          "date": "2026-12-11",
+          "time": "20:00"
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "got-the-tickets-locks-it",
+      "text": "got the tickets for the pole showcase!!",
+      "changes": [
+        {
+          "ref": "i1",
+          "type": "update",
+          "firmness": "locked"
+        }
+      ],
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Winter Pole Showcase",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "tentative",
+          "status": "open",
+          "precision": "exact",
+          "date": "2027-01-10",
+          "time": "19:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": ""
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
+    },
+    {
+      "id": "going-makes-a-maybe-flexible",
+      "text": "im going to the pole showcase",
+      "changes": [
+        {
+          "ref": "i1",
+          "type": "update",
+          "firmness": "flexible"
+        }
+      ],
+      "items": [],
+      "existing": [
+        {
+          "ref": "i1",
+          "title": "Winter Pole Showcase",
+          "kind": "plan",
+          "importance": "nice",
+          "firmness": "tentative",
+          "status": "open",
+          "precision": "exact",
+          "date": "2027-01-10",
+          "time": "19:00",
+          "endDate": "",
+          "endTime": "",
+          "partOfDay": "",
+          "waitingOn": ""
+        }
+      ],
+      "now": "2026-12-05T14:03:00-05:00",
+      "timeZone": "America/New_York"
     }
   ]
 }

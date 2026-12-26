@@ -1136,7 +1136,7 @@ struct ItemEditorView: View {
         switch firmness {
         case .tentative: return "🤔 Maybe"
         case .flexible: return "Flexible"
-        case .locked: return "🔒 Set time"
+        case .locked: return "🔒 Locked"
         }
     }
 
@@ -1148,7 +1148,7 @@ struct ItemEditorView: View {
         switch firmness {
         case .tentative: return "Might not happen"
         case .flexible: return "Happening, but the time can move"
-        case .locked: return "The time is fixed: never moved"
+        case .locked: return "Booked: the time never moves"
         }
     }
 }

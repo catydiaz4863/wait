@@ -755,7 +755,13 @@ enum CaptureMapper {
             discover: discover)
         out.friendAsks = friendAsks
         out.poll = plan.poll?.draft
-        if plan.thinking { thinkingItThrough(&out, choices: plan.choices) }
+        if plan.thinking {
+            thinkingItThrough(&out, choices: plan.choices)
+        } else if out.answer != nil || out.question != nil {
+            // "Going · Maybe · Just save it" under a poster, "Going to the market" under
+            // what's on: taps that answer what it just asked.
+            out.choices = Array(plan.choices.prefix(3))
+        }
         return out
     }
 
