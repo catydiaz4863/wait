@@ -5,8 +5,11 @@ Cat says before uploading a build to TestFlight. Before that upload:
 1. Make sure everything below is in the newest release in `ios/Wait/Logic/WhatsNew.swift`. Give that release the upload day as its id (for example "2026-12-28"), so everyone sees it once, including people who saw an earlier draft.
 2. Keep it to 2–3 short lines: only things people will notice.
 3. After the upload, move these items to "Already on TestFlight" and start the list again.
+4. Testers get "A new wait. is ready" by themselves once one of them opens the new build. To nudge people on builds 12 and older (no pop-up), once TestFlight says the build is ready for testers: Settings › Developer › Tell testers to update.
 
 ## Not on TestFlight yet
+
+- 📲 A new wait. is ready: when testers have a newer build, a small card offers Update in TestFlight and how to turn on automatic updates (PR for the update pop-up).
 
 ## Already on TestFlight
 

@@ -235,6 +235,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         DispatchQueue.main.async {
             let userInfo = response.notification.request.content.userInfo
 
+            // "A new wait. is ready" (AppUpdates): straight to TestFlight.
+            if userInfo["opens"] as? String == "testflight" {
+                MainActor.assumeIsolated { AppUpdates.shared.openTestFlight() }
+                completionHandler()
+                return
+            }
+
             // "👀 Angel wants to see your work schedule": answered in the app (40.9).
             if response.notification.request.content.categoryIdentifier == "FREE_ASK",
                let from = (userInfo["from"] as? [String: Any])?["id"] as? String {

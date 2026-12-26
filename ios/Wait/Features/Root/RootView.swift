@@ -26,6 +26,9 @@ struct RootView: View {
     @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
     /// 🎁 What's new (50): the first time the app opens after an update.
     @State private var whatsNew: WhatsNew.Release?
+    /// "A new wait. is ready" (TestFlight builds only).
+    @State private var updates = AppUpdates.shared
+    @State private var updateDetent: PresentationDetent = .medium
     /// The "hold to talk" hint is up.
     @State private var holdHint: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -116,6 +119,20 @@ struct RootView: View {
         }
         .fullScreenCover(item: $whatsNew) { release in
             WhatsNewView(release: release) { target in closeWhatsNew(target) }
+        }
+        // A newer TestFlight build: asked when the app opens, shown once it's quiet.
+        .task(id: "\(scenePhase == .active)-\(whatsNew == nil)") {
+            guard scenePhase == .active else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            await updates.check(canShow: canShowUpdate)
+        }
+        .sheet(isPresented: $updates.showsCard, onDismiss: {
+            updates.closed()
+            updateDetent = .medium
+        }) {
+            UpdateCard(build: updates.newer ?? updates.current, detent: $updateDetent)
+                .presentationDetents([.medium, .large], selection: $updateDetent)
+                .presentationDragIndicator(.visible)
         }
         // A tip's "Try it" for See with… (42.5): the Calendar opens the picker.
         .onChange(of: router.seeWithTap) { _, tap in
@@ -287,6 +304,12 @@ extension RootView {
         withAnimation(.easeOut(duration: 0.6)) { holdHint = HoldHint.text(now: Date()) }
         do { try await Task.sleep(for: HoldHint.visible) } catch { return }
         withAnimation(.easeIn(duration: 0.8)) { holdHint = nil }
+    }
+
+    /// Nothing else is up, so the update card doesn't land on top of something.
+    private var canShowUpdate: Bool {
+        whatsNew == nil && !showsOnboarding && router.capture == nil && !router.showsDebrief
+            && !router.showsWakeChat && router.openPlan == nil && router.wrap == nil
     }
 
     /// Where the wait. button sits above the bottom edge: the middle of the tab bar.

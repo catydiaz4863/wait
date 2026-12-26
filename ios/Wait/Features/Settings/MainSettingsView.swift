@@ -13,10 +13,42 @@ struct SettingsView: View {
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
     @State private var showsTutorial = false
     @State private var account = Account.shared
+    @State private var updates = AppUpdates.shared
 
     var body: some View {
         NavigationStack {
             Form {
+                // A newer TestFlight build: stays here until they update (no more pop-ups).
+                if let newer = updates.newer {
+                    Section {
+                        Button {
+                            updates.openTestFlight()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "arrow.down.to.line")
+                                    .foregroundStyle(Theme.primary)
+                                    .frame(width: 34, height: 34)
+                                    .background(Theme.surface, in: Circle())
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(brand: "A new wait. is ready")
+                                        .font(.body.weight(.semibold))
+                                    Text("Build \(newer) · tap to update")
+                                        .font(.footnote)
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .foregroundStyle(Theme.text)
+                        .listRowBackground(Theme.primarySoft)
+                    }
+                }
+
                 Section {
                     NavigationLink {
                         AccountView { dismiss() }
