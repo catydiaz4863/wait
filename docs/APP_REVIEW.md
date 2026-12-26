@@ -5,8 +5,20 @@ Fill in the URLs with your worker's address (the one in `Config/Backend.xcconfig
 
 ## Links for the listing
 
-- Privacy Policy URL: `https://<your worker>/privacy`
-- Support URL: `https://<your worker>/support`
+The worker is also the website: `/` is the home page (`backend/public/index.html`),
+`/privacy` and `/support` come from `backend/src/pages.ts`.
+
+- Marketing URL: `https://<your domain>/`
+- Privacy Policy URL: `https://<your domain>/privacy`
+- Support URL: `https://<your domain>/support`
+
+To use your own domain: buy it on Cloudflare (Domains → Register), or move an existing
+one's DNS to Cloudflare. Then Workers & Pages → wait-backend → Settings → Domains & Routes
+→ Add → Custom domain, and type it. The worker's old address keeps working, so the app
+doesn't need a new build. Until then, use `https://<your worker>/…` for the three links.
+
+Once the app is live, put the App Store link in `backend/public/index.html` (two comments
+show where) and run `npm run deploy` in `backend/`.
 - Before submitting: `cd backend && npx wrangler secret put SUPPORT_EMAIL && cd ..`, then open both pages.
 - Also set `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (see `backend/src/apple.ts`), so deleting an account cancels Sign in with Apple.
 

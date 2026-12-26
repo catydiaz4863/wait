@@ -4,6 +4,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // The website's home page (public/index.html) and its pictures. A request that
+  // matches a file there is answered with it; everything else reaches src/index.ts.
+  "assets": { "directory": "./public" },
   "d1_databases": [
     {
       "binding": "DB",
