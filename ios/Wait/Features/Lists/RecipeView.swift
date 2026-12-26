@@ -603,7 +603,7 @@ struct RecipeView: View {
                 }
             }
             HStack(spacing: 8) {
-                if CaptureImage.isAvailable {
+                if CameraPicker.isAvailable {
                     pictureButton("Take", "camera") { handOff(entry, start: .camera) }
                 }
                 pictureButton("Choose", "photo.on.rectangle") { handOff(entry, start: .photos) }
