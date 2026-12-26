@@ -9,7 +9,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
-- 📲 A new wait. is ready: when testers have a newer build, a small card offers Update in TestFlight and how to turn on automatic updates (PR for the update pop-up).
+- 📲 A new wait. is ready: when testers have a newer build, a small card offers Update in TestFlight and how to turn on automatic updates (PR 142).
 
 ## Already on TestFlight
 
