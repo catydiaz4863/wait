@@ -31,6 +31,14 @@ enum WhatsNew {
 
     /// Newest first.
     static let all: [Release] = [
+        Release(id: "2026-12-26", date: "Dec 26", features: [
+            Feature(emoji: "🎟️", title: "Locked, flexible or maybe",
+                    detail: "Every plan is Locked, Flexible or Maybe, with one tap to change it. Share a poster and pick Going, Maybe or Just save it."),
+            Feature(emoji: "💬", title: "The chat remembers past plans",
+                    detail: "Ask “where did Sam and I go last month?” or say “another vet visit like this morning's” to copy one."),
+            Feature(emoji: "🔁", title: "Repeats and recipes",
+                    detail: "Skip or delete just one date of a repeat. A new recipe starts with a picture."),
+        ]),
         Release(id: "2026-12-24", date: "Dec 24", features: [
             Feature(emoji: "📸", title: "Pictures and diaries",
                     detail: "Add a photo to anything on a list. New 📸 Diary lists keep each day: try Outfit of the day or Journal."),
