@@ -9,10 +9,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
-- 📲 A new wait. is ready: when testers have a newer build, a small card offers Update in TestFlight and how to turn on automatic updates (PR 142).
-
 ## Already on TestFlight
 
+- Everything up to and including PR 143 (build 13, Dec 26).
 - Everything up to and including PR 140 (build 12, Dec 26).
 - Everything up to and including PR 135 (build 11, Dec 24).
 - Everything up to and including PR 115 (build 10, Dec 23).

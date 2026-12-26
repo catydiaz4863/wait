@@ -31,6 +31,10 @@ enum WhatsNew {
 
     /// Newest first.
     static let all: [Release] = [
+        Release(id: "2026-12-26-build13", date: "Dec 26", features: [
+            Feature(emoji: "📲", title: "Know when there's a new wait.",
+                    detail: "When a newer build is ready, a small card offers Update in TestFlight and shows how to turn on automatic updates."),
+        ]),
         Release(id: "2026-12-26", date: "Dec 26", features: [
             Feature(emoji: "🎟️", title: "Locked, flexible or maybe",
                     detail: "Every plan is Locked, Flexible or Maybe, with one tap to change it. Share a poster and pick Going, Maybe or Just save it."),
