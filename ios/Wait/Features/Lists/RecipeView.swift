@@ -27,6 +27,45 @@ struct RecipeView: View {
         var note: String
         var ingredients: [String]
         var steps: [String]
+        /// The list's other fields (price, tags, who, my own), turned on before or after
+        /// this recipe was added: they're all here to fill in.
+        var price = ""
+        var tags = ""
+        var forWho = ""
+        var own: [String: String] = [:]
+    }
+
+    private func features(_ entry: ListEntry) -> ListAddOns {
+        store.lists.first { $0.id == entry.listId }?.features ?? ListAddOns()
+    }
+
+    /// "Amada Sánchez · $12 · for Mom · #quick": the list's fields that are filled in.
+    private func fieldLine(_ entry: ListEntry) -> String? {
+        let features = features(entry)
+        let extras: [String?] = [
+            features.price ? (entry.price.map { ListPrices.text($0) } ?? entry.priceGuess.map { "~\(ListPrices.text($0))" }) : nil,
+            features.forWho ? entry.forWho.flatMap { $0.isEmpty ? nil : "for \($0)" } : nil,
+            features.tags ? entry.tags.flatMap { $0.isEmpty ? nil : $0.map { "#\($0)" }.joined(separator: " ") } : nil,
+        ]
+        let parts = ListItems.ownLine(entry, fields: features.liveOwn) + extras.compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// The note, with each web address as its site name you can tap ("TikTok").
+    private func noteText(_ note: String?) -> Text? {
+        let parts = ListItems.noteParts(note)
+        guard !parts.isEmpty else { return nil }
+        var out = AttributedString()
+        for (index, part) in parts.enumerated() {
+            if index > 0 { out += AttributedString(" ") }
+            var piece = AttributedString(part.text.isEmpty ? "Open link" : part.text)
+            if let url = part.url {
+                piece.link = url
+                piece.foregroundColor = Theme.primary
+            }
+            out += piece
+        }
+        return Text(out)
     }
 
     private enum Chip { case time, serves, link }
@@ -64,6 +103,14 @@ struct RecipeView: View {
                             .foregroundStyle(Theme.secondaryText)
                     }
                     chips(entry)
+                    if let line = fieldLine(entry) {
+                        Text(line)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    if let note = noteText(entry.note) {
+                        note.font(.subheadline)
+                    }
                     if let url = ListItems.url(entry.link ?? "") {
                         Link(destination: url) {
                             Label("Open \(ListItems.host(entry.link) ?? "link")", systemImage: "arrow.up.right.square")
@@ -79,13 +126,13 @@ struct RecipeView: View {
                 Section { chipPicker(chip, entry) }
             }
 
-            // 61.1: a new one asks how to fill it in. Type is always there; picture and
-            // chat only with AI on.
+            // 61.1: a new one asks how to fill it in. A picture comes first (most recipes
+            // are a screenshot already); picture and chat only with AI on. Type is always there.
             if ingredients.isEmpty && steps.isEmpty && !looksOnly {
                 Section {
+                    if aiOn { pictureRow(entry) }
                     fillRow("✏️", "Type or paste", "Each line becomes one ingredient") { typingIngredient = true }
                     if aiOn {
-                        fillRow("📷", "Take a picture", "A recipe card, a cookbook page or a screenshot") { handOff(entry, start: .camera) }
                         fillRow("💬", "Tell wait. in the chat", "The chat opens already on \(entry.text)") { handOff(entry, start: .typing) }
                     }
                 } header: {
@@ -94,9 +141,11 @@ struct RecipeView: View {
             }
 
             Section {
+                let width = Self.amountWidth(ingredients)
                 ForEach(Array(ingredients.enumerated()), id: \.offset) { _, line in
-                    ingredientRow(line)
+                    ingredientRow(line, amountWidth: width)
                         .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                 }
                 .onDelete(perform: looksOnly ? nil : { offsets in
                     var changed = entry
@@ -150,6 +199,7 @@ struct RecipeView: View {
                 Text(steps.isEmpty ? "Steps · 0" : "Steps · \(steps.count) · tap a step when it's done")
             }
         }
+        .environment(\.defaultMinListRowHeight, 30)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
@@ -159,7 +209,10 @@ struct RecipeView: View {
                     Button("Edit") {
                         withAnimation {
                             draft = Draft(name: entry.text, note: entry.note ?? "",
-                                          ingredients: entry.ingredients ?? [], steps: entry.steps ?? [])
+                                          ingredients: entry.ingredients ?? [], steps: entry.steps ?? [],
+                                          price: entry.price.map { ListPrices.text($0) } ?? "",
+                                          tags: (entry.tags ?? []).joined(separator: ", "),
+                                          forWho: entry.forWho ?? "", own: entry.fieldValues ?? [:])
                         }
                     }
                 }
@@ -192,6 +245,7 @@ struct RecipeView: View {
                     .font(.title3.weight(.bold))
                 TextField("Note (optional)", text: draftBinding(\.note), axis: .vertical)
             }
+            fieldInputs(entry)
             Section {
                 ForEach(Array((draft?.ingredients ?? []).indices), id: \.self) { index in
                     TextField("Ingredient", text: lineBinding(\.ingredients, index), axis: .vertical)
@@ -250,6 +304,39 @@ struct RecipeView: View {
         }
     }
 
+    /// The list's other fields, in Edit: whatever's turned on now, even if it wasn't
+    /// when this recipe was added.
+    @ViewBuilder
+    private func fieldInputs(_ entry: ListEntry) -> some View {
+        let features = features(entry)
+        if !features.liveOwn.isEmpty || features.price || features.tags || features.forWho {
+            Section {
+                ForEach(features.liveOwn) { field in
+                    OwnFieldInput(field: field, value: Binding(
+                        get: { draft?.own[field.id] ?? "" },
+                        set: { draft?.own[field.id] = $0 }), boxed: false)
+                }
+                if features.price {
+                    HStack {
+                        Text("💲 Price")
+                        TextField(entry.priceGuess.map { "about \(ListPrices.text($0))" } ?? "None",
+                                  text: draftBinding(\.price))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                if features.tags {
+                    TextField("🏷 Tags (quick, sopa)", text: draftBinding(\.tags))
+                        .textInputAutocapitalization(.never)
+                }
+                if features.forWho {
+                    TextField("🙂 For / with who", text: draftBinding(\.forWho))
+                        .textInputAutocapitalization(.words)
+                }
+            }
+        }
+    }
+
     private func draftBinding(_ path: WritableKeyPath<Draft, String>) -> Binding<String> {
         Binding(get: { draft?[keyPath: path] ?? "" }, set: { draft?[keyPath: path] = $0 })
     }
@@ -285,6 +372,19 @@ struct RecipeView: View {
         changed.note = note.isEmpty ? nil : note
         changed.ingredients = ingredients.isEmpty ? nil : ingredients
         changed.steps = steps.isEmpty ? nil : steps
+        let features = features(entry)
+        changed.fieldValues = ListItems.merged(entry.fieldValues, draft.own, fields: features.liveOwn)
+        if features.price { changed.price = ListPrices.parse(draft.price) }
+        if features.tags {
+            let tags = ListItems.tags(from: draft.tags)
+            changed.tags = tags.isEmpty ? nil : tags
+        }
+        if features.forWho {
+            let who = draft.forWho.trimmingCharacters(in: .whitespaces)
+            changed.forWho = who.isEmpty ? nil : who
+            // Typed someone else: no longer tied to a friend's account.
+            if changed.forWho != entry.forWho { changed.forAccount = nil }
+        }
         store.update(changed)
         newIngredient = ""
         newStep = ""
@@ -293,15 +393,24 @@ struct RecipeView: View {
         withAnimation { self.draft = nil }
     }
 
-    /// 62.1: how much on the side, in my color, so the names line up.
-    private func ingredientRow(_ line: String) -> some View {
+    /// The amount column, only as wide as this recipe's longest amount ("6" is narrow,
+    /// "1 ½ cups" wide). None at all when no line has an amount.
+    static func amountWidth(_ ingredients: [String]) -> CGFloat {
+        let longest = ingredients.compactMap { Recipes.split($0).amount?.count }.max() ?? 0
+        return longest == 0 ? 0 : min(80, max(22, CGFloat(longest) * 9 + 4))
+    }
+
+    /// 62.1: how much on the side, in my color, so the names line up. Tight rows.
+    private func ingredientRow(_ line: String, amountWidth: CGFloat) -> some View {
         let split = Recipes.split(line)
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(split.amount ?? "")
-                .font(.subheadline.weight(.heavy))
-                .foregroundStyle(Theme.primary)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 76, alignment: .trailing)
+        return HStack(alignment: .firstTextBaseline, spacing: amountWidth > 0 ? 10 : 0) {
+            if amountWidth > 0 {
+                Text(split.amount ?? "")
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(Theme.primary)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: amountWidth, alignment: .trailing)
+            }
             Text(split.name)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -479,6 +588,45 @@ struct RecipeView: View {
     private func saveLink(_ entry: ListEntry) {
         let typed = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
         set(entry) { $0.link = typed.isEmpty ? nil : typed }
+    }
+
+    /// 🖼 Add a picture: a screenshot, a recipe card or a cookbook page. Take one, choose
+    /// one from Photos, or paste one just copied. wait. reads it in the chat.
+    private func pictureRow(_ entry: ListEntry) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Text("🖼").font(.title2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Add a picture").font(.body.weight(.bold)).foregroundStyle(Theme.text)
+                    Text("A screenshot, a recipe card or a cookbook page")
+                        .font(.caption).foregroundStyle(Theme.secondaryText)
+                }
+            }
+            HStack(spacing: 8) {
+                if CaptureImage.isAvailable {
+                    pictureButton("Take", "camera") { handOff(entry, start: .camera) }
+                }
+                pictureButton("Choose", "photo.on.rectangle") { handOff(entry, start: .photos) }
+                if UIPasteboard.general.hasImages {
+                    pictureButton("Paste", "doc.on.clipboard") {
+                        if let picture = UIPasteboard.general.image { handOff(entry, start: .pasted(picture)) }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func pictureButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.bold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(Theme.primarySoft, in: Capsule())
+                .foregroundStyle(Theme.text)
+        }
+        .buttonStyle(.plain)
     }
 
     private func fillRow(_ emoji: String, _ title: String, _ detail: String, action: @escaping () -> Void) -> some View {

@@ -67,7 +67,8 @@ enum ListFill {
         }
         let link = action.link.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = ListItems.url(link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-            if features.link { entry.link = url.absoluteString } else { extra.append(url.absoluteString) }
+            // A link always goes in the link (shown as "🔗 tiktok.com"), never pasted into the note.
+            entry.link = url.absoluteString
         }
         if action.quantity > 1 {
             let quantity = min(action.quantity, 99)

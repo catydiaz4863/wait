@@ -45,12 +45,31 @@ final class ListFillTests: XCTestCase {
         XCTAssertEqual(entry.stage, "idea")
         XCTAssertEqual(entry.note, "× 2 · Shop: Etsy")  // …so it goes in the note
 
-        // A list with nothing on: everything is in the note, nothing turned on.
+        // A list with nothing on: everything is in the note, nothing turned on, except a
+        // link, which always goes in the link (never a long address in the note).
         var plain = ListEntry(listId: "l", text: "Candle set")
         ListFill.apply(sent, to: &plain, features: ListAddOns(), now: now)
         XCTAssertNil(plain.price)
         XCTAssertNil(plain.forWho)
-        XCTAssertEqual(plain.note, "$24 · for Maya · https://etsy.com/listing/candle · × 2 · Shop: Etsy")
+        XCTAssertEqual(plain.link, "https://etsy.com/listing/candle")
+        XCTAssertEqual(plain.note, "$24 · for Maya · × 2 · Shop: Etsy")
+    }
+
+    func testNoteLinksShowAsSiteNames() {
+        XCTAssertEqual(ListItems.shortNote("From TikTok https://www.tiktok.com/t/ZPFq4gA6n/"), "From TikTok")
+        XCTAssertEqual(ListItems.shortNote("Saved https://www.youtube.com/watch?v=abc"), "Saved YouTube")
+        XCTAssertEqual(ListItems.shortNote("Receta de mamá"), "Receta de mamá")
+        XCTAssertNil(ListItems.shortNote("  "))
+        let parts = ListItems.noteParts("From TikTok https://vm.tiktok.com/x")
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertEqual(parts.last?.text, "")
+        XCTAssertNotNil(parts.last?.url)
+    }
+
+    func testRecipeAmountColumnFitsTheAmounts() {
+        XCTAssertEqual(RecipeView.amountWidth(["Salt", "Pepper"]), 0)
+        XCTAssertLessThan(RecipeView.amountWidth(["6 corn tortillas"]), RecipeView.amountWidth(["1 ½ cups flour"]))
+        XCTAssertLessThanOrEqual(RecipeView.amountWidth(["12 ounces of something very long"]), 80)
     }
 
     func testOwnFieldsAndRecipes() {

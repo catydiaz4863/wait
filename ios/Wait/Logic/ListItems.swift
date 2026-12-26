@@ -139,6 +139,41 @@ enum ListItems {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    /// "TikTok" for tiktok.com and vm.tiktok.com; other sites by their host.
+    static func siteName(_ host: String) -> String {
+        let known: [(String, String)] = [("tiktok.com", "TikTok"), ("instagram.com", "Instagram"), ("youtube.com", "YouTube"),
+                                         ("youtu.be", "YouTube"), ("facebook.com", "Facebook"), ("pinterest.com", "Pinterest"),
+                                         ("pin.it", "Pinterest")]
+        for (domain, name) in known where host == domain || host.hasSuffix("." + domain) { return name }
+        return host
+    }
+
+    /// A note's words with each web address as just its site (the gray line, recipes):
+    /// "From TikTok https://www.tiktok.com/t/ZP…" → "From TikTok". A site the note already
+    /// names is dropped; otherwise it reads "Saved from TikTok".
+    static func noteParts(_ note: String?) -> [(text: String, url: URL?)] {
+        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else { return [] }
+        let words = note.split(whereSeparator: \.isWhitespace).map(String.init)
+        let isLink = { (word: String) in word.contains("://") || word.lowercased().hasPrefix("www.") }
+        let plain = words.filter { !isLink($0) }.joined(separator: " ").lowercased()
+        var parts: [(text: String, url: URL?)] = []
+        for word in words {
+            if isLink(word), let host = host(word), let url = url(word) {
+                let name = siteName(host)
+                parts.append((plain.contains(name.lowercased()) ? "" : name, url))
+            } else {
+                parts.append((word, nil))
+            }
+        }
+        return parts.filter { !$0.text.isEmpty || $0.url != nil }
+    }
+
+    /// The same note as one line of plain words, for the gray line under a thing.
+    static func shortNote(_ note: String?) -> String? {
+        let words = noteParts(note).map(\.text).filter { !$0.isEmpty }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
     /// A link I can open, adding https:// when it's missing.
     static func url(_ link: String?) -> URL? {
         guard host(link) != nil, let link = link?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
