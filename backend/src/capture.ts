@@ -4,6 +4,7 @@
 //
 //   in:  { text, now: "2026-12-05T14:03:00-05:00", timeZone: "America/New_York",
 //          items?: [ExistingItem],        // my open items, each with a short ref ("i3")
+//          past?: [PastItem],             // done or passed plans the phone matched ("p1"); see past.ts
 //          images?: [{ mediaType: "image/jpeg", data: "<base64>" }],  // flyers, screenshots
 //          history?: [{ said, replied }],    // the last few turns of this chat, oldest first
 //          lists?: [ExistingList],           // my lists (groceries, restaurants to try…) with refs
@@ -27,6 +28,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { sendPush, type PushEnv, type PushSender } from "./push";
 import { z } from "zod";
+import { PAST_RULES, pastSection } from "./past";
 
 export interface CaptureEnv extends PushEnv {
   DB: D1Database;
@@ -393,6 +395,14 @@ const ExistingItem = z.object({
 });
 export type ExistingItem = z.infer<typeof ExistingItem>;
 
+/** A done, dropped or passed item the phone found for this message (see past.ts). */
+const PastItem = ExistingItem.extend({
+  ref: z.string().regex(/^p\d{1,2}$/),
+  status: z.enum(["done", "dropped", "passed"]),
+});
+export type PastItem = z.infer<typeof PastItem>;
+const MAX_PAST = 20;
+
 /** One of my lists, with the entries still on it (done ones and notes stay on the phone). */
 const ExistingList = z.object({
   ref: z.string().regex(/^l\d{1,3}$/),
@@ -744,6 +754,8 @@ type CaptureRequest = {
   now: string;
   timeZone: string;
   items: ExistingItem[];
+  /** Past plans the phone matched; undefined when it didn't search. */
+  past?: PastItem[];
   images: CaptureImage[];
   history?: Turn[];
   lists?: ExistingList[];
@@ -850,8 +862,8 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
       ...refusalFallback(model),
       output_config: strict ? { effort, format: { type: "json_schema", schema: OUTPUT_SCHEMA } } : { effort },
       system: strict
-        ? [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }]
-        : [{ type: "text", text: `${SYSTEM_PROMPT}\n\n${LOOSE_FORMAT}`, cache_control: { type: "ephemeral" } }],
+        ? [{ type: "text", text: `${SYSTEM_PROMPT}\n\n${PAST_RULES}`, cache_control: { type: "ephemeral" } }]
+        : [{ type: "text", text: `${SYSTEM_PROMPT}\n\n${PAST_RULES}\n\n${LOOSE_FORMAT}`, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: userContent(body) }],
     });
   try {
@@ -939,7 +951,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     summary: output.summary.trim(),
     question: output.question.trim(),
     answer: output.answer.trim(),
-    answerRefs: [...new Set(output.answerRefs)].filter((ref) => body.items.some((item) => item.ref === ref)),
+    answerRefs: [...new Set(output.answerRefs)].filter((ref) => [...body.items, ...(body.past ?? [])].some((item) => item.ref === ref)),
     thinking: output.thinking,
     choices: keptChoices(output),
     poll: cleanPoll(output.poll, body.features ?? []),
@@ -978,7 +990,7 @@ export function jsonPart(text: string): string {
 
 export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, images, history, lists, memories, habits, schedules, mode = "chat", screen, features, friends } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, past, images, history, lists, memories, habits, schedules, mode = "chat", screen, features, friends } = raw as Record<string, unknown>;
   if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
@@ -1000,11 +1012,12 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
   if (typeof timeZone !== "string" || timeZone.length > 64) throw new Error("timeZone is required");
   const existing = z.array(ExistingItem).max(MAX_EXISTING).parse(items ?? []);
+  const pastItems = past === undefined ? undefined : z.array(PastItem).max(MAX_PAST).parse(past);
   // An app from before screens sends none; an unknown one is ignored rather than refused.
   const where = Screen.safeParse(screen);
   const knows = z.array(z.string().max(30)).max(10).catch([]).parse(features ?? []);
   const friendNames = cleanFriendNames(friends);
-  return { text: text.trim(), now, timeZone, items: existing, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows, friends: friendNames };
+  return { text: text.trim(), now, timeZone, items: existing, past: pastItems, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows, friends: friendNames };
 }
 
 /** Up to 100 names, each one line and short. Anything else is dropped, not refused. */
@@ -1029,7 +1042,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, images = [], history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen, friends = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, past, images = [], history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen, friends = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -1049,7 +1062,7 @@ export function userMessage({ text, now, timeZone, items, images = [], history =
 Their schedule (as it is now, including what earlier messages changed):
 ${list}
 
-Their lists:
+${pastSection(past?.map(describePast))}Their lists:
 ${myLists}
 
 What you know about them:
@@ -1205,6 +1218,11 @@ export function describe(item: ExistingItem): string {
   if (DATE.test(item.dueDate)) parts.push(`due ${item.dueDate}${TIME.test(item.dueTime) ? ` ${item.dueTime}` : ""}`);
   if (item.area !== "personal") parts.push(item.area);
   return parts.join(" | ");
+}
+
+/** "p2 | plan | Dinner | Sat 2026-11-14 19:30 | nice | flexible | at Casa Mono | with Sam | done". */
+export function describePast(item: PastItem): string {
+  return `${describe({ ...item, status: "open" })} | ${item.status}`;
 }
 
 function when(item: ExistingItem): string {

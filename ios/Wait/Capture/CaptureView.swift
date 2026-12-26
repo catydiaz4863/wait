@@ -716,6 +716,9 @@ struct CaptureView: View {
         let memories = MemoryContext.build(store.memories)
         let habits = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: Date(), calendar: .current)
         let schedules = ScheduleContext.build(store.schedules, now: Date(), calendar: .current)
+        // "Like this morning's", "where did we go last month?": the phone searches my past
+        // and sends only the matches (never ones marked Don't send to AI).
+        let past = PastPlans.look(message.text, items: store.items, open: context, calendar: .current)
         do {
             // Map links become the place's name and address for the AI; the exact spot
             // goes onto what it makes.
@@ -723,7 +726,7 @@ struct CaptureView: View {
             let plan = try await CaptureService.plan(
                 linked.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
                 memories: memories, habits: habits, schedules: schedules, screen: shownScreen,
-                friends: Friends.shared.friends.compactMap(\.name))
+                friends: Friends.shared.friends.compactMap(\.name), past: past)
             // My items may have changed while wait. was thinking: change the latest versions.
             let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
             var result = CaptureMapper.result(
@@ -731,6 +734,7 @@ struct CaptureView: View {
                 schedule: store.itemsWithWork(), hours: store.dayHours(), memories: memories,
                 learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, said: linked.text,
                 now: Date(), calendar: .current)
+            if let past { PastPlans.apply(past, answerRefs: plan.answerRefs, to: &result) }
             CaptureMapper.attach(linked.places, to: &result)
             // 🖼 A picture sent here stays on what it added (64.6), on this phone.
             if !message.images.isEmpty, !result.proposal {
