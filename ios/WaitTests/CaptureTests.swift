@@ -399,6 +399,23 @@ final class CaptureTests: XCTestCase {
         XCTAssertEqual(result.choices, ["Both"])
     }
 
+    func testAPosterAloneAsksWithTapsAndAddsNothing() {
+        var ask = plan([])
+        ask.answer = "Winter Pole Showcase, Sat Jan 10 at 7 PM at The Loft · $15. Are you going?"
+        ask.choices = ["Going", "Maybe", "Just save it"]
+        let result = CaptureMapper.result(of: ask, context: [:], now: TestClock.date(2026, 12, 5, 10), calendar: calendar)
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertFalse(result.proposal)
+        XCTAssertEqual(result.choices, ["Going", "Maybe", "Just save it"])
+    }
+
+    func testChoicesNeedSomethingToAnswer() {
+        var quiet = plan([CaptureAction(type: .create, item: captured("Gym"))], summary: "Added gym")
+        quiet.choices = ["Going"]
+        let result = CaptureMapper.result(of: quiet, context: [:], now: TestClock.date(2026, 12, 5, 10), calendar: calendar)
+        XCTAssertTrue(result.choices.isEmpty)
+    }
+
     @MainActor
     func testLongerChatsKeepEightTurnsAndShortenOlderOnes() {
         let long = String(repeating: "a", count: 500)

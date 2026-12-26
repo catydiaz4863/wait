@@ -29,7 +29,7 @@ struct ItemRowView: View {
                         Image(systemName: "lock.fill")
                             .font(.caption)
                             .foregroundStyle(Theme.urgent)
-                            .accessibilityLabel("Set time")
+                            .accessibilityLabel("Locked")
                     }
                     RepeatMark(item: item)
                     AreaMark(item: item)
