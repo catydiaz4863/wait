@@ -58,7 +58,8 @@ The heart of the app. Tap the wait. button and **type, talk or share a photo**, 
 Everything it does shows up with an **Undo**. It also answers questions about your plans.
 
 - 🎙️ **Hold to talk:** hold the wait. button and just speak. Messy sentences are fine.
-- 📸 **Snap a flyer or screenshot:** a concert poster, a party invite, a screenshot of your shifts. It turns them into plans.
+- 📸 **Snap a flyer or screenshot:** a concert poster, a party invite, a screenshot of your shifts. It turns them into plans. A poster on its own gets asked first: Going, Maybe or Just save it (that one goes on an Events to check out list, not your calendar). A ticket or booking is added Locked straight away.
+- 🔒 **Locked, Flexible or Maybe:** every plan has one. Locked means booked (tickets, flights, appointments, or you said you can't miss it): never moved, reminded the night before. A concert or wedding stays Flexible until you have tickets. "Got the tickets" locks it. Change it with one tap on the plan's page.
 - 📍 **Paste a map link:** a Google or Apple Maps link becomes the real place on your plan.
 - 🔒 **Don't send to AI:** mark something private and it never leaves your phone for the AI.
 - 💬 **Heads-up lines:** if a new plan overlaps another one, lands during a trip, or goes on an already packed day, wait. tells you calmly. It never blocks you or scolds you. A clash gets three big choices: move it to a free time, pick another time, or keep both.
@@ -167,7 +168,7 @@ Home puts first what matters, based on how you said you plan:
 - **☀️ Morning:** the 3 things that need you first, then "+ 2 more".
 - **📅 Tomorrow:** one in the evening, only when tomorrow has plans. No counts.
 - **🌙 How'd today go?:** later that evening, only if you had things today. The only one that says how much you got done. Talk about it, or Not now (it waits on Home).
-- **🌱 Maybe plans:** one silent ask a couple of days before ("I'm going" or "Skip it") instead of reminders.
+- **🌱 Maybe plans:** one silent ask a couple of days before ("I'm going" or "Skip it") instead of reminders. They don't make you busy, and they come back when you ask what's going on ("Also maybe: …") with taps to settle them.
 - Gentle check-ins for loose ends.
 - **⏰ Wake-ups:** for early plans you can't sleep through. A real alarm with its own sound, even on silent. By default that's it: tap I'm up (or 5 more min) and it's done. Turn on **Stay with me** (5, 10 or 15 minutes) and a short chat keeps checking you're actually up: stopping the alarm doesn't count, only answering does, and you pick how pushy it is. A heads-up explains it the first time, and **End** (top left of the chat) stops it anytime.
 - **Things come back on their own:** nice-to-haves get a couple of chances, then a final "keep or drop?". Musts carry forward and get gently louder.

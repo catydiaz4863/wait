@@ -14,6 +14,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Fixed: the list going black at the bottom after adding a recipe (PR 137)
 - Server: the chat stops repeating fields in the note. Run `npx wrangler deploy` (PR 137)
 - Repeats: Skip or Delete just one date, even a later one on the calendar. Delete asks: only this one, this and all after, or the whole series (PR 138)
+- Plans are Locked, Flexible or Maybe, with one tap on the plan's page to change it. "Set time" is now called Locked (PR 139)
+- A poster on its own asks Going, Maybe or Just save it; "got the tickets" locks the plan; maybes come back when you ask what's going on (PR 139)
+- Server: concerts and weddings stay Flexible until you have tickets. Run `npx wrangler deploy` (PR 139)
 
 ## Already on TestFlight
 

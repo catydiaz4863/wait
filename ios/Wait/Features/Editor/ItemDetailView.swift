@@ -41,6 +41,9 @@ struct ItemDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     infoCard
+                    if item.kind == .plan, isOpen, rsvpSource == nil {
+                        LevelPicker(item: item)
+                    }
                     WakeUpRow(item: item)
                     if let rsvpSource {
                         // Someone else's: Yes · Maybe · Can't go, changed anytime (36.2).
@@ -101,7 +104,7 @@ struct ItemDetailView: View {
         var tags = [Self.kindLabel(item.kind)]
         if item.kind == .plan {
             switch item.firmness {
-            case .locked: tags.append("🔒 Set time")
+            case .locked: tags.append("🔒 Locked")
             case .tentative: tags.append("Maybe")
             case .flexible: break
             }
@@ -699,5 +702,56 @@ struct DropDialog: ViewModifier {
         } message: {
             Text(message)
         }
+    }
+}
+
+/// Locked · Flexible · Maybe on a plan's page: one tap changes how sure it is,
+/// and its reminders follow right away.
+struct LevelPicker: View {
+    let item: Item
+
+    @Environment(ItemStore.self) private var store
+
+    private static let levels: [Item.Firmness] = [.locked, .flexible, .tentative]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("How sure is it?")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+            HStack(spacing: 4) {
+                ForEach(Self.levels, id: \.self) { level in
+                    let on = item.firmness == level
+                    Button {
+                        guard !on else { return }
+                        Haptics.light()
+                        var changed = item
+                        changed.firmness = level
+                        changed.updatedAt = Date()
+                        store.update(changed)
+                    } label: {
+                        Text(ItemFormat.levelLabel(level))
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(on ? Theme.primary : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .foregroundStyle(on ? Theme.onPrimary : Theme.text)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(4)
+            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.outline))
+            Text(ItemFormat.levelDetail(item.firmness))
+                .font(.subheadline)
+                .foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

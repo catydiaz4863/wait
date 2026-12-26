@@ -2,6 +2,24 @@ import Foundation
 
 /// Human-readable labels for items: content first, short enough for one line.
 enum ItemFormat {
+    /// A plan's level, in the words the app uses everywhere: Locked, Flexible, Maybe.
+    static func levelLabel(_ firmness: Item.Firmness) -> String {
+        switch firmness {
+        case .locked: return "Locked"
+        case .flexible: return "Flexible"
+        case .tentative: return "Maybe"
+        }
+    }
+
+    /// One line on what the level means and does.
+    static func levelDetail(_ firmness: Item.Firmness) -> String {
+        switch firmness {
+        case .locked: return "Booked. The time never moves, and you're reminded the night before."
+        case .flexible: return "Happening, but the time can move."
+        case .tentative: return "Might not happen. No reminders, just one \u{201C}Still going?\u{201D} a couple of days before."
+        }
+    }
+
     /// e.g. "Since Tue · Must", "11:00 AM · Maybe", "Sat – Sun", "Waiting on Priya".
     static func meta(for item: Item, now: Date, showsDay: Bool, calendar: Calendar = .current) -> String? {
         var parts: [String] = []

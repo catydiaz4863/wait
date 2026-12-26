@@ -51,7 +51,7 @@ Plans, tasks, open loops, IOUs, bills, and workouts are all the same underlying 
 |---|---|
 | `title` | Short, human. |
 | `kind` | `plan` · `task` · `loop` (waiting on someone or something) · `money` · `recurring` (bills, subscriptions, workouts). Mostly inferred. |
-| `firmness` | For plans: **`tentative`** (maybe) · **`flexible`** (default; can be moved or ditched) · **`🔒 locked`** (can't miss). Inferred by wait. (trips, flights, tickets, weddings → locked); I correct with one tap. |
+| `firmness` | For plans: **`tentative`** (maybe) · **`flexible`** (default; can be moved or ditched) · **`🔒 locked`** (can't miss). Inferred by wait. (trips, flights, tickets, bookings → locked; a concert or wedding locks once I have tickets or say I can't miss it; a poster alone gets asked Going · Maybe · Just save it; "got the tickets" locks it); I correct with one tap on the plan's page (Locked · Flexible · Maybe). |
 | `importance` | **`must`** (carries forward, escalates gently) vs **`nice`** (gets a couple of chances, then expires quietly). Inferred by wait.; I correct when needed. |
 | `when` | See the time model (4.2). Optional. |
 | `state` | `open` · `waiting` · `done` · `dropped`. "Waiting" includes blocked and waiting on someone. |
