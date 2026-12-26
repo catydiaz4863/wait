@@ -37,6 +37,7 @@ struct SyncStatusText: View {
 /// The notification lab, out of the way.
 struct DeveloperSettingsView: View {
     @State private var showsLab = false
+    @State private var account = Account.shared
 
     var body: some View {
         Form {
@@ -49,6 +50,9 @@ struct DeveloperSettingsView: View {
             } footer: {
                 Text(brand: "Previews and tests for notifications. For building wait., not everyday use.")
             }
+            if account.isOwner {
+                UpdateNoticeSection()
+            }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
@@ -58,5 +62,63 @@ struct DeveloperSettingsView: View {
             SpikeView()
                 .environment(SpikeStore.shared)
         }
+    }
+}
+
+/// The owner's one-time "A new wait. is ready" push, for testers on older builds,
+/// including builds 12 and older that have no pop-up. Once per build.
+private struct UpdateNoticeSection: View {
+    @State private var status: AppUpdates.NoticeStatus?
+    @State private var result: String?
+    @State private var sending = false
+    @State private var asks = false
+    private var build: Int { AppUpdates.shared.current }
+
+    var body: some View {
+        Section {
+            Button {
+                asks = true
+            } label: {
+                Label(sending ? "Sending…" : "Tell testers to update", systemImage: "arrow.down.app")
+            }
+            .disabled(sending || alreadySent)
+        } header: {
+            Text("New build")
+        } footer: {
+            Text(footer)
+        }
+        .task { status = await AppUpdates.shared.noticeStatus() }
+        .confirmationDialog("Send one notification to testers on builds older than \(build)?",
+                            isPresented: $asks, titleVisibility: .visible) {
+            Button("Send") { Task { await send() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("“A new wait. is ready. Open TestFlight and tap Update.” Only once for this build.")
+        }
+    }
+
+    private var alreadySent: Bool { (status?.sentFor ?? 0) >= build }
+
+    private var footer: String {
+        if let result { return result }
+        let intro = "Sends one notification to phones on an older build. Use it once TestFlight says build \(build) is ready for testers."
+        guard let status else { return intro }
+        if !status.canPush { return "Apple's push key isn't set up on the server yet (backend/README.md, push notifications)." }
+        if alreadySent { return "Sent for build \(status.sentFor ?? build)." }
+        let phones = status.waiting == 1 ? "1 phone is" : "\(status.waiting) phones are"
+        return status.latest == nil ? intro : "\(intro) Right now \(phones) on a build older than \(status.latest ?? build)."
+    }
+
+    private func send() async {
+        sending = true
+        defer { sending = false }
+        switch await AppUpdates.shared.sendNotice() {
+        case .sent(let count): result = count == 1 ? "Sent to 1 phone." : "Sent to \(count) phones."
+        case .alreadySent: result = "Already sent for this build."
+        case .noPush: result = "Apple's push key isn't set up on the server yet."
+        case .noBuild: result = "This phone's build number is missing."
+        case .failed: result = "Couldn't send. Check the connection and try again."
+        }
+        status = await AppUpdates.shared.noticeStatus()
     }
 }

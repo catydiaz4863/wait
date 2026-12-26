@@ -184,6 +184,21 @@ then `npm run deploy`:
 "triggers": { "crons": ["* * * * *"] },
 ```
 
+### "A new wait. is ready" for testers
+
+Nothing to set per release. When a tester (not the owner) opens a newer build from
+TestFlight, the server notes its number, and testers on older builds get a small card
+asking them to update (src/updates.ts). Builds 12 and older have no card: send them one
+notification from the app, Settings › Developer › **Tell testers to update** (owner
+only, once per build, needs the push key above).
+
+Optional: so Update opens wait.'s own page in TestFlight instead of TestFlight's home,
+set your TestFlight public link (App Store Connect › TestFlight › your group › Public Link):
+
+```
+npx wrangler secret put TESTFLIGHT_LINK
+```
+
 ## Local testing
 
 ```bash

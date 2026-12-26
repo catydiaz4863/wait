@@ -31,6 +31,8 @@ export type PushMessage = {
   category?: string;
   /** Who it's about ("a:<id>" or "g:<id>"), for a button like 📍 Approve. */
   who?: string;
+  /** "testflight": a tap opens TestFlight ("a new wait. is ready", updates.ts). */
+  opens?: "testflight";
 };
 
 /** How pushes leave this Worker; replaced in tests. */
@@ -40,7 +42,7 @@ const DEFAULT_BUNDLE_ID = "com.waitplanner.wait";
 const TOKEN = /^[0-9a-f]{64,200}$/;
 
 export async function savePushToken(request: Request, env: PushEnv, accountId: string): Promise<Response> {
-  let body: { token?: unknown; sandbox?: unknown };
+  let body: { token?: unknown; sandbox?: unknown; build?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -48,48 +50,69 @@ export async function savePushToken(request: Request, env: PushEnv, accountId: s
   }
   const token = typeof body.token === "string" ? body.token.toLowerCase() : "";
   if (!TOKEN.test(token)) return Response.json({ error: "bad_request" }, { status: 400 });
+  // Which build this phone runs (builds before 13 don't say), for "a new wait. is ready".
+  const build = buildNumber(body.build);
   // A phone that changed hands moves to the new account.
   await env.DB.prepare(
-    `INSERT INTO push_token (token, account_id, sandbox, updated_at) VALUES (?1, ?2, ?3, ?4)
-     ON CONFLICT (token) DO UPDATE SET account_id = excluded.account_id, sandbox = excluded.sandbox, updated_at = excluded.updated_at`,
-  ).bind(token, accountId, body.sandbox === true ? 1 : 0, new Date().toISOString()).run();
+    `INSERT INTO push_token (token, account_id, sandbox, updated_at, build) VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT (token) DO UPDATE SET account_id = excluded.account_id, sandbox = excluded.sandbox,
+       updated_at = excluded.updated_at, build = excluded.build`,
+  ).bind(token, accountId, body.sandbox === true ? 1 : 0, new Date().toISOString(), build).run();
   return Response.json({ ok: true });
 }
 
 /** Sends to every phone of these accounts. Never throws: a push is a bonus. */
 export const sendPush: PushSender = async (env, accountIds, message) => {
-  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || accountIds.length === 0) return;
+  if (!canPush(env) || accountIds.length === 0) return;
   try {
     const placeholders = accountIds.map((_, i) => `?${i + 1}`).join(", ");
     const rows = await env.DB.prepare(`SELECT token, sandbox FROM push_token WHERE account_id IN (${placeholders})`)
-      .bind(...accountIds).all<{ token: string; sandbox: number }>();
-    if (rows.results.length === 0) return;
-    const jwt = await providerToken(env.APNS_KEY, env.APNS_KEY_ID, env.APNS_TEAM_ID);
-    const payload = JSON.stringify(apnsPayload(message));
-    await Promise.all(rows.results.map(async (row) => {
-      const host = row.sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
-      const response = await fetch(`https://${host}/3/device/${row.token}`, {
-        method: "POST",
-        headers: {
-          authorization: `bearer ${jwt}`,
-          "apns-topic": env.APPLE_BUNDLE_ID ?? DEFAULT_BUNDLE_ID,
-          "apns-push-type": "alert",
-          "apns-priority": "10",
-        },
-        body: payload,
-      });
-      // The app was deleted or the token is stale: stop sending to it.
-      if (response.status === 410 || response.status === 400) {
-        const reason = await response.text();
-        if (response.status === 410 || reason.includes("BadDeviceToken")) {
-          await env.DB.prepare("DELETE FROM push_token WHERE token = ?1").bind(row.token).run();
-        }
-      }
-    }));
+      .bind(...accountIds).all<PushPhone>();
+    await sendToPhones(env, rows.results, message);
   } catch (error) {
     console.error("wait. push failed", error);
   }
 };
+
+export type PushPhone = { token: string; sandbox: number };
+
+/** Apple's push key is set up (three secrets). Without it nothing is sent. */
+export function canPush(env: PushEnv): boolean {
+  return Boolean(env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID);
+}
+
+/** Sends to these phones. Throws only if Apple's key itself can't be used. */
+export async function sendToPhones(env: PushEnv, phones: PushPhone[], message: PushMessage): Promise<void> {
+  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || phones.length === 0) return;
+  const jwt = await providerToken(env.APNS_KEY, env.APNS_KEY_ID, env.APNS_TEAM_ID);
+  const payload = JSON.stringify(apnsPayload(message));
+  await Promise.all(phones.map(async (row) => {
+    const host = row.sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
+    const response = await fetch(`https://${host}/3/device/${row.token}`, {
+      method: "POST",
+      headers: {
+        authorization: `bearer ${jwt}`,
+        "apns-topic": env.APPLE_BUNDLE_ID ?? DEFAULT_BUNDLE_ID,
+        "apns-push-type": "alert",
+        "apns-priority": "10",
+      },
+      body: payload,
+    });
+    // The app was deleted or the token is stale: stop sending to it.
+    if (response.status === 410 || response.status === 400) {
+      const reason = await response.text();
+      if (response.status === 410 || reason.includes("BadDeviceToken")) {
+        await env.DB.prepare("DELETE FROM push_token WHERE token = ?1").bind(row.token).run();
+      }
+    }
+  }));
+}
+
+/** A build number the app sent ("13" or 13), or null. */
+export function buildNumber(value: unknown): number | null {
+  const number = typeof value === "string" ? Number(value) : value;
+  return typeof number === "number" && Number.isInteger(number) && number > 0 && number < 1_000_000 ? number : null;
+}
 
 export function apnsPayload(message: PushMessage) {
   return {
@@ -106,6 +129,7 @@ export function apnsPayload(message: PushMessage) {
     ...(message.groupId ? { groupId: message.groupId } : {}),
     ...(message.planId ? { planId: message.planId } : {}),
     ...(message.who ? { who: message.who } : {}),
+    ...(message.opens ? { opens: message.opens } : {}),
     ...(message.from ? { from: { id: message.from.id, name: clip(message.from.name, 40) } } : {}),
   };
 }

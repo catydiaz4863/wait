@@ -847,10 +847,12 @@ final class Friends {
         #else
         let sandbox = false
         #endif
-        _ = try? await send("v1/push/token", encodable: PushToken(token: hex, sandbox: sandbox))
+        // The build too, so "a new wait. is ready" only reaches phones on older ones.
+        let build = UpdateNotice.build(from: Bundle.main.infoDictionary ?? [:])
+        _ = try? await send("v1/push/token", encodable: PushToken(token: hex, sandbox: sandbox, build: build))
     }
 
-    private struct PushToken: Encodable { let token: String; let sandbox: Bool }
+    private struct PushToken: Encodable { let token: String; let sandbox: Bool; let build: Int }
 
     /// The next day's big cards, so the server can start them while the app is closed
     /// (see LiveCards). False when it didn't go through.

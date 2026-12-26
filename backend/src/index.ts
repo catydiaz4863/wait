@@ -16,6 +16,7 @@
 //   POST /v1/push/token → where to send this phone push notifications (auth; see push.ts)
 //   POST /v1/cards      → the next day's big lock-screen cards (auth; see cards.ts)
 //   POST /v1/crashes    → a crash or hang report, not linked to anyone (auth; see crashes.ts)
+//   /v1/app/build, /v1/app/notice → "a new wait. is ready" for testers (auth; see updates.ts)
 //   /v1/plans…          → shared plans: polls in rounds, then RSVP (auth; see plans.ts)
 //   /v1/link/<token>…   → the same plan for guests with the link (no auth; see plans.ts)
 //   GET  /p/<token>     → the page guests open from the group chat (no auth; see guestpage.ts)
@@ -36,6 +37,7 @@ import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
 import { guestPage } from "./guestpage";
+import { noticeStatus, reportBuild, sendNotice, type UpdatesEnv } from "./updates";
 import { guestRoute, listPlans, PLAN_ROUTES, tickPlans } from "./plans";
 import {
   announce, answerShare, createShare, headingToStore, inviteToShare, nudgeNow, parseShareRows, pullShares,
@@ -44,7 +46,7 @@ import {
 import { transcribe, type TranscribeEnv } from "./transcribe";
 import { eraseDeleted } from "./sweep";
 
-export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv {
+export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv, UpdatesEnv {
   DB: D1Database;
 }
 
@@ -224,6 +226,9 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/friends/report": (request, env, id) => report(request, env, id),
   "GET /v1/reports": (_request, env, id) => listReports(env, id),
   "POST /v1/reports/handled": (request, env, id) => handleReport(request, env, id),
+  "POST /v1/app/build": reportBuild,
+  "GET /v1/app/notice": (_request, env, id) => noticeStatus(env, id),
+  "POST /v1/app/notice": sendNotice,
 };
 
 // MARK: - Sync
