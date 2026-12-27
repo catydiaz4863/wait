@@ -14,8 +14,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Try a sample week: the pretend friend Sam is now Diego.
 - wait. Plus in Settings: see what Free, Plus and Plus + Photos include. Beta testers keep everything free while wait. is in beta and for 6 months after it comes out.
 - Pasting a long text into the chat works now: up to about 650 words on Free and about 3,000 with wait. Plus. A counter shows up as you get close, and a clear note says when it's too long, instead of "Couldn't sort that out".
+- While wait. is in beta, the chat has no daily message limit, and the wait. Plus page says there's nothing to buy yet instead of showing buy buttons.
 - For the owner: View the app as Free, Plus or Plus + Photos, at the top of the wait. Plus page.
-- Calendar › Month: each day shows its main thing as an emoji and a word ("🍝 Maya"), with small dots for the rest. wait. picks it; hold a day, or use "On the month" under it, to pick another. Prefer the dots? Settings › Calendars › Month shows.
+- Habit challenges (only for the owner and friends she invites, for now): challenge a friend to keep a habit for a few weeks, with friendly stakes like "loser buys coffee". In Habits › 🏆 Challenges. Logging the habit counts, proof photos and reactions, Monday's result, badges, and a 🏆 on Home and the calendar.
 - Habit challenges (only for the owner and friends she invites, for now): challenge a friend to keep a habit for a few weeks, with friendly stakes like "loser buys coffee". In Habits, under your habits: invites show at the top, challenges you're in right under your habits, and "Challenge a friend" sits at the bottom so it stays out of the way if you don't use it. Logging the habit counts, proof photos and reactions, Monday's result, badges, and a 🏆 on Home and the calendar.
 
 ## Already on TestFlight
