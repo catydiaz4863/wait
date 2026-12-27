@@ -55,19 +55,23 @@ export type Limits = {
   pictures: boolean;
   /** At most this many dollars of AI a day. */
   dollars: number;
+  /** The longest chat message, in characters (a pasted wall of text). The debrief has its own. */
+  chars: number;
 };
 
 const DEFAULT_BUNDLE_ID = "com.waitplanner.wait";
 const DEFAULT_BETA_MONTHS = 6;
 
 /** What each tier gets. Free costs about $0.15 a person a month on the fast AI. */
+// chars: about 650 words on Free, about 3,000 on the paid tiers. Pasted text is cheap
+// to read (20,000 characters is about $0.02 on the smart AI); the answer costs more.
 export const LIMITS: Record<Tier, Limits> = {
-  free: { messages: 20, smart: 0, photos: 3, plus: false, pictures: false, dollars: 0.1 },
-  plus: { messages: null, smart: 20, photos: 30, plus: true, pictures: false, dollars: 2 },
-  photos: { messages: null, smart: 20, photos: 30, plus: true, pictures: true, dollars: 2 },
+  free: { messages: 20, smart: 0, photos: 3, plus: false, pictures: false, dollars: 0.1, chars: 4000 },
+  plus: { messages: null, smart: 20, photos: 30, plus: true, pictures: false, dollars: 2, chars: 20000 },
+  photos: { messages: null, smart: 20, photos: 30, plus: true, pictures: true, dollars: 2, chars: 20000 },
 };
 /** The owner and comp accounts: no daily counts, just the dollar guard. */
-const UNLIMITED: Limits = { messages: null, smart: null, photos: 30, plus: true, pictures: true, dollars: 2 };
+const UNLIMITED: Limits = { messages: null, smart: null, photos: 30, plus: true, pictures: true, dollars: 2, chars: 20000 };
 
 /** App Store product ids (set up in App Store Connect, one subscription group). */
 export const PRODUCTS: Record<string, Tier> = {
@@ -142,12 +146,16 @@ export type DayUse = { calls: number; smartCalls: number; images: number; micro:
 
 export type ChatChoice =
   | { ok: true; smart: boolean }
-  | { ok: false; status: number; error: "free_limit" | "photo_limit" | "plus_needed" | "daily_budget_reached" };
+  | { ok: false; status: number; error: "free_limit" | "photo_limit" | "plus_needed" | "daily_budget_reached" | "too_long" };
 
 /** Whether this message may go to the AI today, and to which one. */
-export function chatChoice(limits: Limits, used: DayUse, request: { images: number; mode: string }): ChatChoice {
+export function chatChoice(
+  limits: Limits, used: DayUse, request: { images: number; mode: string; chars?: number },
+): ChatChoice {
   if (used.micro >= limits.dollars * 1_000_000) return { ok: false, status: 429, error: "daily_budget_reached" };
   if (request.mode === "debrief" && !limits.plus) return { ok: false, status: 402, error: "plus_needed" };
+  // Before the message count: a message that's too long isn't spent.
+  if (request.mode !== "debrief" && (request.chars ?? 0) > limits.chars) return { ok: false, status: 413, error: "too_long" };
   if (limits.messages !== null && used.calls >= limits.messages) return { ok: false, status: 429, error: "free_limit" };
   if (request.images > 0 && used.images + request.images > limits.photos) {
     return { ok: false, status: 429, error: "photo_limit" };

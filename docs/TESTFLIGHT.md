@@ -13,7 +13,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Filters and Rows / Grid are out of the way: two small icons in a list's search bar, with a thin row of chips only while a filter is on. Every list can show as a grid now. Cards show the picture if there is one, or a big card with a peek at the recipe.
 - Try a sample week: the pretend friend Sam is now Diego.
 - wait. Plus in Settings: see what Free, Plus and Plus + Photos include. Beta testers keep everything free while wait. is in beta and for 6 months after it comes out.
+- Pasting a long text into the chat works now: up to about 650 words on Free and about 3,000 with wait. Plus. A counter shows up as you get close, and a clear note says when it's too long, instead of "Couldn't sort that out".
 - For the owner: View the app as Free, Plus or Plus + Photos, at the top of the wait. Plus page.
+- Calendar › Month: bigger day squares with an emoji and a word for each day's main thing ("🍝 Maya", "+2" for the rest). wait. picks it; hold a day, or use "On the month" under it, to pick another.
 
 ## Already on TestFlight
 

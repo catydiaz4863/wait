@@ -428,6 +428,22 @@ final class CaptureTests: XCTestCase {
     }
 
     @MainActor
+    func testALongPasteIsShortenedOnceSomethingNewerIsSaid() {
+        let pasted = String(repeating: "b", count: 10_000)
+        let turns = [CaptureService.Turn(said: pasted, replied: "ok"), CaptureService.Turn(said: pasted, replied: "ok")]
+        let sent = ChatSession.trimmed(turns)
+        XCTAssertEqual(sent.first?.said.count, ChatSession.olderSaidLength + 1)  // + "…"
+        XCTAssertEqual(sent.last?.said, pasted)  // the latest goes whole
+    }
+
+    func testTooLongSaysWhatEachPlanTakes() {
+        let free = CaptureService.CaptureError.tooLong(limit: CaptureService.freeCharLimit).errorDescription
+        XCTAssertEqual(free, CaptureService.CaptureError.freeTooLongText)
+        let paid = CaptureService.CaptureError.tooLong(limit: CaptureService.paidCharLimit).errorDescription
+        XCTAssertTrue(paid?.contains("3,000 words") == true)
+    }
+
+    @MainActor
     func testAProposalIsDescribedAsNotAddedYet() {
         var result = CaptureResult(created: [Item(title: "Gym")], changes: [], summary: nil, question: nil)
         result.proposal = true
