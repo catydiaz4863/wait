@@ -90,8 +90,8 @@ struct HomeView: View {
                 // Friend requests, invites, asks and what I put off: one line that folds open.
                 InboxFold(entries: waiting, onOpenInbox: { showsInbox = true })
 
-                // At night, talking the day through comes first.
-                if Debrief.offers(now: now, handled: debriefDay) {
+                // At night, talking the day through comes first (a Plus extra).
+                if Debrief.offers(now: now, handled: debriefDay) && Membership.shared.hasPlus {
                     debriefSection
                 }
 

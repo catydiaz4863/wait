@@ -119,6 +119,7 @@ final class Account {
         sync.signedIn(token: result.token)
         // Now that there's an account, friends' pushes can find this phone.
         UIApplication.shared.registerForRemoteNotifications()
+        Task { await Membership.shared.refresh() }
     }
 
     // MARK: - Signing out
@@ -158,6 +159,7 @@ final class Account {
         CalendarService.shared.reset()
         Friends.shared.forget()
         Pictures.shared.forgetAll()
+        Membership.shared.forget()
         FreeTimeShare.shared.reset()
         WidgetPublisher.clear()
         WrapSettings.forget()

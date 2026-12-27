@@ -14,6 +14,7 @@ enum LiveRefresh {
         await SyncService.shared.sync()
         await Friends.shared.load()
         await SharedPlans.shared.load()
+        await Membership.shared.refresh()
     }
 
     /// Runs while the app is open. Only looks when there's someone to hear from: friends,

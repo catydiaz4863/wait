@@ -14,6 +14,8 @@ struct SettingsView: View {
     @State private var showsTutorial = false
     @State private var account = Account.shared
     @State private var updates = AppUpdates.shared
+    @State private var membership = Membership.shared
+    @State private var showsPlus = false
 
     var body: some View {
         NavigationStack {
@@ -65,6 +67,23 @@ struct SettingsView: View {
                         }
                         .padding(.vertical, 2)
                     }
+                }
+
+                Section {
+                    Button {
+                        showsPlus = true
+                    } label: {
+                        LabeledContent {
+                            Text(membershipValue)
+                        } label: {
+                            Label {
+                                Text(brand: "wait. Plus")
+                            } icon: {
+                                Image(systemName: "sparkles")
+                            }
+                        }
+                    }
+                    .foregroundStyle(Theme.text)
                 }
 
                 Section("Your day") {
@@ -145,6 +164,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Settings")
+            .sheet(isPresented: $showsPlus) { PlusView() }
             .fullScreenCover(isPresented: $showsTutorial) { OnboardingView() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -165,6 +185,17 @@ struct SettingsView: View {
     }
 
     /// Every row the same: icon, name, what it's set to now.
+    /// Free, Plus, Plus + Photos, or Free for you (the owner and the people they added).
+    private var membershipValue: String {
+        if membership.isComp { return "Free for you" }
+        if membership.status?.why == .beta { return "Beta" }
+        switch membership.tier {
+        case .free: return "Free"
+        case .plus: return "Plus"
+        case .photos: return "Plus + Photos"
+        }
+    }
+
     private func row<Destination: View>(_ title: String, _ symbol: String, _ value: String?,
                                         @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink {

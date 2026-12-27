@@ -176,6 +176,7 @@ export async function deleteAccount(
     env.DB.prepare("DELETE FROM item_event WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM record WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM account_spend WHERE account_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM subscription WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM place_use WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM crash_use WHERE account_id = ?1").bind(id),
     // Friends and sharing: off everything shared; what others still share stays theirs.

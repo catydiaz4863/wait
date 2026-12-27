@@ -179,14 +179,33 @@ enum CaptureService {
         case notConnected
         case budgetReached
         case aiNotConfigured
+        /// Free's 20 messages for today are used (tiers.ts).
+        case freeLimit
+        /// Free's 3 photos a day, or Plus's 30.
+        case photoLimit
+        /// The evening debrief comes with Plus.
+        case plusNeeded
         case failed(String)
         case offline
+
+        static let freeLimitText =
+            "That's today's 20 free messages. Add things yourself for now, it's back tomorrow, or get wait. Plus for the full chat."
+        static let photoLimitText = "That's all the photos the chat can read today. Send it as text, or try again tomorrow."
+        static let plusNeededText = "Talking your day through comes with wait. Plus."
+
+        /// Lines that get a "See wait. Plus" button under them in the chat.
+        @MainActor static func offersPlus(_ text: String) -> Bool {
+            (text == freeLimitText || text == plusNeededText || text == photoLimitText) && !Membership.shared.hasPlus
+        }
 
         var errorDescription: String? {
             switch self {
             case .notConnected: return "Can't reach wait. right now. Try again in a bit, or add it yourself."
             case .budgetReached: return "That's all the AI help for today. Add it yourself for now, and it's back tomorrow."
             case .aiNotConfigured: return "AI chat isn't working right now. Add it yourself for now."
+            case .freeLimit: return CaptureError.freeLimitText
+            case .photoLimit: return CaptureError.photoLimitText
+            case .plusNeeded: return CaptureError.plusNeededText
             // The reason stays out of sight: it's for us, not the person.
             case .failed: return "Couldn't sort that out right now. Try again, or add it yourself."
             case .offline: return "You're offline. Try again once you're back, or add it yourself."
@@ -405,6 +424,9 @@ extension CaptureService {
             let reason = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? "HTTP \(code)"
             switch reason {
             case "daily_budget_reached": throw CaptureError.budgetReached
+            case "free_limit": throw CaptureError.freeLimit
+            case "photo_limit": throw CaptureError.photoLimit
+            case "plus_needed": throw CaptureError.plusNeeded
             case "ai_not_configured", "ai_key_invalid": throw CaptureError.aiNotConfigured
             default: throw CaptureError.failed(reason)
             }

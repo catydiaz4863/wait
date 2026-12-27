@@ -503,7 +503,8 @@ struct DiaryCaptureView: View {
             // The camera right away (65.8); a phone without one picks from Photos instead.
             guard !opened else { return }
             opened = true
-            if CameraPicker.isAvailable { camera = true }
+            // Pictures are a Plus + Photos extra; without it, the buttons below say so.
+            if CameraPicker.isAvailable && Membership.shared.hasPictures { camera = true }
         }
         .fullScreenCover(isPresented: $camera, onDismiss: {
             // Closed the camera without a picture: nothing to save, so it's done.
