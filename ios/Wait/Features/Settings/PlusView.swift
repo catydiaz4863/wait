@@ -27,7 +27,8 @@ struct PlusView: View {
         ]),
         Plan(id: .photos, name: "wait. Plus + Photos", adds: [
             "Everything in Plus",
-            "Pictures on list things, Outfit of the day and photo diaries",
+            "Add photos to anything on your lists",
+            "Photo diaries: a picture for each day's entry",
         ]),
     ]
 
