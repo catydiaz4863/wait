@@ -25,6 +25,11 @@ Android waitlist: the home page's "Notify me" box saves emails in `android_waitl
 See who signed up with
 `npx wrangler d1 execute wait-db --remote --command "SELECT email FROM android_waitlist"`.
 Email them once Android ships, then empty the table, as the privacy policy promises.
+
+Contact form: the Support page's form saves messages in `support_message`, and your phone
+gets a push for each one. Read them with
+`npx wrangler d1 execute wait-db --remote --command "SELECT * FROM support_message ORDER BY id DESC LIMIT 20"`.
+Delete a message once it's answered, as the privacy policy promises.
 - Before submitting: `cd backend && npx wrangler secret put SUPPORT_EMAIL && cd ..`, then open both pages.
 - Also set `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (see `backend/src/apple.ts`), so deleting an account cancels Sign in with Apple.
 

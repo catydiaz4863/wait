@@ -11,7 +11,6 @@ struct SettingsView: View {
     @AppStorage(AIConsent.key) private var aiConsent = false
     @AppStorage(CrashReporter.enabledKey) private var sendsCrashReports = true
     @AppStorage(LocationLevel.storageKey) private var locationLevel = LocationLevel.search.rawValue
-    @State private var showsTutorial = false
     @State private var account = Account.shared
     @State private var updates = AppUpdates.shared
     @State private var membership = Membership.shared
@@ -127,11 +126,6 @@ struct SettingsView: View {
                 }
 
                 Section("Help") {
-                    Button {
-                        showsTutorial = true
-                    } label: {
-                        Label("How wait. works", systemImage: "sparkles")
-                    }
                     row("Things wait. can do", "checklist", nil) { FeatureChecklistView { dismiss() } }
                     row("What's new", "gift", WhatsNew.all.first?.date) { WhatsNewHistoryView() }
                     row("Try a sample week", "wand.and.stars", store.isTesting ? "On" : nil) { TryItView() }
@@ -165,7 +159,6 @@ struct SettingsView: View {
             .background(Theme.background)
             .navigationTitle("Settings")
             .sheet(isPresented: $showsPlus) { PlusView() }
-            .fullScreenCover(isPresented: $showsTutorial) { OnboardingView() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

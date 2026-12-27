@@ -11,7 +11,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Already on TestFlight
 
-- Everything up to and including PR 170 (build 14, Dec 27): stages lists, Rows / Grid, Diego in the sample week, the wait. Plus page, long pastes, no chat limit in the beta, View the app as (owner only), Month emojis, habit challenges (owner and invited friends only), list icons.
+- Everything up to and including PR 172 and this build's PR 170 (build 14, Dec 27): stages lists, Rows / Grid, Diego in the sample week, the wait. Plus page, long pastes, no chat limit in the beta, View the app as (owner only), Month emojis, habit challenges (owner and invited friends only), the new onboarding (first-time setup only), list icons.
 - Everything up to and including PR 143 (build 13, Dec 26).
 - Everything up to and including PR 140 (build 12, Dec 26).
 - Everything up to and including PR 135 (build 11, Dec 24).

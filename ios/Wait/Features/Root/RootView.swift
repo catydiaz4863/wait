@@ -21,9 +21,8 @@ struct RootView: View {
     @State private var account = Account.shared
     @AppStorage(SetupAnswers.doneKey) private var setupDone = false
     @AppStorage(NameStep.doneKey) private var nameStepDone = false
-    @AppStorage(FirstLookView.seenKey) private var firstLookSeen = false
-    /// The swipe-through, the first time.
-    @State private var showsOnboarding = !UserDefaults.standard.bool(forKey: OnboardingView.seenKey)
+    /// The welcome screen, the first time (and set up before it existed: never).
+    @AppStorage(WelcomeView.seenKey) private var welcomeSeen = false
     /// 🎁 What's new (50): the first time the app opens after an update.
     @State private var whatsNew: WhatsNew.Release?
     /// "A new wait. is ready" (TestFlight builds only).
@@ -33,7 +32,7 @@ struct RootView: View {
     @State private var holdHint: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// First the swipe-through, then signing in, then the four questions, then the app.
+    /// First the welcome (with signing in), then your name, then two setup screens, then the app.
     /// Talking (holding the button) opens it halfway, so I still see the screen; the rest full.
     static func firstDetent(_ start: CaptureView.Start) -> PresentationDetent {
         switch start {
@@ -45,7 +44,9 @@ struct RootView: View {
     var body: some View {
         Group {
             if account.needsSignIn {
-                SignInView()
+                WelcomeView(signsIn: true)
+            } else if !welcomeSeen && !setupDone {
+                WelcomeView(signsIn: false)
             } else if NameStep.needed(signedIn: account.accountId != nil, setupDone: setupDone,
                                       loaded: Friends.shared.loadedOnce, name: Friends.shared.myName,
                                       stepDone: nameStepDone) {
@@ -55,15 +56,7 @@ struct RootView: View {
                 SetupView()
             } else {
                 tabs
-                    .overlay {
-                        if !firstLookSeen && !showsOnboarding {
-                            FirstLookView(tab: $tab)
-                        }
-                    }
             }
-        }
-        .fullScreenCover(isPresented: $showsOnboarding) {
-            OnboardingView()
         }
         // A brand-new start counts today's notes as seen; someone set up before gets them.
         .onAppear { WhatsNew.startTracking(isSetUp: setupDone) }
@@ -115,7 +108,7 @@ struct RootView: View {
         .onAppear {
             // Only set-up people reach the tabs (a fresh start was counted in body's onAppear).
             WhatsNew.startTracking(isSetUp: true)
-            if !showsOnboarding { whatsNew = WhatsNew.toShow(seen: WhatsNew.seen()) }
+            whatsNew = WhatsNew.toShow(seen: WhatsNew.seen())
         }
         .fullScreenCover(item: $whatsNew) { release in
             WhatsNewView(release: release) { target in closeWhatsNew(target) }
@@ -141,6 +134,14 @@ struct RootView: View {
         .onChange(of: router.seeWithFriend) { _, id in
             if id != nil { tab = .calendar }
         }
+        // A tip's button for Habits or the Month: that tab opens the rest.
+        .onChange(of: router.goTo) { _, goTo in
+            switch goTo?.place {
+            case .habits?, .newChallenge?: tab = .habits
+            case .month?: tab = .calendar
+            case nil: break
+            }
+        }
         .onChange(of: tab) { old, new in
             // The space under the button got the tap: stay put and open the chat.
             if new == .wait {
@@ -152,7 +153,6 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             WaitButton(screen: chatScreen)
-                .tourTarget(.waitButton)
                 .padding(.bottom, Self.buttonLift)
         }
         .overlay(alignment: .bottom) {
@@ -265,8 +265,9 @@ struct RootView: View {
             Membership.shared.start()
             // Opened while a wake-up chat is on: go straight to it.
             if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
-            // The swipe-through asks for notifications itself, when it makes sense.
-            if !showsOnboarding, await NotificationManager.shared.authorizationStatus() == .notDetermined {
+            // Setup asks for notifications itself; someone who switched them off there isn't asked again.
+            if !UserDefaults.standard.bool(forKey: SetupAnswers.notificationsOffKey),
+               await NotificationManager.shared.authorizationStatus() == .notDetermined {
                 _ = await NotificationManager.shared.requestPermission()
             }
         }
@@ -296,12 +297,12 @@ extension RootView {
     /// Anything here starts the 30 seconds over: changing tabs, a sheet, leaving the app.
     private var idleKey: String {
         "\(tab)-\(router.capture != nil)-\(router.showsDebrief)-\(router.showsWakeChat)-"
-            + "\(router.wakeSetupItemId ?? "")-\(firstLookSeen)-\(showsOnboarding)-\(scenePhase == .active)"
+            + "\(router.wakeSetupItemId ?? "")-\(scenePhase == .active)"
     }
 
     private func waitThenHint() async {
         holdHint = nil
-        guard tab == .home, scenePhase == .active, firstLookSeen, !showsOnboarding,
+        guard tab == .home, scenePhase == .active,
               router.capture == nil, !router.showsDebrief, !router.showsWakeChat,
               router.wakeSetupItemId == nil,
               HoldHint.canShow(now: Date()) else { return }
@@ -314,7 +315,7 @@ extension RootView {
 
     /// Nothing else is up, so the update card doesn't land on top of something.
     private var canShowUpdate: Bool {
-        whatsNew == nil && !showsOnboarding && router.capture == nil && !router.showsDebrief
+        whatsNew == nil && router.capture == nil && !router.showsDebrief
             && !router.showsWakeChat && router.openPlan == nil && router.openChallenge == nil && router.wrap == nil
     }
 
