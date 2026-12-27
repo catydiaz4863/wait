@@ -32,7 +32,8 @@ struct ItemList: Identifiable, Equatable, Codable {
     var id: String = UUID().uuidString
     var name: String
     var kind: Kind = .general
-    /// SF Symbol; nil = the kind's default.
+    /// What sits by its name (list icons): an SF Symbol name ("cart"), an emoji ("🍒"),
+    /// `ItemList.noIcon` for none, or nil to let wait. pick from its name (or its kind).
     var icon: String?
     /// Shopping lists: the stores I get these things at ("Fresh-Mart", "Costco"). At any of
     /// them that's also in My places, the whole list comes up. Nil = none picked.
@@ -52,7 +53,35 @@ struct ItemList: Identifiable, Equatable, Codable {
     var updatedAt: Date = Date()
     var deletedAt: Date?
 
-    var symbol: String { icon ?? kind.defaultIcon }
+    /// The SF Symbol wait. shows, for places that can only draw a symbol. Lists with an
+    /// emoji or no icon get their guess there.
+    var symbol: String {
+        if case .symbol(let name) = look { return name }
+        return guessedSymbol
+    }
+
+    /// What wait. picks when I haven't: a guess from the name, else the kind's.
+    var guessedSymbol: String { ListIconGuess.symbol(for: name) ?? kind.defaultIcon }
+
+    /// An icon, an emoji, or nothing at all: what the tile by its name shows.
+    var look: Look {
+        guard let icon = icon?.trimmingCharacters(in: .whitespaces), !icon.isEmpty else {
+            return .symbol(guessedSymbol)
+        }
+        if icon == Self.noIcon { return .none }
+        // SF Symbol names are plain lowercase letters and dots; anything else is an emoji.
+        if icon.unicodeScalars.contains(where: { !$0.isASCII }) { return .emoji(icon) }
+        return .symbol(icon)
+    }
+
+    enum Look: Equatable {
+        case symbol(String)
+        case emoji(String)
+        case none
+    }
+
+    /// Stored in `icon` for "no icon, just the name".
+    static let noIcon = "none"
 
     /// Keep or gone: the switch, or what it did before (section 50, or its kind).
     var type: Style { style ?? purpose.map { $0 == .keep ? .keep : .gone } ?? kind.defaultStyle }

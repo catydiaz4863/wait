@@ -38,7 +38,7 @@ struct FirstVisitHint: View {
             case .calendar:
                 "Pinch to fit your whole day. Month shows each day as an emoji: hold a day to pick another."
             case .lists:
-                "Groceries pop up when you're at the store. Just tell wait. what to add."
+                "Groceries pop up when you're at the store. Change a list's icon from ••• › Icon inside it."
             case .habits:
                 "No streaks to lose: missing a day never resets anything. Log them from Home with one tap."
                     + (challenges ? " Challenge a friend is at the bottom." : "")
