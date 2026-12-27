@@ -132,6 +132,13 @@ describe("starting and joining", () => {
     expect((await call("angel", "POST", "/v1/challenges", gym({ invite: ["cat"] }))).status).toBe(404);
     expect((await call("cat", "GET", "/v1/challenges")).body.on).toBe(true); // the owner can try it
     expect((await call("cat", "POST", "/v1/challenges", gym())).status).toBe(200);
+    // A friend the owner invited sees it too, so they can join; others still see nothing.
+    expect((await call("angel", "GET", "/v1/challenges")).body.on).toBe(true);
+    expect((await call("angel", "POST", "/v1/challenges/answer", { id: "ch-gym-1", join: true, goal: 3 })).status).toBe(200);
+    expect((await call("maya", "GET", "/v1/challenges")).body).toEqual({ on: false, challenges: [] });
+    // Cancelled: hidden again.
+    await call("cat", "POST", "/v1/challenges/cancel", { id: "ch-gym-1" });
+    expect((await call("angel", "GET", "/v1/challenges")).body.on).toBe(false);
   });
 
   it("needs Plus to host, and joining is free", async () => {

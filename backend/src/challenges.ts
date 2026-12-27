@@ -19,7 +19,8 @@
 //   POST /v1/challenges/keep      {id, photos: [photoId]} → the (up to 6) the host keeps         (auth, host)
 //
 // Rules (agreed with the user):
-// - Hidden until it's all built: the routes only answer when CHALLENGES = "on", or for the owner.
+// - Hidden until it's all built: the routes only answer when CHALLENGES = "on", for the owner,
+//   and for friends who are in (or invited to) a challenge, so it can be tried with real people.
 // - Hosting needs Plus. Joining is free. Proof photos are covered by the host's plan for
 //   everyone in it while it runs. After the end only the host keeps photos (6), and others
 //   see them with Plus + Photos. Everything else is deleted 14 days after the end.
@@ -172,9 +173,14 @@ export function scoreFinal(mode: Mode, people: string[], weeks: WeekResult[], te
 
 // MARK: - Loading and the view
 
+/** On for everyone with CHALLENGES = "on". Before that: the owner, and friends the owner
+ *  (or someone already in one) invited, so they can be tried with real people. */
 export async function challengesOn(env: ChallengesEnv, accountId: string): Promise<boolean> {
   if (env.CHALLENGES === "on") return true;
-  return (await tierFor(env, accountId)).why === "owner";
+  if ((await tierFor(env, accountId)).why === "owner") return true;
+  return !!(await env.DB.prepare(
+    "SELECT 1 FROM challenge_member m JOIN challenge c ON c.id = m.challenge_id WHERE m.account_id = ?1 AND m.status IN ('in', 'invited') AND c.state != 'cancelled' LIMIT 1",
+  ).bind(accountId).first());
 }
 
 async function load(env: ChallengesEnv, id: unknown) {
