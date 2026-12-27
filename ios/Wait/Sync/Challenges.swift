@@ -510,7 +510,7 @@ struct ChallengeDraft: Equatable, Identifiable {
     var emoji = "🏋️"
     var mode = Challenge.Mode.goal
     var weeks = 6
-    /// Which Monday it starts: 0 this week's (already going), 1 next Monday, 2 and 3 later.
+    /// Which Monday it starts: 0 this week's (already going), 1 next Monday, up to 26 ahead.
     var startWeeks = 1
     /// Typed by the host; the fields show a faded example until then.
     var weeklyStake = ""
@@ -575,11 +575,23 @@ struct ChallengeDraft: Equatable, Identifiable {
         ChallengeDays.add(ChallengeDays.monday(of: ChallengeDays.key(now, timeZone: timeZone)), 7 * weeksAhead)
     }
 
-    /// The Mondays to pick from. This week's only Monday to Wednesday, while most of it is left.
+    /// How far ahead it can start (the server says the same).
+    static let maxStartWeeks = 26
+
+    /// The quick picks. This week's only Monday to Wednesday, while most of it is left.
+    /// Any other Monday comes from "Pick a date".
     static func startChoices(now: Date, timeZone: TimeZone) -> [Int] {
         let today = ChallengeDays.key(now, timeZone: timeZone)
         let daysIn = ChallengeDays.days(from: ChallengeDays.monday(of: today), to: today)
-        return (daysIn <= 2 ? [0] : []) + [1, 2, 3]
+        return (daysIn <= 2 ? [0] : []) + [1, 2]
+    }
+
+    /// A day picked on the calendar → the Monday on or after it, as weeks ahead.
+    static func weeksAhead(toStart day: String, now: Date, timeZone: TimeZone) -> Int {
+        let thisMonday = ChallengeDays.monday(of: ChallengeDays.key(now, timeZone: timeZone))
+        let days = ChallengeDays.days(from: thisMonday, to: day)
+        let weeks = Int((Double(days) / 7).rounded(.up))
+        return min(max(weeks, startChoices(now: now, timeZone: timeZone).first ?? 1), maxStartWeeks)
     }
 
     func wire(id: String, now: Date, timeZone: TimeZone) -> Wire {

@@ -11,6 +11,9 @@ struct NewChallengeView: View {
     @State private var membership = Membership.shared
     @State private var busy = false
     @State private var problem: String?
+    /// "📅 Pick a date": the calendar is open.
+    @State private var pickingDate = false
+    @State private var pickedDate = Date()
     let onMade: (Challenge) -> Void
 
     init(draft: ChallengeDraft = ChallengeDraft(), onMade: @escaping (Challenge) -> Void = { _ in }) {
@@ -170,10 +173,36 @@ struct NewChallengeView: View {
             Text("STARTS ON").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
             FlowLayout(spacing: 6) {
                 ForEach(choices, id: \.self) { ahead in
-                    PlanChip(text: startLabel(ahead, now: now), selected: draft.startWeeks == ahead) { draft.startWeeks = ahead }
+                    PlanChip(text: startLabel(ahead, now: now), selected: draft.startWeeks == ahead && !pickingDate) {
+                        draft.startWeeks = ahead
+                        pickingDate = false
+                    }
+                }
+                let later = !choices.contains(draft.startWeeks)
+                PlanChip(text: later && !pickingDate ? "📅 \(startLabel(draft.startWeeks, now: now))" : "📅 Pick a date",
+                         selected: later || pickingDate) {
+                    if !pickingDate, let start = ChallengeDays.localDate(draft.startsOn(now: now, timeZone: .current), calendar: .current) {
+                        pickedDate = start
+                    }
+                    pickingDate.toggle()
                 }
             }
-            .onAppear { if !choices.contains(draft.startWeeks) { draft.startWeeks = choices.first ?? 1 } }
+            .onAppear { if draft.startWeeks < (choices.first ?? 1) { draft.startWeeks = choices.first ?? 1 } }
+            if pickingDate {
+                DatePicker("Starts", selection: $pickedDate, in: Self.pickRange(now: now), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .tint(Theme.primary)
+                    .onChange(of: pickedDate) { _, date in
+                        draft.startWeeks = ChallengeDraft.weeksAhead(toStart: ChallengeDays.key(date, timeZone: .current),
+                                                                     now: now, timeZone: .current)
+                    }
+                if ChallengeDays.key(pickedDate, timeZone: .current) != draft.startsOn(now: now, timeZone: .current) {
+                    Text("Challenges start on a Monday, so this one starts \(Self.dateText(draft.startsOn(now: now, timeZone: .current))).")
+                        .font(.caption).foregroundStyle(Theme.secondaryText)
+                }
+                Button("Done") { pickingDate = false }
+                    .font(.subheadline.weight(.semibold))
+            }
             // The whole thing, in plain dates.
             HStack(spacing: 8) {
                 Image(systemName: "calendar").foregroundStyle(Theme.primary)
@@ -194,6 +223,14 @@ struct NewChallengeView: View {
         let day = ChallengeDraft.monday(ahead, now: now, timeZone: .current)
         let text = Self.dateText(day)
         return day == ChallengeDays.add(ChallengeDays.key(now, timeZone: .current), 1) ? "Tomorrow, \(text)" : text
+    }
+
+    /// Tomorrow to 6 months out.
+    static func pickRange(now: Date) -> ClosedRange<Date> {
+        let calendar = Calendar.current
+        let start = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let end = calendar.date(byAdding: .day, value: 7 * ChallengeDraft.maxStartWeeks - 1, to: start) ?? start
+        return start...end
     }
 
     /// "Mon, Dec 28".

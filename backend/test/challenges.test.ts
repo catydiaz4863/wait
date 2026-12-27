@@ -161,6 +161,9 @@ describe("starting and joining", () => {
     expect((await call("cat", "POST", "/v1/challenges", gym({ weeks: 13 }))).status).toBe(400);
     expect((await call("cat", "POST", "/v1/challenges", gym({ startsOn: addDays(thisMonday(), 1) }))).status).toBe(400);
     expect((await call("cat", "POST", "/v1/challenges", gym({ startsOn: addDays(thisMonday(), -7) }))).status).toBe(400);
+    // Up to 26 weeks ahead, not more.
+    expect((await call("cat", "POST", "/v1/challenges", gym({ startsOn: addDays(thisMonday(), 7 * 27) }))).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/challenges", gym({ id: "ch-later", startsOn: addDays(thisMonday(), 7 * 26) }))).status).toBe(200);
     expect((await call("cat", "POST", "/v1/challenges", gym({ goal: 8 }))).status).toBe(400);
   });
 
