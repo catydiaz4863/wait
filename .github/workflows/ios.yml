@@ -1,14 +1,23 @@
-# Builds the app and runs every test on each push, so problems show up before
-# anyone pulls. No signing, no Apple account, no secrets: it builds for the Simulator.
-name: CI
+# Builds the app for the Simulator and runs every iOS test, so problems show up
+# before anyone pulls. No signing, no Apple account, no secrets.
+# Runs only when something in ios/ (or this file) changes: a website or backend
+# change doesn't need the 10-minute macOS build.
+name: iOS
 
 on:
-  push:
   pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: [claude/inspiring-bardeen-4qf3te]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ios-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -69,21 +78,3 @@ jobs:
           name: ios-build-log
           path: ios/build.log
           if-no-files-found: ignore
-
-  backend:
-    name: Backend checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
