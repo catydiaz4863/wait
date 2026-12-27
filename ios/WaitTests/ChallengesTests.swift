@@ -42,10 +42,21 @@ final class ChallengesTests: XCTestCase {
         let wednesday = Date(timeIntervalSince1970: 1_799_265_600)  // Wed 2027-01-06, 2 PM in Chicago
         let tz = TimeZone(identifier: "America/Chicago")!
         var draft = ChallengeDraft()
-        draft.startsNextWeek = false
+        draft.startWeeks = 0
         XCTAssertEqual(draft.startsOn(now: wednesday, timeZone: tz), "2027-01-04")
-        draft.startsNextWeek = true
+        draft.startWeeks = 1
         XCTAssertEqual(draft.startsOn(now: wednesday, timeZone: tz), "2027-01-11")
+        draft.startWeeks = 3
+        XCTAssertEqual(draft.startsOn(now: wednesday, timeZone: tz), "2027-01-25")
+        draft.weeks = 6
+        draft.startWeeks = 1
+        XCTAssertEqual(draft.endsOn(now: wednesday, timeZone: tz), "2027-02-21")  // a Sunday
+        // Wednesday: this week is still a choice. Thursday: only the next Mondays.
+        XCTAssertEqual(ChallengeDraft.startChoices(now: wednesday, timeZone: tz), [0, 1, 2, 3])
+        let thursday = wednesday.addingTimeInterval(86_400)
+        XCTAssertEqual(ChallengeDraft.startChoices(now: thursday, timeZone: tz), [1, 2, 3])
+        // Stakes start empty: the fields show a faded example.
+        XCTAssertEqual(ChallengeDraft().weeklyStake, "")
     }
 
     func testDraftSendsWhatTheServerWants() {

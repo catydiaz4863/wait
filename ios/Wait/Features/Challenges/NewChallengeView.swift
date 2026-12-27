@@ -81,8 +81,7 @@ struct NewChallengeView: View {
 
     /// "6 weeks · starts Mon, Jan 4".
     private var heroLine: String {
-        let start = ChallengeDays.date(draft.startsOn(now: Date(), timeZone: .current))
-            .map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? ""
+        let start = Self.dateText(draft.startsOn(now: Date(), timeZone: .current))
         return "\(draft.weeks) \(draft.weeks == 1 ? "week" : "weeks") · starts \(start)"
     }
 
@@ -156,7 +155,10 @@ struct NewChallengeView: View {
     }
 
     private var lengthCard: some View {
-        PlanCard(title: "How long?") {
+        let now = Date()
+        let choices = ChallengeDraft.startChoices(now: now, timeZone: .current)
+        return PlanCard(title: "When?") {
+            Text("HOW LONG").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
             FlowLayout(spacing: 6) {
                 ForEach(ChallengeDraft.weekChoices, id: \.self) { weeks in
                     PlanChip(text: "\(weeks) weeks", selected: draft.weeks == weeks) {
@@ -165,38 +167,64 @@ struct NewChallengeView: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                PlanChip(text: "Next Monday", selected: draft.startsNextWeek) { draft.startsNextWeek = true }
-                PlanChip(text: "This week", selected: !draft.startsNextWeek) { draft.startsNextWeek = false }
+            Text("STARTS ON").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+            FlowLayout(spacing: 6) {
+                ForEach(choices, id: \.self) { ahead in
+                    PlanChip(text: startLabel(ahead, now: now), selected: draft.startWeeks == ahead) { draft.startWeeks = ahead }
+                }
             }
-            Text("Weeks run Monday to Sunday. Each week's result comes Monday at 9 AM, so a Sunday-night check-in still counts.")
+            .onAppear { if !choices.contains(draft.startWeeks) { draft.startWeeks = choices.first ?? 1 } }
+            // The whole thing, in plain dates.
+            HStack(spacing: 8) {
+                Image(systemName: "calendar").foregroundStyle(Theme.primary)
+                Text("\(Self.dateText(draft.startsOn(now: now, timeZone: .current))) to \(Self.dateText(draft.endsOn(now: now, timeZone: .current)))")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text("Weeks run Monday to Sunday. Each week's result comes the next Monday at 9 AM, so a Sunday-night check-in still counts.")
                 .font(.caption).foregroundStyle(Theme.secondaryText)
         }
+    }
+
+    /// "This week", "Mon, Dec 28", with "tomorrow" when it is.
+    private func startLabel(_ ahead: Int, now: Date) -> String {
+        if ahead == 0 { return "This week" }
+        let day = ChallengeDraft.monday(ahead, now: now, timeZone: .current)
+        let text = Self.dateText(day)
+        return day == ChallengeDays.add(ChallengeDays.key(now, timeZone: .current), 1) ? "Tomorrow, \(text)" : text
+    }
+
+    /// "Mon, Dec 28".
+    static func dateText(_ day: String) -> String {
+        ChallengeDays.date(day)?.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.abbreviated).month(.abbreviated).day()) ?? day
     }
 
     private var stakesCard: some View {
         PlanCard(title: draft.mode == .team ? "The treat" : "What's on the line?") {
             if draft.mode != .team {
-                stake("EACH WEEK", text: $draft.weeklyStake, ideas: ChallengeDraft.weeklyIdeas)
+                stake("EACH WEEK", text: $draft.weeklyStake, example: ChallengeDraft.weeklyExample)
             }
             stake(draft.mode == .team ? "WHEN THE TEAM MAKES IT" : "AT THE END", text: $draft.finalStake,
-                  ideas: draft.mode == .team ? ["Dinner together 🍝", "A day out 🎡", "Movie night 🍿"] : ChallengeDraft.finalIdeas)
-            Text("Just for fun. The app keeps score and reminds; no money goes through it.")
+                  example: draft.mode == .team ? ChallengeDraft.teamExample : ChallengeDraft.finalExample)
+            Text("Optional, and just for fun. Type anything. The app keeps score and reminds; no money goes through it.")
                 .font(.caption).foregroundStyle(Theme.secondaryText)
         }
     }
 
-    private func stake(_ label: String, text: Binding<String>, ideas: [String]) -> some View {
+    /// A field to type in, showing a faded example until something's typed.
+    private func stake(_ label: String, text: Binding<String>, example: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label).font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
-            TextField("Optional", text: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = String($0.prefix(80)) }))
-                .padding(10)
-                .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            FlowLayout(spacing: 6) {
-                ForEach(ideas, id: \.self) { idea in
-                    PlanChip(text: idea, selected: text.wrappedValue == idea) { text.wrappedValue = idea }
-                }
+            HStack(spacing: 8) {
+                TextField(label, text: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = String($0.prefix(80)) }),
+                          prompt: Text(example).foregroundStyle(Theme.secondaryText.opacity(0.6)))
+                Image(systemName: "pencil").foregroundStyle(Theme.secondaryText).accessibilityHidden(true)
             }
+            .padding(12)
+            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.inputBorder))
         }
     }
 
