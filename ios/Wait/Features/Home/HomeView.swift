@@ -50,6 +50,9 @@ struct HomeView: View {
     @State private var tipLog = TipLog.load()
     @State private var showsStyle = false
     @AppStorage("hoursCardSeen") private var hoursCardSeen = false
+    /// New since the new setup: the starter card and the first-visit hint (FirstVisit.swift).
+    @AppStorage(FreshStart.key) private var freshStart = false
+    @AppStorage(FirstVisitHint.Place.home.key) private var homeHintSeen = false
     @State private var addsHours: Schedule?
     /// A calendar event from the phone (Up next): its read-only sheet.
     @State private var phoneEvent: Item?
@@ -93,6 +96,16 @@ struct HomeView: View {
                 // At night, talking the day through comes first (a Plus extra).
                 if Debrief.offers(now: now, handled: debriefDay) && Membership.shared.hasPlus {
                     debriefSection
+                }
+
+                // Brand new: three things to say. Then, once, what the top card is for.
+                if freshStart && store.items.isEmpty && store.habits.isEmpty {
+                    Section { HomeStarterCard() }
+                        .listRowBackground(Theme.surface)
+                } else if freshStart && !homeHintSeen {
+                    Section { FirstVisitHint(.home) }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                 }
 
                 topCard(next: Today.next(store.items + store.phoneEvents, now: now), planning: planning)
@@ -264,7 +277,9 @@ struct HomeView: View {
             wakeItemIds: Set(WakeUpCenter.shared.wakes.map(\.itemId)),
             sharingFriend: friends.friends.first { $0.theirLevel != .none }?.displayName,
             friendCount: friends.friends.count,
-            circleCount: store.circles.count)
+            circleCount: store.circles.count,
+            habitCount: store.habits.count,
+            challengesShown: Challenges.shared.isShown)
         return Tips.pick(context, log: tipLog, now: now, calendar: .current)
     }
 
@@ -276,7 +291,8 @@ struct HomeView: View {
             items: store.items, friends: friends.friends.count, places: myPlaces.count,
             wakes: WakeUpCenter.shared.wakes.count,
             pickedStyle: UserDefaults.standard.data(forKey: NotificationSettings.key) != nil,
-            circles: store.circles.count))
+            circles: store.circles.count, habits: store.habits.count,
+            challenges: Challenges.shared.challenges.count))
         log.save()
         tipLog = log
     }
@@ -308,6 +324,9 @@ struct HomeView: View {
         case .seeWith: TipOpener.seeWith()
         case .whatNow: showsWhatNow = true
         case .occasion: TipOpener.occasion()
+        case .habits: AppRouter.shared.goTo = AppRouter.GoTo(place: .habits)
+        case .newChallenge: AppRouter.shared.goTo = AppRouter.GoTo(place: .newChallenge)
+        case .month: AppRouter.shared.goTo = AppRouter.GoTo(place: .month)
         case .none: break
         }
     }
@@ -561,7 +580,6 @@ struct HomeView: View {
                             .overlay(Circle().strokeBorder(Theme.outline))
                     }
                     .buttonStyle(.borderless)
-                    .tourTarget(.you)
                     .accessibilityLabel("You, friends and Settings")
                 }
                 // Today, at a glance: a big date tile, then the greeting. The date is said once.
@@ -668,7 +686,6 @@ struct HomeView: View {
             }
             .foregroundStyle(Theme.onPrimary)
             .padding(.vertical, 8)
-            .tourTarget(.topCard)
             .listRowBackground(Theme.primary)
         }
     }

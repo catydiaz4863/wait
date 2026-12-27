@@ -10,11 +10,16 @@ struct FeatureChecklistView: View {
     @State private var opensStyle = false
     @State private var opensPlaces = false
 
+    /// Challenges only for people the server shows them to.
+    private var features: [Feature] {
+        Feature.allCases.filter { $0 != .challenge || Challenges.shared.isShown }
+    }
+
     var body: some View {
         List {
             Section {
                 VStack(spacing: 6) {
-                    Text("\(used.count) of \(Feature.allCases.count) ✨")
+                    Text("\(used.count) of \(features.count) ✨")
                         .font(.largeTitle.weight(.bold))
                     Text("No pressure. Try one when you feel like it.")
                         .font(.subheadline)
@@ -25,7 +30,7 @@ struct FeatureChecklistView: View {
                 .listRowBackground(Color.clear)
             }
             Section {
-                ForEach(Feature.allCases) { feature in
+                ForEach(features) { feature in
                     row(feature)
                 }
             }
@@ -99,6 +104,14 @@ struct FeatureChecklistView: View {
         case .occasion:
             closeSettings()
             after { TipOpener.occasion() }
+        case .habits, .newChallenge, .month:
+            closeSettings()
+            let place: AppRouter.GoTo.Place = switch feature.tryIt {
+            case .newChallenge: .newChallenge
+            case .month: .month
+            default: .habits
+            }
+            after { AppRouter.shared.goTo = AppRouter.GoTo(place: place) }
         case .wakeUp, .none:
             break
         }

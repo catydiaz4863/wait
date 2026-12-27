@@ -3,6 +3,7 @@ import Foundation
 /// Things wait. can do that people miss. Each one gets a ✓ in Settings → Help once
 /// I've used it, and a tip on Home can point me to one I haven't.
 enum Feature: String, CaseIterable, Codable, Identifiable {
+    case startHabit, challenge, monthEmoji
     case seeWith, whatNow, occasion, circles
     case holdToTalk, snap, friend, notificationStyle, bigCards, keepReminding, myPlaces, wakeUps, freeTime
 
@@ -11,13 +12,16 @@ enum Feature: String, CaseIterable, Codable, Identifiable {
     /// Added lately: "NEW" in Things wait. can do.
     var isNew: Bool {
         switch self {
-        case .seeWith, .whatNow, .occasion, .circles: return true
+        case .startHabit, .challenge, .monthEmoji: return true
         default: return false
         }
     }
 
     var title: String {
         switch self {
+        case .startHabit: return "Start a habit"
+        case .challenge: return "Challenge a friend"
+        case .monthEmoji: return "Pick a day's emoji"
         case .seeWith: return "See your time with friends"
         case .whatNow: return "What should I do?"
         case .occasion: return "Make an occasion"
@@ -36,6 +40,9 @@ enum Feature: String, CaseIterable, Codable, Identifiable {
 
     var detail: String {
         switch self {
+        case .startHabit: return "Counted by the week, no streaks to lose"
+        case .challenge: return "Keep a habit together, loser buys coffee"
+        case .monthEmoji: return "Calendar › Month, hold a day"
         case .seeWith: return "Calendar › See with…"
         case .whatNow: return "One idea at a time, when you ask"
         case .occasion: return "Let friends vote on the day"
@@ -55,6 +62,9 @@ enum Feature: String, CaseIterable, Codable, Identifiable {
     /// What "Try it" opens.
     var tryIt: TipAction {
         switch self {
+        case .startHabit: return .habits
+        case .challenge: return .newChallenge
+        case .monthEmoji: return .month
         case .seeWith: return .seeWith
         case .whatNow: return .whatNow
         case .occasion: return .occasion
@@ -90,6 +100,12 @@ enum TipAction: Equatable {
     case whatNow
     /// The Add form, set to 🎊 Occasion.
     case occasion
+    /// The Habits tab.
+    case habits
+    /// The Habits tab, with Challenge a friend open.
+    case newChallenge
+    /// The Calendar, on Month.
+    case month
     /// Sets the usual wake-up for this plan, then shows it to adjust.
     case wakeUp(itemId: String)
     /// Just "Got it".
@@ -152,14 +168,19 @@ struct TipContext {
     /// How many friends I have, and how many circles.
     var friendCount = 0
     var circleCount = 0
+    var habitCount = 0
+    /// The server has challenges on for me (only the owner and invited friends, for now).
+    var challengesShown = false
 }
 
 enum Tips {
     /// Features I've clearly used, from what's already on my phone. Catches up people
     /// who used them before tips existed.
     static func alreadyUsed(items: [Item], friends: Int, places: Int, wakes: Int, pickedStyle: Bool,
-                            circles: Int = 0) -> Set<Feature> {
+                            circles: Int = 0, habits: Int = 0, challenges: Int = 0) -> Set<Feature> {
         var used: Set<Feature> = []
+        if habits > 0 { used.insert(.startHabit) }
+        if challenges > 0 { used.insert(.challenge) }
         if circles > 0 { used.insert(.circles) }
         if items.contains(where: { $0.keepReminding != nil && $0.deletedAt == nil }) { used.insert(.keepReminding) }
         if friends > 0 { used.insert(.friend) }
@@ -263,6 +284,28 @@ enum Tips {
                 title: "Busy week? 🗓",
                 body: "Ask “when am I free?” and wait. finds times around your plans.",
                 yes: "Ask now", action: Feature.freeTime.tryIt))
+        }
+
+        if context.habitCount == 0 {
+            tips.append(HomeTip(
+                feature: .startHabit,
+                title: "Something you want to do more? 🌱",
+                body: "Make it a habit, like the gym 3 times a week. It's counted by the week, so there's no streak to lose.",
+                yes: "Start one", action: .habits))
+        } else if context.challengesShown, context.friendsAvailable, context.friendCount > 0 {
+            tips.append(HomeTip(
+                feature: .challenge,
+                title: "Challenge a friend 🏆",
+                body: "Keep a habit together for a few weeks. Loser buys coffee?",
+                yes: "Try it", action: .newChallenge))
+        }
+
+        if open.contains(where: { $0.kind == .plan && ($0.startAt ?? .distantPast) > now }) {
+            tips.append(HomeTip(
+                feature: .monthEmoji,
+                title: "Your month in emojis 🍝",
+                body: "Calendar › Month shows each day's main thing as an emoji. Hold a day to pick another.",
+                yes: "Show me", action: .month))
         }
 
         tips.append(HomeTip(

@@ -10,6 +10,8 @@ struct HabitsView: View {
     @State private var editing: HabitEditorView.Target?
     @State private var makingChallenge = false
     @State private var openedChallenge: OpenChallenge?
+    @AppStorage(FreshStart.key) private var freshStart = false
+    @AppStorage(FirstVisitHint.Place.habits.key) private var hintSeen = false
 
     /// One tap to start the usual ones; everything can be changed after.
     struct Starter: Identifiable {
@@ -42,6 +44,13 @@ struct HabitsView: View {
 
         NavigationStack {
             List {
+                // New since the new setup: once, the one thing worth knowing here.
+                if freshStart && !hintSeen {
+                    Section { FirstVisitHint(.habits, mentionsChallenges: Challenges.shared.isShown) }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                }
+
                 ChallengesSection(part: .invites, making: $makingChallenge, opened: $openedChallenge)
 
                 if progresses.isEmpty {
@@ -125,6 +134,14 @@ struct HabitsView: View {
             }
         }
         .tint(Theme.primary)
+        // A tip's "Try it" for challenges: Challenge a friend opens here.
+        .onChange(of: AppRouter.shared.goTo, initial: true) { _, goTo in
+            guard let goTo, goTo.place == .newChallenge || goTo.place == .habits else { return }
+            AppRouter.shared.goTo = nil
+            if goTo.place == .newChallenge, Challenges.shared.isShown {
+                Task { try? await Task.sleep(for: .milliseconds(350)); makingChallenge = true }
+            }
+        }
     }
 
     // MARK: - Wins

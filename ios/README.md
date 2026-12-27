@@ -102,7 +102,7 @@ Put your backend in the app at build time:
 2. Fill in `WAIT_BACKEND_HOST` (the host only, no `https://`) and `DEVELOPMENT_TEAM`.
 3. `xcodegen generate`, then build.
 
-With a built-in backend, everyone signs in with Apple after the swipe-through, then answers four one-tap questions (how you plan, what's on your plate, lists to start with, your day). Each person gets their own plans, lists and $2-a-day AI limit. No token goes in the app. Sign in with Apple needs the paid Apple Developer account.
+With a built-in backend, everyone signs in with Apple on the welcome screen, then picks a name and answers one "Make it yours" page (how you plan, what's on your plate, your day, lists to start with) and a "Last thing" page (AI, check-ins, calendar, ideas). Each person gets their own plans, lists and $2-a-day AI limit. No token goes in the app. Sign in with Apple needs the paid Apple Developer account.
 
 **Sign in yourself first:** whatever was backed up before accounts goes to the first account. That account is also the owner: on TestFlight and App Store builds only the owner sees Test mode and Developer (builds run from Xcode always show them).
 

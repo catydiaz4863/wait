@@ -176,6 +176,8 @@ struct SetupAnswers: Equatable, Codable {
     // MARK: - Saving
 
     static let doneKey = "setupDone"
+    /// Check-ins switched off in setup: the app doesn't ask iPhone for notifications on its own.
+    static let notificationsOffKey = "setupNotificationsOff"
     static let answersKey = "setupAnswers"
     private static let memoryKey = "setupMemoryId"
 
@@ -217,7 +219,8 @@ struct SetupAnswers: Equatable, Codable {
                         "findTimesSkipAsk",
                         // Old "Later" list from the Do this now card.
                         "focusSkipped", "focusSkippedDay"]
-        for key in [answersKey, doneKey, memoryKey, Areas.enabledKey, AreaFilter.storageKey, "firstLookSeen3", "hoursCardSeen"]
+        for key in [answersKey, doneKey, memoryKey, Areas.enabledKey, AreaFilter.storageKey, "firstLookSeen3", "hoursCardSeen",
+                    notificationsOffKey, FreshStart.key] + FirstVisitHint.Place.allCases.map(\.key)
             + ideaKeys {
             defaults.removeObject(forKey: key)
         }
