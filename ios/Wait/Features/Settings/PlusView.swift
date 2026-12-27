@@ -58,6 +58,16 @@ struct PlusView: View {
 
                         ForEach(plans) { plan in card(plan) }
 
+                        if membership.productsMissing {
+                            HStack {
+                                Text("Prices aren't available right now.")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.secondaryText)
+                                Button("Try again") { Task { await membership.loadProducts() } }
+                                    .font(.footnote.weight(.semibold))
+                            }
+                        }
+
                         if let problem {
                             Text(problem).font(.footnote).foregroundStyle(Theme.secondaryText)
                         }
@@ -150,7 +160,8 @@ struct PlusView: View {
                 guard let product else { return }
                 Task { await buy(product) }
             } label: {
-                Text(current ? "Your plan" : product.map { "\($0.displayPrice) a \(yearly ? "year" : "month")" } ?? "Loading…")
+                Text(current ? "Your plan" : product.map { "\($0.displayPrice) a \(yearly ? "year" : "month")" }
+                     ?? (membership.productsMissing ? "Not available yet" : "Loading…"))
                     .font(.body.weight(.bold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
