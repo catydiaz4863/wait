@@ -8,7 +8,8 @@
 <meta property="og:title" content="wait.">
 <meta property="og:description" content="For everything you swore you'd remember. A planner for iPhone that comes to you.">
 <meta property="og:image" content="/icon.png">
-<!-- Once wait. is live, put its App Store id here and Safari on iPhone shows a "Get" banner:
+<meta name="theme-color" content="#E3E2DE">
+<!-- Once wait. is on the App Store, put its id here and Safari on iPhone shows a "Get" banner:
 <meta name="apple-itunes-app" content="app-id=0000000000">
 -->
 <link rel="icon" type="image/png" href="/favicon.png">
@@ -18,60 +19,130 @@
 <body>
 
 <header class="hero">
-  <img class="icon" src="/icon.png" width="128" height="128" alt="The wait. app icon">
-  <h1>wait.</h1>
-  <p class="tagline">For everything you swore you'd remember.</p>
-  <p class="lead">A planner for iPhone that comes to you. Tell it your plans and to-dos the way you'd tell a friend, and it brings each one back at the right moment with one question: <b>did it happen?</b></p>
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="logo" href="/">wait.</a>
+      <div class="links">
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#android">Android</a>
+        <a href="/support">Support</a>
+        <a class="btn btn-dark" href="#get">Join the beta</a>
+      </div>
+    </nav>
 
-  <!-- Once wait. is live, swap this span for the real link:
-  <a class="store" href="https://apps.apple.com/app/idYOUR_APP_ID">Download on the App Store</a>
-  -->
-  <span class="store soon">Coming soon to the App Store</span>
-  <p class="note">wait. is an iPhone app. There's nothing to sign up for here.</p>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="pill">Now in beta on iPhone</p>
+        <h1 class="d">For everything you <span class="pri">swore</span> you'd remember.</h1>
+        <p class="lead">Tell it your plans the way you'd text a friend. It sorts them out, brings each one back at the right moment, and asks one question: <b>did it happen?</b></p>
+        <div class="ctas">
+          <a class="btn btn-dark" href="#get">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+            <span><small>Try it now on iPhone</small><b>Join the beta</b></span>
+          </a>
+          <a class="btn btn-line" href="#android">Android? Get notified</a>
+        </div>
+      </div>
+
+      <div class="phones" aria-hidden="true">
+        <div class="phone a">
+          <div class="screen lock">
+            <p class="date">Saturday, December 27</p>
+            <p class="time">4:30</p>
+            <div class="note">
+              <p class="from">wait. · now</p>
+              <p class="what">Dentist at 3:00</p>
+              <p class="q">Did it happen?</p>
+              <div class="two"><span>Done</span><span>Tomorrow</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="phone b">
+          <div class="screen chat">
+            <span class="logo">wait.</span>
+            <div class="bubble">dinner w angel fri 8 at casa mono. also gotta pay rent</div>
+            <div class="added">
+              <p>Added 2 things</p>
+              <div><b>Dinner with Angel</b><br>Fri · 8:00 PM · Casa Mono</div>
+              <div><b>Pay rent</b><br>To-do · Today</div>
+              <span class="undo">Undo</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </header>
 
-<main>
-  <section class="grid">
-    <div class="card">
-      <h2>💬 Just say it</h2>
-      <p>Type, talk or snap a flyer. "Dinner with Angel Friday at 8" becomes a plan. "Add eggs to groceries" lands on your list.</p>
-    </div>
-    <div class="card">
-      <h2>🔔 It comes to you</h2>
-      <p>Reminders and lock-screen cards do the work. Most can be answered with one tap, without opening the app.</p>
-    </div>
-    <div class="card">
-      <h2>✅ Did it happen?</h2>
-      <p>Plans change all day. At the end, you know what got done and what happens to the leftovers. No guilt pile.</p>
-    </div>
-    <div class="card">
-      <h2>📅 Calendar, lists, habits</h2>
-      <p>Plans, to-dos, bills, habits, work hours and lists live together, with your iPhone calendar mixed in.</p>
-    </div>
-    <div class="card">
-      <h2>👥 Friends, if you want</h2>
-      <p>Share plans and lists, find a time that works for everyone, and let people vote on the day.</p>
-    </div>
-    <div class="card">
-      <h2>🔒 Private by design</h2>
-      <p>No ads, no tracking, no selling your data. Your calendar stays on your phone. The AI chat only runs if you say yes.</p>
+<div class="band" aria-hidden="true">
+  <div class="marq"><span>Type it</span><i>✳</i><span>Say it</span><i>✳</i><span>Snap it</span><i>✳</i><span>Done.</span><i>✳</i><span>Type it</span><i>✳</i><span>Say it</span><i>✳</i><span>Snap it</span><i>✳</i><span>Done.</span><i>✳</i></div>
+</div>
+
+<main class="wrap">
+  <section id="how">
+    <h2 class="d">Most planners wait for you. <span class="pri">This one comes to you.</span></h2>
+    <p class="sub">Built for brains that forget plans even when they're written down.</p>
+    <div class="steps">
+      <div class="step s1"><span class="n">01</span><div><h3>Just say it</h3><p>Type, hold to talk, or snap a flyer. Messy sentences and Spanglish welcome. Everything comes with Undo.</p></div></div>
+      <div class="step s2"><span class="n">02</span><div><h3>One tap, no app</h3><p>Reminders and big lock-screen cards do the work. Answer Done or Tomorrow without opening anything.</p></div></div>
+      <div class="step s3"><span class="n">03</span><div><h3>No guilt pile</h3><p>No red counters, no broken streaks. Gone for a week? You get a short "here's what's still live".</p></div></div>
     </div>
   </section>
 
-  <!-- Screenshots: drop PNGs in backend/public/screens/ and uncomment.
-  <section class="shots">
-    <img src="/screens/1.png" alt="Home in the morning">
-    <img src="/screens/2.png" alt="The chat turning a sentence into plans">
-    <img src="/screens/3.png" alt="The calendar week">
+  <section>
+    <div class="box">
+      <div>
+        <h2 class="d">One app, not five.</h2>
+        <p>Plans, to-dos, bills, habits, work shifts and lists live together, with your iPhone calendar mixed in.</p>
+      </div>
+      <div class="chips">
+        <span>Calendar</span><span>To-dos</span><span>Lists</span><span>Habits</span>
+        <span>Work hours</span><span>Wake-up alarms</span><span>Bills</span><span>Voice notes</span>
+      </div>
+    </div>
   </section>
-  -->
+
+  <!-- Pricing goes here once the tiers are set. -->
+
+  <section id="privacy">
+    <h2 class="d center">Private by design.</h2>
+    <div class="cards" style="margin-top: 32px">
+      <div class="card"><h3>No ads. No tracking.</h3><p>We never sell your data. Ever.</p></div>
+      <div class="card"><h3>Your calendar stays put</h3><p>wait. reads it on your phone and never saves it on a server.</p></div>
+      <div class="card"><h3>AI only if you say yes</h3><p>Turn the chat off any time. Mark anything private to keep it on your phone.</p></div>
+    </div>
+    <p class="more center"><a href="/privacy">Read the privacy policy →</a></p>
+  </section>
+
+  <section id="get" class="get">
+    <div class="panel beta">
+      <p class="big">wait.</p>
+      <h2 class="d">Try the iPhone beta</h2>
+      <p>Install Apple's free TestFlight app, then tap below. You'll get every new build first.</p>
+      <!-- TESTFLIGHT: App Store Connect › TestFlight › your external group › Public Link -->
+      <a class="btn btn-dark" href="https://testflight.apple.com/join/REPLACE_ME">Join the beta on TestFlight</a>
+    </div>
+    <div class="panel android" id="android">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16V10a7 7 0 0 1 14 0v6z"/><path d="M8 4 6.5 2M16 4l1.5-2M9 9.5h.01M15 9.5h.01M8 16v4M16 16v4"/></svg>
+      <h2 class="d">Android is coming.</h2>
+      <p>Leave your email and we'll tell you the day it's ready. Nothing else, ever.</p>
+      <form class="signup" method="post" action="/waitlist">
+        <label class="hidden" for="email">Email</label>
+        <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@email.com">
+        <label class="hidden" for="website">Leave this empty</label>
+        <input class="hidden" id="website" name="website" tabindex="-1" autocomplete="off">
+        <button class="btn btn-star" type="submit">Notify me</button>
+      </form>
+      <p class="fine">Used only for that one email, then deleted.</p>
+    </div>
+  </section>
+
+  <footer>
+    <a class="logo" href="/">wait.</a>
+    <nav aria-label="Footer"><a href="/support">Support</a><a href="/privacy">Privacy policy</a><span>© 2026 wait.</span></nav>
+  </footer>
 </main>
-
-<footer>
-  <a href="/support">Support</a>
-  <a href="/privacy">Privacy policy</a>
-  <span>© 2026 wait.</span>
-</footer>
 
 </body>
 </html>
