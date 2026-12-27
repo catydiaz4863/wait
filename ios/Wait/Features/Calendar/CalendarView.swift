@@ -756,7 +756,7 @@ private struct MonthModeView: View {
         let challenges = Challenges.shared
         let always = challenges.calendarHabitIds()
         let onCalendar = Set(store.habits.filter { $0.onCalendar == true }.map(\.id))
-        let usuals = Habits.usualTimes(store.habits, from: first, to: end, calendar: calendar, always: always).compactMap { usual in
+        let usuals = Habits.usualTimes(store.habits, from: first, to: end, calendar: calendar, always: always).compactMap { usual -> Habits.Usual? in
             var usual = usual
             if challenges.calendarHabitIds(on: Habits.dayKey(usual.start, calendar: calendar)).contains(usual.habitId) {
                 usual.emoji = "🏆"
