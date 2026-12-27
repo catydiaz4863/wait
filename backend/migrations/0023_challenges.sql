@@ -91,3 +91,7 @@ CREATE TABLE challenge_settle (
   at TEXT NOT NULL,
   PRIMARY KEY (challenge_id, week, account_id)
 );
+
+-- Up to 2 challenge badges friends see next to my vibe ("Show my badges to friends", off
+-- until turned on), as "gymRat,challenger". The phone works them out; the server only shows them.
+ALTER TABLE account ADD COLUMN badges TEXT;

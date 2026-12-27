@@ -194,6 +194,10 @@ struct RootView: View {
         .sheet(item: $router.openPlan) { plan in
             PlanView(planId: plan.id)
         }
+        .sheet(item: $router.openChallenge) { challenge in
+            ChallengeView(id: challenge.id)
+                .environment(store)
+        }
         .fullScreenCover(item: $router.wrap) { request in
             WrapView(monthly: request.monthly)
         }
@@ -311,7 +315,7 @@ extension RootView {
     /// Nothing else is up, so the update card doesn't land on top of something.
     private var canShowUpdate: Bool {
         whatsNew == nil && !showsOnboarding && router.capture == nil && !router.showsDebrief
-            && !router.showsWakeChat && router.openPlan == nil && router.wrap == nil
+            && !router.showsWakeChat && router.openPlan == nil && router.openChallenge == nil && router.wrap == nil
     }
 
     /// Where the wait. button sits above the bottom edge: the middle of the tab bar.

@@ -14,6 +14,7 @@ struct ChallengeView: View {
     @State private var confirmLeave = false
     @State private var inviting = false
     @State private var rematch: ChallengeDraft?
+    @AppStorage(ChallengeReminders.offKey) private var remindersOff = false
 
     var body: some View {
         NavigationStack {
@@ -54,7 +55,7 @@ struct ChallengeView: View {
                     ChallengeAnswerCard(challenge: challenge)
                 } else {
                     if challenge.state == .done {
-                        ChallengeEndCard(challenge: challenge, me: me) { rematch = ChallengeDraft(rematch: challenge, me: me, store: store) }
+                        ChallengeEndCard(challenge: challenge, me: me) { rematch = ChallengeDraft(rematch: challenge, me: me, store: store, friends: Friends.shared.friends.map(\.id)) }
                     } else if let latest = challenge.results.filter({ !$0.final }).max(by: { $0.week < $1.week }),
                               latest.week == (challenge.week ?? 0) - 1 {
                         // Monday 9 AM: last week's result stays on top for the week.
@@ -128,7 +129,7 @@ struct ChallengeView: View {
         problem = nil
         let done = challenge.check(me, day: day) == nil
         if let habitId = challenge.person(me)?.habit, let habit = store.habits.first(where: { $0.id == habitId }),
-           let date = ChallengeDays.date(day) {
+           let date = ChallengeDays.localDate(day, calendar: .current) {
             store.setCheck(habit, on: date, checked: done)
         }
         do {
@@ -192,6 +193,22 @@ struct ChallengeView: View {
                         }
                     }
                     .buttonStyle(PlainPlanButtonStyle())
+                }
+                if let habitId = challenge.person(me)?.habit, let habit = store.habits.first(where: { $0.id == habitId }) {
+                    PlanCard(title: nil) {
+                        Toggle(isOn: Binding(get: { !remindersOff }, set: { on in
+                            remindersOff = !on
+                            ChallengeNotifications.sync()
+                        })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Remind me on my usual days").font(.body.weight(.semibold))
+                                Text(habit.usualDays?.isEmpty == false && habit.usualEnd != nil
+                                     ? "Once, at the end of your usual time, only if you haven't logged it."
+                                     : "Set usual days and a time on the habit \(habit.emoji) \(habit.name) to get one.")
+                                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                    }
                 }
                 if challenge.host == me, challenge.stillOpen, challenge.people.count < 8 {
                     Button("Invite more friends") { inviting = true }

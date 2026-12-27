@@ -207,4 +207,35 @@ final class ChallengesTests: XCTestCase {
         let totals = ChallengeBadges.totals([c, try finished("bb", iWon: false)], me: "me")
         XCTAssertEqual(totals, .init(finished: 2, checkIns: 2, weeksWon: 1, won: 1))
     }
+
+    // MARK: - The usual-day reminder
+
+    func testRemindsOnUsualDaysOnlyIfNotLogged() throws {
+        // Wed Jan 13 2027, 10 AM in Chicago. Gym usually Mon, Wed, Fri 6–7 PM.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 13, hour: 10))!
+        var habit = Habit(name: "Gym", emoji: "🏋️", perWeek: 3)
+        habit.id = "h1"
+        habit.usualStart = 18 * 60
+        habit.usualEnd = 19 * 60
+        habit.usualDays = [2, 4, 6]
+        let c = try challenge(checks: [("angel", "2027-01-13")])
+        let planned = ChallengeReminders.planned([c], habits: [habit], checkedDays: { _ in ["2027-01-15"] }, me: "me",
+                                                 now: now, calendar: calendar)
+        // Wed 13 (today) and Mon 18; Fri 15 is logged already.
+        XCTAssertEqual(planned.map(\.id), ["challenge-reminder.c1.2027-01-13", "challenge-reminder.c1.2027-01-18"])
+        XCTAssertEqual(planned[0].title, "🏋️ Gym day?")
+        XCTAssertEqual(planned[0].body, "Angel already went 👀")
+        XCTAssertEqual(planned[1].body, "It counts for your challenge with Angel.")
+        XCTAssertEqual(calendar.component(.hour, from: planned[0].fireDate), 19)
+    }
+
+    func testNoReminderWithoutUsualDays() throws {
+        var habit = Habit(name: "Gym", emoji: "🏋️", perWeek: 3)
+        habit.id = "h1"
+        let planned = ChallengeReminders.planned([try challenge()], habits: [habit], checkedDays: { _ in [] }, me: "me",
+                                                 now: Date(), calendar: .current)
+        XCTAssertEqual(planned, [])
+    }
 }

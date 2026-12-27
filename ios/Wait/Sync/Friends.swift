@@ -31,7 +31,14 @@ final class Friends {
         /// Their latest vibe ("social"), only if they show it to friends, and its label ("December").
         var vibe: String?
         var vibeLabel: String?
+        /// Up to 2 challenge badges, only if they show them to friends ("gymRat").
+        var badges: [String]?
         var displayName: String { name ?? "A friend" }
+        /// "🐀 Gym Rat · 🏆 Challenger".
+        var badgesText: String? {
+            let known = (badges ?? []).compactMap(ChallengeBadges.Badge.init(rawValue:))
+            return known.isEmpty ? nil : known.map { "\($0.emoji) \($0.title)" }.joined(separator: " · ")
+        }
         /// What they let me see (older servers only said yes or no).
         var theirLevel: FreeTime.Level { freeLevel ?? (sharesFree == true ? .busy : .none) }
         /// What I let them see now.
@@ -808,6 +815,13 @@ final class Friends {
     /// "Show my vibe to friends": my latest vibe, or nil to stop showing it.
     func setVibe(_ vibe: Wrap.Vibe?, label: String) async throws {
         let (_, code) = try await send("v1/vibe", body: ["vibe": vibe?.rawValue ?? "", "label": label])
+        guard code == 200 else { throw FriendError.server(code) }
+    }
+
+    /// "Show my badges to friends": up to 2, or none to stop showing them.
+    func setBadges(_ badges: [String]) async throws {
+        struct Body: Encodable { let badges: [String] }
+        let (_, code) = try await send("v1/badges", encodable: Body(badges: Array(badges.prefix(2))))
         guard code == 200 else { throw FriendError.server(code) }
     }
 

@@ -96,6 +96,32 @@ enum ChallengeBadges {
         return badges
     }
 
+    // MARK: - Shown to friends
+
+    static let shownKey = "challengeBadgesShown"
+    private static let sentKey = "challengeBadgesSent"
+
+    /// The 2 friends see: the rarest ones first.
+    static func shown(_ earned: [Badge]) -> [Badge] {
+        let order: [Badge] = [.onARoll, .comeback, .neverMissed, .rideOrDie, .teamPlayer, .gymRat, .bookworm, .goodSport, .challenger]
+        return Array(order.filter(earned.contains).prefix(2))
+    }
+
+    /// Friends see my top 2 only while "Show my badges to friends" is on; off clears them.
+    /// Only sends when that changed.
+    @MainActor
+    static func share(force: Bool = false) async {
+        let challenges = Challenges.shared
+        guard Friends.shared.isAvailable, challenges.isShown, let me = challenges.myId else { return }
+        let on = UserDefaults.standard.bool(forKey: shownKey)
+        let ids = on ? shown(earned(challenges.challenges, me: me)).map(\.rawValue) : []
+        let joined = ids.joined(separator: ",")
+        guard force || UserDefaults.standard.string(forKey: sentKey) != joined else { return }
+        if (try? await Friends.shared.setBadges(ids)) != nil {
+            UserDefaults.standard.set(joined, forKey: sentKey)
+        }
+    }
+
     struct Totals: Equatable {
         var finished = 0
         var checkIns = 0
@@ -120,6 +146,7 @@ struct ChallengeHistoryView: View {
     @Environment(ItemStore.self) private var store
     @State private var challenges = Challenges.shared
     @State private var opened: OpenChallenge?
+    @AppStorage(ChallengeBadges.shownKey) private var showsBadges = false
 
     var body: some View {
         let me = challenges.myId ?? ""
@@ -162,6 +189,22 @@ struct ChallengeHistoryView: View {
                 SectionTitle("Trophy shelf")
             } footer: {
                 Text("Earned once, never lost.")
+            }
+
+            Section {
+                Toggle(isOn: Binding(get: { showsBadges }, set: { on in
+                    showsBadges = on
+                    Task { await ChallengeBadges.share(force: true) }
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show my badges to friends").font(.body.weight(.semibold))
+                        Text(showsBadges && !earned.isEmpty
+                             ? "Friends see " + ChallengeBadges.shown(Array(earned)).map { "\($0.emoji) \($0.title)" }.joined(separator: " · ") + " next to your name."
+                             : "Your top 2, next to your name. Off unless you turn it on.")
+                            .font(.footnote).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                .listRowBackground(Theme.surface)
             }
 
             if !challenges.ended.isEmpty {

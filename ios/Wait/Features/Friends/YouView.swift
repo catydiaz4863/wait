@@ -293,6 +293,11 @@ struct YouView: View {
                                     .font(.footnote.weight(.semibold))
                                     .foregroundStyle(Theme.primary)
                             }
+                            if let badges = friend.badgesText {
+                                Text(badges)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Theme.primary)
+                            }
                         }
                     }
                 }

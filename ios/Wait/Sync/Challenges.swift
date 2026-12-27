@@ -100,6 +100,9 @@ final class Challenges {
         isOn = response.on
         challenges = response.challenges
         reconcileSoon()
+        ChallengeNotifications.sync()
+        // A new badge: friends see it if I show them.
+        await ChallengeBadges.share()
     }
 
     func signedOut() {
@@ -520,7 +523,7 @@ struct ChallengeDraft: Equatable, Identifiable {
 
     /// 🔁 Rematch: the same again, with the same people (the ones who are my friends).
     @MainActor
-    init(rematch challenge: Challenge, me: String?, store: ItemStore, friends: [String] = Friends.shared.friends.map(\.id)) {
+    init(rematch challenge: Challenge, me: String?, store: ItemStore, friends: [String]) {
         title = challenge.title
         emoji = challenge.emoji
         mode = challenge.mode
@@ -584,6 +587,13 @@ enum ChallengeDays {
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+    }
+
+    /// Noon that day on this phone, for logging the habit.
+    static func localDate(_ day: String, calendar: Calendar) -> Date? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
     }
 
     static func string(_ date: Date) -> String {

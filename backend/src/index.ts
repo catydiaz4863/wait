@@ -35,7 +35,9 @@ import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type C
 import { capture, type CaptureEnv } from "./capture";
 import { appStoreNotification, getTier, saveSubscriptions, type TierEnv } from "./tiers";
 import { answerAsk, dropAsk, listAsks, nudgeAsk, sendAsk, setTrust } from "./asks";
-import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, setVibe, type FriendsEnv } from "./friends";
+import {
+  acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setBadges, setName, setVibe, type FriendsEnv,
+} from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { joinWaitlist, privacyPage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
@@ -242,6 +244,7 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/free/of": (request, env, id) => freeOf(request, env, id),
   "POST /v1/picture": setPicture,
   "POST /v1/vibe": setVibe,
+  "POST /v1/badges": setBadges,
   "POST /v1/picture/of": pictureOf,
   "POST /v1/crashes": (request, env, id) => saveCrash(request, env, id),
   "GET /v1/crashes": (_request, env, id) => listCrashes(env, id),

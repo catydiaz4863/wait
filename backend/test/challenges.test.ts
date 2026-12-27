@@ -330,3 +330,16 @@ describe("the Monday result and the end", () => {
     expect(pushes.map((p) => p.title)).toEqual(["Gym: the team made week 1 🙌", "Gym: the team made week 1 🙌"]);
   });
 });
+
+describe("badges friends see", () => {
+  it("are off until I pick some, take at most 2 known ones, and clear with none", async () => {
+    expect((await call("angel", "GET", "/v1/friends")).body.friends[0].badges).toBeUndefined();
+    expect((await call("cat", "POST", "/v1/badges", { badges: ["gymRat", "challenger"] })).body).toEqual({ ok: true });
+    expect((await call("angel", "GET", "/v1/friends")).body.friends[0].badges).toEqual(["gymRat", "challenger"]);
+    expect((await call("cat", "POST", "/v1/badges", { badges: ["gymRat", "challenger", "comeback"] })).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/badges", { badges: ["<b>"] })).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/badges", {})).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/badges", { badges: [] })).body).toEqual({ ok: true });
+    expect((await call("angel", "GET", "/v1/friends")).body.friends[0].badges).toBeUndefined();
+  });
+});
