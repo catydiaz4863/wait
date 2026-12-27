@@ -39,6 +39,25 @@ extension ItemStore {
         changed.style = keepsDone ? .keep : .gone
         changed.stores = popsUp ? (changed.stores ?? []) : nil
         update(changed)
+        if let stages = picked.liveStages { matchDoneness(in: list.id, to: stages) }
+    }
+
+    /// A stage turned from Show to Fold or Hide (or back): its things follow, so done-ness
+    /// always matches how they show.
+    func matchDoneness(in listId: String, to stages: [ListStage], now: Date = Date()) {
+        let off = entries.filter { $0.listId == listId && $0.stage != nil }.compactMap { entry -> ListEntry? in
+            guard let stage = stages.first(where: { $0.id == entry.stage }), stage.finished != entry.isDone else { return nil }
+            var changed = entry
+            changed.isDone = stage.finished
+            changed.doneAt = stage.finished ? now : nil
+            changed.doneBy = stage.finished ? personKey : nil
+            changed.updatedAt = now
+            return changed
+        }
+        guard !off.isEmpty else { return }
+        write { db in
+            for entry in off { try Self.saveRecord(entry, db) }
+        }
     }
 
     /// The same, for fields only (the chat, tests).
@@ -87,7 +106,9 @@ extension ItemStore {
                 as person: String, now: Date = Date()) {
         guard let current = entries.first(where: { $0.id == entry.id }) else { return }
         var changed = current
-        if !changed.isDone {
+        // On a staged list (55.6) its stage says whether it's done, not the rating.
+        let staged = lists.first(where: { $0.id == current.listId })?.features.liveStages != nil
+        if !changed.isDone, !staged {
             changed.isDone = true
             changed.doneAt = now
             changed.doneBy = person
@@ -220,10 +241,39 @@ extension ItemStore {
         write { db in try Self.saveRecord(changed, db) }
     }
 
-    func toggle(_ entry: ListEntry) {
-        // With stages (55): checking off is the first finished stage; unchecking, the first.
+    /// Where checking something off takes it on a staged list.
+    static func checkStage(_ entry: ListEntry, _ stages: [ListStage]) -> ListStage? {
+        if let fold = stages.first(where: { $0.look == .fold }) { return fold }
+        guard let now = ListStages.current(entry, in: stages) else { return nil }
+        if let next = ListStages.next(after: now, in: stages), next.look != .hide { return next }
+        return now
+    }
+
+    /// "+1 Cooked it" (55.8): one more time done. The count goes up and its stage stays,
+    /// except the first time from the first stage ("Want to try" → "Made it").
+    func didAgain(_ entry: ListEntry, now: Date = Date()) {
+        guard var changed = entries.first(where: { $0.id == entry.id }) else { return }
+        changed.timesDone = (changed.timesDone ?? 0) + 1
+        changed.lastDoneAt = now
         if let stages = lists.first(where: { $0.id == entry.listId })?.features.liveStages,
-           let stage = entry.isDone ? stages.first(where: { !$0.finished }) : stages.first(where: \.finished) {
+           let current = ListStages.current(changed, in: stages), current.id == stages.first?.id,
+           let next = ListStages.next(after: current, in: stages), next.look != .hide {
+            changed.stage = next.id
+            if next.finished != changed.isDone {
+                changed.isDone = next.finished
+                changed.doneAt = next.finished ? now : nil
+                changed.doneBy = next.finished ? personKey : nil
+            }
+        }
+        changed.updatedAt = now
+        write { db in try Self.saveRecord(changed, db) }
+    }
+
+    func toggle(_ entry: ListEntry) {
+        // With stages (55): checking off is the first Fold stage (else the next one along,
+        // never straight into a hidden one); unchecking, the first.
+        if let stages = lists.first(where: { $0.id == entry.listId })?.features.liveStages,
+           let stage = entry.isDone ? stages.first(where: { !$0.finished }) : Self.checkStage(entry, stages) {
             setStage(entry, stage)
             return
         }

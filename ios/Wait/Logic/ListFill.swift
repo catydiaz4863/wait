@@ -12,7 +12,7 @@ enum ListFill {
         if features.link { out.append("link") }
         if features.quantity { out.append("how many") }
         if features.tags { out.append("tags") }
-        if let stages = features.liveStages { out.append("stages: " + stages.map(\.name).joined(separator: ", ")) }
+        if let stages = features.liveStages { out.append("stages: " + stages.map(\.spoken).joined(separator: ", ")) }
         if features.recipe { out.append("recipe (ingredients, steps, minutes, serves)") }
         for field in features.liveOwn.prefix(10) {
             switch field.kind {
@@ -36,7 +36,7 @@ enum ListFill {
             else if let guess = entry.priceGuess { parts.append("~" + ListPrices.text(guess)) }
         }
         if features.quantity, let quantity = entry.quantity, quantity > 1 { parts.append("× \(quantity)") }
-        if let stages = features.liveStages, let stage = ListStages.current(entry, in: stages) { parts.append(stage.name) }
+        if let stages = features.liveStages, let stage = ListStages.current(entry, in: stages) { parts.append(stage.spoken) }
         parts += ListItems.ownLine(entry, fields: features.liveOwn)
         if features.tags, let tags = entry.tags, !tags.isEmpty { parts.append(tags.map { "#\($0)" }.joined(separator: " ")) }
         if features.recipe, let count = entry.ingredients?.count, count > 0 { parts.append("\(count) ingredients") }
@@ -82,7 +82,7 @@ enum ListFill {
         }
         let stageName = action.stage.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !stageName.isEmpty, let stages = features.liveStages,
-           let stage = stages.first(where: { $0.name.lowercased() == stageName }) {
+           let stage = stages.first(where: { $0.spoken.lowercased() == stageName || $0.label.lowercased() == stageName }) {
             entry.stage = stage.id
             if stage.finished != entry.isDone {
                 entry.isDone = stage.finished
@@ -157,7 +157,7 @@ enum ListFill {
         var parts: [String] = []
         if let stages = features.liveStages,
            let now = ListStages.current(change.after, in: stages), now != ListStages.current(before, in: stages) {
-            parts.append("→ \(now.name)")
+            parts.append("→ \(now.spoken)")
         }
         if change.after.price != before.price, let price = change.after.price {
             parts.append(ListPrices.text(price) + (before.price.map { " (was \(ListPrices.text($0)))" } ?? ""))

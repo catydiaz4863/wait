@@ -82,4 +82,99 @@ final class StagesTests: XCTestCase {
         let old = try JSONDecoder().decode(ListAddOns.self, from: Data(#"{"link":true}"#.utf8))
         XCTAssertNil(old.stages)
     }
+
+    // MARK: Show, Fold, Hide (55.6) and +1 (55.8)
+
+    func testLooksAndOldStages() throws {
+        // Older stages have no look: finished ones fold, the rest show.
+        let old = try JSONDecoder().decode([ListStage].self, from: Data(#"[{"id":"a","name":"To do"},{"id":"b","name":"Done","finished":true}]"#.utf8))
+        XCTAssertEqual(old.map(\.look), [.show, .fold])
+        XCTAssertNil(old[0].emoji)
+
+        var stage = ListStage(name: "Not again", emoji: "👎", shows: .hide)
+        XCTAssertTrue(stage.finished)
+        XCTAssertEqual(stage.label, "👎 Not again")
+        stage.look = .show
+        XCTAssertFalse(stage.finished)
+        // A name, an emoji or both; never neither.
+        stage.name = "  "
+        XCTAssertEqual(stage.label, "👎")
+        XCTAssertEqual(stage.spoken, "👎")
+        XCTAssertFalse(stage.isBlank)
+        stage.emoji = nil
+        XCTAssertTrue(stage.isBlank)
+
+        // Round trip keeps emoji, color and look.
+        let saved = ListStage(name: "Go-to", emoji: "⭐", color: "85C1A3", shows: .show)
+        let back = try JSONDecoder().decode(ListStage.self, from: JSONEncoder().encode(saved))
+        XCTAssertEqual(back, saved)
+        XCTAssertNotNil(ListStages.hexValue(back.color))
+        XCTAssertNil(ListStages.hexValue("nope"))
+    }
+
+    func testLayoutShowsFoldsAndHides() {
+        let recipes = StageSet.ready.first { $0.name == "Recipes" }!.stages
+        XCTAssertEqual(recipes.map(\.look), [.show, .show, .show, .hide])
+        var a = ListEntry(listId: "r", text: "Caldo de res")
+        a.stage = recipes[2].id
+        let b = ListEntry(listId: "r", text: "Tostadas")
+        var c = ListEntry(listId: "r", text: "Vodka pasta")
+        c.stage = recipes[3].id
+        c.isDone = true
+        let layout = ListStages.layout([a, b, c], stages: recipes)
+        XCTAssertEqual(layout.shown.map(\.stage.name), ["Go-to", "Want to try"])
+        XCTAssertTrue(layout.folded.isEmpty)
+        XCTAssertEqual(layout.hiddenCount, 1)
+        XCTAssertEqual(ListStages.hiddenLine(layout), "1 hidden in 👎 Not again")
+
+        var d = ListEntry(listId: "club", text: "Piranesi")
+        d.isDone = true
+        XCTAssertEqual(ListStages.layout([d], stages: reading).folded.map(\.stage.name), ["Read"])
+    }
+
+    func testPlusOneCountsAndKeepsTheStage() throws {
+        let store = ItemStore(database: try AppDatabase.empty())
+        let recipes = StageSet.ready.first { $0.name == "Recipes" }!.fresh()
+        var addOns = ListAddOns(stages: recipes)
+        addOns.recipe = true
+        let list = store.createList(name: "Recipes", kind: .ideas, addOns: addOns, keepsDone: true)
+        let stages = try XCTUnwrap(list.features.liveStages)
+        let soup = try XCTUnwrap(store.addEntry("Caldo de res", to: list))
+
+        // The first time, from Want to try: it's been made.
+        store.didAgain(soup)
+        var now = try XCTUnwrap(store.entries.first)
+        XCTAssertEqual(now.timesDone, 1)
+        XCTAssertNotNil(now.lastDoneAt)
+        XCTAssertEqual(now.stage, stages[1].id)
+        XCTAssertFalse(now.isDone)
+
+        // After that the count goes up and its stage stays.
+        store.setStage(now, stages[2])
+        now = try XCTUnwrap(store.entries.first)
+        store.didAgain(now)
+        now = try XCTUnwrap(store.entries.first)
+        XCTAssertEqual(now.timesDone, 2)
+        XCTAssertEqual(now.stage, stages[2].id)
+
+        // Checking off never goes straight into a hidden stage.
+        XCTAssertEqual(ItemStore.checkStage(now, stages)?.id, stages[2].id)  // Go-to stays: next is Not again
+        let fresh = ListEntry(listId: list.id, text: "New")
+        XCTAssertEqual(ItemStore.checkStage(fresh, stages)?.id, stages[1].id)
+    }
+
+    func testChangingALookMovesDoneness() throws {
+        let store = ItemStore(database: try AppDatabase.empty())
+        var stages = StageSet.ready.first { $0.name == "Recipes" }!.fresh()
+        let list = store.createList(name: "Recipes", kind: .ideas, addOns: ListAddOns(stages: stages), keepsDone: true)
+        let soup = try XCTUnwrap(store.addEntry("Soup", to: list))
+        store.setStage(soup, stages[1])
+        XCTAssertFalse(try XCTUnwrap(store.entries.first).isDone)
+
+        stages[1].look = .fold
+        var addOns = list.features
+        addOns.stages = stages
+        store.setAddOns(addOns, of: list)
+        XCTAssertTrue(try XCTUnwrap(store.entries.first).isDone)
+    }
 }

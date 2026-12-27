@@ -15,10 +15,12 @@ struct ListDetailView: View {
     @State private var cooking: ListEntry?
     /// It opened by itself because it was just added (61.1).
     @State private var cookingNew = false
-    /// Stages (55): swipe further to pick one; the section a drag is over; finished folded.
+    /// Stages (55): swipe further to pick one; the section a drag is over; the Fold
+    /// sections that are open; hidden ones peeked at.
     @State private var pickingStage: ListEntry?
     @State private var dropStage: String?
-    @State private var showsFinished = false
+    @State private var openFolds: Set<String> = []
+    @State private var showsHidden = false
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmsDelete = false
@@ -200,7 +202,7 @@ struct ListDetailView: View {
                                   Haptics.tap()
                               })
             } else if let stages = features.liveStages {
-                stageSections(list, stages: stages, open: open, done: done, looksOnly: looksOnly)
+                stageSections(list, stages: stages, entries: open + done, searching: !query.isEmpty, looksOnly: looksOnly)
             } else {
             if features.photos && grid {
                 if !open.isEmpty {
@@ -418,7 +420,7 @@ struct ListDetailView: View {
         .confirmationDialog("Move to…", isPresented: Binding(get: { pickingStage != nil }, set: { if !$0 { pickingStage = nil } }),
                             titleVisibility: .visible, presenting: pickingStage) { entry in
             ForEach(features.liveStages ?? []) { stage in
-                Button(stage.finished ? "🏁 \(stage.name)" : stage.name) {
+                Button(stage.look == .hide ? "\(stage.label) (hides it)" : stage.label) {
                     withAnimation { store.setStage(entry, stage) }
                     Haptics.success()
                 }
@@ -896,9 +898,14 @@ struct ListDetailView: View {
         let claims = list(of: entry)?.features.claims == true
         // 🖼 With pictures (64.2): the picture goes first and the circle moves to the end.
         let photos = list(of: entry)?.features.photos == true
+        // 🪜 Staged lists (55.6): the stage is the whole system. No circle, nothing crossed out.
+        let stages = list(of: entry)?.features.liveStages
+        let crossed = entry.isDone && entry.lovedAt == nil && stages == nil
         return HStack(spacing: 12) {
             if photos {
                 photoButton(entry, looksOnly: looksOnly)
+            } else if let stages {
+                stageMenu(entry, stages: stages, looksOnly: looksOnly)
             } else if !looksOnly {
                 checkButton(entry)
             }
@@ -915,8 +922,8 @@ struct ListDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(ListItems.title(entry, quantity: list(of: entry)?.features.quantity ?? false))
-                            .strikethrough(entry.isDone && entry.lovedAt == nil)
-                            .foregroundStyle(entry.isDone && entry.lovedAt == nil ? Theme.secondaryText : Theme.text)
+                            .strikethrough(crossed)
+                            .foregroundStyle(crossed ? Theme.secondaryText : Theme.text)
                         if entry.lovedAt != nil {
                             Image(systemName: "heart.fill")
                                 .font(.caption)
@@ -966,7 +973,12 @@ struct ListDetailView: View {
             if shared, claims, !entry.isDone, let share {
                 claimButton(entry, share)
             }
-            if photos, !looksOnly {
+            if stages != nil, let verb = Self.againVerb(list(of: entry)), !looksOnly {
+                againButton(entry, verb: verb)
+            }
+            if photos, let stages {
+                stageMenu(entry, stages: stages, looksOnly: looksOnly)
+            } else if photos, !looksOnly {
                 checkButton(entry)
             }
         }
@@ -989,7 +1001,7 @@ struct ListDetailView: View {
                         withAnimation { store.setStage(entry, next) }
                         Haptics.success()
                     } label: {
-                        Label("→ \(next.name)", systemImage: "arrow.right")
+                        Label("→ \(next.label)", systemImage: "arrow.right")
                     }
                     .tint(ListStages.color(next, in: stages))
                 }
@@ -1022,7 +1034,8 @@ struct ListDetailView: View {
                                                    ?? entry.priceGuess.map { "~\(ListPrices.text($0))" }) : nil,
                                  features.recipe ? Recipes.summary(entry) : nil,
                                  ListItems.whereLine(entry),
-                                 ListItems.host(entry.link).map { "🔗 \($0)" }, ListItems.shortNote(entry.note)]
+                                 ListItems.host(entry.link).map { "🔗 \($0)" }, ListItems.shortNote(entry.note),
+                                 Self.timesLine(entry, list: list(of: entry))]
         // My own fields first (53.5): "Susanna Clarke · Kindle".
         let parts = (ListItems.ownLine(entry, fields: features.liveOwn) + extras.compactMap { $0 })
             .filter { !$0.isEmpty }
@@ -1031,51 +1044,178 @@ struct ListDetailView: View {
 
     // MARK: Stages (55)
 
-    /// The list grouped by stage (55.3): furthest along first, finished ones last (folded
-    /// on a list that keeps them, "Done today" on one that doesn't). Hold and drag a row
-    /// into another section to move it (55.7).
+    /// The list grouped by stage (55.3, 55.6): Show stages as sections, furthest along
+    /// first; each Fold stage folded at the bottom; Hide stages off the list, behind a small
+    /// "2 hidden" line (searching finds them too). Hold and drag a row into another section
+    /// to move it (55.7).
     @ViewBuilder
-    private func stageSections(_ list: ItemList, stages: [ListStage], open: [ListEntry], done: [ListEntry],
+    private func stageSections(_ list: ItemList, stages: [ListStage], entries: [ListEntry], searching: Bool,
                                looksOnly: Bool) -> some View {
-        let going = ListStages.sections(open, stages: stages)
-        ForEach(going, id: \.stage.id) { section in
+        let layout = ListStages.layout(entries, stages: stages)
+        ForEach(layout.shown, id: \.stage.id) { section in
             Section {
                 ForEach(section.entries) { entry in
                     stageRow(entry, list: list, stage: section.stage, looksOnly: looksOnly)
                 }
             } header: {
-                stageHeader("\(section.stage.name) · \(section.entries.count)", stage: section.stage, looksOnly: looksOnly)
+                stageHeader(section.stage, count: section.entries.count, stages: stages, looksOnly: looksOnly)
             }
         }
-        if !done.isEmpty, let ending = stages.first(where: \.finished) {
+        ForEach(layout.folded, id: \.stage.id) { section in
             Section {
-                if list.keepsDone {
-                    DisclosureGroup(isExpanded: $showsFinished) {
-                        ForEach(done) { entry in
-                            stageRow(entry, list: list, stage: ListStages.current(entry, in: stages) ?? ending, looksOnly: looksOnly)
-                        }
-                    } label: {
-                        HStack {
-                            Text("🏁 Finished · \(done.count)").font(.subheadline.weight(.bold))
-                            Spacer()
-                            Text(ListStages.finishedCounts(done, stages: stages))
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondaryText)
-                                .lineLimit(1)
-                        }
+                DisclosureGroup(isExpanded: Binding(get: { openFolds.contains(section.stage.id) },
+                                                    set: { open in
+                                                        if open { openFolds.insert(section.stage.id) }
+                                                        else { openFolds.remove(section.stage.id) }
+                                                    })) {
+                    ForEach(section.entries) { entry in
+                        stageRow(entry, list: list, stage: section.stage, looksOnly: looksOnly)
                     }
-                    .listRowBackground(Theme.surface)
-                } else {
-                    ForEach(done) { entry in
-                        stageRow(entry, list: list, stage: ListStages.current(entry, in: stages) ?? ending, looksOnly: looksOnly)
-                    }
+                } label: {
+                    stageTitle(section.stage, count: section.entries.count, stages: stages)
+                        .font(.subheadline.weight(.bold))
+                        .dropDestination(for: String.self) { ids, _ in
+                            !looksOnly && move(ids, to: section.stage)
+                        }
                 }
-            } header: {
-                stageHeader(list.keepsDone ? "🏁 Finished" : "🏁 Done today · \(done.count)", stage: ending, looksOnly: looksOnly)
+                .listRowBackground(Theme.surface)
             } footer: {
                 if !list.keepsDone { Text("They leave tomorrow.") }
             }
         }
+        if !layout.hidden.isEmpty {
+            if searching || showsHidden {
+                ForEach(layout.hidden, id: \.stage.id) { section in
+                    Section {
+                        ForEach(section.entries) { entry in
+                            stageRow(entry, list: list, stage: section.stage, looksOnly: looksOnly)
+                                .opacity(0.75)
+                        }
+                    } header: {
+                        stageHeader(section.stage, count: section.entries.count, stages: stages, looksOnly: looksOnly)
+                    }
+                }
+            }
+            if !searching {
+                Section {
+                    Button {
+                        withAnimation { showsHidden.toggle() }
+                        Haptics.tap()
+                    } label: {
+                        Label(showsHidden ? "Hide them again" : ListStages.hiddenLine(layout),
+                              systemImage: showsHidden ? "eye.slash" : "eye")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                } footer: {
+                    if !list.keepsDone { Text("Hidden things leave tomorrow.") }
+                }
+            }
+        }
+    }
+
+    /// The colored dot and "🍳 Made it · 3".
+    private func stageTitle(_ stage: ListStage, count: Int, stages: [ListStage]) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(ListStages.color(stage, in: stages))
+                .frame(width: 9, height: 9)
+            Text("\(stage.label) · \(count)")
+                .foregroundStyle(Theme.text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The circle's place on a staged list: its stage's emoji (or color), tap to move it.
+    private func stageMenu(_ entry: ListEntry, stages: [ListStage], looksOnly: Bool) -> some View {
+        let now = ListStages.current(entry, in: stages)
+        let color = now.map { ListStages.color($0, in: stages) } ?? Theme.secondaryText
+        let face = ZStack {
+            Circle()
+                .fill(color.opacity(0.22))
+            Circle()
+                .strokeBorder(color, lineWidth: 1.5)
+            if let emoji = now?.emoji {
+                Text(emoji).font(.system(size: 15))
+            } else {
+                Circle().fill(color).frame(width: 9, height: 9)
+            }
+        }
+        .frame(width: 30, height: 30)
+        return Group {
+            if looksOnly {
+                face.accessibilityLabel(now?.label ?? "")
+            } else {
+                Menu {
+                    ForEach(stages) { stage in
+                        Button {
+                            withAnimation { store.setStage(entry, stage) }
+                            Haptics.success()
+                            askHowItWas(entry, from: now, to: stage, stages: stages)
+                        } label: {
+                            if stage.id == now?.id {
+                                Label(stage.label, systemImage: "checkmark")
+                            } else {
+                                Text(stage.look == .hide ? "\(stage.label) (hides it)" : stage.label)
+                            }
+                        }
+                    }
+                } label: {
+                    face
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Stage: \(now?.label ?? ""). Tap to move it")
+            }
+        }
+    }
+
+    /// "How was it?" (48.6) the first time something moves on from the first stage, on a
+    /// list that keeps what's done and has ratings.
+    private func askHowItWas(_ entry: ListEntry, from: ListStage?, to stage: ListStage, stages: [ListStage]) {
+        guard let owner = list(of: entry), owner.keepsDone, from?.id == stages.first?.id, stage.id != from?.id,
+              stage.look != .hide, owner.features.ratings.contains(where: { $0.style != .votes }),
+              ListItems.mine(entry.ratings, me: me).isEmpty else { return }
+        finishing = entry
+    }
+
+    /// "+1" (55.8): done once more. On recipes and places only.
+    private func againButton(_ entry: ListEntry, verb: (button: String, line: String)) -> some View {
+        Button {
+            withAnimation { store.didAgain(entry) }
+            Haptics.success()
+        } label: {
+            Text("+1")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Theme.primarySoft, in: Capsule())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(verb.button)
+    }
+
+    /// The +1's words: "Cooked it again" / "Made 3×" for recipes, "Went again" / "Been 3×" for places.
+    static func againVerb(_ list: ItemList?) -> (button: String, line: String)? {
+        guard let list, list.features.liveStages != nil else { return nil }
+        if list.features.recipe { return ("Cooked it again", "Made") }
+        if list.kind == .places || list.features.place { return ("Went again", "Been") }
+        return nil
+    }
+
+    /// "Made 3× · last Dec 20", in the gray line.
+    static func timesLine(_ entry: ListEntry, list: ItemList?, now: Date = Date()) -> String? {
+        guard let times = entry.timesDone, times > 0, let verb = againVerb(list) else { return nil }
+        var line = "\(verb.line) \(times)×"
+        if let last = entry.lastDoneAt {
+            let day = Calendar.current.isDate(last, inSameDayAs: now) ? "today"
+                : last.formatted(.dateTime.month(.abbreviated).day())
+            line += " · last \(day)"
+        }
+        return line
     }
 
     private func stageRow(_ entry: ListEntry, list: ItemList, stage: ListStage, looksOnly: Bool) -> some View {
@@ -1091,10 +1231,11 @@ struct ListDetailView: View {
             }
     }
 
-    private func stageHeader(_ title: String, stage: ListStage, looksOnly: Bool) -> some View {
+    private func stageHeader(_ stage: ListStage, count: Int, stages: [ListStage], looksOnly: Bool) -> some View {
         let over = dropStage == stage.id
-        return Text(title)
-            .foregroundStyle(over ? Theme.primary : Theme.secondaryText)
+        return stageTitle(stage, count: count, stages: stages)
+            .font(.subheadline.weight(.bold))
+            .textCase(nil)
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             .contentShape(Rectangle())
             .background(over ? Theme.primarySoft.opacity(0.6) : .clear, in: RoundedRectangle(cornerRadius: 8))

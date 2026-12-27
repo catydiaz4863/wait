@@ -9,6 +9,8 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Stages run lists with stages: no check circles or crossed-out things. Each stage can Show, Fold or Hide its things ("Not again" recipes stay out of the way), with its own color and emoji. Recipes and places get a +1 to count each time.
+
 ## Already on TestFlight
 
 - Everything up to and including PR 143 (build 13, Dec 26).

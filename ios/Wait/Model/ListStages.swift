@@ -1,16 +1,47 @@
 import SwiftUI
 
-/// One stage (55): "Want to read", "Reading", "Read 🏁". Finished ones count as done, so
-/// they fold to the bottom and, on a list that doesn't keep what's done, leave the next day.
+/// One stage (55): "Want to read", "Reading", "Read". Each stage says how its things show
+/// on the list (Show, Fold, Hide). Folded and hidden ones count as done (`finished`), so on
+/// a list that doesn't keep what's done they leave the next day. A stage has a name, an
+/// emoji, or both, never neither, and can have its own color.
 struct ListStage: Codable, Equatable, Hashable, Identifiable {
+    /// How a stage's things show on the list.
+    enum Look: String, Codable, CaseIterable {
+        /// A normal section.
+        case show
+        /// Tucked at the bottom, one tap to open ("Read", "Got the job").
+        case fold
+        /// Off the list: only search, or the small "2 hidden" line, finds them ("Not again").
+        case hide
+
+        var label: String {
+            switch self {
+            case .show: return "Show"
+            case .fold: return "Fold"
+            case .hide: return "Hide"
+            }
+        }
+    }
+
     var id: String = UUID().uuidString
     var name: String
+    /// Done-ness: true for Fold and Hide. Kept so older builds still fold what's done.
     var finished = false
+    /// 😀 Its emoji, if any: "🍳 Made it", or just "🍳".
+    var emoji: String?
+    /// Its color, as "RRGGBB". Nil: the usual one for where it is in the order.
+    var color: String?
+    /// Set by newer builds. Nil (older lists): finished ones fold, the rest show.
+    var shows: Look?
 
-    init(id: String = UUID().uuidString, name: String, finished: Bool = false) {
+    init(id: String = UUID().uuidString, name: String, finished: Bool = false,
+         emoji: String? = nil, color: String? = nil, shows: Look? = nil) {
         self.id = id
         self.name = name
-        self.finished = finished
+        self.emoji = emoji
+        self.color = color
+        self.shows = shows
+        self.finished = shows.map { $0 != .show } ?? finished
     }
 
     init(from decoder: Decoder) throws {
@@ -18,7 +49,34 @@ struct ListStage: Codable, Equatable, Hashable, Identifiable {
         id = try c.decode(String.self, forKey: .id)
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
         finished = (try? c.decodeIfPresent(Bool.self, forKey: .finished)) ?? false
+        emoji = (try? c.decodeIfPresent(String.self, forKey: .emoji)).flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 }
+        color = (try? c.decodeIfPresent(String.self, forKey: .color)).flatMap { $0 }
+        shows = (try? c.decodeIfPresent(Look.self, forKey: .shows)).flatMap { $0 }
     }
+
+    /// How its things show: Show, Fold or Hide.
+    var look: Look {
+        get { shows ?? (finished ? .fold : .show) }
+        set {
+            shows = newValue
+            finished = newValue != .show
+        }
+    }
+
+    /// "🍳 Made it", "🍳" or "Made it".
+    var label: String {
+        [emoji ?? "", name.trimmingCharacters(in: .whitespacesAndNewlines)]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Its name in words for the chat ("Made it"), or its emoji when it has no name.
+    var spoken: String {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? label : typed
+    }
+
+    /// No name and no emoji: not allowed.
+    var isBlank: Bool { label.isEmpty }
 }
 
 /// A ready set (55.1): only a starting point, every name can change.
@@ -28,24 +86,33 @@ struct StageSet: Identifiable, Equatable {
     let stages: [ListStage]
     var id: String { name }
 
-    private static func set(_ name: String, _ emoji: String, _ going: [String], _ finished: [String]) -> StageSet {
+    /// "🍳 Made it" → emoji and name; looks after the last arrow: "📚 Read" fold.
+    private static func set(_ name: String, _ emoji: String, _ stages: [(String, String, ListStage.Look)]) -> StageSet {
         StageSet(name: name, emoji: emoji,
-                 stages: going.map { ListStage(name: $0) } + finished.map { ListStage(name: $0, finished: true) })
+                 stages: stages.map { ListStage(name: $0.1, emoji: $0.0, shows: $0.2) })
     }
 
     static let ready: [StageSet] = [
-        set("Simple", "✅", ["To do", "Doing"], ["Done", "Didn't do"]),
-        set("Reading", "📚", ["Want to read", "Reading"], ["Read", "Didn't finish"]),
-        set("Watching", "🎬", ["Want to watch", "Watching"], ["Watched"]),
-        set("Job hunt", "💼", ["Applied", "Interview"], ["Offer", "Didn't get it"]),
-        set("Gifts", "🎁", ["Idea", "Bought", "Wrapped"], ["Given"]),
+        set("Simple", "✅", [("📝", "To do", .show), ("⏳", "Doing", .show), ("✅", "Done", .fold), ("🚫", "Didn't do", .hide)]),
+        set("Reading", "📚", [("👀", "Want to read", .show), ("📖", "Reading", .show), ("✅", "Read", .fold),
+                              ("🚫", "Didn't finish", .hide)]),
+        set("Recipes", "🍳", [("👀", "Want to try", .show), ("🍳", "Made it", .show), ("⭐", "Go-to", .show),
+                              ("👎", "Not again", .hide)]),
+        set("Watching", "🎬", [("👀", "Want to watch", .show), ("🍿", "Watching", .show), ("✅", "Watched", .fold)]),
+        set("Places", "📍", [("👀", "Want to go", .show), ("📍", "Been", .show), ("⭐", "Would go back", .show),
+                             ("👎", "Not for me", .hide)]),
+        set("Job hunt", "💼", [("📨", "Applied", .show), ("🗣️", "Interviewed", .show), ("🎉", "Offer", .show),
+                               ("🚫", "Didn't get it", .hide)]),
+        set("Gifts", "🎁", [("💡", "Idea", .show), ("🛍️", "Bought", .show), ("🎀", "Wrapped", .show), ("🎁", "Given", .fold)]),
     ]
 
     /// ＋ Make your own stages: a start to rename.
-    static var own: [ListStage] { [ListStage(name: "To do"), ListStage(name: "Done", finished: true)] }
+    static var own: [ListStage] { [ListStage(name: "To do", shows: .show), ListStage(name: "Done", shows: .fold)] }
 
     /// The same set again with fresh ids, so two lists never share stage ids.
-    func fresh() -> [ListStage] { stages.map { ListStage(name: $0.name, finished: $0.finished) } }
+    func fresh() -> [ListStage] {
+        stages.map { ListStage(name: $0.name, finished: $0.finished, emoji: $0.emoji, color: $0.color, shows: $0.shows) }
+    }
 }
 
 /// Where things are, and what's next (55.3, 55.4).
@@ -78,12 +145,57 @@ enum ListStages {
     static func finishedCounts(_ entries: [ListEntry], stages: [ListStage]) -> String {
         stages.filter(\.finished).compactMap { stage in
             let n = entries.filter { current($0, in: stages)?.id == stage.id }.count
-            return n == 0 ? nil : "\(stage.name) \(n)"
+            return n == 0 ? nil : "\(stage.spoken) \(n)"
         }.joined(separator: " · ")
     }
 
-    /// Blue to start, orange along the way, green when finished, gray for the other endings.
+    /// How the list lays out by stage: Show sections (furthest along first), then Fold
+    /// ones, then what's hidden. Empty stages don't show.
+    struct Layout {
+        var shown: [(stage: ListStage, entries: [ListEntry])] = []
+        var folded: [(stage: ListStage, entries: [ListEntry])] = []
+        var hidden: [(stage: ListStage, entries: [ListEntry])] = []
+        var hiddenCount: Int { hidden.reduce(0) { $0 + $1.entries.count } }
+    }
+
+    static func layout(_ entries: [ListEntry], stages: [ListStage]) -> Layout {
+        func here(_ stage: ListStage) -> (stage: ListStage, entries: [ListEntry])? {
+            let found = entries.filter { current($0, in: stages)?.id == stage.id }
+            return found.isEmpty ? nil : (stage, found)
+        }
+        var layout = Layout()
+        layout.shown = stages.filter { $0.look == .show }.reversed().compactMap(here)
+        layout.folded = stages.filter { $0.look == .fold }.compactMap(here)
+        layout.hidden = stages.filter { $0.look == .hide }.compactMap(here)
+        return layout
+    }
+
+    /// "2 hidden in 👎 Not again", "3 hidden in Not again and Didn't finish".
+    static func hiddenLine(_ layout: Layout) -> String {
+        let names = layout.hidden.map(\.stage.label)
+        let joined = names.count > 1 ? names.dropLast().joined(separator: ", ") + " and " + names.last! : names.first ?? ""
+        return "\(layout.hiddenCount) hidden in \(joined)"
+    }
+
+    /// Colors to pick from (the stage editor), as "RRGGBB".
+    static let palette: [(hex: String, name: String)] = [
+        ("7FA7D9", "Blue"), ("85C1A3", "Green"), ("E8A87C", "Orange"), ("B48AC4", "Purple"),
+        ("E9A3A0", "Pink"), ("C9B26B", "Gold"), ("6FC3C9", "Teal"), ("8A8597", "Gray"),
+    ]
+
+    /// Emoji to pick from quickly; any other can be typed.
+    static let emojis = ["👀", "🍳", "⭐", "❤️", "🔥", "🔁", "✅", "📖", "📍", "🎉", "🤔", "👎", "🚫", "💼", "🎁", "🏁"]
+
+    /// "7FA7D9" → its number. Nil if it isn't six hex digits.
+    static func hexValue(_ hex: String?) -> UInt32? {
+        guard let hex, hex.count == 6 else { return nil }
+        return UInt32(hex, radix: 16)
+    }
+
+    /// Its own color if it has one; else blue to start, orange along the way, green when
+    /// finished, gray for the other endings.
     static func color(_ stage: ListStage, in stages: [ListStage]) -> Color {
+        if let own = hexValue(stage.color) { return Color(hex: own) }
         if stage.finished {
             return stages.first(where: \.finished)?.id == stage.id ? Color(hex: 0x85C1A3) : Color(hex: 0x8A8597)
         }
@@ -109,7 +221,7 @@ struct StagePicker: View {
                         onPick(stage)
                         Haptics.tap()
                     } label: {
-                        Text(stage.finished ? "🏁 \(stage.name)" : stage.name)
+                        Text(stage.label)
                             .font(.caption.weight(.heavy))
                             .foregroundStyle(color)
                             .padding(.horizontal, 10)
