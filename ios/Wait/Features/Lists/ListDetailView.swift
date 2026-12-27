@@ -1127,22 +1127,31 @@ struct ListDetailView: View {
                 stageHeader(section.stage, count: section.entries.count, stages: stages, looksOnly: looksOnly)
             }
         }
+        // Fold (55.6): the same section as any other, with a fold arrow on its header.
         ForEach(layout.folded, id: \.stage.id) { section in
+            let open = openFolds.contains(section.stage.id)
             Section {
-                DisclosureGroup(isExpanded: Binding(get: { openFolds.contains(section.stage.id) },
-                                                    set: { open in
-                                                        if open { openFolds.insert(section.stage.id) }
-                                                        else { openFolds.remove(section.stage.id) }
-                                                    })) {
+                if open {
                     stageEntries(section.entries, list: list, stage: section.stage, stages: stages, looksOnly: looksOnly)
-                } label: {
-                    stageTitle(section.stage, count: section.entries.count, stages: stages)
-                        .font(.subheadline.weight(.bold))
-                        .dropDestination(for: String.self) { ids, _ in
-                            !looksOnly && move(ids, to: section.stage)
-                        }
                 }
-                .listRowBackground(Theme.surface)
+            } header: {
+                Button {
+                    withAnimation {
+                        if open { openFolds.remove(section.stage.id) } else { openFolds.insert(section.stage.id) }
+                    }
+                    Haptics.tap()
+                } label: {
+                    HStack(spacing: 8) {
+                        stageHeader(section.stage, count: section.entries.count, stages: stages, looksOnly: looksOnly)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .rotationEffect(.degrees(open ? 0 : -90))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(open ? "Folds it" : "Opens it")
             } footer: {
                 if !list.keepsDone { Text("They leave tomorrow.") }
             }
