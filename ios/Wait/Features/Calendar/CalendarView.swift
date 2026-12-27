@@ -514,8 +514,10 @@ struct CalendarView: View {
 
 // MARK: - Month
 
-/// A month at a glance: dots on busy days, tap a day to see (or add to) it.
-/// Swipe sideways for the next or previous month.
+/// A month at a glance: each day's square shows its main thing as an emoji and a
+/// word ("🍝 Maya", "+2" for the rest). Tap a day to see (or add to) it; hold a day,
+/// or use "On the month" under it, to pick which thing it shows. Swipe sideways for
+/// the next or previous month.
 private struct MonthModeView: View {
     let now: Date
     @Binding var grid: MonthGrid
@@ -527,7 +529,11 @@ private struct MonthModeView: View {
     @AppStorage(CalendarArea.key) private var areaRaw = ""
     private var monthArea: String { Item.Area(rawValue: areaRaw) == nil ? "" : areaRaw }
     private let calendar = Calendar.current
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+    /// Bumped when I pick a day's main thing, so the squares redraw.
+    @State private var pinsChanged = 0
+    private let pins = MonthPeek.Pins()
+    private let cellHeight: CGFloat = 60
 
     var body: some View {
         let byDay = grid.itemsByDay(AreaFilter.apply(store.calendarItems(answers: AnswerNeeded.current().map(\.item)), monthArea), calendar: calendar)
@@ -536,15 +542,16 @@ private struct MonthModeView: View {
         List {
             Section {
                 weekdayHeader
-                LazyVGrid(columns: columns, spacing: 6) {
+                LazyVGrid(columns: columns, spacing: 4) {
                     ForEach(Array(grid.cells.enumerated()), id: \.offset) { _, day in
                         if let day {
                             dayCell(day, items: byDay[day] ?? [])
                         } else {
-                            Color.clear.frame(height: 44)
+                            Color.clear.frame(height: cellHeight)
                         }
                     }
                 }
+                .id(pinsChanged)
                 .padding(.bottom, 4)
                 .gesture(DragGesture(minimumDistance: 30).onEnded { value in
                     guard abs(value.translation.width) > abs(value.translation.height) else { return }
@@ -555,6 +562,10 @@ private struct MonthModeView: View {
             .listRowSeparator(.hidden)
 
             Section {
+                if dayItems.count > 1 {
+                    onTheMonth(dayItems)
+                        .listRowBackground(Theme.surface)
+                }
                 if dayItems.isEmpty {
                     Text("Nothing planned")
                         .foregroundStyle(Theme.secondaryText)
@@ -612,66 +623,119 @@ private struct MonthModeView: View {
     private func dayCell(_ day: Date, items: [Item]) -> some View {
         let isSelected = day == selected
         let isToday = calendar.isDate(day, inSameDayAs: now)
-        let pending = items.filter { $0.status != .done && $0.crossedOut != true }
-            .sorted { dotRank($0) < dotRank($1) }
+        let isPast = day < calendar.startOfDay(for: now)
+        let peek = MonthPeek.peek(items, pinned: pins.pinned(on: day, calendar: calendar))
+        let finished = peek.map { $0.item.status == .done || $0.item.crossedOut == true } ?? false
 
         return Button {
             selected = day
             Haptics.light()
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 1) {
+                // The top-right corner stays free for a challenge's 🏆 later.
                 Text(day.formatted(.dateTime.day()))
-                    .font(.callout.weight(isToday || isSelected ? .bold : .regular))
+                    .font(.caption2.weight(.heavy))
                     .monospacedDigit()
-                    .frame(width: 32, height: 32)
-                    // Today is always the filled red circle; the picked day is just a ring.
-                    .background {
-                        if isToday { Circle().fill(Theme.now) }
-                        if isSelected {
-                            Circle().strokeBorder(Theme.primary, lineWidth: 2)
-                                .padding(isToday ? -3 : 0)
-                        }
-                    }
-                    .foregroundStyle(isToday ? Theme.background : Theme.text)
+                    .padding(.horizontal, isToday ? 4 : 2)
+                    .padding(.vertical, 1)
+                    // Today is always filled; the picked day gets a ring around its square.
+                    .background { if isToday { Capsule().fill(Theme.now) } }
+                    .foregroundStyle(isToday ? Theme.background : isPast ? Theme.secondaryText : Theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                HStack(spacing: 3) {
-                    ForEach(0..<min(pending.count, 3), id: \.self) { index in
-                        if AnswerNeeded.isStandIn(pending[index]) {
-                            // Not answered yet: an empty ring, like the outline in Week.
-                            Circle().strokeBorder(Theme.primary, lineWidth: 1.2).frame(width: 5, height: 5)
-                        } else {
-                            Circle()
-                                .fill(dotColor(pending[index]))
-                                .frame(width: 5, height: 5)
+                if let peek {
+                    HStack(spacing: 1) {
+                        Text(peek.emoji)
+                            .font(.system(size: 17))
+                            .opacity(isPast || finished ? 0.55 : 1)
+                        if peek.more > 0 {
+                            Text("+\(peek.more)")
+                                .font(.system(size: 9, weight: .heavy))
+                                .foregroundStyle(Theme.secondaryText)
                         }
                     }
+                    Text(peek.word)
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(AnswerNeeded.isStandIn(peek.item) ? Theme.primary : Theme.text)
+                        .strikethrough(peek.item.crossedOut == true)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.8)
                 }
-                .frame(height: 5)
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(3)
+            .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isToday ? Theme.primarySoft : peek == nil ? Theme.surface : Theme.surfaceSecondary)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isSelected ? Theme.primary : Theme.border.opacity(peek == nil ? 0.6 : 0),
+                                  lineWidth: isSelected ? 2 : 1)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(accessibilityLabel(day, count: pending.count))
+        .contextMenu {
+            if items.count > 1 { pickMenu(items, on: day) }
+        }
+        .accessibilityLabel(accessibilityLabel(day, peek: peek))
     }
 
-    @AppStorage(Areas.enabledKey) private var areasOn = false
-
-    /// Plans first, then work and school, then the rest.
-    private func dotRank(_ item: Item) -> Int {
-        if item.kind == .plan { return 0 }
-        return isWorkOrSchool(item) ? 1 : 2
+    /// "On the month: 🍝 Maya", with a menu to show something else on this day's square.
+    private func onTheMonth(_ items: [Item]) -> some View {
+        let peek = MonthPeek.peek(items, pinned: pins.pinned(on: selected, calendar: calendar))
+        return Menu {
+            pickMenu(items, on: selected)
+        } label: {
+            HStack(spacing: 8) {
+                Text("On the month")
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+                if let peek {
+                    Text("\(peek.emoji) \(peek.word)")
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .contentShape(Rectangle())
+        }
+        .id(pinsChanged)
+        .accessibilityHint("Picks what this day's square shows in Month")
     }
 
-    private func isWorkOrSchool(_ item: Item) -> Bool {
-        areasOn && (item.area == .work || item.area == .school)
-    }
-
-    /// One dot per thing (up to 3): plans in my color, work and school in the theme's
-    /// second color, to-dos quiet. How many shows how busy the day is.
-    private func dotColor(_ item: Item) -> Color {
-        if isWorkOrSchool(item) { return Theme.onComplementary }
-        return item.kind == .plan ? Theme.primary : Theme.secondaryText.opacity(0.6)
+    /// One choice per thing on the day, plus going back to wait.'s pick.
+    @ViewBuilder
+    private func pickMenu(_ items: [Item], on day: Date) -> some View {
+        let pinned = pins.pinned(on: day, calendar: calendar)
+        let shown = MonthPeek.pick(items, pinned: pinned)
+        Section("Show on the month") {
+            ForEach(items) { item in
+                Button {
+                    pins.pin(item.id, on: day, calendar: calendar)
+                    pinsChanged += 1
+                    Haptics.light()
+                } label: {
+                    if item.id == shown?.id {
+                        Label("\(MonthPeek.emoji(for: item)) \(item.title)", systemImage: "checkmark")
+                    } else {
+                        Text("\(MonthPeek.emoji(for: item)) \(item.title)")
+                    }
+                }
+            }
+        }
+        if pinned != nil {
+            Button {
+                pins.pin(nil, on: day, calendar: calendar)
+                pinsChanged += 1
+            } label: {
+                Label("Let wait. pick", systemImage: "sparkles")
+            }
+        }
     }
 
     private var dayTitle: String {
@@ -687,12 +751,13 @@ private struct MonthModeView: View {
         Haptics.light()
     }
 
-    private func accessibilityLabel(_ day: Date, count: Int) -> String {
+    private func accessibilityLabel(_ day: Date, peek: MonthPeek.Peek?) -> String {
         let name = day.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        switch count {
-        case 0: return name
-        case 1: return "\(name), 1 thing"
-        default: return "\(name), \(count) things"
+        guard let peek else { return name }
+        switch peek.more {
+        case 0: return "\(name), \(peek.item.title)"
+        case 1: return "\(name), \(peek.item.title) and 1 more thing"
+        default: return "\(name), \(peek.item.title) and \(peek.more) more things"
         }
     }
 }
