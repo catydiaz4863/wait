@@ -75,7 +75,15 @@ struct CaptureView: View {
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
     private var imagesAvailable: Bool { aiAvailable }
-    private var canSend: Bool { stage == .idle && (!trimmed.isEmpty || !pending.isEmpty) }
+    private var canSend: Bool { stage == .idle && (!trimmed.isEmpty || !pending.isEmpty) && !tooLong }
+    /// Longer than my plan takes. Private and no-AI messages stay on the phone, so any length is fine.
+    private var tooLong: Bool { aiAvailable && trimmed.count > CaptureService.charLimit }
+    /// "3,850 / 4,000", once a paste gets close to the limit.
+    private var lengthNote: String? {
+        let limit = CaptureService.charLimit
+        guard aiAvailable, trimmed.count > limit * 4 / 5 else { return nil }
+        return "\(trimmed.count.formatted()) / \(limit.formatted()) characters"
+    }
     private var isBusy: Bool { stage != .idle }
 
     var body: some View {
@@ -462,6 +470,23 @@ struct CaptureView: View {
             } else if !aiConsent {
                 AIOffCard { asksConsent = true }
             }
+            if tooLong {
+                VStack(alignment: .leading, spacing: 6) {
+                    Banner(systemImage: "text.badge.xmark",
+                           text: CaptureService.CaptureError.tooLongText(limit: CaptureService.charLimit))
+                    if CaptureService.CaptureError.offersPlus(CaptureService.CaptureError.tooLongText(limit: CaptureService.charLimit)) {
+                        Button { showsPlus = true } label: { Text(brand: "See wait. Plus") }
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+            if let lengthNote {
+                Text(lengthNote)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(tooLong ? Theme.error : Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             if recorder.state == .denied {
                 Banner(systemImage: "mic.slash", text: "Mic access is off: Settings app → wait. → Microphone.")
             }
@@ -537,7 +562,7 @@ struct CaptureView: View {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .stroke(Theme.inputBorder))
 
-            if canSend || !voiceAvailable {
+            if canSend || tooLong || !voiceAvailable {
                 Button {
                     Task { await sendDraft() }
                 } label: {
