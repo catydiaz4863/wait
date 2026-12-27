@@ -427,6 +427,7 @@ final class CaptureTests: XCTestCase {
         XCTAssertEqual(sent.last?.replied, long)  // the latest stay whole
     }
 
+    @MainActor
     func testALongPasteIsShortenedOnceSomethingNewerIsSaid() {
         let pasted = String(repeating: "b", count: 10_000)
         let turns = [CaptureService.Turn(said: pasted, replied: "ok"), CaptureService.Turn(said: pasted, replied: "ok")]
