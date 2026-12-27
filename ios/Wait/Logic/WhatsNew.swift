@@ -31,6 +31,15 @@ enum WhatsNew {
 
     /// Newest first.
     static let all: [Release] = [
+        Release(id: "2026-12-27-build14", date: "Dec 27", features: [
+            Feature(emoji: "🪜", title: "Lists your way",
+                    detail: "Stages can show, fold or hide their things. Any list can be a grid with pictures, and ••• › Icon picks its icon or emoji."),
+            Feature(emoji: "🗓️", title: "The month at a glance",
+                    detail: "Each day in Month shows its main thing, like “🍝 Maya”. Hold a day to pick another.",
+                    target: .calendar),
+            Feature(emoji: "💬", title: "Paste long texts",
+                    detail: "The chat takes much longer texts now, with no daily limit during the beta. See what wait. Plus will include in Settings."),
+        ]),
         Release(id: "2026-12-26-build13", date: "Dec 26", features: [
             Feature(emoji: "📲", title: "Know when there's a new wait.",
                     detail: "When a newer build is ready, a small card offers Update in TestFlight and shows how to turn on automatic updates."),
