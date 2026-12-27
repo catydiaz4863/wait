@@ -156,4 +156,55 @@ final class ChallengesTests: XCTestCase {
         let invited = try challenge()
         XCTAssertEqual(ChallengeSync.changes(invited, me: "sam", habitDays: ["2027-01-12"], sent: [], today: "2027-01-13"), .init())
     }
+
+    // MARK: - Badges and totals
+
+    /// A finished 2-week challenge between me and Angel.
+    private func finished(_ id: String, title: String = "Gym", emoji: String = "🏋️", host: String = "me", mode: String = "goal",
+                          iWon: Bool = true, settled: Bool = true) throws -> Challenge {
+        let winner = iWon ? "me" : "angel", loser = iWon ? "angel" : "me"
+        let settledBy = settled ? "\"\(loser)\"" : ""
+        let json = """
+        {"id":"\(id)","host":"\(host)","title":"\(title)","emoji":"\(emoji)","mode":"\(mode)","weeks":2,"startsOn":"2026-0\(id.count)-05",
+         "tz":"UTC","weeklyStake":"Coffee","finalStake":"Dinner","teamWeeks":0,"photos":false,"state":"done",
+         "endedAt":"2026-03-01T09:00:00.000Z","week":null,"today":"2026-03-02",
+         "people":[{"id":"me","name":"Cat","status":"in","goal":1,"habit":"h1","pausedWeek":null},
+                   {"id":"angel","name":"Angel","status":"in","goal":1,"habit":null,"pausedWeek":null}],
+         "checks":[{"who":"me","day":"2026-0\(id.count)-05","tags":[],"photoId":null,"reactions":[]}],
+         "results":[{"week":0,"final":false,"winners":["\(winner)"],"losers":["\(loser)"],"team":false,"settled":[\(settledBy)]},
+                    {"week":2,"final":true,"winners":["\(winner)"],"losers":["\(loser)"],"team":false,"settled":[]}],
+         "keptPhotos":[],"canSeePhotos":"none","nudgesLeft":0}
+        """
+        return try JSONDecoder().decode(Challenge.self, from: Data(json.utf8))
+    }
+
+    func testGymRatAfterThreeGymChallenges() throws {
+        let two = try [finished("a"), finished("bb")]
+        XCTAssertFalse(ChallengeBadges.earned(two, me: "me").contains(.gymRat))
+        let three = try two + [finished("ccc", title: "Morning run", emoji: "🏃")]
+        XCTAssertTrue(ChallengeBadges.earned(three, me: "me").contains(.gymRat))
+        XCTAssertFalse(ChallengeBadges.earned(three, me: "me").contains(.bookworm))
+    }
+
+    func testOnARollOnlyWhileItsTrue() throws {
+        let rolling = try [finished("a"), finished("bb"), finished("ccc")]
+        XCTAssertTrue(ChallengeBadges.earned(rolling, me: "me").contains(.onARoll))
+        let broken = try rolling + [finished("dddd", iWon: false)]
+        XCTAssertFalse(ChallengeBadges.earned(broken, me: "me").contains(.onARoll))
+    }
+
+    func testGoodSportSettlesEveryStake() throws {
+        XCTAssertTrue(ChallengeBadges.earned([try finished("a", iWon: false, settled: true)], me: "me").contains(.goodSport))
+        XCTAssertFalse(ChallengeBadges.earned([try finished("a", iWon: false, settled: false)], me: "me").contains(.goodSport))
+        // Never owed anything: not earned yet.
+        XCTAssertFalse(ChallengeBadges.earned([try finished("a")], me: "me").contains(.goodSport))
+    }
+
+    func testNeverMissedAndTotals() throws {
+        // Goal 1 a week, but only week 1 was logged.
+        let c = try finished("a")
+        XCTAssertFalse(ChallengeBadges.earned([c], me: "me").contains(.neverMissed))
+        let totals = ChallengeBadges.totals([c, try finished("bb", iWon: false)], me: "me")
+        XCTAssertEqual(totals, .init(finished: 2, checkIns: 2, weeksWon: 1, won: 1))
+    }
 }

@@ -13,6 +13,7 @@ struct ChallengeView: View {
     @State private var problem: String?
     @State private var confirmLeave = false
     @State private var inviting = false
+    @State private var rematch: ChallengeDraft?
 
     var body: some View {
         NavigationStack {
@@ -52,8 +53,16 @@ struct ChallengeView: View {
                 if challenge.status(of: me) == .invited {
                     ChallengeAnswerCard(challenge: challenge)
                 } else {
+                    if challenge.state == .done {
+                        ChallengeEndCard(challenge: challenge, me: me) { rematch = ChallengeDraft(rematch: challenge, me: me, store: store) }
+                    } else if let latest = challenge.results.filter({ !$0.final }).max(by: { $0.week < $1.week }),
+                              latest.week == (challenge.week ?? 0) - 1 {
+                        // Monday 9 AM: last week's result stays on top for the week.
+                        WeekResultCard(challenge: challenge, result: latest, me: me)
+                    }
                     board(challenge)
                     if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
+                    CheckInFeed(challenge: challenge, me: me)
                     results(challenge)
                     actions(challenge)
                 }
@@ -62,6 +71,10 @@ struct ChallengeView: View {
         }
         .sheet(isPresented: $inviting) {
             ChallengeInviteSheet(challenge: challenge)
+        }
+        .sheet(item: $rematch) { draft in
+            NewChallengeView(draft: draft)
+                .environment(store)
         }
         .confirmationDialog(challenge.host == me ? "Cancel this challenge for everyone?" : "Leave this challenge?",
                             isPresented: $confirmLeave, titleVisibility: .visible) {
@@ -390,6 +403,61 @@ private struct ChallengeInviteSheet: View {
 enum ChallengeText {
     static func names(_ ids: [String], in challenge: Challenge, me: String?) -> String {
         ids.map { $0 == me ? "You" : (challenge.person($0)?.name ?? "Someone") }.formatted(.list(type: .and))
+    }
+
+    /// "Today", "Yesterday", "Mon".
+    static func day(_ day: String, today: String) -> String {
+        if day == today { return "Today" }
+        if day == ChallengeDays.add(today, -1) { return "Yesterday" }
+        return ChallengeDays.date(day)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? day
+    }
+
+    /// Monday's big line: "Angel took week 1", "You took week 1 🏆", "The team made week 1 🙌".
+    static func headline(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        let week = result.week + 1
+        let paused = challenge.person(me)?.pausedWeek == result.week
+        if paused { return "Week \(week) is done" }
+        if challenge.mode == .team { return result.team ? "The team made week \(week) 🙌" : "Week \(week) is done" }
+        let iLost = me.map { result.losers.contains($0) } ?? false
+        if result.losers.isEmpty { return "Everyone won week \(week) 🎉" }
+        if challenge.mode == .owe { return iLost ? "Week \(week) is done" : "You hit your goal ✓" }
+        if iLost {
+            let by = result.winners.filter { $0 != me }
+            return by.isEmpty ? "Week \(week) is done" : "\(names(by, in: challenge, me: me)) took week \(week)"
+        }
+        return "You took week \(week) 🏆"
+    }
+
+    /// Always something kind about my week.
+    static func kindLine(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        guard let me else { return "" }
+        if challenge.person(me)?.pausedWeek == result.week { return "You paused that one. New week's on." }
+        let done = challenge.checkedDays(me, week: result.week).count
+        let went = done == 0 ? "New week, fresh start." : "You went \(done) \(done == 1 ? "time" : "times")."
+        if challenge.mode == .team { return result.team ? "\(went) Everyone hit their goal." : "\(went) New week's on, together." }
+        if result.losers.isEmpty { return "\(went) Nobody owes anything." }
+        return result.losers.contains(me) ? "\(went) New week's on." : "\(went) Nice."
+    }
+
+    /// "You won Gym 🏆", "Angel won Gym", "It's a tie 🤝", "You did it together 🎉".
+    static func finalHeadline(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        if challenge.mode == .team { return result.team ? "You did it together 🎉" : "Look how far you all came" }
+        if result.losers.isEmpty { return "It's a tie 🤝" }
+        if let me, result.winners.contains(me) { return "You won \(challenge.title) 🏆" }
+        return "\(names(result.winners, in: challenge, me: me)) won \(challenge.title)"
+    }
+
+    static func finalStakeLine(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        if challenge.mode == .team { return result.team ? "\(challenge.finalStake), earned." : "Rematch?" }
+        if result.losers.isEmpty { return "Nobody owes the big one." }
+        if let me, result.losers.contains(me) { return "\(challenge.finalStake), that's on you." }
+        return "\(names(result.losers, in: challenge, me: me)) \(result.losers.count == 1 ? "owes" : "owe") you: \(challenge.finalStake.lowercased())."
+    }
+
+    /// Photos can be kept until 14 days after the end.
+    static func canStillKeep(_ challenge: Challenge, now: Date = Date()) -> Bool {
+        guard challenge.state == .done, let ended = challenge.endedAt.flatMap(SyncWire.date(from:)) else { return false }
+        return now.timeIntervalSince(ended) < 14 * 86_400
     }
 
     /// "Angel took it", "Everyone hit their goal 🎉", "Team made it 🙌".

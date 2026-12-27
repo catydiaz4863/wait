@@ -26,6 +26,12 @@ struct ChallengesSection: View {
                             .font(.body.weight(.semibold))
                     }
                     .listRowBackground(Theme.surface)
+                    NavigationLink {
+                        ChallengeHistoryView()
+                    } label: {
+                        Label("Badges and past challenges", systemImage: "medal")
+                    }
+                    .listRowBackground(Theme.surface)
                 } header: {
                     SectionTitle("🏆 Challenges")
                 } footer: {

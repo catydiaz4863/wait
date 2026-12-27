@@ -1,5 +1,5 @@
-import Foundation
 import Observation
+import UIKit
 
 /// Habit challenges with friends: "Gym with Angel, 6 weeks, loser buys coffee".
 /// The server keeps the score and sends the results (backend/src/challenges.ts); the plan
@@ -50,6 +50,27 @@ final class Challenges {
         running.filter { $0.person(myId)?.habit == habit.id }
     }
 
+    // MARK: - On the calendar
+
+    /// My habits in any running challenge.
+    func calendarHabitIds() -> Set<String> {
+        guard isShown else { return [] }
+        return Set(running.compactMap { $0.person(myId)?.habit }.filter { !$0.isEmpty })
+    }
+
+    /// My habits in a challenge that runs on this day ("2027-01-06").
+    func calendarHabitIds(on day: String) -> Set<String> {
+        guard isShown else { return [] }
+        return Set(running.filter { $0.covers(day) }.compactMap { $0.person(myId)?.habit }.filter { !$0.isEmpty })
+    }
+
+    /// The day's 🏆 on the calendar: the first challenge running that day, and whether I logged it.
+    func calendarTag(on day: String) -> (title: String, done: Bool)? {
+        guard isShown, let challenge = running.first(where: { $0.covers(day) }) else { return nil }
+        let done = myId.map { challenge.check($0, day: day) != nil } ?? false
+        return (challenge.title, done)
+    }
+
     enum ChallengeError: LocalizedError {
         case unavailable, needsPlus, tooMany, started, closed, notFound, noNudgesLeft, server(Int)
 
@@ -83,6 +104,7 @@ final class Challenges {
 
     func signedOut() {
         challenges = []
+        photos = [:]
         isOn = false
         defaults.removeObject(forKey: Self.sentKey)
     }
@@ -155,6 +177,60 @@ final class Challenges {
     func settle(_ challenge: Challenge, week: Int) async throws {
         struct Body: Encodable { let id: String; let week: Int }
         try await call("v1/challenges/settle", Body(id: challenge.id, week: week))
+    }
+
+    // MARK: - Proof photos and reactions
+
+    /// Photos I've loaded, by id. They're small, and only for challenges I'm in.
+    private(set) var photos: [String: UIImage] = [:]
+    static let reactions = ["💪", "🔥", "😤", "👀", "👑", "😭"]
+
+    /// Proof for a day I logged: made small here (about 1,080 px, location and camera
+    /// details gone), then sent. The host's plan covers it.
+    func sendProof(_ challenge: Challenge, day: String, image: UIImage) async throws {
+        guard let jpeg = Self.proofJPEG(image) else { throw ChallengeError.server(0) }
+        struct Body: Encodable { let id: String; let day: String; let jpeg: String }
+        let (data, code) = try await send("v1/challenges/photo", encodable: Body(id: challenge.id, day: day, jpeg: jpeg.base64EncodedString()))
+        if code == 409 { throw ChallengeError.closed }
+        try check(code)
+        struct Response: Decodable { let photoId: String }
+        if let id = (try? JSONDecoder().decode(Response.self, from: data))?.photoId, let small = UIImage(data: jpeg) {
+            photos[id] = small
+        }
+        await load()
+    }
+
+    /// About 1,080 px on the long side, under ~280 KB, as a fresh JPEG (no metadata).
+    nonisolated static func proofJPEG(_ image: UIImage) -> Data? {
+        let small = CaptureImage.resized(image, maxSide: 1080)
+        for quality in [0.7, 0.55, 0.4, 0.3] {
+            if let data = small.jpegData(compressionQuality: quality), data.count < 280_000 { return data }
+        }
+        return nil
+    }
+
+    /// Loads a photo once; nil if it's gone or I can't see it.
+    func photo(_ challenge: Challenge, id: String) async -> UIImage? {
+        if let image = photos[id] { return image }
+        struct Body: Encodable { let id: String; let photoId: String }
+        struct Response: Decodable { let jpeg: String }
+        guard let (data, code) = try? await send("v1/challenges/photos", encodable: Body(id: challenge.id, photoId: id)), code == 200,
+              let jpeg = (try? JSONDecoder().decode(Response.self, from: data)).flatMap({ Data(base64Encoded: $0.jpeg) }),
+              let image = UIImage(data: jpeg) else { return nil }
+        photos[id] = image
+        return image
+    }
+
+    /// 💪 on someone's check-in, or nil to take mine back.
+    func react(_ challenge: Challenge, to check: Challenge.Check, emoji: String?) async throws {
+        struct Body: Encodable { let id: String; let owner: String; let day: String; let emoji: String? }
+        try await call("v1/challenges/react", Body(id: challenge.id, owner: check.who, day: check.day, emoji: emoji))
+    }
+
+    /// The host keeps up to 6 photos after the end (within 14 days).
+    func keep(_ challenge: Challenge, photos ids: [String]) async throws {
+        struct Body: Encodable { let id: String; let photos: [String] }
+        try await call("v1/challenges/keep", Body(id: challenge.id, photos: Array(ids.prefix(6))))
     }
 
     // MARK: - Habit logs go to the challenge
@@ -356,6 +432,11 @@ struct Challenge: Codable, Equatable, Identifiable {
     /// Joining and changing goals are open until week 1 ends.
     var stillOpen: Bool { state == .on && today < ChallengeDays.add(startsOn, 7) }
 
+    /// The first day to the last Sunday.
+    func covers(_ day: String) -> Bool {
+        day >= startsOn && day <= ChallengeDays.add(startsOn, weeks * 7 - 1)
+    }
+
     /// The 7 days of a week, Monday first.
     func days(ofWeek week: Int) -> [String] {
         (0..<7).map { ChallengeDays.add(startsOn, week * 7 + $0) }
@@ -419,7 +500,9 @@ struct Challenge: Codable, Equatable, Identifiable {
 }
 
 /// What I pick when starting a challenge.
-struct ChallengeDraft: Equatable {
+struct ChallengeDraft: Equatable, Identifiable {
+    /// Only to show it in a sheet.
+    var id = UUID()
     var title = "Gym"
     var emoji = "🏋️"
     var mode = Challenge.Mode.goal
@@ -432,6 +515,24 @@ struct ChallengeDraft: Equatable {
     /// My own habit that logs it.
     var habitId: String?
     var invite: Set<String> = []
+
+    init() {}
+
+    /// 🔁 Rematch: the same again, with the same people (the ones who are my friends).
+    @MainActor
+    init(rematch challenge: Challenge, me: String?, store: ItemStore, friends: [String] = Friends.shared.friends.map(\.id)) {
+        title = challenge.title
+        emoji = challenge.emoji
+        mode = challenge.mode
+        weeks = challenge.weeks
+        weeklyStake = challenge.weeklyStake
+        finalStake = challenge.finalStake
+        teamWeeks = max(challenge.teamWeeks, 1)
+        let mine = challenge.person(me)
+        goal = mine?.goal ?? 3
+        habitId = mine?.habit.flatMap { id in store.habits.contains { $0.id == id } ? id : nil }
+        invite = Set(challenge.joined.map(\.id).filter { $0 != me && friends.contains($0) })
+    }
 
     static let weekChoices = [2, 4, 6, 8, 12]
     static let weeklyIdeas = ["Loser buys coffee ☕", "Loser picks the playlist 🎧", "Loser does a silly selfie 🤪", "Bragging rights 👑"]
