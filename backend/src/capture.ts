@@ -29,7 +29,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { sendPush, type PushEnv, type PushSender } from "./push";
 import { z } from "zod";
 import { PAST_RULES, pastSection } from "./past";
-import { chatChoice, tierFor, type TierEnv } from "./tiers";
+import { chatChoice, tierFor, viewAs, type TierEnv } from "./tiers";
 
 export interface CaptureEnv extends PushEnv, Omit<TierEnv, "DB"> {
   DB: D1Database;
@@ -856,7 +856,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     return Response.json({ error: "daily_budget_reached" }, { status: 429 });
   }
   // What this person's tier allows today (tiers.ts): how many messages, which AI, photos.
-  const info = await tierFor(env, accountId);
+  const info = viewAs(await tierFor(env, accountId), request.headers.get("X-Wait-View-As"));
   const limits = { ...info.limits };
   // ACCOUNT_DAILY_BUDGET_USD still sets the paid tiers' dollar guard; FREE_DAILY_BUDGET_USD the free one's.
   if (info.tier === "free" && env.FREE_DAILY_BUDGET_USD) limits.dollars = Number(env.FREE_DAILY_BUDGET_USD);

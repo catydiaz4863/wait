@@ -11,6 +11,7 @@ struct PlusView: View {
     @State private var buying: String?
     @State private var problem: String?
     @State private var manages = false
+    @State private var account = Account.shared
 
     private struct Plan: Identifiable {
         let id: Membership.Tier
@@ -26,7 +27,8 @@ struct PlusView: View {
         ]),
         Plan(id: .photos, name: "wait. Plus + Photos", adds: [
             "Everything in Plus",
-            "Pictures on list things, Outfit of the day and photo diaries",
+            "Add photos to anything on your lists",
+            "Photo diaries: a picture for each day's entry",
         ]),
     ]
 
@@ -36,6 +38,8 @@ struct PlusView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("Free is the whole planner: plans, lists, habits, reminders and friends, with no limits, plus 20 chat messages a day. These add the extras.")
                         .foregroundStyle(Theme.secondaryText)
+
+                    if account.isOwner { viewAsPicker }
 
                     if let line = statusLine {
                         Text(line)
@@ -92,7 +96,27 @@ struct PlusView: View {
         }
     }
 
+    /// Only my account sees this: the app, the chat's limits and this screen as each plan.
+    private var viewAsPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("View the app as").font(.subheadline.weight(.semibold))
+            Picker("View the app as", selection: $membership.viewAs) {
+                Text("Me").tag(Membership.Tier?.none)
+                Text("Free").tag(Membership.Tier?.some(.free))
+                Text("Plus").tag(Membership.Tier?.some(.plus))
+                Text("+ Photos").tag(Membership.Tier?.some(.photos))
+            }
+            .pickerStyle(.segmented)
+            Text("Only you see this. Purchases on TestFlight are free tests.")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     private var statusLine: String? {
+        if membership.previewing != nil { return nil }
         switch membership.status?.why {
         case .owner, .comp: return "You have everything, free. No subscription needed."
         case .beta: return membership.untilText ?? "Beta testers have everything while wait. is in beta."
