@@ -1,0 +1,495 @@
+import SwiftUI
+
+/// One challenge (mockup: Invite, Scoreboard). An invite asks for my goal and habit; once
+/// it runs, this week's board shows where everyone is, day by day, with a 👋 nudge.
+/// Never shames: no red, no "you missed", nothing goes down.
+struct ChallengeView: View {
+    let id: String
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ItemStore.self) private var store
+    @State private var challenges = Challenges.shared
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var confirmLeave = false
+    @State private var inviting = false
+    @State private var rematch: ChallengeDraft?
+    @AppStorage(ChallengeReminders.offKey) private var remindersOff = false
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let challenge = challenges.challenge(id) {
+                    content(challenge)
+                } else {
+                    ContentUnavailableView("That challenge isn't there anymore", systemImage: "trophy")
+                }
+            }
+            .background(Theme.background)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .refreshable { await challenges.load() }
+        }
+        .tint(Theme.primary)
+    }
+
+    private var me: String? { challenges.myId }
+
+    private func content(_ challenge: Challenge) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                PlanHero(title: challenge.title, emoji: challenge.emoji.isEmpty ? "🏆" : challenge.emoji,
+                         subtitle: "\(challenge.mode.emoji) \(challenge.mode.title) · \(challenge.whenText)") {
+                    if !challenge.weeklyStake.isEmpty, challenge.mode != .team {
+                        HeroPill(text: "Each week: \(challenge.weeklyStake)")
+                    }
+                    if !challenge.finalStake.isEmpty {
+                        HeroPill(text: challenge.mode == .team
+                                 ? "\(challenge.teamWeeks) team weeks: \(challenge.finalStake)"
+                                 : "At the end: \(challenge.finalStake)")
+                    }
+                }
+                if challenge.status(of: me) == .invited {
+                    ChallengeAnswerCard(challenge: challenge)
+                } else {
+                    if challenge.state == .done {
+                        ChallengeEndCard(challenge: challenge, me: me) { rematch = ChallengeDraft(rematch: challenge, me: me, store: store, friends: Friends.shared.friends.map(\.id)) }
+                    } else if let latest = challenge.results.filter({ !$0.final }).max(by: { $0.week < $1.week }),
+                              latest.week == (challenge.week ?? 0) - 1 {
+                        // Monday 9 AM: last week's result stays on top for the week.
+                        WeekResultCard(challenge: challenge, result: latest, me: me)
+                    }
+                    board(challenge)
+                    if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
+                    CheckInFeed(challenge: challenge, me: me)
+                    results(challenge)
+                    actions(challenge)
+                }
+            }
+            .padding(16)
+        }
+        .sheet(isPresented: $inviting) {
+            ChallengeInviteSheet(challenge: challenge)
+        }
+        .sheet(item: $rematch) { draft in
+            NewChallengeView(draft: draft)
+                .environment(store)
+        }
+        .confirmationDialog(challenge.host == me ? "Cancel this challenge for everyone?" : "Leave this challenge?",
+                            isPresented: $confirmLeave, titleVisibility: .visible) {
+            Button(challenge.host == me ? "Cancel the challenge" : "Leave", role: .destructive) {
+                Task {
+                    do {
+                        try await challenges.leave(challenge)
+                        dismiss()
+                    } catch {
+                        problem = error.localizedDescription
+                    }
+                }
+            }
+        } message: {
+            Text(challenge.host == me ? "Its photos are deleted. Your habit stays." : "Your habit stays, and nobody is told.")
+        }
+    }
+
+    // MARK: - This week
+
+    @ViewBuilder
+    private func board(_ challenge: Challenge) -> some View {
+        let week = challenge.week ?? (challenge.hasStarted ? max(challenge.weeks - 1, 0) : 0)
+        PlanCard(title: challenge.hasStarted ? "Week \(week + 1)" : "Starting soon") {
+            if !challenge.hasStarted {
+                Text("It starts \(challenge.whenText.replacingOccurrences(of: "Starts ", with: "")). Log the habit like always and it counts.")
+                    .font(.subheadline).foregroundStyle(Theme.secondaryText)
+            }
+            ForEach(challenge.standings(week: week)) { standing in
+                ChallengePersonRow(challenge: challenge, standing: standing, week: week, isMe: standing.id == me,
+                                   canNudge: challenge.state == .on && challenge.week != nil && standing.id != me
+                                       && challenge.nudgesLeft > 0 && !standing.hitGoal && !standing.paused,
+                                   onDay: { day in Task { await toggle(challenge, day: day) } },
+                                   onNudge: { Task { await nudge(challenge, standing.person) } })
+                if standing.id != challenge.standings(week: week).last?.id { Divider() }
+            }
+            if !challenge.invited.isEmpty {
+                Text("Waiting on \(challenge.invited.map(\.name).formatted(.list(type: .and)))")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+            if challenge.mode == .team {
+                Text("🙌 Team weeks so far: \(challenge.teamWeeksMade) of \(challenge.teamWeeks)")
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+    }
+
+    /// Tapping one of my days: logs the linked habit (which sends it), or just the challenge.
+    private func toggle(_ challenge: Challenge, day: String) async {
+        guard let me, day <= challenge.today else { return }
+        problem = nil
+        let done = challenge.check(me, day: day) == nil
+        if let habitId = challenge.person(me)?.habit, let habit = store.habits.first(where: { $0.id == habitId }),
+           let date = ChallengeDays.localDate(day, calendar: .current) {
+            store.setCheck(habit, on: date, checked: done)
+        }
+        do {
+            try await challenges.log(challenge, day: day, done: done)
+            if done { Haptics.success() }
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func nudge(_ challenge: Challenge, _ person: Challenge.Person) async {
+        do {
+            try await challenges.nudge(challenge, person)
+            Haptics.success()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    // MARK: - Weeks so far
+
+    @ViewBuilder
+    private func results(_ challenge: Challenge) -> some View {
+        let weekly = challenge.results.filter { !$0.final }.sorted { $0.week > $1.week }
+        if !weekly.isEmpty {
+            PlanCard(title: "Weeks so far") {
+                ForEach(weekly, id: \.week) { result in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Week \(result.week + 1)").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(ChallengeText.result(result, in: challenge, me: me))
+                            .font(.subheadline).foregroundStyle(Theme.secondaryText)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    if let me, result.losers.contains(me), !result.settled.contains(me), !challenge.weeklyStake.isEmpty {
+                        Button("Already paid up ✓") {
+                            Task {
+                                do { try await challenges.settle(challenge, week: result.week) } catch { problem = error.localizedDescription }
+                            }
+                        }
+                        .font(.footnote.weight(.semibold))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Pause, invite, leave
+
+    @ViewBuilder
+    private func actions(_ challenge: Challenge) -> some View {
+        if challenge.state == .on {
+            VStack(spacing: 10) {
+                // One pause per person: this week, unless an earlier week was paused already.
+                if let week = challenge.week, let mine = challenge.person(me),
+                   mine.pausedWeek.map({ $0 >= week }) ?? true {
+                    let pausedNow = mine.pausedWeek == week
+                    Button(pausedNow ? "Un-pause this week" : "⏸ Pause this week (once)") {
+                        Task {
+                            do { try await challenges.pause(challenge, week: week, on: !pausedNow) } catch { problem = error.localizedDescription }
+                        }
+                    }
+                    .buttonStyle(PlainPlanButtonStyle())
+                }
+                if let habitId = challenge.person(me)?.habit, let habit = store.habits.first(where: { $0.id == habitId }) {
+                    PlanCard(title: nil) {
+                        Toggle(isOn: Binding(get: { !remindersOff }, set: { on in
+                            remindersOff = !on
+                            ChallengeNotifications.sync()
+                        })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Remind me on my usual days").font(.body.weight(.semibold))
+                                Text(habit.usualDays?.isEmpty == false && habit.usualEnd != nil
+                                     ? "Once, at the end of your usual time, only if you haven't logged it."
+                                     : "Set usual days and a time on the habit \(habit.emoji) \(habit.name) to get one.")
+                                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                    }
+                }
+                if challenge.host == me, challenge.stillOpen, challenge.people.count < 8 {
+                    Button("Invite more friends") { inviting = true }
+                        .buttonStyle(PlainPlanButtonStyle())
+                }
+                Button(challenge.host == me ? "Cancel the challenge" : "Leave the challenge") { confirmLeave = true }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.top, 4)
+            }
+        }
+    }
+}
+
+/// One person this week: face, name, the 7 days, "2 of 3", and 👋.
+private struct ChallengePersonRow: View {
+    let challenge: Challenge
+    let standing: Challenge.Standing
+    let week: Int
+    let isMe: Bool
+    let canNudge: Bool
+    let onDay: (String) -> Void
+    let onNudge: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Avatar(name: standing.person.name, id: standing.id, size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isMe ? "You" : standing.person.name).font(.body.weight(.semibold))
+                    Text(line).font(.caption).foregroundStyle(standing.hitGoal ? Theme.success : Theme.secondaryText)
+                }
+                Spacer()
+                let wins = challenge.wins(standing.id)
+                if wins > 0, challenge.mode != .team, challenge.mode != .owe {
+                    Text("🏆 \(wins)").font(.subheadline.weight(.bold)).accessibilityLabel("\(wins) weeks won")
+                }
+                if canNudge {
+                    Button(action: onNudge) { Text("👋").font(.title3) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Nudge \(standing.person.name)")
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(challenge.days(ofWeek: week), id: \.self) { day in
+                    let done = challenge.check(standing.id, day: day) != nil
+                    let future = day > challenge.today
+                    Button { onDay(day) } label: {
+                        VStack(spacing: 2) {
+                            Text(ChallengeDays.letter(day)).font(.caption2.weight(.bold))
+                                .foregroundStyle(day == challenge.today ? Theme.primary : Theme.secondaryText)
+                            ZStack {
+                                Circle().fill(done ? Theme.primary : Theme.surfaceSecondary)
+                                if done {
+                                    Text(challenge.emoji.isEmpty ? "✓" : challenge.emoji).font(.system(size: 13))
+                                }
+                            }
+                            .frame(width: 30, height: 30)
+                            .overlay(Circle().stroke(day == challenge.today ? Theme.primary : .clear, lineWidth: 2))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isMe || future || challenge.state != .on)
+                    .accessibilityLabel("\(ChallengeDays.date(day)?.formatted(.dateTime.weekday(.wide)) ?? day), \(done ? "done" : "not yet")")
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// "2 of 3 this week", "Goal hit 🎉", "Paused this week".
+    private var line: String {
+        if standing.paused { return "⏸ Paused this week" }
+        if standing.hitGoal { return "\(standing.done) of \(standing.person.goal) · goal hit 🎉" }
+        return "\(standing.done) of \(standing.person.goal) this week"
+    }
+}
+
+/// "Angel challenged you": my goal, my habit, Join or No thanks.
+struct ChallengeAnswerCard: View {
+    let challenge: Challenge
+    @Environment(ItemStore.self) private var store
+    @State private var goal: Int
+    @State private var habitId: String?
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var challenges = Challenges.shared
+
+    init(challenge: Challenge) {
+        self.challenge = challenge
+        _goal = State(initialValue: challenge.person(Challenges.shared.myId)?.goal ?? 3)
+    }
+
+    var body: some View {
+        PlanCard(title: "🏆 \(challenge.hostName) challenged you") {
+            Text(challenge.mode.detail).font(.subheadline).foregroundStyle(Theme.secondaryText)
+            Text("IN IT").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+            FaceStack(people: (challenge.joined + challenge.invited).map { (id: $0.id, name: $0.name) }, size: 28, limit: 8)
+            Stepper(value: $goal, in: 1...7) {
+                Text("My goal: \(goal) \(goal == 1 ? "day" : "days") a week").font(.body.weight(.semibold))
+            }
+            Text("WHICH OF MY HABITS COUNTS").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+            FlowLayout(spacing: 6) {
+                ForEach(store.habits) { habit in
+                    PlanChip(text: "\(habit.emoji) \(habit.name)", selected: habitId == habit.id) { habitId = habit.id }
+                }
+                PlanChip(text: "\(challenge.emoji) New: \(challenge.title)", selected: habitId == nil) { habitId = nil }
+            }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
+            Button {
+                Task { await answer(join: true) }
+            } label: {
+                if busy { ProgressView().tint(.white) } else { Text("I'm in 💪") }
+            }
+            .buttonStyle(FunButtonStyle())
+            .disabled(busy)
+            Button("No thanks") { Task { await answer(join: false) } }
+                .buttonStyle(PlainPlanButtonStyle())
+                .disabled(busy)
+            Text("Joining is free. Saying no is quiet: \(challenge.hostName) just won't see you in it.")
+                .font(.caption).foregroundStyle(Theme.secondaryText)
+        }
+        .onAppear {
+            // The habit with the same name, if I have one.
+            if habitId == nil {
+                habitId = store.habits.first { $0.name.localizedCaseInsensitiveCompare(challenge.title) == .orderedSame }?.id
+            }
+        }
+    }
+
+    private func answer(join: Bool) async {
+        busy = true
+        problem = nil
+        defer { busy = false }
+        var habit = habitId.flatMap { id in store.habits.first { $0.id == id } }
+        var made: Habit?
+        if join, habit == nil {
+            made = store.addHabit(name: challenge.title, emoji: challenge.emoji, perWeek: goal)
+            habit = made
+        }
+        do {
+            try await challenges.answer(challenge, join: join, goal: goal, habit: habit)
+            if join { Haptics.success() }
+        } catch {
+            if let made { store.deleteHabit(made) }
+            problem = error.localizedDescription
+        }
+    }
+}
+
+/// The host invites more friends, until week 1 ends.
+private struct ChallengeInviteSheet: View {
+    let challenge: Challenge
+    @Environment(\.dismiss) private var dismiss
+    @State private var friends = Friends.shared
+    @State private var picked: Set<String> = []
+    @State private var problem: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    let left = friends.friends.filter { friend in !challenge.people.contains { $0.id == friend.id } }
+                    if left.isEmpty {
+                        Text("Everyone's already in it or invited.").foregroundStyle(Theme.secondaryText)
+                    } else {
+                        FlowLayout(spacing: 4) {
+                            ForEach(left) { friend in
+                                FriendToggle(friend: friend, on: picked.contains(friend.id)) {
+                                    if picked.contains(friend.id) {
+                                        picked.remove(friend.id)
+                                    } else if challenge.people.count + picked.count < 8 {
+                                        picked.insert(friend.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
+                }
+                .padding(16)
+            }
+            .background(Theme.background)
+            .navigationTitle("Invite more")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send") {
+                        Task {
+                            do {
+                                try await Challenges.shared.invite(challenge, friends: Array(picked))
+                                dismiss()
+                            } catch {
+                                problem = error.localizedDescription
+                            }
+                        }
+                    }
+                    .disabled(picked.isEmpty)
+                }
+            }
+        }
+        .tint(Theme.primary)
+    }
+}
+
+/// Words for results, kind to everyone.
+enum ChallengeText {
+    static func names(_ ids: [String], in challenge: Challenge, me: String?) -> String {
+        ids.map { $0 == me ? "You" : (challenge.person($0)?.name ?? "Someone") }.formatted(.list(type: .and))
+    }
+
+    /// "Today", "Yesterday", "Mon".
+    static func day(_ day: String, today: String) -> String {
+        if day == today { return "Today" }
+        if day == ChallengeDays.add(today, -1) { return "Yesterday" }
+        return ChallengeDays.date(day)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? day
+    }
+
+    /// Monday's big line: "Angel took week 1", "You took week 1 🏆", "The team made week 1 🙌".
+    static func headline(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        let week = result.week + 1
+        let paused = challenge.person(me)?.pausedWeek == result.week
+        if paused { return "Week \(week) is done" }
+        if challenge.mode == .team { return result.team ? "The team made week \(week) 🙌" : "Week \(week) is done" }
+        let iLost = me.map { result.losers.contains($0) } ?? false
+        if result.losers.isEmpty { return "Everyone won week \(week) 🎉" }
+        if challenge.mode == .owe { return iLost ? "Week \(week) is done" : "You hit your goal ✓" }
+        if iLost {
+            let by = result.winners.filter { $0 != me }
+            return by.isEmpty ? "Week \(week) is done" : "\(names(by, in: challenge, me: me)) took week \(week)"
+        }
+        return "You took week \(week) 🏆"
+    }
+
+    /// Always something kind about my week.
+    static func kindLine(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        guard let me else { return "" }
+        if challenge.person(me)?.pausedWeek == result.week { return "You paused that one. New week's on." }
+        let done = challenge.checkedDays(me, week: result.week).count
+        let went = done == 0 ? "New week, fresh start." : "You went \(done) \(done == 1 ? "time" : "times")."
+        if challenge.mode == .team { return result.team ? "\(went) Everyone hit their goal." : "\(went) New week's on, together." }
+        if result.losers.isEmpty { return "\(went) Nobody owes anything." }
+        return result.losers.contains(me) ? "\(went) New week's on." : "\(went) Nice."
+    }
+
+    /// "You won Gym 🏆", "Angel won Gym", "It's a tie 🤝", "You did it together 🎉".
+    static func finalHeadline(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        if challenge.mode == .team { return result.team ? "You did it together 🎉" : "Look how far you all came" }
+        if result.losers.isEmpty { return "It's a tie 🤝" }
+        if let me, result.winners.contains(me) { return "You won \(challenge.title) 🏆" }
+        return "\(names(result.winners, in: challenge, me: me)) won \(challenge.title)"
+    }
+
+    static func finalStakeLine(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        if challenge.mode == .team { return result.team ? "\(challenge.finalStake), earned." : "Rematch?" }
+        if result.losers.isEmpty { return "Nobody owes the big one." }
+        if let me, result.losers.contains(me) { return "\(challenge.finalStake), that's on you." }
+        return "\(names(result.losers, in: challenge, me: me)) \(result.losers.count == 1 ? "owes" : "owe") you: \(challenge.finalStake.lowercased())."
+    }
+
+    /// Photos can be kept until 14 days after the end.
+    static func canStillKeep(_ challenge: Challenge, now: Date = Date()) -> Bool {
+        guard challenge.state == .done, let ended = challenge.endedAt.flatMap(SyncWire.date(from:)) else { return false }
+        return now.timeIntervalSince(ended) < 14 * 86_400
+    }
+
+    /// "Angel took it", "Everyone hit their goal 🎉", "Team made it 🙌".
+    static func result(_ result: Challenge.Result, in challenge: Challenge, me: String?) -> String {
+        switch challenge.mode {
+        case .team:
+            return result.team ? "Team made it 🙌" : "Close one, next week 💪"
+        case .owe:
+            if result.losers.isEmpty { return "Everyone hit it 🎉" }
+            if let me, result.losers == [me] { return "You owe this one" }
+            return "\(names(result.losers, in: challenge, me: me)) \(result.losers.count == 1 ? "owes" : "owe")"
+        case .goal, .most:
+            if result.winners.isEmpty { return "Nobody this time" }
+            if result.losers.isEmpty { return "Tie, everyone won 🎉" }
+            return "\(names(result.winners, in: challenge, me: me)) took it 🏆"
+        }
+    }
+}

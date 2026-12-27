@@ -49,7 +49,7 @@ struct PlusView: View {
                             .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
-                    if !membership.isComp {
+                    if !membership.isComp && !beforeLaunch {
                         Picker("Billing", selection: $yearly) {
                             Text("Yearly").tag(true)
                             Text("Monthly").tag(false)
@@ -57,6 +57,16 @@ struct PlusView: View {
                         .pickerStyle(.segmented)
 
                         ForEach(plans) { plan in card(plan) }
+
+                        if membership.productsMissing {
+                            HStack {
+                                Text("Prices aren't available right now.")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.secondaryText)
+                                Button("Try again") { Task { await membership.loadProducts() } }
+                                    .font(.footnote.weight(.semibold))
+                            }
+                        }
 
                         if let problem {
                             Text(problem).font(.footnote).foregroundStyle(Theme.secondaryText)
@@ -115,11 +125,16 @@ struct PlusView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    /// Before a launch date is set on the server (a beta with no end date yet), there's nothing to buy.
+    private var beforeLaunch: Bool {
+        membership.previewing == nil && membership.status?.why == .beta && membership.status?.until == nil
+    }
+
     private var statusLine: String? {
         if membership.previewing != nil { return nil }
         switch membership.status?.why {
         case .owner, .comp: return "You have everything, free. No subscription needed."
-        case .beta: return membership.untilText ?? "Beta testers have everything while wait. is in beta."
+        case .beta: return membership.untilText ?? "Everyone has everything while wait. is in beta. Nothing to buy yet."
         case .subscription:
             let name = membership.tier == .photos ? "Plus + Photos" : "Plus"
             return "You have \(name)." + (membership.untilText.map { " \($0)." } ?? "")
@@ -145,7 +160,8 @@ struct PlusView: View {
                 guard let product else { return }
                 Task { await buy(product) }
             } label: {
-                Text(current ? "Your plan" : product.map { "\($0.displayPrice) a \(yearly ? "year" : "month")" } ?? "Loading…")
+                Text(current ? "Your plan" : product.map { "\($0.displayPrice) a \(yearly ? "year" : "month")" }
+                     ?? (membership.productsMissing ? "Not available yet" : "Loading…"))
                     .font(.body.weight(.bold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)

@@ -235,6 +235,14 @@ struct FriendView: View {
                         .padding(.vertical, 5)
                         .background(Theme.primarySoft, in: Capsule())
                 }
+                if let badges = friend.badgesText {
+                    Text(badges)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.onPrimarySoft)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Theme.primarySoft, in: Capsule())
+                }
                 if friend.theirLevel != .none {
                     Text("🗓️ Shares \(friend.theirLevel.short.lowercased()) with you")
                         .font(.footnote)

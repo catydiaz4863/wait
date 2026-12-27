@@ -112,12 +112,16 @@ Who gets what, first match wins:
    npx wrangler d1 execute wait-db --remote --command "SELECT id, name, created_at FROM account"
    npx wrangler d1 execute wait-db --remote --command "UPDATE account SET comp = 1 WHERE id = '<their id>'"
    ```
-2. **Before launch, everyone gets everything.** Set `LAUNCH_DATE` (a Worker variable, `YYYY-MM-DD`) to the day the App Store version comes out. Until then nothing changes.
+2. **Before launch, everyone gets everything, with no daily message counts.** While `LAUNCH_DATE` isn't set, nothing is for sale either. Set it (`echo 2027-01-15 | npx wrangler secret put LAUNCH_DATE`, the planned release day) **before submitting to Apple**: from then on the app shows the buy screen, so the reviewer can buy, but nobody loses anything until that day. If the release moves, set the new date the same way.
 3. **Beta testers** (accounts made before `LAUNCH_DATE`) keep everything for 6 months after it (`BETA_MONTHS`).
-4. **An App Store subscription** that hasn't run out. Product ids, in one subscription group: `com.waitplanner.wait.plus.monthly`, `.plus.yearly`, `.photos.monthly`, `.photos.yearly`. TestFlight purchases are free test purchases, so they don't count unless `STORE_SANDBOX` is `1` (only for trying the paywall).
+4. **An App Store subscription** that hasn't run out. Product ids, in one subscription group: `com.waitplanner.wait.plus.monthly`, `.plus.yearly`, `.photos.monthly`, `.photos.yearly`. Test (Sandbox) purchases count too, because Apple's reviewers buy that way. TestFlight test subscriptions stop renewing after a few days. Before launch, someone who bought sees what they bought instead of the beta.
 5. **Free.**
 
 **Renewals and refunds while the app is closed:** in App Store Connect › your app › App Information › App Store Server Notifications, set both the Production and Sandbox URL to `https://waitplanner.com/v1/appstore/notifications` (Version 2). It only updates subscriptions a phone already sent.
+
+## Habit challenges
+
+`/v1/challenges…` (`src/challenges.ts`, plan in `docs/CHALLENGES.md`): friends keep a habit for a few weeks with friendly stakes. Hidden until it's all built: only the owner sees it, until the Worker variable `CHALLENGES` is `on` (Cloudflare dashboard › the Worker › Settings › Variables). Hosting needs Plus; joining is free. The cron works out each week's result on Monday at 9 AM in the host's time zone, and deletes proof photos nobody kept 14 days after a challenge ends.
 
 ## Place search (Google)
 

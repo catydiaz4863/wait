@@ -100,15 +100,14 @@ wait. never gives prizes, and the words are "stakes" and "loser buys", never "be
 ## Pull requests
 
 1. This plan.
-2. **Server: challenges.** Table, start (Plus), invite, join, decline, leave, cancel, link a
-   goal, log and unlog days, pause, nudge, list with each week's score, the Monday result
-   and the end (cron + push), settle stakes. Behind `CHALLENGES`. Tests.
-3. **Server: photos and reactions.** Upload, fetch, react, keep 6, delete the rest 14 days
-   after the end. Tests.
-4. **App: start, invite, scoreboard.** Model, sync, Pick a challenge, Start, the invite,
+2. **Server: challenges, photos and reactions.** Start (Plus), invite, join, decline, leave,
+   cancel, your own goal, log and unlog days, pause, nudge, each week's score, the Monday
+   result and the end (cron + push), settle stakes, proof photos, reactions, keep 6, delete
+   the rest 14 days after the end. Behind `CHALLENGES`. Tests.
+3. **App: start, invite, scoreboard.** Model, sync, Pick a challenge, Start, the invite,
    the scoreboard, habit logs sent to the challenge. Hidden.
-5. **App: proof and results.** Camera proof, reactions, the Monday result, the end, keep
+4. **App: proof and results.** Camera proof, reactions, the Monday result, the end, keep
    favorites.
-6. **App: history, badges, Home and Calendar.** Challenges page, trophy shelf, badge
+5. **App: history, badges, Home and Calendar.** Challenges page, trophy shelf, badge
    unlocked, profile badges, Home card and chip, calendar bands and tags, the local nudge.
-7. **Turn it on:** set `CHALLENGES = "on"`, update OVERVIEW, TESTFLIGHT and What's new.
+6. **Turn it on:** set `CHALLENGES = "on"`, update OVERVIEW, TESTFLIGHT and What's new.

@@ -23,6 +23,8 @@ final class NotificationScheduler {
         }
         // ⏰ Diary reminders (65.6), kept apart from the planner's.
         Task { @MainActor in DiaryNotifications.sync(now: now) }
+        // 🏆 A challenge habit on my usual day, if I haven't logged it.
+        Task { @MainActor in ChallengeNotifications.sync(now: now) }
         // Friends I share my free time with see the change (only busy or free).
         Task { @MainActor in FreeTimeShare.shared.refresh() }
         // Friends' events and occasions on my calendar, and invites still waiting on me (36.4).

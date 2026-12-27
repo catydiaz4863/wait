@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             Task { @MainActor in WakeUpCenter.shared.follow(items) }
             NotificationScheduler.shared.reschedule(items: items)
             Task { @MainActor in SyncService.shared.syncSoon() }
+            // Habit logs count for the challenges they're linked to.
+            Task { @MainActor in if Challenges.shared.isShown { Challenges.shared.reconcileSoon() } }
         }
         store.runMaintenance()
         NotificationScheduler.shared.reschedule(items: store.items)
