@@ -102,7 +102,7 @@ npx wrangler secret delete API_TOKEN
 | Chat | 20 messages a day on the fast AI (`FAST_MODEL`, default `claude-haiku-5-5`) | 20 a day on the smart AI (`CAPTURE_MODEL`), then the fast one (`SMART_PER_DAY`) | Same as Plus |
 | Photos the chat reads | 3 a day | 30 a day | 30 a day |
 | Evening debrief | No | Yes | Yes |
-| Pictures on lists, Outfit of the day | No | No | Yes |
+| Photos on lists and diary entries | No | No | Yes |
 | Dollars of AI a day | $0.10 (`FREE_DAILY_BUDGET_USD`) | $2 (`ACCOUNT_DAILY_BUDGET_USD`) | $2 |
 
 Who gets what, first match wins:

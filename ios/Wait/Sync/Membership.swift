@@ -31,8 +31,17 @@ final class Membership {
     private(set) var status: Status?
     private(set) var products: [Product] = []
 
+    /// The owner only: see the app as Free, Plus or Plus + Photos (nil = as myself).
+    /// Kept on this phone; the backend also checks it's the owner before it changes anything.
+    var viewAs: Tier? {
+        didSet { defaults.set(viewAs?.rawValue, forKey: Self.viewAsKey) }
+    }
+    /// The plan being viewed as, when the owner picked one.
+    var previewing: Tier? { Account.shared.isOwner ? viewAs : nil }
+
     private let defaults: UserDefaults
     private static let statusKey = "membership.status"
+    private static let viewAsKey = "membership.viewAs"
     @ObservationIgnored private var listening: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard) {
@@ -40,17 +49,18 @@ final class Membership {
         if let data = defaults.data(forKey: Self.statusKey) {
             status = try? JSONDecoder().decode(Status.self, from: data)
         }
+        viewAs = defaults.string(forKey: Self.viewAsKey).flatMap(Tier.init(rawValue:))
     }
 
     // MARK: - What I get
 
-    var tier: Tier { status?.tier ?? .photos }
+    var tier: Tier { previewing ?? status?.tier ?? .photos }
     /// The smart chat, photos in the chat, the evening debrief.
     var hasPlus: Bool { tier != .free }
     /// Pictures on list things, Outfit of the day, photo diaries.
     var hasPictures: Bool { tier == .photos }
     /// Free for good (me and the people I added): no paywall, ever.
-    var isComp: Bool { status?.why == .owner || status?.why == .comp }
+    var isComp: Bool { previewing == nil && (status?.why == .owner || status?.why == .comp) }
 
     /// "Free for beta testers until Jul 15, 2027", "Renews Mar 1", or nil.
     var untilText: String? {
@@ -148,6 +158,7 @@ final class Membership {
     /// Signing out: the next person asks again.
     func forget() {
         status = nil
+        viewAs = nil
         defaults.removeObject(forKey: Self.statusKey)
     }
 }

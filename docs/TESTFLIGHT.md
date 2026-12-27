@@ -13,6 +13,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Filters and Rows / Grid are out of the way: two small icons in a list's search bar, with a thin row of chips only while a filter is on. Every list can show as a grid now. Cards show the picture if there is one, or a big card with a peek at the recipe.
 - Try a sample week: the pretend friend Sam is now Diego.
 - wait. Plus in Settings: see what Free, Plus and Plus + Photos include. Beta testers keep everything free while wait. is in beta and for 6 months after it comes out.
+- For the owner: View the app as Free, Plus or Plus + Photos, at the top of the wait. Plus page.
 
 ## Already on TestFlight
 

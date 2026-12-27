@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { StoreTransaction } from "../src/appstore";
 import { StoreError } from "../src/appstore";
-import { appStoreNotification, chatChoice, LIMITS, productTier, saveSubscriptions, tierFor, type TierEnv } from "../src/tiers";
+import { appStoreNotification, chatChoice, viewAs, LIMITS, productTier, saveSubscriptions, tierFor, type TierEnv } from "../src/tiers";
 import { makeD1 } from "./d1";
 
 async function setup(launch?: string) {
@@ -55,6 +55,16 @@ describe("tiers", () => {
     expect(await tierFor(env, "new", now)).toMatchObject({ tier: "plus", why: "subscription", until: "2027-03-01T00:00:00.000Z" });
     expect(await tierFor({ ...env, STORE_SANDBOX: "1" }, "new", now)).toMatchObject({ tier: "photos" });
     expect(await tierFor(env, "new", at("2027-03-02T00:00:00Z"))).toMatchObject({ tier: "free" });
+  });
+
+  it("lets only the owner view the app as another plan", async () => {
+    const { env } = await setup("2027-01-15");
+    const owner = await tierFor(env, "cat");
+    expect(viewAs(owner, "free")).toMatchObject({ tier: "free", limits: { messages: 20 } });
+    expect(viewAs(owner, "plus")).toMatchObject({ tier: "plus", limits: { smart: 20 } });
+    expect(viewAs(owner, "gold")).toBe(owner);
+    const angel = await tierFor(env, "angel");
+    expect(viewAs(angel, "free")).toBe(angel);
   });
 
   it("knows the product ids", () => {
@@ -145,6 +155,9 @@ describe("App Store Server Notifications", () => {
     refund: { notificationType: "REFUND", data: { signedTransactionInfo: "refunded" } },
     test: { notificationType: "TEST", data: {} },
     stranger: { notificationType: "DID_RENEW", data: { signedTransactionInfo: "stranger" } },
+    grace: { notificationType: "DID_FAIL_TO_RENEW", subtype: "GRACE_PERIOD",
+      data: { signedTransactionInfo: "lapsed", signedRenewalInfo: "renewal" } },
+    renewal: { gracePeriodExpiresDate: Date.parse("2099-03-17T00:00:00Z") },
   };
   const verify = async (jws: string) => {
     if (!payloads[jws]) throw new StoreError("bad signature");
@@ -153,7 +166,22 @@ describe("App Store Server Notifications", () => {
   const verifyTx = async (jws: string) => ({
     refunded: { ...base, revocationDate: Date.now() },
     stranger: { ...base, originalTransactionId: "o9" },
+    lapsed: base,
   } as Record<string, StoreTransaction>)[jws];
+
+  it("keeps Plus on through a billing grace period", async () => {
+    const { DB, env } = await setup("2026-01-01");
+    await saveSubscriptions(
+      new Request("https://x", { method: "POST", body: JSON.stringify({ transactions: ["a"] }) }),
+      env, "new", async () => base);
+    expect((await appStoreNotification(note("grace"), env, verify, verifyTx)).status).toBe(200);
+    expect(await DB.prepare("SELECT expires_at FROM subscription").first<string>("expires_at")).toBe("2099-03-17T00:00:00.000Z");
+    // The phone sending the old transaction again doesn't cut the grace period short.
+    await saveSubscriptions(
+      new Request("https://x", { method: "POST", body: JSON.stringify({ transactions: ["a"] }) }),
+      env, "new", async () => base);
+    expect(await DB.prepare("SELECT expires_at FROM subscription").first<string>("expires_at")).toBe("2099-03-17T00:00:00.000Z");
+  });
 
   it("ends a refunded subscription while the app is closed", async () => {
     const { DB, env } = await setup("2026-01-01");

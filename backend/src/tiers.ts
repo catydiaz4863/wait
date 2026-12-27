@@ -129,6 +129,13 @@ function addMonths(date: Date, months: number): Date {
   return out;
 }
 
+/** The owner trying the app as another plan (Settings › wait. Plus › View the app as). Nobody else can. */
+export function viewAs(info: TierInfo, asked: string | null): TierInfo {
+  if (info.why !== "owner" || !asked || !(asked in LIMITS)) return info;
+  const tier = asked as Tier;
+  return { tier, why: tier === "free" ? "free" : "subscription", limits: LIMITS[tier] };
+}
+
 // MARK: - The chat's limits
 
 export type DayUse = { calls: number; smartCalls: number; images: number; micro: number };
@@ -238,10 +245,19 @@ export async function appStoreNotification(
   let transaction: StoreTransaction;
   try {
     const payload = await verify(body.signedPayload);
-    const data = payload.data as { signedTransactionInfo?: unknown } | undefined;
+    const data = payload.data as { signedTransactionInfo?: unknown; signedRenewalInfo?: unknown } | undefined;
     // TEST notifications and ones without a transaction: nothing to change.
     if (typeof data?.signedTransactionInfo !== "string") return Response.json({ ok: true });
     transaction = await verifyTx(data.signedTransactionInfo);
+    // Billing grace period (DID_FAIL_TO_RENEW / GRACE_PERIOD): Apple keeps trying the card,
+    // and they keep what they paid for until the grace period ends.
+    if (typeof data.signedRenewalInfo === "string") {
+      const renewal = await verify(data.signedRenewalInfo);
+      const grace = renewal.gracePeriodExpiresDate;
+      if (typeof grace === "number" && grace > (transaction.expiresDate ?? 0)) {
+        transaction = { ...transaction, expiresDate: grace };
+      }
+    }
   } catch (error) {
     if (error instanceof StoreError) return Response.json({ error: "bad_notification" }, { status: 400 });
     throw error;
