@@ -12,6 +12,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Stages run lists with stages: no check circles or crossed-out things. Each stage can Show, Fold or Hide its things ("Not again" recipes stay out of the way), with its own color and emoji. Recipes and places get a +1 to count each time.
 - Filters and Rows / Grid are out of the way: two small icons in a list's search bar, with a thin row of chips only while a filter is on. Every list can show as a grid now. Cards show the picture if there is one, or a big card with a peek at the recipe.
 - Try a sample week: the pretend friend Sam is now Diego.
+- wait. Plus in Settings: see what Free, Plus and Plus + Photos include. Beta testers keep everything free while wait. is in beta and for 6 months after it comes out.
 
 ## Already on TestFlight
 

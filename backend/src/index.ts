@@ -17,6 +17,7 @@
 //   POST /v1/push/token → where to send this phone push notifications (auth; see push.ts)
 //   POST /v1/cards      → the next day's big lock-screen cards (auth; see cards.ts)
 //   POST /v1/crashes    → a crash or hang report, not linked to anyone (auth; see crashes.ts)
+//   GET /v1/tier, POST /v1/subscription → Free / Plus / Plus + Photos (auth; see tiers.ts)
 //   /v1/app/build, /v1/app/notice → "a new wait. is ready" for testers (auth; see updates.ts)
 //   /v1/plans…          → shared plans: polls in rounds, then RSVP (auth; see plans.ts)
 //   /v1/link/<token>…   → the same plan for guests with the link (no auth; see plans.ts)
@@ -30,6 +31,7 @@ import { block, handleReport, listReports, report, unblock } from "./block";
 import { answerSee, askToSee, freeOf, pictureOf, saveBlocks, setFreeOff, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
+import { getTier, saveSubscriptions, type TierEnv } from "./tiers";
 import { answerAsk, dropAsk, listAsks, nudgeAsk, sendAsk, setTrust } from "./asks";
 import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, setVibe, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
@@ -47,7 +49,7 @@ import {
 import { transcribe, type TranscribeEnv } from "./transcribe";
 import { eraseDeleted } from "./sweep";
 
-export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv, UpdatesEnv {
+export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv, UpdatesEnv, TierEnv {
   DB: D1Database;
 }
 
@@ -147,6 +149,12 @@ export default {
         }
         if (url.pathname === "/v1/capture" && request.method === "POST") {
           return await capture(request, env, caller.accountId);
+        }
+        if (url.pathname === "/v1/tier" && request.method === "GET") {
+          return await getTier(env, caller.accountId);
+        }
+        if (url.pathname === "/v1/subscription" && request.method === "POST") {
+          return await saveSubscriptions(request, env, caller.accountId);
         }
         if (url.pathname === "/v1/estimate" && request.method === "POST") {
           return await estimate(request, env, caller.accountId);

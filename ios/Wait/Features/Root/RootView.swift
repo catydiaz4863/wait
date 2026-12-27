@@ -257,6 +257,8 @@ struct RootView: View {
                 .presentationDetents([.large])
         }
         .task {
+            // Renewals and purchases made elsewhere; what this account gets.
+            Membership.shared.start()
             // Opened while a wake-up chat is on: go straight to it.
             if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
             // The swipe-through asks for notifications itself, when it makes sense.

@@ -1,0 +1,212 @@
+// Paid tiers: Free, Plus, and Plus + Photos.
+//
+//   GET  /v1/tier          → what this account gets today                       (auth)
+//   POST /v1/subscription  → { transactions: [signed StoreKit transactions] }    (auth)
+//                            → the same as GET /v1/tier, after saving them
+//
+// Who gets what, first match wins:
+//   1. The owner (the first account) and accounts marked comp = 1: everything, always.
+//   2. Before LAUNCH_DATE (or while it isn't set): everyone gets everything (the beta).
+//   3. Accounts made before LAUNCH_DATE (the beta testers): everything until
+//      BETA_MONTHS (6) months after it.
+//   4. An App Store subscription that hasn't run out.
+//   5. Free.
+//
+// TestFlight purchases are free test purchases (Apple's "Sandbox"), so they only count
+// when STORE_SANDBOX = "1" (for trying the paywall). Otherwise a beta tester could
+// "buy" Plus for nothing and keep it after launch.
+
+import { StoreError, verifyTransaction, type StoreTransaction } from "./appstore";
+
+export type Tier = "free" | "plus" | "photos";
+export type TierWhy = "owner" | "comp" | "beta" | "subscription" | "free";
+
+export type TierEnv = {
+  DB: D1Database;
+  /** The day the App Store version comes out, YYYY-MM-DD. Unset: still in beta. */
+  LAUNCH_DATE?: string;
+  /** How long beta testers keep everything after launch. */
+  BETA_MONTHS?: string;
+  /** "1": count TestFlight (Sandbox) purchases. */
+  STORE_SANDBOX?: string;
+  APPLE_BUNDLE_ID?: string;
+  /** Tests only: a stand-in for Apple's root certificate. */
+  STORE_ROOT_SHA256?: string;
+};
+
+export type TierInfo = {
+  tier: Tier;
+  why: TierWhy;
+  /** When this runs out (beta or subscription), ISO time. */
+  until?: string;
+  limits: Limits;
+};
+
+export type Limits = {
+  /** Chat messages a day; null = no count, only the dollar limit. */
+  messages: number | null;
+  /** Messages a day on the smart AI; after that, the fast one. null = no limit. */
+  smart: number | null;
+  /** Photos the chat reads a day. */
+  photos: number;
+  /** The evening debrief and other Plus extras. */
+  plus: boolean;
+  /** Pictures on list items, Outfit of the day, photo diaries. */
+  pictures: boolean;
+  /** At most this many dollars of AI a day. */
+  dollars: number;
+};
+
+const DEFAULT_BUNDLE_ID = "com.waitplanner.wait";
+const DEFAULT_BETA_MONTHS = 6;
+
+/** What each tier gets. Free costs about $0.15 a person a month on the fast AI. */
+export const LIMITS: Record<Tier, Limits> = {
+  free: { messages: 20, smart: 0, photos: 3, plus: false, pictures: false, dollars: 0.1 },
+  plus: { messages: null, smart: 20, photos: 30, plus: true, pictures: false, dollars: 2 },
+  photos: { messages: null, smart: 20, photos: 30, plus: true, pictures: true, dollars: 2 },
+};
+/** The owner and comp accounts: no daily counts, just the dollar guard. */
+const UNLIMITED: Limits = { messages: null, smart: null, photos: 30, plus: true, pictures: true, dollars: 2 };
+
+/** App Store product ids (set up in App Store Connect, one subscription group). */
+export const PRODUCTS: Record<string, Tier> = {
+  "plus.monthly": "plus",
+  "plus.yearly": "plus",
+  "photos.monthly": "photos",
+  "photos.yearly": "photos",
+};
+
+export function productTier(productId: string, bundleId: string): Tier | null {
+  const prefix = `${bundleId}.`;
+  if (!productId.startsWith(prefix)) return null;
+  return PRODUCTS[productId.slice(prefix.length)] ?? null;
+}
+
+const RANK: Record<Tier, number> = { free: 0, plus: 1, photos: 2 };
+
+// MARK: - Deciding
+
+export async function tierFor(env: TierEnv, accountId: string, now = new Date()): Promise<TierInfo> {
+  const account = await env.DB.prepare("SELECT created_at, comp FROM account WHERE id = ?1")
+    .bind(accountId).first<{ created_at: string; comp: number }>();
+  const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+  if (account && owner === accountId) return { tier: "photos", why: "owner", limits: UNLIMITED };
+  if (account?.comp) return { tier: "photos", why: "comp", limits: UNLIMITED };
+
+  const launch = launchDate(env);
+  if (!launch || now < launch) return { tier: "photos", why: "beta", limits: LIMITS.photos };
+
+  if (account && new Date(account.created_at) < launch) {
+    const end = addMonths(launch, Number(env.BETA_MONTHS ?? DEFAULT_BETA_MONTHS));
+    if (now < end) return { tier: "photos", why: "beta", until: end.toISOString(), limits: LIMITS.photos };
+  }
+
+  const rows = await env.DB.prepare(
+    `SELECT tier, expires_at, environment FROM subscription
+     WHERE account_id = ?1 AND revoked = 0 AND expires_at > ?2`,
+  ).bind(accountId, now.toISOString()).all<{ tier: Tier; expires_at: string; environment: string }>();
+  const counted = rows.results.filter((row) => row.environment === "Production" || env.STORE_SANDBOX === "1");
+  let best: { tier: Tier; expires_at: string } | null = null;
+  for (const row of counted) {
+    if (!(row.tier in RANK)) continue;
+    if (!best || RANK[row.tier] > RANK[best.tier] || (row.tier === best.tier && row.expires_at > best.expires_at)) best = row;
+  }
+  if (best) return { tier: best.tier, why: "subscription", until: best.expires_at, limits: LIMITS[best.tier] };
+
+  return { tier: "free", why: "free", limits: LIMITS.free };
+}
+
+function launchDate(env: TierEnv): Date | null {
+  if (!env.LAUNCH_DATE || !/^\d{4}-\d{2}-\d{2}$/.test(env.LAUNCH_DATE)) return null;
+  const date = new Date(`${env.LAUNCH_DATE}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function addMonths(date: Date, months: number): Date {
+  const out = new Date(date);
+  out.setUTCMonth(out.getUTCMonth() + (Number.isFinite(months) ? months : DEFAULT_BETA_MONTHS));
+  return out;
+}
+
+// MARK: - The chat's limits
+
+export type DayUse = { calls: number; smartCalls: number; images: number; micro: number };
+
+export type ChatChoice =
+  | { ok: true; smart: boolean }
+  | { ok: false; status: number; error: "free_limit" | "photo_limit" | "plus_needed" | "daily_budget_reached" };
+
+/** Whether this message may go to the AI today, and to which one. */
+export function chatChoice(limits: Limits, used: DayUse, request: { images: number; mode: string }): ChatChoice {
+  if (used.micro >= limits.dollars * 1_000_000) return { ok: false, status: 429, error: "daily_budget_reached" };
+  if (request.mode === "debrief" && !limits.plus) return { ok: false, status: 402, error: "plus_needed" };
+  if (limits.messages !== null && used.calls >= limits.messages) return { ok: false, status: 429, error: "free_limit" };
+  if (request.images > 0 && used.images + request.images > limits.photos) {
+    return { ok: false, status: 429, error: "photo_limit" };
+  }
+  const smart = limits.smart === null || used.smartCalls < limits.smart;
+  return { ok: true, smart };
+}
+
+// MARK: - Routes
+
+export async function getTier(env: TierEnv, accountId: string): Promise<Response> {
+  return Response.json(await tierFor(env, accountId));
+}
+
+/** The phone sends its current App Store subscriptions (at launch, after a purchase or renewal, on restore). */
+export async function saveSubscriptions(
+  request: Request, env: TierEnv, accountId: string,
+  verify: (jws: string) => Promise<StoreTransaction> = (jws) =>
+    verifyTransaction(jws, { rootSha256: env.STORE_ROOT_SHA256 }),
+): Promise<Response> {
+  let body: { transactions?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  const list = body.transactions;
+  if (!Array.isArray(list) || list.length > 10 || !list.every((t) => typeof t === "string" && t.length < 20_000)) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const bundleId = env.APPLE_BUNDLE_ID ?? DEFAULT_BUNDLE_ID;
+  const now = new Date().toISOString();
+  for (const jws of list as string[]) {
+    let transaction: StoreTransaction;
+    try {
+      transaction = await verify(jws);
+    } catch (error) {
+      if (error instanceof StoreError) {
+        return Response.json({ error: "bad_transaction", detail: error.message }, { status: 400 });
+      }
+      throw error;
+    }
+    const tier = transaction.bundleId === bundleId ? productTier(transaction.productId, bundleId) : null;
+    if (!tier || transaction.expiresDate === undefined) {
+      return Response.json({ error: "bad_transaction", detail: "not a wait. subscription" }, { status: 400 });
+    }
+    // One subscription, one account: an Apple ID that pays for wait. pays for one person.
+    const holder = await env.DB.prepare("SELECT account_id FROM subscription WHERE original_transaction_id = ?1")
+      .bind(transaction.originalTransactionId).first<string>("account_id");
+    if (holder !== null && holder !== accountId) {
+      return Response.json({ error: "subscription_elsewhere" }, { status: 409 });
+    }
+    // An older transaction sent again (from before a renewal) never shortens it; a refund always counts.
+    await env.DB.prepare(
+      `INSERT INTO subscription (original_transaction_id, account_id, product_id, tier, expires_at, environment, revoked, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+       ON CONFLICT (original_transaction_id) DO UPDATE SET
+         product_id = excluded.product_id, tier = excluded.tier, expires_at = excluded.expires_at,
+         environment = excluded.environment, revoked = excluded.revoked, updated_at = excluded.updated_at
+       WHERE excluded.expires_at >= subscription.expires_at OR excluded.revoked = 1`,
+    ).bind(
+      transaction.originalTransactionId, accountId, transaction.productId, tier,
+      new Date(transaction.expiresDate).toISOString(), transaction.environment,
+      transaction.revocationDate !== undefined ? 1 : 0, now,
+    ).run();
+  }
+  return Response.json(await tierFor(env, accountId));
+}

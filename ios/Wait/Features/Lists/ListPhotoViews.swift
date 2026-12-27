@@ -14,8 +14,20 @@ struct PhotoSourceButtons: View {
     @State private var choosing = false
     @State private var picked: PhotosPickerItem?
     @State private var canPaste = UIPasteboard.general.hasImages
+    @State private var membership = Membership.shared
+    @State private var showsPlus = false
 
     var body: some View {
+        if membership.hasPictures {
+            sources
+        } else {
+            // Pictures are a Plus + Photos extra. Photos already added stay.
+            source("🖼 Add pictures with Plus + Photos") { showsPlus = true }
+                .sheet(isPresented: $showsPlus) { PlusView() }
+        }
+    }
+
+    private var sources: some View {
         HStack(spacing: 8) {
             if CameraPicker.isAvailable {
                 source("📷 Take") {

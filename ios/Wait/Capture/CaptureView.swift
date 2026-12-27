@@ -43,6 +43,8 @@ struct CaptureView: View {
     @State private var showsPhotos = false
     @State private var showsCamera = false
     @State private var editorTarget: ItemEditorView.Target?
+    /// "See wait. Plus" under a limit line.
+    @State private var showsPlus = false
     /// A list or habit opened from a chat card.
     @State private var chatLink: ChatLink?
     /// The evening I last talked through (or waved off): see Debrief.
@@ -167,6 +169,7 @@ struct CaptureView: View {
             offlineQueue = nil
             Task { await run(kept, showMine: false) }
         }
+        .sheet(isPresented: $showsPlus) { PlusView() }
         .sheet(item: $editorTarget) { target in
             ItemEditorView(target: target)
                 .environment(store)
@@ -407,6 +410,15 @@ struct CaptureView: View {
             WaitBubble {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(text)
+                    if CaptureService.CaptureError.offersPlus(text) {
+                        Button {
+                            showsPlus = true
+                        } label: {
+                            Text(brand: "See wait. Plus")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                    }
                     if let retry {
                         HStack(spacing: 16) {
                             Button("Try again") { offlineQueue = nil; Task { await run(retry, showMine: false) } }

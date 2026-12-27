@@ -93,6 +93,30 @@ npx wrangler secret delete API_TOKEN
 
 **Limit alerts:** set the secret `OWNER_ACCOUNT_ID` to your own account id (`npx wrangler secret put OWNER_ACCOUNT_ID`) and your phone gets a push when someone hits their daily limit (once per person, with how many so far) and when everyone together reaches 80% of the day's limit. It never says who or what they asked. Change either as a Worker variable in the Cloudflare dashboard. `CAPTURE_MODEL` (default `claude-opus-5-5`) and `CAPTURE_EFFORT` (default `low`) can be overridden the same way.
 
+## Free, Plus and Plus + Photos
+
+`src/tiers.ts` decides what each account gets; the app asks `GET /v1/tier` and sends its App Store purchases to `POST /v1/subscription` (checked against Apple's signature in `src/appstore.ts`, no keys needed).
+
+| | Free | Plus | Plus + Photos |
+|---|---|---|---|
+| Chat | 20 messages a day on the fast AI (`FAST_MODEL`, default `claude-haiku-5-5`) | 20 a day on the smart AI (`CAPTURE_MODEL`), then the fast one (`SMART_PER_DAY`) | Same as Plus |
+| Photos the chat reads | 3 a day | 30 a day | 30 a day |
+| Evening debrief | No | Yes | Yes |
+| Pictures on lists, Outfit of the day | No | No | Yes |
+| Dollars of AI a day | $0.10 (`FREE_DAILY_BUDGET_USD`) | $2 (`ACCOUNT_DAILY_BUDGET_USD`) | $2 |
+
+Who gets what, first match wins:
+
+1. **You and anyone you add: everything, free, forever.** The first account (you) always is. To add someone, find their account id and mark it:
+   ```bash
+   npx wrangler d1 execute wait-db --remote --command "SELECT id, name, created_at FROM account"
+   npx wrangler d1 execute wait-db --remote --command "UPDATE account SET comp = 1 WHERE id = '<their id>'"
+   ```
+2. **Before launch, everyone gets everything.** Set `LAUNCH_DATE` (a Worker variable, `YYYY-MM-DD`) to the day the App Store version comes out. Until then nothing changes.
+3. **Beta testers** (accounts made before `LAUNCH_DATE`) keep everything for 6 months after it (`BETA_MONTHS`).
+4. **An App Store subscription** that hasn't run out. Product ids, in one subscription group: `com.waitplanner.wait.plus.monthly`, `.plus.yearly`, `.photos.monthly`, `.photos.yearly`. TestFlight purchases are free test purchases, so they don't count unless `STORE_SANDBOX` is `1` (only for trying the paywall).
+5. **Free.**
+
 ## Place search (Google)
 
 `POST /v1/places/search` and `/v1/places/details` search places with Google (`src/places.ts`), so the app finds places Apple Maps misses. Without a key the app just uses Apple Maps.

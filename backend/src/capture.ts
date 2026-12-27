@@ -29,8 +29,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { sendPush, type PushEnv, type PushSender } from "./push";
 import { z } from "zod";
 import { PAST_RULES, pastSection } from "./past";
+import { chatChoice, tierFor, type TierEnv } from "./tiers";
 
-export interface CaptureEnv extends PushEnv {
+export interface CaptureEnv extends PushEnv, Omit<TierEnv, "DB"> {
   DB: D1Database;
   ANTHROPIC_API_KEY?: string;
   /** Optional overrides (Worker vars); defaults below. */
@@ -41,16 +42,22 @@ export interface CaptureEnv extends PushEnv {
   DAILY_BUDGET_USD?: string;
   /** What one account may spend a day. */
   ACCOUNT_DAILY_BUDGET_USD?: string;
+  /** The fast AI (default claude-haiku-5-5). */
+  FAST_MODEL?: string;
+  /** The free tier's dollar guard a day (default $0.10). */
+  FREE_DAILY_BUDGET_USD?: string;
+  /** Smart-AI messages a day on the paid tiers (default 20). */
+  SMART_PER_DAY?: string;
   /** The app owner's account (a secret): told when someone hits their limit. */
   OWNER_ACCOUNT_ID?: string;
 }
 
 const DEFAULT_MODEL = "claude-opus-5-5";
+/** The fast AI: the free tier, and paid tiers past their smart messages for the day. */
+const DEFAULT_FAST_MODEL = "claude-haiku-5-5";
 const DEFAULT_EFFORT = "low";
 /** Everyone together, a day: room for 10 people at their own limit. */
 const DEFAULT_DAILY_BUDGET_USD = 20;
-/** One person, a day. */
-const DEFAULT_ACCOUNT_DAILY_BUDGET_USD = 2;
 const MAX_TEXT = 4000;
 /** An evening debrief is talked, not typed: a few minutes of rambling. */
 const MAX_DEBRIEF_TEXT = 12000;
@@ -847,15 +854,24 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   if (spentMicro >= budget * 1_000_000) {
     return Response.json({ error: "daily_budget_reached" }, { status: 429 });
   }
-  const accountBudget = Number(env.ACCOUNT_DAILY_BUDGET_USD ?? DEFAULT_ACCOUNT_DAILY_BUDGET_USD);
-  const accountSpentMicro =
-    (await env.DB.prepare("SELECT micro_usd FROM account_spend WHERE account_id = ?1 AND day = ?2")
-      .bind(accountId, today).first<number>("micro_usd")) ?? 0;
-  if (accountSpentMicro >= accountBudget * 1_000_000) {
-    return Response.json({ error: "daily_budget_reached" }, { status: 429 });
-  }
+  // What this person's tier allows today (tiers.ts): how many messages, which AI, photos.
+  const info = await tierFor(env, accountId);
+  const limits = { ...info.limits };
+  // ACCOUNT_DAILY_BUDGET_USD still sets the paid tiers' dollar guard; FREE_DAILY_BUDGET_USD the free one's.
+  if (info.tier === "free" && env.FREE_DAILY_BUDGET_USD) limits.dollars = Number(env.FREE_DAILY_BUDGET_USD);
+  if (info.tier !== "free" && env.ACCOUNT_DAILY_BUDGET_USD) limits.dollars = Number(env.ACCOUNT_DAILY_BUDGET_USD);
+  if (info.tier !== "free" && limits.smart !== null && env.SMART_PER_DAY) limits.smart = Number(env.SMART_PER_DAY);
+  const accountBudget = limits.dollars;
+  const used = await env.DB.prepare(
+    "SELECT micro_usd, calls, smart_calls, images FROM account_spend WHERE account_id = ?1 AND day = ?2",
+  ).bind(accountId, today).first<{ micro_usd: number; calls: number; smart_calls: number; images: number }>();
+  const choice = chatChoice(limits, {
+    micro: used?.micro_usd ?? 0, calls: used?.calls ?? 0, smartCalls: used?.smart_calls ?? 0, images: used?.images ?? 0,
+  }, { images: body.images.length, mode: body.mode ?? "chat" });
+  if (!choice.ok) return Response.json({ error: choice.error, tier: info.tier }, { status: choice.status });
 
-  const model = env.CAPTURE_MODEL ?? DEFAULT_MODEL;
+  // The smart AI for paid tiers (up to their daily count), the fast one otherwise.
+  const model = choice.smart ? (env.CAPTURE_MODEL ?? DEFAULT_MODEL) : (env.FAST_MODEL ?? DEFAULT_FAST_MODEL);
   const effort = (env.CAPTURE_EFFORT ?? DEFAULT_EFFORT) as "low" | "medium" | "high";
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
@@ -911,14 +927,16 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
        RETURNING micro_usd`,
     ).bind(today, costMicro),
     env.DB.prepare(
-      `INSERT INTO account_spend (account_id, day, micro_usd, calls) VALUES (?1, ?2, ?3, 1)
-       ON CONFLICT (account_id, day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1
+      `INSERT INTO account_spend (account_id, day, micro_usd, calls, smart_calls, images) VALUES (?1, ?2, ?3, 1, ?4, ?5)
+       ON CONFLICT (account_id, day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd, calls = calls + 1,
+         smart_calls = smart_calls + excluded.smart_calls, images = images + excluded.images
        RETURNING micro_usd`,
-    ).bind(accountId, today, costMicro),
+    ).bind(accountId, today, costMicro, choice.smart ? 1 : 0, body.images.length),
   ]);
   try {
     await tellOwner(env, today, costMicro, totalRow.results[0]?.micro_usd ?? 0, accountRow.results[0]?.micro_usd ?? 0,
-      budget, accountBudget);
+      // Free accounts stop at their message count; only paid ones reaching their dollars is news.
+      budget, info.tier === "free" ? Infinity : accountBudget);
   } catch (error) {
     console.error("wait. capture: owner alert failed", error);
   }
