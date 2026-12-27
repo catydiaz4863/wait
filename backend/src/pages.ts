@@ -122,7 +122,7 @@ function page(title: string, body: string): Response {
 </head>
 <body>
 <header class="text-head"><div class="wrap"><nav class="nav" aria-label="Main"><a class="logo" href="/">wait.</a>
-<div class="links"><a href="/support">Support</a><a href="/privacy">Privacy</a><a class="btn btn-dark" href="/#get">Join the beta</a></div></nav></div></header>
+<div class="links"><a href="/pricing">Pricing</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a class="btn btn-dark" href="/#get">Join the beta</a></div></nav></div></header>
 <main class="text">
 ${body.trim()}
 </main>
