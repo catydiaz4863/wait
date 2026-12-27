@@ -18,6 +18,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - For the owner: View the app as Free, Plus or Plus + Photos, at the top of the wait. Plus page.
 - Calendar › Month: each day shows its main thing as an emoji and a word ("🍝 Maya"), with small dots for the rest. wait. picks it; hold a day, or use "On the month" under it, to pick another. Emojis now match whole words, so a baby shower is 🍼 and book club is 📖, and 💼 is only for work.
 - Habit challenges (only for the owner and friends she invites, for now): challenge a friend to keep a habit for a few weeks, with friendly stakes like "loser buys coffee". In Habits, under your habits: invites show at the top, challenges you're in right under your habits, and "Challenge a friend" sits at the bottom so it stays out of the way if you don't use it. Logging the habit counts, proof photos and reactions, Monday's result, badges, and a 🏆 on Home and the calendar.
+- List icons are yours to pick: in a list, ••• › Icon. Let wait. guess from the name (Recipes now gets a pan, a party gets a party popper), pick another icon, use any emoji, or have no icon at all.
 
 ## Already on TestFlight
 

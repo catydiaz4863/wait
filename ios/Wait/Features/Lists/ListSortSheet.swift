@@ -112,7 +112,7 @@ private struct ListOrderView: View {
             ForEach(ids, id: \.self) { id in
                 if let list = store.lists.first(where: { $0.id == id }) {
                     HStack(spacing: 12) {
-                        ListIcon(symbol: list.symbol, size: 32)
+                        ListIcon(list: list, size: 32)
                         Text(list.name)
                             .lineLimit(2)
                     }

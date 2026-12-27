@@ -770,7 +770,7 @@ private struct ErrandCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            ListIcon(symbol: row.errands.list.symbol, size: 40)
+            ListIcon(list: row.errands.list, size: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(isPacking ? "Don't forget to pack" : "While you're there")
                     .font(.subheadline.weight(.semibold))
@@ -795,7 +795,14 @@ private struct SuggestionChip: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: suggestion.list.symbol)
+            Group {
+                if case .emoji(let emoji) = suggestion.list.look {
+                    Text(emoji)
+                } else {
+                    // No icon picked: the circle still needs something, so wait.'s guess.
+                    Image(systemName: suggestion.list.symbol)
+                }
+            }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.primary)
                 .frame(width: 32, height: 32)
@@ -888,7 +895,7 @@ private struct ListCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            ListIcon(symbol: row.list.symbol, size: 40)
+            ListIcon(list: row.list, size: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.title)
                     .font(.subheadline.weight(.semibold))
