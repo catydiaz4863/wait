@@ -117,6 +117,8 @@ Who gets what, first match wins:
 4. **An App Store subscription** that hasn't run out. Product ids, in one subscription group: `com.waitplanner.wait.plus.monthly`, `.plus.yearly`, `.photos.monthly`, `.photos.yearly`. TestFlight purchases are free test purchases, so they don't count unless `STORE_SANDBOX` is `1` (only for trying the paywall).
 5. **Free.**
 
+**Renewals and refunds while the app is closed:** in App Store Connect › your app › App Information › App Store Server Notifications, set both the Production and Sandbox URL to `https://waitplanner.com/v1/appstore/notifications` (Version 2). It only updates subscriptions a phone already sent.
+
 ## Place search (Google)
 
 `POST /v1/places/search` and `/v1/places/details` search places with Google (`src/places.ts`), so the app finds places Apple Maps misses. Without a key the app just uses Apple Maps.

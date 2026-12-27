@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { StoreTransaction } from "../src/appstore";
 import { StoreError } from "../src/appstore";
-import { chatChoice, LIMITS, productTier, saveSubscriptions, tierFor, type TierEnv } from "../src/tiers";
+import { appStoreNotification, chatChoice, LIMITS, productTier, saveSubscriptions, tierFor, type TierEnv } from "../src/tiers";
 import { makeD1 } from "./d1";
 
 async function setup(launch?: string) {
@@ -131,5 +131,47 @@ describe("saving subscriptions", () => {
     expect((await saveSubscriptions(post("a"), env, "new", verify)).status).toBe(400);
     await saveSubscriptions(post(["a"]), env, "new", verify);
     expect((await saveSubscriptions(post(["a"]), env, "tester", verify)).status).toBe(409);
+  });
+});
+
+describe("App Store Server Notifications", () => {
+  const base: StoreTransaction = {
+    originalTransactionId: "o1", transactionId: "x1", productId: "com.waitplanner.wait.plus.monthly",
+    bundleId: "com.waitplanner.wait", expiresDate: Date.parse("2099-03-01T00:00:00Z"), environment: "Production",
+  };
+  const note = (signedPayload: unknown) =>
+    new Request("https://x/v1/appstore/notifications", { method: "POST", body: JSON.stringify({ signedPayload }) });
+  const payloads: Record<string, Record<string, unknown>> = {
+    refund: { notificationType: "REFUND", data: { signedTransactionInfo: "refunded" } },
+    test: { notificationType: "TEST", data: {} },
+    stranger: { notificationType: "DID_RENEW", data: { signedTransactionInfo: "stranger" } },
+  };
+  const verify = async (jws: string) => {
+    if (!payloads[jws]) throw new StoreError("bad signature");
+    return payloads[jws];
+  };
+  const verifyTx = async (jws: string) => ({
+    refunded: { ...base, revocationDate: Date.now() },
+    stranger: { ...base, originalTransactionId: "o9" },
+  } as Record<string, StoreTransaction>)[jws];
+
+  it("ends a refunded subscription while the app is closed", async () => {
+    const { DB, env } = await setup("2026-01-01");
+    await saveSubscriptions(
+      new Request("https://x", { method: "POST", body: JSON.stringify({ transactions: ["a"] }) }),
+      env, "new", async () => base);
+    expect((await tierFor(env, "new")).tier).toBe("plus");
+    const response = await appStoreNotification(note("refund"), env, verify, verifyTx);
+    expect(response.status).toBe(200);
+    expect((await tierFor(env, "new")).tier).toBe("free");
+    expect(await DB.prepare("SELECT revoked FROM subscription").first<number>("revoked")).toBe(1);
+  });
+
+  it("answers Apple's test, ignores subscriptions no phone sent, refuses forgeries", async () => {
+    const { DB, env } = await setup("2026-01-01");
+    expect((await appStoreNotification(note("test"), env, verify, verifyTx)).status).toBe(200);
+    expect((await appStoreNotification(note("stranger"), env, verify, verifyTx)).status).toBe(200);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM subscription").first<number>("n")).toBe(0);
+    expect((await appStoreNotification(note("forged"), env, verify, verifyTx)).status).toBe(400);
   });
 });

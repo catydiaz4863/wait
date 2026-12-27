@@ -16,7 +16,7 @@
 // when STORE_SANDBOX = "1" (for trying the paywall). Otherwise a beta tester could
 // "buy" Plus for nothing and keep it after launch.
 
-import { StoreError, verifyTransaction, type StoreTransaction } from "./appstore";
+import { StoreError, verifySigned, verifyTransaction, type StoreTransaction } from "./appstore";
 
 export type Tier = "free" | "plus" | "photos";
 export type TierWhy = "owner" | "comp" | "beta" | "subscription" | "free";
@@ -194,19 +194,64 @@ export async function saveSubscriptions(
     if (holder !== null && holder !== accountId) {
       return Response.json({ error: "subscription_elsewhere" }, { status: 409 });
     }
-    // An older transaction sent again (from before a renewal) never shortens it; a refund always counts.
-    await env.DB.prepare(
-      `INSERT INTO subscription (original_transaction_id, account_id, product_id, tier, expires_at, environment, revoked, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-       ON CONFLICT (original_transaction_id) DO UPDATE SET
-         product_id = excluded.product_id, tier = excluded.tier, expires_at = excluded.expires_at,
-         environment = excluded.environment, revoked = excluded.revoked, updated_at = excluded.updated_at
-       WHERE excluded.expires_at >= subscription.expires_at OR excluded.revoked = 1`,
-    ).bind(
-      transaction.originalTransactionId, accountId, transaction.productId, tier,
-      new Date(transaction.expiresDate).toISOString(), transaction.environment,
-      transaction.revocationDate !== undefined ? 1 : 0, now,
-    ).run();
+    await saveTransaction(env, accountId, transaction, tier, now);
   }
   return Response.json(await tierFor(env, accountId));
+}
+
+// An older transaction sent again (from before a renewal) never shortens it; a refund always counts.
+async function saveTransaction(env: TierEnv, accountId: string, transaction: StoreTransaction, tier: Tier, now: string) {
+  await env.DB.prepare(
+    `INSERT INTO subscription (original_transaction_id, account_id, product_id, tier, expires_at, environment, revoked, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+     ON CONFLICT (original_transaction_id) DO UPDATE SET
+       product_id = excluded.product_id, tier = excluded.tier, expires_at = excluded.expires_at,
+       environment = excluded.environment, revoked = excluded.revoked, updated_at = excluded.updated_at
+     WHERE excluded.expires_at >= subscription.expires_at OR excluded.revoked = 1`,
+  ).bind(
+    transaction.originalTransactionId, accountId, transaction.productId, tier,
+    new Date(transaction.expiresDate ?? 0).toISOString(), transaction.environment,
+    transaction.revocationDate !== undefined ? 1 : 0, now,
+  ).run();
+}
+
+/**
+ * App Store Server Notifications (version 2), set in App Store Connect as
+ * https://waitplanner.com/v1/appstore/notifications for both Production and Sandbox.
+ * Renewals, refunds and cancellations arrive here even while the app is closed.
+ * Only subscriptions a phone already sent are updated: Apple doesn't say whose they are.
+ */
+export async function appStoreNotification(
+  request: Request, env: TierEnv,
+  verify: (jws: string) => Promise<Record<string, unknown>> = (jws) => verifySigned(jws, { rootSha256: env.STORE_ROOT_SHA256 }),
+  verifyTx: (jws: string) => Promise<StoreTransaction> = (jws) => verifyTransaction(jws, { rootSha256: env.STORE_ROOT_SHA256 }),
+): Promise<Response> {
+  let body: { signedPayload?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  if (typeof body.signedPayload !== "string" || body.signedPayload.length > 50_000) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  let transaction: StoreTransaction;
+  try {
+    const payload = await verify(body.signedPayload);
+    const data = payload.data as { signedTransactionInfo?: unknown } | undefined;
+    // TEST notifications and ones without a transaction: nothing to change.
+    if (typeof data?.signedTransactionInfo !== "string") return Response.json({ ok: true });
+    transaction = await verifyTx(data.signedTransactionInfo);
+  } catch (error) {
+    if (error instanceof StoreError) return Response.json({ error: "bad_notification" }, { status: 400 });
+    throw error;
+  }
+  const bundleId = env.APPLE_BUNDLE_ID ?? DEFAULT_BUNDLE_ID;
+  const tier = transaction.bundleId === bundleId ? productTier(transaction.productId, bundleId) : null;
+  const holder = await env.DB.prepare("SELECT account_id FROM subscription WHERE original_transaction_id = ?1")
+    .bind(transaction.originalTransactionId).first<string>("account_id");
+  if (tier && holder !== null && transaction.expiresDate !== undefined) {
+    await saveTransaction(env, holder, transaction, tier, new Date().toISOString());
+  }
+  return Response.json({ ok: true });
 }

@@ -38,6 +38,27 @@ export async function verifyTransaction(
   jws: string,
   options: { rootSha256?: string } = {},
 ): Promise<StoreTransaction> {
+  const payload = await verifySigned(jws, options);
+  const str = (k: string) => (typeof payload[k] === "string" ? (payload[k] as string) : "");
+  const num = (k: string) => (typeof payload[k] === "number" ? (payload[k] as number) : undefined);
+  const out: StoreTransaction = {
+    originalTransactionId: str("originalTransactionId"),
+    transactionId: str("transactionId"),
+    productId: str("productId"),
+    bundleId: str("bundleId"),
+    expiresDate: num("expiresDate"),
+    revocationDate: num("revocationDate"),
+    environment: str("environment"),
+  };
+  if (!out.originalTransactionId || !out.productId || !out.bundleId) throw new StoreError("missing fields");
+  return out;
+}
+
+/** Anything Apple signs this way (transactions, App Store Server Notifications): checks it, returns the payload. */
+export async function verifySigned(
+  jws: string,
+  options: { rootSha256?: string } = {},
+): Promise<Record<string, unknown>> {
   const parts = jws.split(".");
   if (parts.length !== 3) throw new StoreError("not a JWS");
   let header: { alg?: string; x5c?: unknown };
@@ -67,20 +88,7 @@ export async function verifyTransaction(
     { name: "ECDSA", hash: "SHA-256" }, key.key, base64urlBytes(parts[2]),
     new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
   if (!valid) throw new StoreError("bad signature");
-
-  const str = (k: string) => (typeof payload[k] === "string" ? (payload[k] as string) : "");
-  const num = (k: string) => (typeof payload[k] === "number" ? (payload[k] as number) : undefined);
-  const out: StoreTransaction = {
-    originalTransactionId: str("originalTransactionId"),
-    transactionId: str("transactionId"),
-    productId: str("productId"),
-    bundleId: str("bundleId"),
-    expiresDate: num("expiresDate"),
-    revocationDate: num("revocationDate"),
-    environment: str("environment"),
-  };
-  if (!out.originalTransactionId || !out.productId || !out.bundleId) throw new StoreError("missing fields");
-  return out;
+  return payload;
 }
 
 // MARK: - Certificates (just enough DER)

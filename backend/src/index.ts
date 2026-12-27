@@ -18,6 +18,7 @@
 //   POST /v1/cards      → the next day's big lock-screen cards (auth; see cards.ts)
 //   POST /v1/crashes    → a crash or hang report, not linked to anyone (auth; see crashes.ts)
 //   GET /v1/tier, POST /v1/subscription → Free / Plus / Plus + Photos (auth; see tiers.ts)
+//   POST /v1/appstore/notifications → Apple's renewals and refunds (signed by Apple; see tiers.ts)
 //   /v1/app/build, /v1/app/notice → "a new wait. is ready" for testers (auth; see updates.ts)
 //   /v1/plans…          → shared plans: polls in rounds, then RSVP (auth; see plans.ts)
 //   /v1/link/<token>…   → the same plan for guests with the link (no auth; see plans.ts)
@@ -31,7 +32,7 @@ import { block, handleReport, listReports, report, unblock } from "./block";
 import { answerSee, askToSee, freeOf, pictureOf, saveBlocks, setFreeOff, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
-import { getTier, saveSubscriptions, type TierEnv } from "./tiers";
+import { appStoreNotification, getTier, saveSubscriptions, type TierEnv } from "./tiers";
 import { answerAsk, dropAsk, listAsks, nudgeAsk, sendAsk, setTrust } from "./asks";
 import { acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setName, setVibe, type FriendsEnv } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
@@ -100,6 +101,9 @@ export default {
     }
     if (request.method === "GET" && (url.pathname === "/privacy" || url.pathname === "/support")) {
       return url.pathname === "/privacy" ? privacyPage(env) : supportPage(env);
+    }
+    if (url.pathname === "/v1/appstore/notifications" && request.method === "POST") {
+      return appStoreNotification(request, env);
     }
     if (url.pathname === "/waitlist" && request.method === "POST") {
       return joinWaitlist(request, env.DB);
