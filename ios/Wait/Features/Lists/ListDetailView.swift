@@ -50,6 +50,9 @@ struct ListDetailView: View {
     @State private var viewingPhoto: PhotoViewing?
     @State private var addingPhoto: ListEntry?
     @State private var grid = false
+    /// 🎛 View & filter (66): the sheet, and what grid cards leave off on this phone.
+    @State private var showsOptions = false
+    @State private var cardHidden: Set<ListOptions.CardPart> = []
     /// 📸 Diary (65): a day's page, today's picture, the daily reminder.
     @State private var diaryPage: DiaryPageTarget?
     @State private var diaryCamera = false
@@ -143,33 +146,15 @@ struct ListDetailView: View {
                 }
             }
 
-            if Self.showsChips(list, count: all.count) {
+            // 📸 A diary's count (65.2). Rows / Grid and the filters are in the search bar (66).
+            if diary, !all.isEmpty {
                 Section {
-                    filters(list, all: all)
+                    Text(Self.diaryCount(list, all))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-                }
-            }
-
-            // ☰ Rows · ▦ Grid (64.2, 64.3), remembered for each list on this phone.
-            if diary || (features.photos && features.liveStages == nil), !all.isEmpty {
-                Section {
-                    HStack {
-                        if features.photos {
-                        Picker("Show as", selection: Binding(get: { grid }, set: { grid = $0; ListLayout.setGrid(list.id, $0) })) {
-                            Text("☰ Rows").tag(false)
-                            Text("▦ Grid").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .fixedSize()
-                        }
-                        Spacer()
-                        Text(diary ? Self.diaryCount(list, all) : all.count == 1 ? "1 thing" : "\(all.count) things")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
                 }
             }
 
@@ -204,10 +189,10 @@ struct ListDetailView: View {
             } else if let stages = features.liveStages {
                 stageSections(list, stages: stages, entries: open + done, searching: !query.isEmpty, looksOnly: looksOnly)
             } else {
-            if features.photos && grid {
+            if grid {
                 if !open.isEmpty {
                     Section {
-                        photoGrid(open, looksOnly: looksOnly, order: (open + done).map(\.id))
+                        photoGrid(open, list: list, stages: nil, looksOnly: looksOnly, order: (open + done).map(\.id))
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
@@ -261,11 +246,25 @@ struct ListDetailView: View {
         // Search first, like everywhere else on iPhone, and it stays put while you scroll.
         .safeAreaInset(edge: .top, spacing: 0) {
             if !all.isEmpty {
-                searchBar(list)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Theme.background)
+                let active = ListOptions.active(list, order: order, tags: pickedTags, values: pickedValues)
+                VStack(alignment: .leading, spacing: 8) {
+                    searchBar(list, active: active.count)
+                    if !active.isEmpty {
+                        activeChips(active)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Theme.background)
             }
+        }
+        .sheet(isPresented: $showsOptions) {
+            ListOptionsSheet(list: list, tags: features.tags ? ListItems.allTags(all) : [],
+                             offersGrid: ListOptions.offersGrid(list), shownCount: shown.count,
+                             grid: Binding(get: { grid }, set: { grid = $0; ListLayout.setGrid(list.id, $0) }),
+                             order: $order, pickedTags: $pickedTags, pickedValues: $pickedValues,
+                             hiddenParts: Binding(get: { cardHidden },
+                                                  set: { cardHidden = $0; ListOptions.setHiddenParts(list.id, $0) }))
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
@@ -273,7 +272,8 @@ struct ListDetailView: View {
         .onAppear {
             AppRouter.shared.openList = .init(id: list.id, name: list.name)
             ListUse.record(list.id)
-            grid = ListLayout.isGrid(list.id)
+            grid = ListLayout.isGrid(list.id) && ListOptions.offersGrid(list)
+            cardHidden = ListOptions.hiddenParts(list.id)
         }
         .onDisappear {
             if AppRouter.shared.openList?.id == list.id { AppRouter.shared.openList = nil }
@@ -549,38 +549,65 @@ struct ListDetailView: View {
         .buttonStyle(.borderless)
     }
 
-    /// ▦ Grid (64.3): big pictures, two across. Tap to open; hold for the rest.
-    private func photoGrid(_ entries: [ListEntry], looksOnly: Bool, order: [String]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
+    /// ▦ Grid (64.3, 66): two across. A picture on top when it has one, else a big card with
+    /// a peek at it. On a staged list its stage sits in the corner, tap to move it, and cards
+    /// drag between sections like rows. Tap to open; hold for the rest.
+    private func photoGrid(_ entries: [ListEntry], list: ItemList, stages: [ListStage]?, looksOnly: Bool,
+                           order: [String]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                  alignment: .leading, spacing: 12) {
             ForEach(entries) { entry in
-                VStack(alignment: .leading, spacing: 6) {
-                    Color.clear
-                        .aspectRatio(0.86, contentMode: .fit)
-                        .overlay {
-                            GeometryReader { geo in
-                                ListPhotoThumb(entry: entry, width: geo.size.width, height: geo.size.height, corner: 16,
-                                               elsewhere: elsewhere(entry))
-                            }
-                        }
-                    Text(entry.text)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(2)
+                let stage = stages.flatMap { ListStages.current(entry, in: $0) }
+                let tint: Color = {
+                    if let stages, let stage { return ListStages.color(stage, in: stages) }
+                    return Theme.primary
+                }()
+                ListGridCard(entry: entry,
+                             showsPicture: !cardHidden.contains(.picture),
+                             details: cardHidden.contains(.details) ? nil : detail(entry, showsStore: list.kind != .shopping),
+                             preview: cardHidden.contains(.preview) ? nil : ListOptions.preview(entry),
+                             tint: tint, elsewhere: elsewhere(entry)) {
+                    if let stages {
+                        stageMenu(entry, stages: stages, looksOnly: looksOnly)
+                    }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { tapPhoto(entry, looksOnly: looksOnly, order: order) }
+                .opacity(stages == nil && entry.isDone ? 0.6 : 1)
+                .onTapGesture {
+                    if ListPhotos.isHere(entry.photo), !cardHidden.contains(.picture) {
+                        showPhoto(entry, order: order)
+                    } else {
+                        edit(entry)
+                    }
+                }
+                .draggable(entry.id) {
+                    Text(entry.text)
+                        .font(.body.weight(.semibold))
+                        .padding(12)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
                 .contextMenu {
                     if !looksOnly {
-                        Button {
-                            store.toggle(entry)
-                            Haptics.success()
-                        } label: {
-                            Label("Check off", systemImage: "checkmark.circle")
+                        if stages == nil {
+                            Button {
+                                store.toggle(entry)
+                                Haptics.success()
+                            } label: {
+                                Label(entry.isDone ? "Uncheck" : "Check off", systemImage: "checkmark.circle")
+                            }
+                        } else if let verb = Self.againVerb(list) {
+                            Button {
+                                withAnimation { store.didAgain(entry) }
+                                Haptics.success()
+                            } label: {
+                                Label(verb.button, systemImage: "plus.circle")
+                            }
                         }
-                        Button {
-                            addingPhoto = entry
-                        } label: {
-                            Label(entry.photo == nil ? "Add a picture" : "Change picture", systemImage: "camera")
+                        if list.features.photos {
+                            Button {
+                                addingPhoto = entry
+                            } label: {
+                                Label(entry.photo == nil ? "Add a picture" : "Change picture", systemImage: "camera")
+                            }
                         }
                     }
                     Button {
@@ -766,83 +793,124 @@ struct ListDetailView: View {
         .accessibilityLabel(mine ? "Take back your vote, \(count) votes" : "Vote for it, \(count) votes")
     }
 
-    /// Chips show once there's something to sort or pick by, on 3 or more things.
-    /// Headings and chips like "Want to" are only ever stages now (55).
-    static func showsChips(_ list: ItemList, count: Int) -> Bool {
-        let features = list.features
-        return count >= 3 && (features.ratings.contains(where: { $0.style != .votes }) || features.hasVotes
-                              || !features.filterFields.isEmpty || features.tags)
+    /// At the very top of every list with things on it. At its end (66): Rows / Grid in one
+    /// tap, and the sliders for View & filter, filled in with a count while something is on.
+    private func searchBar(_ list: ItemList, active: Int) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Theme.secondaryText)
+            TextField("Search \(list.name)", text: $query)
+                .autocorrectionDisabled()
+                .padding(.leading, 4)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
+            }
+            if ListOptions.offersGrid(list) {
+                Button {
+                    withAnimation(.snappy) {
+                        grid.toggle()
+                        ListLayout.setGrid(list.id, grid)
+                    }
+                    Haptics.tap()
+                } label: {
+                    Image(systemName: grid ? "list.bullet" : "square.grid.2x2")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 38, height: 38)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(grid ? "Show as rows" : "Show as grid")
+            }
+            Button {
+                showsOptions = true
+                Haptics.tap()
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(active > 0 ? Theme.onPrimary : Theme.text)
+                    .frame(width: 38, height: 38)
+                    .background(active > 0 ? Theme.primary : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if active > 0 {
+                            Text("\(active)")
+                                .font(.caption2.weight(.heavy))
+                                .foregroundStyle(Theme.primary)
+                                .frame(minWidth: 16, minHeight: 16)
+                                .background(Theme.onPrimary, in: Circle())
+                                .offset(x: 4, y: -4)
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(active > 0 ? "View and filter, \(active) on" : "View and filter")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 3)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .foregroundStyle(Theme.text)
+        .font(.body)
     }
 
-    /// At the very top of every list with things on it.
-    private func searchBar(_ list: ItemList) -> some View {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
+    /// While something is on: one slim chip for each, ✕ to take it off (66).
+    private func activeChips(_ active: [ListOptions.Active]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(active) { item in
+                    Button {
+                        withAnimation(.snappy) { turnOff(item.kind) }
+                        Haptics.tap()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(item.label)
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.heavy))
+                        }
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.onPrimary)
+                        .padding(.leading, 11)
+                        .padding(.trailing, 9)
+                        .padding(.vertical, 6)
+                        .background(Theme.primary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Turn off \(item.label)")
+                }
+                if active.count > 1 {
+                    Button("Clear") {
+                        withAnimation(.snappy) {
+                            order = .usual
+                            pickedTags = []
+                            pickedValues = [:]
+                        }
+                        Haptics.tap()
+                    }
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.secondaryText)
-                TextField("Search \(list.name)", text: $query)
-                    .autocorrectionDisabled()
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .foregroundStyle(Theme.text)
-            .font(.body)
-    }
-
-    private func filters(_ list: ItemList, all: [ListEntry]) -> some View {
-        let features = list.features
-        let tags = features.tags ? ListItems.allTags(all) : []
-        return VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    if features.ratings.contains(where: { $0.style != .votes }) {
-                        filterChip("⭐ Top rated", on: order == .topRated) { order = order == .topRated ? .usual : .topRated }
-                    }
-                    if features.hasVotes {
-                        filterChip("👍 Most votes", on: order == .mostVotes) { order = order == .mostVotes ? .usual : .mostVotes }
-                    }
-                    // Pick one and Yes / No are filters on their own (53.5).
-                    ForEach(features.filterFields) { field in
-                        ForEach(field.kind == .yesNo ? [OwnField.yes] : field.choices, id: \.self) { value in
-                            let on = pickedValues[field.id]?.contains(value) == true
-                            filterChip(field.kind == .yesNo ? (field.display(value) ?? field.name) : value, on: on) {
-                                var picked = pickedValues[field.id] ?? []
-                                if on { picked.remove(value) } else { picked.insert(value) }
-                                pickedValues[field.id] = picked.isEmpty ? nil : picked
-                            }
-                        }
-                    }
-                    ForEach(tags.prefix(8), id: \.self) { tag in
-                        filterChip("🏷 \(tag)", on: pickedTags.contains(tag)) {
-                            if pickedTags.contains(tag) { pickedTags.remove(tag) } else { pickedTags.insert(tag) }
-                        }
-                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 6)
                 }
             }
         }
     }
 
-    private func filterChip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.snappy) { action() }
-            Haptics.tap()
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(on ? Theme.onPrimary : Theme.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(on ? Theme.primary : Theme.surface, in: Capsule())
+    private func turnOff(_ kind: ListOptions.Active.Kind) {
+        switch kind {
+        case .order:
+            order = .usual
+        case .tag(let tag):
+            pickedTags.remove(tag)
+        case .value(let field, let value):
+            var picked = pickedValues[field] ?? []
+            picked.remove(value)
+            pickedValues[field] = picked.isEmpty ? nil : picked
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// The list's name, wrapping to 2 lines (tap for all of it), and a quiet
@@ -1054,9 +1122,7 @@ struct ListDetailView: View {
         let layout = ListStages.layout(entries, stages: stages)
         ForEach(layout.shown, id: \.stage.id) { section in
             Section {
-                ForEach(section.entries) { entry in
-                    stageRow(entry, list: list, stage: section.stage, looksOnly: looksOnly)
-                }
+                stageEntries(section.entries, list: list, stage: section.stage, stages: stages, looksOnly: looksOnly)
             } header: {
                 stageHeader(section.stage, count: section.entries.count, stages: stages, looksOnly: looksOnly)
             }
@@ -1068,9 +1134,7 @@ struct ListDetailView: View {
                                                         if open { openFolds.insert(section.stage.id) }
                                                         else { openFolds.remove(section.stage.id) }
                                                     })) {
-                    ForEach(section.entries) { entry in
-                        stageRow(entry, list: list, stage: section.stage, looksOnly: looksOnly)
-                    }
+                    stageEntries(section.entries, list: list, stage: section.stage, stages: stages, looksOnly: looksOnly)
                 } label: {
                     stageTitle(section.stage, count: section.entries.count, stages: stages)
                         .font(.subheadline.weight(.bold))
@@ -1087,10 +1151,8 @@ struct ListDetailView: View {
             if searching || showsHidden {
                 ForEach(layout.hidden, id: \.stage.id) { section in
                     Section {
-                        ForEach(section.entries) { entry in
-                            stageRow(entry, list: list, stage: section.stage, looksOnly: looksOnly)
-                                .opacity(0.75)
-                        }
+                        stageEntries(section.entries, list: list, stage: section.stage, stages: stages, looksOnly: looksOnly)
+                            .opacity(0.75)
                     } header: {
                         stageHeader(section.stage, count: section.entries.count, stages: stages, looksOnly: looksOnly)
                     }
@@ -1216,6 +1278,21 @@ struct ListDetailView: View {
             line += " · last \(day)"
         }
         return line
+    }
+
+    /// A stage's things as rows, or as cards in the grid (66).
+    @ViewBuilder
+    private func stageEntries(_ entries: [ListEntry], list: ItemList, stage: ListStage, stages: [ListStage],
+                              looksOnly: Bool) -> some View {
+        if grid {
+            photoGrid(entries, list: list, stages: stages, looksOnly: looksOnly, order: entries.map(\.id))
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        } else {
+            ForEach(entries) { entry in
+                stageRow(entry, list: list, stage: stage, looksOnly: looksOnly)
+            }
+        }
     }
 
     private func stageRow(_ entry: ListEntry, list: ItemList, stage: ListStage, looksOnly: Bool) -> some View {

@@ -64,7 +64,8 @@ enum ListItems {
     }
 
     enum Order: String, CaseIterable {
-        case usual, topRated, mostVotes
+        /// mostDone: the +1 count (55.8). newest: last added first.
+        case usual, topRated, mostVotes, mostDone, newest
     }
 
     /// What a list shows: matching the search, the done/want-to chip and every picked tag,
@@ -108,6 +109,18 @@ enum ListItems {
             let indexed = Array(kept.enumerated())
             return indexed.sorted {
                 let a = votes($0.element, scales: scales), b = votes($1.element, scales: scales)
+                return a == b ? $0.offset < $1.offset : a > b
+            }.map(\.element)
+        case .mostDone:
+            let indexed = Array(kept.enumerated())
+            return indexed.sorted {
+                let a = $0.element.timesDone ?? 0, b = $1.element.timesDone ?? 0
+                return a == b ? $0.offset < $1.offset : a > b
+            }.map(\.element)
+        case .newest:
+            let indexed = Array(kept.enumerated())
+            return indexed.sorted {
+                let a = $0.element.createdAt, b = $1.element.createdAt
                 return a == b ? $0.offset < $1.offset : a > b
             }.map(\.element)
         }
