@@ -47,6 +47,8 @@ const MODES: Mode[] = ["goal", "most", "owe", "team"];
 type Status = "invited" | "in" | "declined" | "left";
 
 export const MAX_WEEKS = 12;
+/** How far ahead a challenge can start, in weeks. */
+export const MAX_START_WEEKS = 26;
 export const MAX_PEOPLE = 8;
 export const MAX_RUNNING = 3;
 export const MAX_NUDGES = 3;
@@ -336,9 +338,9 @@ const createChallenge: Handler = async (request, env, me, now = new Date(), push
   const invite = Array.isArray(body.invite) ? body.invite.filter((f): f is string => typeof f === "string") : null;
   if (!id || !title || emoji === null || !mode || !weeks || !tz || !startsOn || weeklyStake === null
     || finalStake === null || !goal || habit === null || !invite) return bad("bad_request");
-  // Starts this week (its Monday) or a later Monday, at most 4 weeks out.
+  // Starts this week (its Monday) or a later Monday, at most about 6 months out.
   const thisMonday = addDays(localDay(now, tz), -((new Date(`${localDay(now, tz)}T00:00:00Z`).getUTCDay() + 6) % 7));
-  if (startsOn < thisMonday || startsOn > addDays(thisMonday, 28)) return bad("bad_start");
+  if (startsOn < thisMonday || startsOn > addDays(thisMonday, 7 * MAX_START_WEEKS)) return bad("bad_start");
   const teamWeeks = mode === "team"
     ? (typeof body.teamWeeks === "number" && Number.isInteger(body.teamWeeks) && body.teamWeeks >= 1 && body.teamWeeks <= weeks ? body.teamWeeks : weeks)
     : 0;

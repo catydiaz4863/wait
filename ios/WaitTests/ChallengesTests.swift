@@ -52,9 +52,14 @@ final class ChallengesTests: XCTestCase {
         draft.startWeeks = 1
         XCTAssertEqual(draft.endsOn(now: wednesday, timeZone: tz), "2027-02-21")  // a Sunday
         // Wednesday: this week is still a choice. Thursday: only the next Mondays.
-        XCTAssertEqual(ChallengeDraft.startChoices(now: wednesday, timeZone: tz), [0, 1, 2, 3])
+        XCTAssertEqual(ChallengeDraft.startChoices(now: wednesday, timeZone: tz), [0, 1, 2])
         let thursday = wednesday.addingTimeInterval(86_400)
-        XCTAssertEqual(ChallengeDraft.startChoices(now: thursday, timeZone: tz), [1, 2, 3])
+        XCTAssertEqual(ChallengeDraft.startChoices(now: thursday, timeZone: tz), [1, 2])
+        // Picking a day on the calendar starts it on the Monday on or after it.
+        XCTAssertEqual(ChallengeDraft.weeksAhead(toStart: "2027-02-01", now: wednesday, timeZone: tz), 4)  // a Monday
+        XCTAssertEqual(ChallengeDraft.weeksAhead(toStart: "2027-02-03", now: wednesday, timeZone: tz), 5)  // Wed → Mon, Feb 8
+        XCTAssertEqual(ChallengeDraft.weeksAhead(toStart: "2027-01-06", now: thursday, timeZone: tz), 1)   // past: next Monday
+        XCTAssertEqual(ChallengeDraft.weeksAhead(toStart: "2028-01-01", now: wednesday, timeZone: tz), 26) // at most 6 months
         // Stakes start empty: the fields show a faded example.
         XCTAssertEqual(ChallengeDraft().weeklyStake, "")
     }

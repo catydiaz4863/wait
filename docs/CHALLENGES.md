@@ -22,7 +22,8 @@ challenges when the server says so.
   - **Hit it or owe:** no race. Miss your goal and you owe. (Like Sweatmates.)
   - **Team:** nobody loses. A week counts when everyone hits their goal. Enough team weeks
     (the host picks, like 4 of 6) earns the treat together.
-- **Length:** 1–12 weeks, weeks run Monday to Sunday in the host's time zone.
+- **Length:** 1–12 weeks, weeks run Monday to Sunday in the host's time zone. It can start any
+  Monday up to 26 weeks ahead (quick picks for the next two, or a calendar).
 - **Stakes:** two short texts, "each week" and "at the end". The app only keeps score and
   reminds; no money ever goes through it.
 - **Pause:** each person can pause one week (sick, travel). A paused week doesn't count for
