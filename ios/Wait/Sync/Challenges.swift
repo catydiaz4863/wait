@@ -510,9 +510,11 @@ struct ChallengeDraft: Equatable, Identifiable {
     var emoji = "🏋️"
     var mode = Challenge.Mode.goal
     var weeks = 6
-    var startsNextWeek = true
-    var weeklyStake = "Loser buys coffee ☕"
-    var finalStake = "Loser buys dinner 🍝"
+    /// Which Monday it starts: 0 this week's (already going), 1 next Monday, 2 and 3 later.
+    var startWeeks = 1
+    /// Typed by the host; the fields show a faded example until then.
+    var weeklyStake = ""
+    var finalStake = ""
     var teamWeeks = 4
     var goal = 3
     /// My own habit that logs it.
@@ -538,8 +540,10 @@ struct ChallengeDraft: Equatable, Identifiable {
     }
 
     static let weekChoices = [2, 4, 6, 8, 12]
-    static let weeklyIdeas = ["Loser buys coffee ☕", "Loser picks the playlist 🎧", "Loser does a silly selfie 🤪", "Bragging rights 👑"]
-    static let finalIdeas = ["Loser buys dinner 🍝", "Winner picks the movie 🍿", "Loser plans a day out 🎡", "Bragging rights 👑"]
+    /// The faded examples in the stake fields.
+    static let weeklyExample = "Loser buys coffee ☕"
+    static let finalExample = "Loser buys dinner somewhere fancy 🍝"
+    static let teamExample = "Dinner together 🍝"
 
     struct Wire: Encodable, Equatable {
         let id: String
@@ -557,11 +561,25 @@ struct ChallengeDraft: Equatable, Identifiable {
         let invite: [String]
     }
 
-    /// The first Monday: this week's, or next week's.
+    /// The first Monday: this week's, next week's, or one of the 2 after.
     func startsOn(now: Date, timeZone: TimeZone) -> String {
+        Self.monday(startWeeks, now: now, timeZone: timeZone)
+    }
+
+    /// The last day, a Sunday.
+    func endsOn(now: Date, timeZone: TimeZone) -> String {
+        ChallengeDays.add(startsOn(now: now, timeZone: timeZone), weeks * 7 - 1)
+    }
+
+    static func monday(_ weeksAhead: Int, now: Date, timeZone: TimeZone) -> String {
+        ChallengeDays.add(ChallengeDays.monday(of: ChallengeDays.key(now, timeZone: timeZone)), 7 * weeksAhead)
+    }
+
+    /// The Mondays to pick from. This week's only Monday to Wednesday, while most of it is left.
+    static func startChoices(now: Date, timeZone: TimeZone) -> [Int] {
         let today = ChallengeDays.key(now, timeZone: timeZone)
-        let monday = ChallengeDays.monday(of: today)
-        return startsNextWeek ? ChallengeDays.add(monday, 7) : monday
+        let daysIn = ChallengeDays.days(from: ChallengeDays.monday(of: today), to: today)
+        return (daysIn <= 2 ? [0] : []) + [1, 2, 3]
     }
 
     func wire(id: String, now: Date, timeZone: TimeZone) -> Wire {
@@ -604,6 +622,12 @@ enum ChallengeDays {
     static func add(_ day: String, _ count: Int) -> String {
         guard let date = date(day), let moved = utc.date(byAdding: .day, value: count, to: date) else { return day }
         return string(moved)
+    }
+
+    /// Days from one day to another ("2027-01-04" to "2027-01-06" is 2).
+    static func days(from start: String, to end: String) -> Int {
+        guard let a = date(start), let b = date(end) else { return 0 }
+        return utc.dateComponents([.day], from: a, to: b).day ?? 0
     }
 
     /// Today where the host is.
