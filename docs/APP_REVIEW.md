@@ -17,9 +17,9 @@ wait-backend → Domains). The app still talks to the workers.dev address, which
 working, so changing the domain never needs a new build.
 
 The home page's look lives in `backend/public/site.css` (Graphite + Olive), which the
-privacy and support pages share. Before the beta button works, put the TestFlight public
-link in `backend/public/index.html` (search for TESTFLIGHT). Once the app is live, add the
-App Store id there too, then run `npm run deploy` in `backend/`.
+privacy and support pages share. The beta button uses the TestFlight public link
+https://testflight.apple.com/join/weytbx5f (in `backend/public/index.html`, search for TESTFLIGHT).
+Once the app is live, add the App Store id there too, then run `npm run deploy` in `backend/`.
 
 Android waitlist: the home page's "Notify me" box saves emails in `android_waitlist`.
 See who signed up with
