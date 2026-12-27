@@ -3,7 +3,7 @@ import UIKit
 /// Pretend friends for test mode, so the sample week shows Friends fully (for trying it
 /// out, App Review, screenshots and videos). Everything here stays on this phone: in test
 /// mode Friends sends nothing to the server and asks this instead, which answers like
-/// the backend would. Made-up people: Maya, Sam and Leo are friends, Priya asked to be
+/// the backend would. Made-up people: Maya, Diego and Leo are friends, Priya asked to be
 /// one, and Jordan hasn't answered yet.
 @MainActor
 final class DemoFriends {
@@ -50,7 +50,7 @@ final class DemoFriends {
         friends = [
             Person(id: Self.maya, name: "Maya", emoji: "🌻", color: UIColor(red: 1.0, green: 0.86, blue: 0.55, alpha: 1),
                    theirLevel: .work, vibe: "social", vibeLabel: month),
-            Person(id: Self.sam, name: "Sam", emoji: "🎧", color: UIColor(red: 0.62, green: 0.80, blue: 1.0, alpha: 1),
+            Person(id: Self.sam, name: "Diego", emoji: "🎧", color: UIColor(red: 0.62, green: 0.80, blue: 1.0, alpha: 1),
                    straightOn: true, letsMeAdd: true, theirLevel: .all, vibe: "home", vibeLabel: month),
             Person(id: Self.leo, name: "Leo", emoji: "🌵", color: UIColor(red: 0.70, green: 0.90, blue: 0.70, alpha: 1),
                    theirLevel: .none, vibe: "hustler", vibeLabel: month, hasPicture: false),
@@ -63,13 +63,13 @@ final class DemoFriends {
         freeAsks = [["id": Self.maya, "level": "work"]]
         let evening = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
         asksToMe = [
-            FriendAsk(id: "demo-ask-dogfood", person: Self.sam, name: "Sam", title: "Grab dog food on the way home",
+            FriendAsk(id: "demo-ask-dogfood", person: Self.sam, name: "Diego", title: "Grab dog food on the way home",
                       startsAt: FriendAsk.wireDate(evening), precision: "day", state: .asked),
         ]
         asksFromMe = [
             FriendAsk(id: "demo-ask-tickets", person: Self.maya, name: "Maya", title: "Get the concert tickets",
                       startsAt: nil, precision: "none", state: .asked),
-            FriendAsk(id: "demo-ask-reservation", person: Self.sam, name: "Sam", title: "Book a table for Saturday",
+            FriendAsk(id: "demo-ask-reservation", person: Self.sam, name: "Diego", title: "Book a table for Saturday",
                       startsAt: nil, precision: "none", state: .added),
             FriendAsk(id: "demo-ask-jobinfo", person: Self.leo, name: "Leo", title: "Send the job info",
                       startsAt: nil, precision: "none", state: .added, nudges: 3),
@@ -219,7 +219,7 @@ final class DemoFriends {
         return out
     }
 
-    /// A believable week: Maya works days, Sam has a job and evening plans, both free this weekend.
+    /// A believable week: Maya works days, Diego has a job and evening plans, both free this weekend.
     private func busy(of id: String, now: Date, calendar: Calendar) -> [FreeTime.Block] {
         let today = calendar.startOfDay(for: now)
         var blocks: [FreeTime.Block] = []

@@ -39,7 +39,7 @@ enum WhatsNew {
             Feature(emoji: "🎟️", title: "Locked, flexible or maybe",
                     detail: "Every plan is Locked, Flexible or Maybe, with one tap to change it. Share a poster and pick Going, Maybe or Just save it."),
             Feature(emoji: "💬", title: "The chat remembers past plans",
-                    detail: "Ask “where did Sam and I go last month?” or say “another vet visit like this morning's” to copy one."),
+                    detail: "Ask “where did Diego and I go last month?” or say “another vet visit like this morning's” to copy one."),
             Feature(emoji: "🔁", title: "Repeats and recipes",
                     detail: "Skip or delete just one date of a repeat. A new recipe starts with a picture."),
         ]),

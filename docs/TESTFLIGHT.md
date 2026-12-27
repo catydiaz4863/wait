@@ -10,6 +10,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 ## Not on TestFlight yet
 
 - Stages run lists with stages: no check circles or crossed-out things. Each stage can Show, Fold or Hide its things ("Not again" recipes stay out of the way), with its own color and emoji. Recipes and places get a +1 to count each time.
+- Try a sample week: the pretend friend Sam is now Diego.
 
 ## Already on TestFlight
 
