@@ -18,6 +18,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - For the owner: View the app as Free, Plus or Plus + Photos, at the top of the wait. Plus page.
 - Calendar › Month: each day shows its main thing as an emoji and a word ("🍝 Maya"), with small dots for the rest. wait. picks it; hold a day, or use "On the month" under it, to pick another. Emojis now match whole words, so a baby shower is 🍼 and book club is 📖, and 💼 is only for work.
 - Habit challenges (only for the owner and friends she invites, for now): challenge a friend to keep a habit for a few weeks, with friendly stakes like "loser buys coffee". In Habits, under your habits: invites show at the top, challenges you're in right under your habits, and "Challenge a friend" sits at the bottom so it stays out of the way if you don't use it. Logging the habit counts, proof photos and reactions, Monday's result, badges, and a 🏆 on Home and the calendar.
+- New onboarding, only for people setting up for the first time (testers already set up see none of it): one welcome screen with Sign in with Apple instead of 8 intro cards, name + colors, one "Make it yours" page, then "Last thing" with the AI choice and switches for check-ins, calendar and ideas. About 7 taps instead of 32. No tour after: Home offers three things to say, and each tab shows one small hint the first visit. New tips for starting a habit, challenging a friend and the Month's emojis. Settings › Help no longer has How wait. works.
 
 ## Already on TestFlight
 

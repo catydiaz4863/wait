@@ -29,6 +29,8 @@ struct CalendarView: View {
     @Environment(ItemStore.self) private var store
     /// "" until I pick one (an old "agenda" counts as not picked).
     @AppStorage("calendarMode") private var modeRaw = ""
+    @AppStorage(FreshStart.key) private var freshStart = false
+    @AppStorage(FirstVisitHint.Place.calendar.key) private var hintSeen = false
     @State private var grid: MonthGrid
     /// The day I'm looking at: the selected day in Month, the first day in 3 Day,
     /// a day of the week in Week.
@@ -126,6 +128,16 @@ struct CalendarView: View {
         .onChange(of: chipAreas, initial: true) { _, _ in
             if shownArea != areaRaw { areaRaw = "" }
         }
+        // A tip's "Show me" for the Month's emojis.
+        .onChange(of: AppRouter.shared.goTo, initial: true) { _, goTo in
+            guard goTo?.place == .month else { return }
+            AppRouter.shared.goTo = nil
+            guard mode != .month else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                switched(from: mode, to: .month)
+                modeRaw = Mode.month.rawValue
+            }
+        }
         // The floating + (39.4, drawn in RootView) starts on the day I'm looking at.
         .onChange(of: AppRouter.shared.addTap) { _, tap in
             if tap?.screen == .calendar { adding = AddStart(day: seeing ? seeDay : selected) }
@@ -202,7 +214,12 @@ struct CalendarView: View {
                 .padding(.bottom, 8)
         }
 
-        if showsScheduleTip {
+        // New since the new setup: once, the one thing worth knowing here.
+        if freshStart && !hintSeen {
+            FirstVisitHint(.calendar)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+        } else if showsScheduleTip {
             scheduleTip
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
@@ -402,7 +419,6 @@ struct CalendarView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        .tourTarget(.calendarHeader)
     }
 
     /// "December 2026", "Dec 6 – 12", "Today – Fri, Dec 11".
@@ -747,6 +763,7 @@ private struct MonthModeView: View {
                 Button {
                     pins.pin(item.id, on: day, calendar: calendar)
                     pinsChanged += 1
+                    TipLog.markUsed(.monthEmoji)
                     Haptics.light()
                 } label: {
                     if item.id == shown?.id {

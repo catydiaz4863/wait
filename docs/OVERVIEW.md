@@ -250,7 +250,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
   - your work or school
   - how you like reminders
   - whether you want ideas
-- **A short tour** of how wait. works, and **Things wait. can do**: a checklist of features people miss, each ticked once you've tried it.
+- **A short start:** a welcome with Sign in with Apple, your name and colors, one "Make it yours" page and one "Last thing" page (AI yes or no, check-ins, calendar, ideas). Then no tour: an empty Home offers three things to say, and each tab shows one small hint the first time a new person opens it. **Things wait. can do**: a checklist of features people miss, each ticked once you've tried it.
 
 ---
 
@@ -260,7 +260,7 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
 - **Alerts:** Notifications (style, wake-ups, send a test).
 - **wait. & you:** Chat & AI (on/off and what's shared), What wait. knows, My places, Sharing my time.
 - **Look & feel:** 21 themes (10 soft, 11 bold), each with its own app icon, regular or high contrast, light/dark/auto, and the voice wait. replies in.
-- **Help:** How wait. works, Things wait. can do, Try a sample week (a practice copy with a full week in it, for anyone curious and for App Review), Get help, Privacy policy (web pages served by the backend at /support and /privacy).
+- **Help:** Things wait. can do, Try a sample week (a practice copy with a full week in it, for anyone curious and for App Review), Get help, Privacy policy (web pages served by the backend at /support and /privacy).
 - **Your account:** sign out, or delete your account and everything in it.
 - **Backup & your data:** cloud backup, export, and erase everything (it asks twice).
 - **Test mode** (for testers): a separate practice copy of wait., so trying things out never touches your real stuff.

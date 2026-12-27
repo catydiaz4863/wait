@@ -7,7 +7,8 @@ final class TipsTests: XCTestCase {
 
     private func context(_ items: [Item] = [], friends: Bool = true, mustIsBig: Bool = false,
                          wakes: Set<String> = []) -> TipContext {
-        TipContext(items: items, friendsAvailable: friends, mustIsBig: mustIsBig, wakeItemIds: wakes)
+        // Someone with a habit already, so the habit tip stays out of the general order.
+        TipContext(items: items, friendsAvailable: friends, mustIsBig: mustIsBig, wakeItemIds: wakes, habitCount: 1)
     }
 
     /// Opened wait. for the first time yesterday.
@@ -146,7 +147,40 @@ final class TipsTests: XCTestCase {
     }
 
     func testOnlyTheNewerFeaturesAreMarkedNew() {
-        XCTAssertEqual(Set(Feature.allCases.filter(\.isNew)), [.seeWith, .whatNow, .occasion, .circles])
+        XCTAssertEqual(Set(Feature.allCases.filter(\.isNew)), [.startHabit, .challenge, .monthEmoji])
+    }
+
+    func testNoHabitsOffersStartingOne() {
+        var ctx = context()
+        ctx.habitCount = 0
+        let tip = Tips.pick(ctx, log: log(), now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .startHabit)
+        XCTAssertEqual(tip?.action, .habits)
+        XCTAssertTrue(Tips.alreadyUsed(items: [], friends: 0, places: 0, wakes: 0, pickedStyle: false, habits: 2)
+            .contains(.startHabit))
+    }
+
+    func testChallengeTipOnlyForPeopleWhoCanSeeChallenges() {
+        var ctx = context()
+        ctx.friendCount = 1
+        XCTAssertNotEqual(Tips.pick(ctx, log: log(), now: now, calendar: calendar)?.feature, .challenge)
+        ctx.challengesShown = true
+        let tip = Tips.pick(ctx, log: log(), now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .challenge)
+        XCTAssertEqual(tip?.action, .newChallenge)
+        // Not without a friend to challenge.
+        ctx.friendCount = 0
+        XCTAssertNotEqual(Tips.pick(ctx, log: log(), now: now, calendar: calendar)?.feature, .challenge)
+        XCTAssertTrue(Tips.alreadyUsed(items: [], friends: 1, places: 0, wakes: 0, pickedStyle: false, challenges: 1)
+            .contains(.challenge))
+    }
+
+    func testAPlanComingUpOffersTheMonthEmojis() {
+        let dinner = plan("Dinner with Maya", at: TestClock.date(2026, 12, 18, 19))
+        XCTAssertNotEqual(Tips.pick(context(), log: log(), now: now, calendar: calendar)?.feature, .monthEmoji)
+        let tip = Tips.pick(context([dinner]), log: log(), now: now, calendar: calendar)
+        XCTAssertEqual(tip?.feature, .monthEmoji)
+        XCTAssertEqual(tip?.action, .month)
     }
 
     func testEveryFeatureHasATryIt() {

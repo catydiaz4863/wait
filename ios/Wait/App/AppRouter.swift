@@ -42,6 +42,15 @@ final class AppRouter {
     var diaryCapture: String?
     /// The list on screen, if one is open, so the chat knows "eggs" go on it.
     var openList: OpenList?
+    /// A tip's button that goes to another tab: Habits (maybe with Challenge a friend open)
+    /// or the Calendar's Month. RootView switches tabs; the tab opens the rest.
+    var goTo: GoTo?
+
+    struct GoTo: Equatable {
+        enum Place { case habits, newChallenge, month }
+        let place: Place
+        let id = UUID()
+    }
 
     struct OpenList: Equatable {
         let id: String

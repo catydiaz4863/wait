@@ -4,6 +4,8 @@ import SwiftUI
 struct ListsView: View {
     @Environment(ItemStore.self) private var store
     @State private var path: [String] = []
+    @AppStorage(FreshStart.key) private var freshStart = false
+    @AppStorage(FirstVisitHint.Place.lists.key) private var hintSeen = false
     @State private var naming = false
     /// Made with "People or a circle": share it next.
     @State private var sharingNew: ItemList?
@@ -40,6 +42,12 @@ struct ListsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                // New since the new setup: once, the one thing worth knowing here.
+                if freshStart && !hintSeen {
+                    Section { FirstVisitHint(.lists) }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                }
                 Section {
                     HStack(spacing: 10) {
                         HStack(spacing: 8) {

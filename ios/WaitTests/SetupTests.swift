@@ -16,6 +16,29 @@ final class SetupTests: XCTestCase {
         super.tearDown()
     }
 
+    func testFreshStartIsOnlyForPeopleWhoDidTheNewSetup() {
+        // Set up before (TestFlight testers): no hints, no starter card.
+        XCTAssertFalse(FreshStart.isOn(defaults))
+        FreshStart.begin(defaults)
+        XCTAssertTrue(FreshStart.isOn(defaults))
+        defaults.set(true, forKey: FirstVisitHint.Place.lists.key)
+        defaults.set(true, forKey: SetupAnswers.notificationsOffKey)
+        // Signed out: the next person starts over.
+        SetupAnswers.reset(defaults)
+        XCTAssertFalse(FreshStart.isOn(defaults))
+        XCTAssertFalse(defaults.bool(forKey: FirstVisitHint.Place.lists.key))
+        XCTAssertFalse(defaults.bool(forKey: SetupAnswers.notificationsOffKey))
+    }
+
+    func testEveryTabHasAHint() {
+        for place in FirstVisitHint.Place.allCases {
+            XCTAssertFalse(place.title.isEmpty)
+            XCTAssertFalse(place.text(challenges: false).isEmpty)
+        }
+        XCTAssertTrue(FirstVisitHint.Place.habits.text(challenges: true).contains("Challenge a friend"))
+        XCTAssertFalse(FirstVisitHint.Place.habits.text(challenges: false).contains("Challenge"))
+    }
+
     func testUnansweredBehavesLikeBefore() {
         let answers = SetupAnswers.current(defaults)
         XCTAssertEqual(answers, SetupAnswers())

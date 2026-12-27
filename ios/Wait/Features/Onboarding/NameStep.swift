@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// 57.1: right after signing in, "What should friends call you?" A name is a must (it's
-/// how you show up on lists, plans and friend requests); a picture is optional. People
+/// how you show up on lists, plans and friend requests); a picture and colors are optional. People
 /// who skipped it before see this once, the next time they open the app.
 struct NameStep: View {
     /// When to ask: signed in, and either new (once, with Apple's name filled in) or nameless.
@@ -73,6 +73,16 @@ struct NameStep: View {
                 .font(.footnote)
                 .foregroundStyle(problem == nil ? Theme.secondaryText : Theme.error)
 
+            // The colors, from the old last intro card: the screen recolors as you tap.
+            VStack(alignment: .leading, spacing: 8) {
+                Text("YOUR COLORS")
+                    .font(.caption.weight(.bold))
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.secondaryText)
+                ColorDots()
+            }
+            .padding(.top, 10)
+
             Spacer()
 
             Button(action: save) {
@@ -120,5 +130,40 @@ struct NameStep: View {
             }
             busy = false
         }
+    }
+}
+
+/// Every theme as one tappable dot, soft then bold. Changes the whole app right away;
+/// more in Settings › Appearance & voice.
+struct ColorDots: View {
+    @Bindable private var theme = ThemeSettings.shared
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 12) {
+                ForEach(Theme.Name.soft + Theme.Name.bold) { name in
+                    let picked = theme.choice == name
+                    let swatches = name.spec.swatches
+                    Button {
+                        theme.choice = name
+                        Haptics.light()
+                    } label: {
+                        Circle()
+                            .fill(Color(hex: swatches.count > 2 ? swatches[2] : swatches.first ?? 0))
+                            .overlay(Circle().fill(Color(hex: swatches.last ?? 0)).padding(11))
+                            .frame(width: 38, height: 38)
+                            .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
+                            .padding(3)
+                            .overlay(Circle().strokeBorder(picked ? Theme.text : .clear, lineWidth: 2.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(name.label)
+                    .accessibilityAddTraits(picked ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 2)
+            .padding(.horizontal, 2)
+        }
+        .scrollIndicators(.hidden)
     }
 }
