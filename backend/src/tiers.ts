@@ -95,7 +95,8 @@ export async function tierFor(env: TierEnv, accountId: string, now = new Date())
   if (account?.comp) return { tier: "photos", why: "comp", limits: UNLIMITED };
 
   const launch = launchDate(env);
-  if (!launch || now < launch) return { tier: "photos", why: "beta", limits: LIMITS.photos };
+  // Before launch everyone gets the top tier with no daily counts (the owner pays for it).
+  if (!launch || now < launch) return { tier: "photos", why: "beta", limits: UNLIMITED };
 
   if (account && new Date(account.created_at) < launch) {
     const end = addMonths(launch, Number(env.BETA_MONTHS ?? DEFAULT_BETA_MONTHS));

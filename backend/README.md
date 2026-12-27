@@ -112,7 +112,7 @@ Who gets what, first match wins:
    npx wrangler d1 execute wait-db --remote --command "SELECT id, name, created_at FROM account"
    npx wrangler d1 execute wait-db --remote --command "UPDATE account SET comp = 1 WHERE id = '<their id>'"
    ```
-2. **Before launch, everyone gets everything.** Set `LAUNCH_DATE` (a Worker variable, `YYYY-MM-DD`) to the day the App Store version comes out. Until then nothing changes.
+2. **Before launch, everyone gets everything, with no daily message counts, and nothing is for sale.** Set `LAUNCH_DATE` (a Worker variable, `YYYY-MM-DD`) to the day the App Store version comes out. Until then nothing changes.
 3. **Beta testers** (accounts made before `LAUNCH_DATE`) keep everything for 6 months after it (`BETA_MONTHS`).
 4. **An App Store subscription** that hasn't run out. Product ids, in one subscription group: `com.waitplanner.wait.plus.monthly`, `.plus.yearly`, `.photos.monthly`, `.photos.yearly`. TestFlight purchases are free test purchases, so they don't count unless `STORE_SANDBOX` is `1` (only for trying the paywall).
 5. **Free.**

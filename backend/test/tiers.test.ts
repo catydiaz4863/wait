@@ -23,7 +23,7 @@ const at = (iso: string) => new Date(iso);
 describe("tiers", () => {
   it("gives everyone everything before launch", async () => {
     const { env } = await setup();
-    expect((await tierFor(env, "new")).why).toBe("beta");
+    expect(await tierFor(env, "new")).toMatchObject({ why: "beta", limits: { messages: null, smart: null } });
     const { env: later } = await setup("2027-01-15");
     expect(await tierFor(later, "tester", at("2027-01-10T00:00:00Z"))).toMatchObject({ tier: "photos", why: "beta" });
   });

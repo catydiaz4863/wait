@@ -49,7 +49,7 @@ struct PlusView: View {
                             .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
-                    if !membership.isComp {
+                    if !membership.isComp && !beforeLaunch {
                         Picker("Billing", selection: $yearly) {
                             Text("Yearly").tag(true)
                             Text("Monthly").tag(false)
@@ -115,11 +115,16 @@ struct PlusView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    /// Before launch (a beta with no end date yet), there's nothing to buy.
+    private var beforeLaunch: Bool {
+        membership.previewing == nil && membership.status?.why == .beta && membership.status?.until == nil
+    }
+
     private var statusLine: String? {
         if membership.previewing != nil { return nil }
         switch membership.status?.why {
         case .owner, .comp: return "You have everything, free. No subscription needed."
-        case .beta: return membership.untilText ?? "Beta testers have everything while wait. is in beta."
+        case .beta: return membership.untilText ?? "Everyone has everything while wait. is in beta. Nothing to buy yet."
         case .subscription:
             let name = membership.tier == .photos ? "Plus + Photos" : "Plus"
             return "You have \(name)." + (membership.untilText.map { " \($0)." } ?? "")
