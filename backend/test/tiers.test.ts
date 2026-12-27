@@ -47,7 +47,7 @@ describe("tiers", () => {
     expect(await tierFor(env, "new", at("2027-02-02T00:00:00Z"))).toMatchObject({ tier: "free" });
   });
 
-  it("counts real subscriptions until they run out, and TestFlight ones only when allowed", async () => {
+  it("counts subscriptions (test ones too, for Apple's review) until they run out", async () => {
     const { DB, env } = await setup("2027-01-15");
     const add = (id: string, tier: string, expires: string, environment = "Production", revoked = 0) =>
       DB.prepare(`INSERT INTO subscription VALUES (?1, 'new', ?2, ?3, ?4, ?5, ?6, '2027-02-01T00:00:00Z')`)
@@ -56,8 +56,12 @@ describe("tiers", () => {
     await add("t2", "photos", "2027-03-01T00:00:00.000Z", "Sandbox");
     await add("t3", "photos", "2027-03-01T00:00:00.000Z", "Production", 1);
     const now = at("2027-02-15T00:00:00Z");
-    expect(await tierFor(env, "new", now)).toMatchObject({ tier: "plus", why: "subscription", until: "2027-03-01T00:00:00.000Z" });
-    expect(await tierFor({ ...env, STORE_SANDBOX: "1" }, "new", now)).toMatchObject({ tier: "photos" });
+    expect(await tierFor(env, "new", now)).toMatchObject({ tier: "photos", why: "subscription", until: "2027-03-01T00:00:00.000Z" });
+    await DB.prepare("DELETE FROM subscription WHERE original_transaction_id = 't2'").run();
+    expect(await tierFor(env, "new", now)).toMatchObject({ tier: "plus", why: "subscription" });
+    // Before launch, a reviewer who bought Plus sees Plus; everyone else keeps everything.
+    expect(await tierFor(env, "new", at("2027-01-10T00:00:00Z"))).toMatchObject({ tier: "plus", why: "subscription" });
+    expect(await tierFor(env, "cat2", at("2027-01-10T00:00:00Z"))).toMatchObject({ tier: "photos", why: "beta" });
     expect(await tierFor(env, "new", at("2027-03-02T00:00:00Z"))).toMatchObject({ tier: "free" });
   });
 

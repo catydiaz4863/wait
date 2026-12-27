@@ -12,9 +12,8 @@
 //   4. An App Store subscription that hasn't run out.
 //   5. Free.
 //
-// TestFlight purchases are free test purchases (Apple's "Sandbox"), so they only count
-// when STORE_SANDBOX = "1" (for trying the paywall). Otherwise a beta tester could
-// "buy" Plus for nothing and keep it after launch.
+// Sandbox (test) purchases count, because Apple's reviewers buy that way. TestFlight test
+// subscriptions stop renewing after a few days, so a tester can't keep one for free.
 
 import { StoreError, verifySigned, verifyTransaction, type StoreTransaction } from "./appstore";
 
@@ -27,8 +26,6 @@ export type TierEnv = {
   LAUNCH_DATE?: string;
   /** How long beta testers keep everything after launch. */
   BETA_MONTHS?: string;
-  /** "1": count TestFlight (Sandbox) purchases. */
-  STORE_SANDBOX?: string;
   APPLE_BUNDLE_ID?: string;
   /** Tests only: a stand-in for Apple's root certificate. */
   STORE_ROOT_SHA256?: string;
@@ -100,25 +97,33 @@ export async function tierFor(env: TierEnv, accountId: string, now = new Date())
   // the reviewer can buy), the app shows the buy screen and when the free time ends.
   if (!launch) return { tier: "photos", why: "beta", limits: UNLIMITED };
   const betaEnd = addMonths(launch, Number(env.BETA_MONTHS ?? DEFAULT_BETA_MONTHS));
-  if (now < launch) return { tier: "photos", why: "beta", until: betaEnd.toISOString(), limits: UNLIMITED };
+  if (now < launch) {
+    // Apple's reviewer buys before launch: show them what they bought.
+    return (await subscriptionTier(env, accountId, now))
+      ?? { tier: "photos", why: "beta", until: betaEnd.toISOString(), limits: UNLIMITED };
+  }
 
   if (account && new Date(account.created_at) < launch && now < betaEnd) {
     return { tier: "photos", why: "beta", until: betaEnd.toISOString(), limits: LIMITS.photos };
   }
 
+  return (await subscriptionTier(env, accountId, now)) ?? { tier: "free", why: "free", limits: LIMITS.free };
+}
+
+async function subscriptionTier(env: TierEnv, accountId: string, now: Date): Promise<TierInfo | null> {
   const rows = await env.DB.prepare(
     `SELECT tier, expires_at, environment FROM subscription
      WHERE account_id = ?1 AND revoked = 0 AND expires_at > ?2`,
   ).bind(accountId, now.toISOString()).all<{ tier: Tier; expires_at: string; environment: string }>();
-  const counted = rows.results.filter((row) => row.environment === "Production" || env.STORE_SANDBOX === "1");
+  // Sandbox purchases count too: Apple's reviewers buy in the sandbox, against the real server.
+  // TestFlight test subscriptions stop renewing on their own after a few days.
+  const counted = rows.results.filter((row) => row.environment === "Production" || row.environment === "Sandbox");
   let best: { tier: Tier; expires_at: string } | null = null;
   for (const row of counted) {
     if (!(row.tier in RANK)) continue;
     if (!best || RANK[row.tier] > RANK[best.tier] || (row.tier === best.tier && row.expires_at > best.expires_at)) best = row;
   }
-  if (best) return { tier: best.tier, why: "subscription", until: best.expires_at, limits: LIMITS[best.tier] };
-
-  return { tier: "free", why: "free", limits: LIMITS.free };
+  return best ? { tier: best.tier, why: "subscription", until: best.expires_at, limits: LIMITS[best.tier] } : null;
 }
 
 function launchDate(env: TierEnv): Date | null {
