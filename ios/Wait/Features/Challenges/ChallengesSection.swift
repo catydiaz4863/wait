@@ -1,8 +1,21 @@
 import SwiftUI
 
-/// The Habits tab's challenges: invites waiting on me, the ones running, and a button to
-/// challenge a friend. Only shown when the server has challenges on for me.
+/// The Habits tab's challenges, in three places so they never sit in the way of habits:
+/// invites waiting on me at the top (they need an answer), the ones I'm in right under my
+/// habits, and "Challenge a friend" with badges at the bottom. People who don't use
+/// challenges only ever see that last small card. Only shown when the server has
+/// challenges on for me.
 struct ChallengesSection: View {
+    enum Part {
+        /// Friends who challenged me and are waiting on an answer. Nothing when there are none.
+        case invites
+        /// Challenges I'm in now. Nothing when there are none.
+        case running
+        /// Challenge a friend, and badges and past challenges.
+        case start
+    }
+
+    let part: Part
     @Binding var making: Bool
     @Binding var opened: OpenChallenge?
     @State private var challenges = Challenges.shared
@@ -10,38 +23,64 @@ struct ChallengesSection: View {
     var body: some View {
         Group {
             if challenges.isShown {
-                Section {
-                    ForEach(challenges.invites) { challenge in
-                        Button { opened = OpenChallenge(id: challenge.id) } label: { ChallengeRow(challenge: challenge, me: challenges.myId) }
-                            .listRowBackground(Theme.primarySoft)
-                    }
-                    ForEach(challenges.running) { challenge in
-                        Button { opened = OpenChallenge(id: challenge.id) } label: { ChallengeRow(challenge: challenge, me: challenges.myId) }
-                            .listRowBackground(Theme.surface)
-                    }
-                    Button {
-                        making = true
-                    } label: {
-                        Label("Challenge a friend", systemImage: "trophy")
-                            .font(.body.weight(.semibold))
-                    }
-                    .listRowBackground(Theme.surface)
-                    NavigationLink {
-                        ChallengeHistoryView()
-                    } label: {
-                        Label("Badges and past challenges", systemImage: "medal")
-                    }
-                    .listRowBackground(Theme.surface)
-                } header: {
-                    SectionTitle("🏆 Challenges")
-                } footer: {
-                    if challenges.running.isEmpty && challenges.invites.isEmpty {
-                        Text("Gym with a friend for 6 weeks, loser buys coffee. Any habit works, and everyone picks their own goal.")
-                    }
+                switch part {
+                case .invites: invites
+                case .running: running
+                case .start: start
                 }
             }
         }
-        .task { await challenges.load() }
+        // Loads once, from the part that is always on the page.
+        .task { if part == .start { await challenges.load() } }
+    }
+
+    @ViewBuilder private var invites: some View {
+        if !challenges.invites.isEmpty {
+            Section {
+                ForEach(challenges.invites) { challenge in
+                    Button { opened = OpenChallenge(id: challenge.id) } label: { ChallengeRow(challenge: challenge, me: challenges.myId) }
+                        .listRowBackground(Theme.primarySoft)
+                }
+            } header: {
+                SectionTitle(challenges.invites.count == 1 ? "🏆 A friend challenged you" : "🏆 Friends challenged you")
+            }
+        }
+    }
+
+    @ViewBuilder private var running: some View {
+        if !challenges.running.isEmpty {
+            Section {
+                ForEach(challenges.running) { challenge in
+                    Button { opened = OpenChallenge(id: challenge.id) } label: { ChallengeRow(challenge: challenge, me: challenges.myId) }
+                        .listRowBackground(Theme.surface)
+                }
+            } header: {
+                SectionTitle("🏆 Your challenges")
+            }
+        }
+    }
+
+    private var start: some View {
+        Section {
+            Button {
+                making = true
+            } label: {
+                Label("Challenge a friend", systemImage: "trophy")
+            }
+            .listRowBackground(Theme.surface)
+            NavigationLink {
+                ChallengeHistoryView()
+            } label: {
+                Label("Badges and past challenges", systemImage: "medal")
+            }
+            .listRowBackground(Theme.surface)
+        } header: {
+            SectionTitle("Challenges")
+        } footer: {
+            if challenges.running.isEmpty && challenges.invites.isEmpty {
+                Text("Gym with a friend for 6 weeks, loser buys coffee. Any habit works, and everyone picks their own goal.")
+            }
+        }
     }
 }
 

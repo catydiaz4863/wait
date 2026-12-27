@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The Habits tab: my wins so far, every habit and how it's going, and adding,
-/// editing or deleting them. Logging day to day happens on Home.
+/// editing or deleting them. Logging day to day happens on Home. Challenges sit
+/// around the habits, not on top of them (see `ChallengesSection`).
 struct HabitsView: View {
     let now: Date
 
@@ -41,7 +42,7 @@ struct HabitsView: View {
 
         NavigationStack {
             List {
-                ChallengesSection(making: $makingChallenge, opened: $openedChallenge)
+                ChallengesSection(part: .invites, making: $makingChallenge, opened: $openedChallenge)
 
                 if progresses.isEmpty {
                     Section {
@@ -69,6 +70,8 @@ struct HabitsView: View {
                     }
                 }
 
+                ChallengesSection(part: .running, making: $makingChallenge, opened: $openedChallenge)
+
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
                         ForEach(starters) { starter in
@@ -87,6 +90,8 @@ struct HabitsView: View {
                 } footer: {
                     Text("Tap one to add it. You can change the name or how often anytime.")
                 }
+
+                ChallengesSection(part: .start, making: $makingChallenge, opened: $openedChallenge)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
