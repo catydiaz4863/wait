@@ -435,6 +435,14 @@ final class AppDatabase {
             }
         }
 
+        // "+1 Cooked it" (55.8): how many times, and the last time.
+        migrator.registerMigration("v33-list-entry-times-done") { db in
+            try db.alter(table: "listEntry") { t in
+                t.add(column: "timesDone", .integer)
+                t.add(column: "lastDoneAt", .datetime)
+            }
+        }
+
         return migrator
     }
 }
