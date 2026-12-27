@@ -30,6 +30,8 @@ final class Membership {
 
     private(set) var status: Status?
     private(set) var products: [Product] = []
+    /// Asked the App Store and got nothing back (offline, or not set up in App Store Connect yet).
+    private(set) var productsMissing = false
 
     /// The owner only: see the app as Free, Plus or Plus + Photos (nil = as myself).
     /// Kept on this phone; the backend also checks it's the owner before it changes anything.
@@ -99,8 +101,10 @@ final class Membership {
 
     func loadProducts() async {
         guard products.isEmpty else { return }
+        productsMissing = false
         products = ((try? await Product.products(for: Self.productIds)) ?? [])
             .sorted { $0.price < $1.price }
+        productsMissing = products.isEmpty
     }
 
     /// After `purchase(product)` in a view: tells the backend, then the purchase is done.
