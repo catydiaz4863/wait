@@ -129,6 +129,13 @@ function addMonths(date: Date, months: number): Date {
   return out;
 }
 
+/** The owner trying the app as another plan (Settings › wait. Plus › View the app as). Nobody else can. */
+export function viewAs(info: TierInfo, asked: string | null): TierInfo {
+  if (info.why !== "owner" || !asked || !(asked in LIMITS)) return info;
+  const tier = asked as Tier;
+  return { tier, why: tier === "free" ? "free" : "subscription", limits: LIMITS[tier] };
+}
+
 // MARK: - The chat's limits
 
 export type DayUse = { calls: number; smartCalls: number; images: number; micro: number };

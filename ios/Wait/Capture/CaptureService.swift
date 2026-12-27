@@ -398,6 +398,8 @@ extension CaptureService {
         request.timeoutInterval = images.isEmpty ? 60 : 90
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        // The owner viewing the app as another plan: the chat's limits follow it too.
+        if let plan = Membership.shared.previewing { request.setValue(plan.rawValue, forHTTPHeaderField: "X-Wait-View-As") }
         request.httpBody = try JSONEncoder().encode(
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,

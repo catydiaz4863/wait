@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { StoreTransaction } from "../src/appstore";
 import { StoreError } from "../src/appstore";
-import { appStoreNotification, chatChoice, LIMITS, productTier, saveSubscriptions, tierFor, type TierEnv } from "../src/tiers";
+import { appStoreNotification, chatChoice, viewAs, LIMITS, productTier, saveSubscriptions, tierFor, type TierEnv } from "../src/tiers";
 import { makeD1 } from "./d1";
 
 async function setup(launch?: string) {
@@ -55,6 +55,16 @@ describe("tiers", () => {
     expect(await tierFor(env, "new", now)).toMatchObject({ tier: "plus", why: "subscription", until: "2027-03-01T00:00:00.000Z" });
     expect(await tierFor({ ...env, STORE_SANDBOX: "1" }, "new", now)).toMatchObject({ tier: "photos" });
     expect(await tierFor(env, "new", at("2027-03-02T00:00:00Z"))).toMatchObject({ tier: "free" });
+  });
+
+  it("lets only the owner view the app as another plan", async () => {
+    const { env } = await setup("2027-01-15");
+    const owner = await tierFor(env, "cat");
+    expect(viewAs(owner, "free")).toMatchObject({ tier: "free", limits: { messages: 20 } });
+    expect(viewAs(owner, "plus")).toMatchObject({ tier: "plus", limits: { smart: 20 } });
+    expect(viewAs(owner, "gold")).toBe(owner);
+    const angel = await tierFor(env, "angel");
+    expect(viewAs(angel, "free")).toBe(angel);
   });
 
   it("knows the product ids", () => {
