@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import worker, { type Env } from "../src/index";
 import { makeD1 } from "./d1";
+import { sendSupportMessage } from "../src/pages";
+import type { PushMessage } from "../src/push";
 
 const get = (path: string, env: Partial<Env> = {}) =>
   worker.fetch(new Request(`https://wait.test${path}`), env as Env);
@@ -67,7 +69,68 @@ describe("public pages", () => {
     });
   });
 
+  describe("contact form", () => {
+    const good = { first_name: "Ana", last_name: "Ruiz", email: " Ana@Example.com ", topic: "An idea", message: "Dark mode please" };
+    const send = (db: D1Database, fields: Record<string, string>, pushes: { ids: string[]; m: PushMessage }[] = []) =>
+      sendSupportMessage(
+        new Request("https://wait.test/support", { method: "POST", body: new URLSearchParams(fields) }),
+        { DB: db },
+        async (_env, ids, m) => { pushes.push({ ids, m }); },
+      );
+    const saved = async (db: D1Database) =>
+      (await db.prepare("SELECT first_name, email, topic, message FROM support_message").all()).results;
+
+    it("shows the form, hours and reply time", async () => {
+      const html = await (await get("/support")).text();
+      expect(html).toContain('<form class="contact" method="post" action="/support">');
+      expect(html).toContain("9 AM to 5 PM Central");
+      expect(html).toContain("Within 48 hours");
+    });
+
+    it("saves a message and tells the owner", async () => {
+      const db = makeD1();
+      await db.prepare("INSERT INTO account (id, apple_sub, created_at, name) VALUES ('owner', 's', '2026-01-01', 'Cat')").run();
+      const pushes: { ids: string[]; m: PushMessage }[] = [];
+      const response = await send(db, good, pushes);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("Thanks, we got it.");
+      expect(await saved(db)).toEqual([{ first_name: "Ana", email: "ana@example.com", topic: "An idea", message: "Dark mode please" }]);
+      expect(pushes).toEqual([{ ids: ["owner"], m: { title: "Support: An idea", body: "Ana wrote in. Check the support messages." } }]);
+    });
+
+    it("keeps what they typed when something is missing, escaped", async () => {
+      const db = makeD1();
+      const response = await send(db, { ...good, email: "nope", message: "<b>hi</b>" });
+      expect(response.status).toBe(400);
+      const html = await response.text();
+      expect(html).toContain("look right. Check it for a typo");
+      expect(html).toContain("&#60;b&#62;hi&#60;/b&#62;");
+      expect(html).not.toContain("<b>hi</b>");
+      expect(await saved(db)).toEqual([]);
+    });
+
+    it("drops bots and slows down floods", async () => {
+      const db = makeD1();
+      expect((await send(db, { ...good, website: "spam.biz" })).status).toBe(200);
+      expect(await saved(db)).toEqual([]);
+      for (let i = 0; i < 5; i++) expect((await send(db, good)).status).toBe(200);
+      expect((await send(db, good)).status).toBe(400);
+      expect((await saved(db)).length).toBe(5);
+    });
+
+    it("is routed from POST /support", async () => {
+      const db = makeD1();
+      const response = await worker.fetch(
+        new Request("https://wait.test/support", { method: "POST", body: new URLSearchParams({ ...good, website: "x" }) }),
+        { DB: db } as Env,
+      );
+      expect(response.status).toBe(200);
+    });
+  });
+
   it("mentions the waitlist in the privacy policy", async () => {
-    expect(await (await get("/privacy")).text()).toContain("Android waitlist");
+    const html = await (await get("/privacy")).text();
+    expect(html).toContain("Android waitlist");
+    expect(html).toContain("Messages to support");
   });
 });
