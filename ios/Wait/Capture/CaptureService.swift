@@ -194,7 +194,7 @@ enum CaptureService {
         static let plusNeededText = "Talking your day through comes with wait. Plus."
 
         /// Lines that get a "See wait. Plus" button under them in the chat.
-        static func offersPlus(_ text: String) -> Bool {
+        @MainActor static func offersPlus(_ text: String) -> Bool {
             (text == freeLimitText || text == plusNeededText || text == photoLimitText) && !Membership.shared.hasPlus
         }
 
