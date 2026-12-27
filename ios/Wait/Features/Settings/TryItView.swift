@@ -54,7 +54,7 @@ struct TryItView: View {
                 }
             } footer: {
                 Text(store.isTesting
-                     ? "Maya, Sam, Leo, Priya and Jordan are pretend friends. Nothing you do with them leaves your phone, and your real friends don't see any of it."
+                     ? "Maya, Diego, Leo, Priya and Jordan are pretend friends. Nothing you do with them leaves your phone, and your real friends don't see any of it."
                      : "Come back here any time to go back. A TEST MODE tag shows at the top while it's on.")
             }
 

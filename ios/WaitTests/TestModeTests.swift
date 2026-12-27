@@ -65,13 +65,13 @@ final class TestModeTests: XCTestCase {
             XCTAssertEqual(code, 200)
             return try JSONDecoder().decode(List.self, from: data)
         }
-        XCTAssertEqual(try list().friends.map(\.displayName), ["Maya", "Sam", "Leo"])
+        XCTAssertEqual(try list().friends.map(\.displayName), ["Maya", "Diego", "Leo"])
         XCTAssertEqual(try list().friends.first?.vibe, "social")
         XCTAssertEqual(demo.respond("v1/friends/accept", method: "POST", body: Data(#"{"id":"demo-priya"}"#.utf8)).1, 200)
         XCTAssertEqual(try list().friends.count, 4)
         XCTAssertTrue(try list().requests.isEmpty)
 
-        // Sam lets me add things straight on; Maya gets an ask.
+        // Diego lets me add things straight on; Maya gets an ask.
         struct State: Decodable { let state: FriendAsk.State }
         let toSam = demo.respond("v1/asks", method: "POST", body: Data(#"{"id":"a1","to":"demo-sam","title":"Buy milk"}"#.utf8))
         XCTAssertEqual(try JSONDecoder().decode(State.self, from: toSam.0).state, .added)

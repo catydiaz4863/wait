@@ -96,11 +96,11 @@ enum TestData {
                 $0.repeatRule = RepeatRule(unit: .month)
             },
             // Vague plans with no place: the chat (and these) suggest from my lists.
-            item("Date night with Sam", .plan) {
+            item("Date night with Diego", .plan) {
                 $0.timePrecision = .partOfDay
                 $0.startAt = day(2)
                 $0.partOfDay = .evening
-                $0.people = ["Sam"]
+                $0.people = ["Diego"]
             },
             item("Coffee with Leo", .plan) {
                 $0.timePrecision = .partOfDay
@@ -117,7 +117,7 @@ enum TestData {
             item("Get a gift for Maya's birthday", setup: onDay(8)),
         ]
         // Weeks of history, so Patterns has routines to find: dinner then drinks with
-        // Sam, brunch with Maya every 2 weeks (the next one is above), cleaning on
+        // Diego, brunch with Maya every 2 weeks (the next one is above), cleaning on
         // the same weekday.
         func happened(_ title: String, _ offset: Int, _ hour: Int, _ minute: Int = 0,
                       kind: Item.Kind = .plan, people: [String]? = nil) -> Item {
@@ -134,12 +134,12 @@ enum TestData {
             }
         }
         let history = [
-            happened("Dinner at Blue Harbor", -26, 19, people: ["Sam"]),
-            happened("Drinks at The Copper Fox", -26, 21, 30, people: ["Sam"]),
-            happened("Dinner at Pizzeria Fiore", -19, 19, 30, people: ["Sam"]),
-            happened("Cocktails", -19, 22, people: ["Sam"]),
-            happened("Dinner with Sam", -5, 20, people: ["Sam"]),
-            happened("Drinks", -5, 22, people: ["Sam"]),
+            happened("Dinner at Blue Harbor", -26, 19, people: ["Diego"]),
+            happened("Drinks at The Copper Fox", -26, 21, 30, people: ["Diego"]),
+            happened("Dinner at Pizzeria Fiore", -19, 19, 30, people: ["Diego"]),
+            happened("Cocktails", -19, 22, people: ["Diego"]),
+            happened("Dinner with Diego", -5, 20, people: ["Diego"]),
+            happened("Drinks", -5, 22, people: ["Diego"]),
             happened("Brunch with Maya", -38, 11, people: ["Maya"]),
             happened("Brunch with Maya", -24, 11, people: ["Maya"]),
             happened("Brunch with Maya", -10, 11, 30, people: ["Maya"]),
@@ -290,7 +290,7 @@ enum TestData {
             Spot(name: "Taquería La Palma", address: "3100 S Elm Ave, Riverton", kind: "restaurant",
                  lat: 30.2400, lon: -87.7520, been: true),
             Spot(name: "Pizzeria Fiore", address: "1500 W Park Ln, Riverton", kind: "restaurant",
-                 lat: 30.3530, lon: -87.7340, note: "Sam's pick"),
+                 lat: 30.3530, lon: -87.7340, note: "Diego's pick"),
         ]
         for spot in spots {
             guard var entry = store.addEntry(spot.name, to: restaurants, note: spot.note) else { continue }
@@ -310,14 +310,14 @@ enum TestData {
         }
         let gifts = store.createList(name: "Gift ideas", kind: .ideas, icon: "gift")
         _ = store.addEntry("Candle from the market", to: gifts, note: "for Maya")
-        _ = store.addEntry("Vinyl record", to: gifts, note: "for Sam, he likes old soul")
+        _ = store.addEntry("Vinyl record", to: gifts, note: "for Diego, he likes old soul")
         let movies = store.createList(name: "Movies to watch", kind: .ideas, icon: "film")
         for text in ["Past Lives", "The one Leo mentioned"] {
             _ = store.addEntry(text, to: movies)
         }
 
         _ = store.remember("Maya is their sister", category: .people)
-        _ = store.remember("Sam is their boyfriend", category: .people)
+        _ = store.remember("Diego is their boyfriend", category: .people)
         _ = store.remember("Leo is their coworker", category: .people)
         _ = store.remember("Works at the bookstore on weekends", category: .routine)
         _ = store.remember("Gym Monday, Wednesday and Friday mornings", category: .routine)
@@ -337,7 +337,7 @@ enum TestData {
         DemoFriends.shared.reset(now: now, calendar: calendar)
         let me = Share.Member(id: "me", name: "Cat", status: "going", me: true)
         let maya = Share.Member(id: DemoFriends.maya, name: "Maya", status: "going", me: false)
-        let sam = Share.Member(id: DemoFriends.sam, name: "Sam", status: "going", me: false)
+        let sam = Share.Member(id: DemoFriends.sam, name: "Diego", status: "going", me: false)
         if let brunch = store.items.first(where: { $0.title == "Brunch with Maya" && $0.status == .open }) {
             store.sharedFromHere(Share(
                 id: brunch.id, kind: .event, createdBy: "me", myStatus: "going", members: [me, maya],

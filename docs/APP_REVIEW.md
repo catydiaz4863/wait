@@ -43,7 +43,7 @@ Sign in: Sign in with Apple, with any Apple ID.
 
 To see the app full right away: Settings (gear on Home) → Help → Try a sample week.
 That switches to a separate practice copy with a realistic week (plans, late to-dos, a trip,
-lists, habits, work hours) and pretend friends (Maya, Sam, Leo) with a shared plan, a shared
+lists, habits, work hours) and pretend friends (Maya, Diego, Leo) with a shared plan, a shared
 list, an invite and reminders both ways, so Friends can be tried with one account. The
 pretend friends live only on the phone. "Back to my real stuff" switches back.
 
