@@ -16,6 +16,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Pasting a long text into the chat works now: up to about 650 words on Free and about 3,000 with wait. Plus. A counter shows up as you get close, and a clear note says when it's too long, instead of "Couldn't sort that out".
 - For the owner: View the app as Free, Plus or Plus + Photos, at the top of the wait. Plus page.
 - Calendar › Month: bigger day squares with an emoji and a word for each day's main thing ("🍝 Maya", "+2" for the rest). wait. picks it; hold a day, or use "On the month" under it, to pick another.
+- Habit challenges (only for the owner and friends she invites, for now): challenge a friend to keep a habit for a few weeks, with friendly stakes like "loser buys coffee". In Habits › 🏆 Challenges. Logging the habit counts, proof photos and reactions, Monday's result, badges, and a 🏆 on Home and the calendar.
 
 ## Already on TestFlight
 
