@@ -1,0 +1,261 @@
+import SwiftUI
+
+/// Starting a challenge (mockup: Pick, Start, Invite). One page: which habit, how to win,
+/// how long, the stakes, my own goal, and who's in. Hosting comes with Plus; joining is free.
+struct NewChallengeView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ItemStore.self) private var store
+    @State private var draft: ChallengeDraft
+    @State private var friends = Friends.shared
+    @State private var challenges = Challenges.shared
+    @State private var membership = Membership.shared
+    @State private var busy = false
+    @State private var problem: String?
+    let onMade: (Challenge) -> Void
+
+    init(draft: ChallengeDraft = ChallengeDraft(), onMade: @escaping (Challenge) -> Void = { _ in }) {
+        _draft = State(initialValue: draft)
+        self.onMade = onMade
+    }
+
+    /// Ideas beyond the gym, from the brainstorm.
+    struct Idea: Identifiable {
+        let name: String
+        let emoji: String
+        let goal: Int
+        var id: String { name }
+    }
+
+    static let ideas = [
+        Idea(name: "Gym", emoji: "🏋️", goal: 3), Idea(name: "Read", emoji: "📖", goal: 5),
+        Idea(name: "Homework on time", emoji: "📚", goal: 5), Idea(name: "Cook at home", emoji: "🍳", goal: 4),
+        Idea(name: "Go for a walk", emoji: "🚶", goal: 5), Idea(name: "Water the plants", emoji: "🪴", goal: 7),
+        Idea(name: "No phone in bed", emoji: "📵", goal: 5), Idea(name: "Stretch", emoji: "🧘", goal: 3),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    PlanHero(title: draft.title.isEmpty ? "New challenge" : draft.title, emoji: draft.emoji,
+                             subtitle: heroLine)
+                    habitCard
+                    modeCard
+                    lengthCard
+                    stakesCard
+                    goalCard
+                    friendsCard
+                    if !membership.hasPlus {
+                        Text("Hosting a challenge comes with Plus. Friends join for free, and their proof photos are on you while it runs.")
+                            .font(.footnote).foregroundStyle(Theme.secondaryText)
+                    }
+                    if let problem {
+                        Text(problem).font(.footnote).foregroundStyle(Theme.error)
+                    }
+                    Button {
+                        Task { await send() }
+                    } label: {
+                        if busy { ProgressView().tint(.white) } else { Text(draft.invite.isEmpty ? "Pick a friend first" : "🏆 Send the challenge") }
+                    }
+                    .buttonStyle(FunButtonStyle())
+                    .disabled(busy || !canSend)
+                    .opacity(canSend ? 1 : 0.6)
+                    .padding(.top, 4)
+                }
+                .padding(16)
+            }
+            .background(Theme.background)
+            .navigationTitle("Challenge a friend")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .task { await friends.load() }
+        }
+        .tint(Theme.primary)
+    }
+
+    private var canSend: Bool {
+        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.invite.isEmpty
+    }
+
+    /// "6 weeks · starts Mon, Jan 4".
+    private var heroLine: String {
+        let start = ChallengeDays.date(draft.startsOn(now: Date(), timeZone: .current))
+            .map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? ""
+        return "\(draft.weeks) \(draft.weeks == 1 ? "week" : "weeks") · starts \(start)"
+    }
+
+    // MARK: - Cards
+
+    private var habitCard: some View {
+        PlanCard(title: "What's the habit?") {
+            if !store.habits.isEmpty {
+                Text("YOUR HABITS").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+                FlowLayout(spacing: 6) {
+                    ForEach(store.habits) { habit in
+                        PlanChip(text: "\(habit.emoji) \(habit.name)", selected: draft.habitId == habit.id) {
+                            draft.habitId = habit.id
+                            draft.title = habit.name
+                            draft.emoji = habit.emoji
+                            draft.goal = habit.perWeek
+                        }
+                    }
+                }
+            }
+            Text("OR SOMETHING NEW").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+            FlowLayout(spacing: 6) {
+                ForEach(Self.ideas.filter { idea in !store.habits.contains { $0.name.localizedCaseInsensitiveCompare(idea.name) == .orderedSame } }) { idea in
+                    PlanChip(text: "\(idea.emoji) \(idea.name)", selected: draft.habitId == nil && draft.title == idea.name) {
+                        draft.habitId = nil
+                        draft.title = idea.name
+                        draft.emoji = idea.emoji
+                        draft.goal = idea.goal
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                TextField("🏆", text: $draft.emoji)
+                    .frame(width: 44)
+                    .multilineTextAlignment(.center)
+                    .onChange(of: draft.emoji) { _, text in
+                        if let first = text.first, text.count > 1 { draft.emoji = String(first) }
+                    }
+                TextField("Name it", text: Binding(get: { draft.title }, set: { text in
+                    draft.title = String(text.prefix(40))
+                    // Typing a new name means a new habit (one is made for me).
+                    if let id = draft.habitId, store.habits.first(where: { $0.id == id })?.name != draft.title { draft.habitId = nil }
+                }))
+                .font(.body.weight(.semibold))
+            }
+            .padding(10)
+            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(draft.habitId == nil
+                 ? "It becomes one of your habits, so logging it on Home counts here too."
+                 : "Logging this habit counts for the challenge. Friends pick their own habit and goal.")
+                .font(.caption).foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private var modeCard: some View {
+        PlanCard(title: "How do you win a week?") {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(Challenge.Mode.allCases) { mode in
+                    ChoiceTile(icon: mode.emoji, title: mode.title, detail: mode.detail, selected: draft.mode == mode) {
+                        draft.mode = mode
+                    }
+                }
+            }
+            if draft.mode == .team {
+                Stepper(value: $draft.teamWeeks, in: 1...draft.weeks) {
+                    Text("The treat when the team makes \(min(draft.teamWeeks, draft.weeks)) of \(draft.weeks) weeks")
+                        .font(.subheadline)
+                }
+            }
+        }
+    }
+
+    private var lengthCard: some View {
+        PlanCard(title: "How long?") {
+            FlowLayout(spacing: 6) {
+                ForEach(ChallengeDraft.weekChoices, id: \.self) { weeks in
+                    PlanChip(text: "\(weeks) weeks", selected: draft.weeks == weeks) {
+                        draft.weeks = weeks
+                        draft.teamWeeks = min(draft.teamWeeks, weeks)
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                PlanChip(text: "Next Monday", selected: draft.startsNextWeek) { draft.startsNextWeek = true }
+                PlanChip(text: "This week", selected: !draft.startsNextWeek) { draft.startsNextWeek = false }
+            }
+            Text("Weeks run Monday to Sunday. Each week's result comes Monday at 9 AM, so a Sunday-night check-in still counts.")
+                .font(.caption).foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private var stakesCard: some View {
+        PlanCard(title: draft.mode == .team ? "The treat" : "What's on the line?") {
+            if draft.mode != .team {
+                stake("EACH WEEK", text: $draft.weeklyStake, ideas: ChallengeDraft.weeklyIdeas)
+            }
+            stake(draft.mode == .team ? "WHEN THE TEAM MAKES IT" : "AT THE END", text: $draft.finalStake,
+                  ideas: draft.mode == .team ? ["Dinner together 🍝", "A day out 🎡", "Movie night 🍿"] : ChallengeDraft.finalIdeas)
+            Text("Just for fun. The app keeps score and reminds; no money goes through it.")
+                .font(.caption).foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private func stake(_ label: String, text: Binding<String>, ideas: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+            TextField("Optional", text: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = String($0.prefix(80)) }))
+                .padding(10)
+                .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            FlowLayout(spacing: 6) {
+                ForEach(ideas, id: \.self) { idea in
+                    PlanChip(text: idea, selected: text.wrappedValue == idea) { text.wrappedValue = idea }
+                }
+            }
+        }
+    }
+
+    private var goalCard: some View {
+        PlanCard(title: "Your goal") {
+            Stepper(value: $draft.goal, in: 1...7) {
+                Text("\(draft.goal) \(draft.goal == 1 ? "day" : "days") a week").font(.body.weight(.semibold))
+            }
+            Text("Everyone sets their own when they join, so it's fair even if you go more often.")
+                .font(.caption).foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private var friendsCard: some View {
+        PlanCard(title: "Who's in?") {
+            if friends.friends.isEmpty {
+                Text("No friends yet. Add them with their code in You.")
+                    .font(.subheadline).foregroundStyle(Theme.secondaryText)
+            } else {
+                FlowLayout(spacing: 4) {
+                    ForEach(friends.friends) { friend in
+                        FriendToggle(friend: friend, on: draft.invite.contains(friend.id)) {
+                            if draft.invite.contains(friend.id) {
+                                draft.invite.remove(friend.id)
+                            } else if draft.invite.count < 7 {
+                                draft.invite.insert(friend.id)
+                            }
+                        }
+                    }
+                }
+                Text("Up to 8 people in all. They get a notification and pick their own goal.")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    // MARK: - Sending
+
+    private func send() async {
+        busy = true
+        problem = nil
+        defer { busy = false }
+        var sending = draft
+        // No habit picked: make one, so logging it anywhere counts.
+        let made: Habit?
+        if sending.habitId == nil {
+            made = store.addHabit(name: sending.title, emoji: sending.emoji, perWeek: sending.goal)
+            sending.habitId = made?.id
+        } else {
+            made = nil
+        }
+        do {
+            let challenge = try await challenges.create(sending)
+            Haptics.success()
+            onMade(challenge)
+            dismiss()
+        } catch {
+            if let made { store.deleteHabit(made) }
+            problem = error.localizedDescription
+        }
+    }
+}
