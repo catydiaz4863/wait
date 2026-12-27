@@ -515,7 +515,7 @@ struct CalendarView: View {
 // MARK: - Month
 
 /// A month at a glance: each day's square shows its main thing as an emoji and a
-/// word ("🍝 Maya", "+2" for the rest). Tap a day to see (or add to) it; hold a day,
+/// word ("🍝 Maya", small dots for the rest). Tap a day to see (or add to) it; hold a day,
 /// or use "On the month" under it, to pick which thing it shows. Swipe sideways for
 /// the next or previous month.
 private struct MonthModeView: View {
@@ -641,54 +641,54 @@ private struct MonthModeView: View {
         let isPast = day < calendar.startOfDay(for: now)
         let peek = MonthPeek.peek(items, pinned: pins.pinned(on: day, calendar: calendar))
         let finished = peek.map { $0.item.status == .done || $0.item.crossedOut == true } ?? false
+        // The rest of the day, as quiet dots (up to 3) under the word.
+        let rest = items.filter { $0.id != peek?.item.id && $0.status != .done && $0.crossedOut != true }
+            .sorted { dotRank($0) < dotRank($1) }
 
         return Button {
             selected = day
             Haptics.light()
         } label: {
             VStack(spacing: 1) {
-                // The top-right corner stays free for a challenge's 🏆 later.
                 Text(day.formatted(.dateTime.day()))
-                    .font(.caption2.weight(.heavy))
+                    .font(.caption.weight(isToday ? .heavy : .bold))
                     .monospacedDigit()
-                    .padding(.horizontal, isToday ? 4 : 2)
-                    .padding(.vertical, 1)
-                    // Today is always filled; the picked day gets a ring around its square.
-                    .background { if isToday { Capsule().fill(Theme.now) } }
+                    .frame(minWidth: 22, minHeight: 22)
+                    .background { if isToday { Circle().fill(Theme.now) } }
                     .foregroundStyle(isToday ? Theme.background : isPast ? Theme.secondaryText : Theme.text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 if let peek {
-                    HStack(spacing: 1) {
-                        Text(peek.emoji)
-                            .font(.system(size: 17))
-                            .opacity(isPast || finished ? 0.55 : 1)
-                        if peek.more > 0 {
-                            Text("+\(peek.more)")
-                                .font(.system(size: 9, weight: .heavy))
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                    }
+                    Text(peek.emoji)
+                        .font(.system(size: 16))
+                        .saturation(isPast || finished ? 0.7 : 1)
+                        .opacity(isPast || finished ? 0.55 : 1)
                     Text(peek.word)
-                        .font(.system(size: 9, weight: .heavy))
-                        .foregroundStyle(AnswerNeeded.isStandIn(peek.item) ? Theme.primary : Theme.text)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AnswerNeeded.isStandIn(peek.item) ? Theme.primary : Theme.secondaryText)
                         .strikethrough(peek.item.crossedOut == true)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.85)
+                    HStack(spacing: 2) {
+                        ForEach(0..<min(rest.count, 3), id: \.self) { index in
+                            Circle().fill(dotColor(rest[index])).frame(width: 4, height: 4)
+                        }
+                    }
+                    .frame(height: 4)
+                    .opacity(isPast ? 0.55 : 1)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(3)
+            .padding(.top, 4)
+            .padding(.horizontal, 1)
             .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isToday ? Theme.primarySoft : peek == nil ? Theme.surface : Theme.surfaceSecondary)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isSelected ? Theme.primary : Theme.border.opacity(peek == nil ? 0.6 : 0),
-                                  lineWidth: isSelected ? 2 : 1)
+            // No boxes: only the day I'm looking at gets a soft square behind it.
+            .background {
+                if isSelected && !isToday {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.primarySoft.opacity(0.45))
+                } else if isSelected {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.primary.opacity(0.5), lineWidth: 1.5)
+                }
             }
             .contentShape(Rectangle())
         }
