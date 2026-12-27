@@ -155,6 +155,9 @@ describe("App Store Server Notifications", () => {
     refund: { notificationType: "REFUND", data: { signedTransactionInfo: "refunded" } },
     test: { notificationType: "TEST", data: {} },
     stranger: { notificationType: "DID_RENEW", data: { signedTransactionInfo: "stranger" } },
+    grace: { notificationType: "DID_FAIL_TO_RENEW", subtype: "GRACE_PERIOD",
+      data: { signedTransactionInfo: "lapsed", signedRenewalInfo: "renewal" } },
+    renewal: { gracePeriodExpiresDate: Date.parse("2099-03-17T00:00:00Z") },
   };
   const verify = async (jws: string) => {
     if (!payloads[jws]) throw new StoreError("bad signature");
@@ -163,7 +166,22 @@ describe("App Store Server Notifications", () => {
   const verifyTx = async (jws: string) => ({
     refunded: { ...base, revocationDate: Date.now() },
     stranger: { ...base, originalTransactionId: "o9" },
+    lapsed: base,
   } as Record<string, StoreTransaction>)[jws];
+
+  it("keeps Plus on through a billing grace period", async () => {
+    const { DB, env } = await setup("2026-01-01");
+    await saveSubscriptions(
+      new Request("https://x", { method: "POST", body: JSON.stringify({ transactions: ["a"] }) }),
+      env, "new", async () => base);
+    expect((await appStoreNotification(note("grace"), env, verify, verifyTx)).status).toBe(200);
+    expect(await DB.prepare("SELECT expires_at FROM subscription").first<string>("expires_at")).toBe("2099-03-17T00:00:00.000Z");
+    // The phone sending the old transaction again doesn't cut the grace period short.
+    await saveSubscriptions(
+      new Request("https://x", { method: "POST", body: JSON.stringify({ transactions: ["a"] }) }),
+      env, "new", async () => base);
+    expect(await DB.prepare("SELECT expires_at FROM subscription").first<string>("expires_at")).toBe("2099-03-17T00:00:00.000Z");
+  });
 
   it("ends a refunded subscription while the app is closed", async () => {
     const { DB, env } = await setup("2026-01-01");
