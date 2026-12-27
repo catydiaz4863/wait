@@ -14,6 +14,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Try a sample week: the pretend friend Sam is now Diego.
 - wait. Plus in Settings: see what Free, Plus and Plus + Photos include. Beta testers keep everything free while wait. is in beta and for 6 months after it comes out.
 - Pasting a long text into the chat works now: up to about 650 words on Free and about 3,000 with wait. Plus. A counter shows up as you get close, and a clear note says when it's too long, instead of "Couldn't sort that out".
+- While wait. is in beta, the chat has no daily message limit, and the wait. Plus page says there's nothing to buy yet instead of showing buy buttons.
 - For the owner: View the app as Free, Plus or Plus + Photos, at the top of the wait. Plus page.
 - Calendar › Month: bigger day squares with an emoji and a word for each day's main thing ("🍝 Maya", "+2" for the rest). wait. picks it; hold a day, or use "On the month" under it, to pick another.
 
