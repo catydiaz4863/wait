@@ -20,6 +20,7 @@
 //   GET /v1/tier, POST /v1/subscription → Free / Plus / Plus + Photos (auth; see tiers.ts)
 //   POST /v1/appstore/notifications → Apple's renewals and refunds (signed by Apple; see tiers.ts)
 //   /v1/app/build, /v1/app/notice → "a new wait. is ready" for testers (auth; see updates.ts)
+//   /v1/challenges…     → habit challenges with friends (auth; see challenges.ts)
 //   /v1/plans…          → shared plans: polls in rounds, then RSVP (auth; see plans.ts)
 //   /v1/link/<token>…   → the same plan for guests with the link (no auth; see plans.ts)
 //   GET  /p/<token>     → the page guests open from the group chat (no auth; see guestpage.ts)
@@ -48,9 +49,10 @@ import {
   setScheduledNudges, setViewOnly, shareStatements, type ShareRowPush,
 } from "./shares";
 import { transcribe, type TranscribeEnv } from "./transcribe";
+import { challengeRoute, tickChallenges, type ChallengesEnv } from "./challenges";
 import { eraseDeleted } from "./sweep";
 
-export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv, UpdatesEnv, TierEnv {
+export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv, UpdatesEnv, TierEnv, ChallengesEnv {
   DB: D1Database;
 }
 
@@ -175,6 +177,10 @@ export default {
         if (url.pathname === "/v1/plans" && request.method === "GET") {
           return await listPlans(env, caller.accountId);
         }
+        if (url.pathname.startsWith("/v1/challenges")) {
+          const response = await challengeRoute(request, env, caller.accountId, url.pathname);
+          if (response) return response;
+        }
         const planRoute = PLAN_ROUTES[`${request.method} ${url.pathname}`];
         if (planRoute) {
           return await planRoute(request, env, caller.accountId);
@@ -193,10 +199,12 @@ export default {
   },
 
   // Every minute (the cron in wrangler.jsonc): big cards whose time came, shared plans' rounds,
+  // challenges' Monday results,
   // and once an hour erasing old deletes.
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(sendDueCards(env).catch((error) => console.error("wait. cards cron failed", error)));
     ctx.waitUntil(tickPlans(env).catch((error) => console.error("wait. plans cron failed", error)));
+    ctx.waitUntil(tickChallenges(env).catch((error) => console.error("wait. challenges cron failed", error)));
     // Once an hour: deletes from over a week ago are erased for good (51).
     ctx.waitUntil(eraseDeleted(env).catch((error) => console.error("wait. erase cron failed", error)));
   },
