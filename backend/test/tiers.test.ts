@@ -93,6 +93,18 @@ describe("the chat's daily limits", () => {
     expect(chatChoice(LIMITS.plus, none, { images: 0, mode: "debrief" })).toMatchObject({ ok: true });
   });
 
+  it("lets Free paste about 650 words and the paid tiers about 3,000", () => {
+    const pasted = (chars: number) => ({ images: 0, mode: "chat", chars });
+    expect(chatChoice(LIMITS.free, none, pasted(4000))).toMatchObject({ ok: true });
+    expect(chatChoice(LIMITS.free, none, pasted(4001))).toMatchObject({ ok: false, status: 413, error: "too_long" });
+    // Too long is said before "that's today's 20", so nobody is told to wait for nothing.
+    expect(chatChoice(LIMITS.free, { ...none, calls: 20 }, pasted(5000))).toMatchObject({ error: "too_long" });
+    expect(chatChoice(LIMITS.plus, none, pasted(20000))).toMatchObject({ ok: true });
+    expect(chatChoice(LIMITS.photos, none, pasted(20001))).toMatchObject({ error: "too_long" });
+    // The debrief keeps its own 12,000 (capture.ts).
+    expect(chatChoice(LIMITS.plus, none, { images: 0, mode: "debrief", chars: 11000 })).toMatchObject({ ok: true });
+  });
+
   it("still stops at the day's dollars", () => {
     expect(chatChoice(LIMITS.plus, { ...none, micro: 2_000_000 }, chat)).toMatchObject({ error: "daily_budget_reached" });
     expect(chatChoice(LIMITS.free, { ...none, micro: 100_000 }, chat)).toMatchObject({ error: "daily_budget_reached" });

@@ -175,6 +175,13 @@ struct CaptureChange: Identifiable {
 /// Sends what I typed, plus my open items as context, to the backend, which asks
 /// Claude what to add or change. See backend/src/capture.ts.
 enum CaptureService {
+    /// The longest chat message on Free and on the paid tiers, in characters (tiers.ts).
+    static let freeCharLimit = 4000
+    static let paidCharLimit = 20000
+    /// How much I may paste in one message on my plan.
+    @MainActor static var charLimit: Int { Membership.shared.hasPlus ? paidCharLimit : freeCharLimit }
+    private struct TooLongBody: Decodable { let limit: Int? }
+
     enum CaptureError: LocalizedError {
         case notConnected
         case budgetReached
@@ -185,6 +192,8 @@ enum CaptureService {
         case photoLimit
         /// The evening debrief comes with Plus.
         case plusNeeded
+        /// The message is longer than my plan takes (tiers.ts: 4,000 characters on Free).
+        case tooLong(limit: Int)
         case failed(String)
         case offline
 
@@ -192,10 +201,17 @@ enum CaptureService {
             "That's today's 20 free messages. Add things yourself for now, it's back tomorrow, or get wait. Plus for the full chat."
         static let photoLimitText = "That's all the photos the chat can read today. Send it as text, or try again tomorrow."
         static let plusNeededText = "Talking your day through comes with wait. Plus."
+        static let freeTooLongText =
+            "That's too long for the chat. Free takes about 650 words at a time, and wait. Plus about 3,000. Send it in parts, or get wait. Plus."
+        static func tooLongText(limit: Int) -> String {
+            limit <= CaptureService.freeCharLimit ? freeTooLongText
+                : "That's too long for the chat: about 3,000 words at a time. Send it in parts."
+        }
 
         /// Lines that get a "See wait. Plus" button under them in the chat.
         @MainActor static func offersPlus(_ text: String) -> Bool {
-            (text == freeLimitText || text == plusNeededText || text == photoLimitText) && !Membership.shared.hasPlus
+            (text == freeLimitText || text == plusNeededText || text == photoLimitText || text == freeTooLongText)
+                && !Membership.shared.hasPlus
         }
 
         var errorDescription: String? {
@@ -206,6 +222,7 @@ enum CaptureService {
             case .freeLimit: return CaptureError.freeLimitText
             case .photoLimit: return CaptureError.photoLimitText
             case .plusNeeded: return CaptureError.plusNeededText
+            case .tooLong(let limit): return CaptureError.tooLongText(limit: limit)
             // The reason stays out of sight: it's for us, not the person.
             case .failed: return "Couldn't sort that out right now. Try again, or add it yourself."
             case .offline: return "You're offline. Try again once you're back, or add it yourself."
@@ -395,7 +412,8 @@ extension CaptureService {
 
         var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/capture"))
         request.httpMethod = "POST"
-        request.timeoutInterval = images.isEmpty ? 60 : 90
+        // A long paste (a syllabus, a schedule) can turn into many items, which takes the AI longer to write.
+        request.timeoutInterval = !images.isEmpty ? 90 : text.count > 2000 ? 150 : 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         // The owner viewing the app as another plan: the chat's limits follow it too.
@@ -429,6 +447,7 @@ extension CaptureService {
             case "free_limit": throw CaptureError.freeLimit
             case "photo_limit": throw CaptureError.photoLimit
             case "plus_needed": throw CaptureError.plusNeeded
+            case "too_long": throw CaptureError.tooLong(limit: (try? JSONDecoder().decode(TooLongBody.self, from: data))?.limit ?? charLimit)
             case "ai_not_configured", "ai_key_invalid": throw CaptureError.aiNotConfigured
             default: throw CaptureError.failed(reason)
             }

@@ -58,7 +58,8 @@ const DEFAULT_FAST_MODEL = "claude-haiku-5-5";
 const DEFAULT_EFFORT = "low";
 /** Everyone together, a day: room for 10 people at their own limit. */
 const DEFAULT_DAILY_BUDGET_USD = 20;
-const MAX_TEXT = 4000;
+/** The most any plan may paste in one message; each plan's own limit is in tiers.ts. */
+const MAX_TEXT = 20000;
 /** An evening debrief is talked, not typed: a few minutes of rambling. */
 const MAX_DEBRIEF_TEXT = 12000;
 const MAX_IMAGES = 3;
@@ -867,8 +868,11 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   ).bind(accountId, today).first<{ micro_usd: number; calls: number; smart_calls: number; images: number }>();
   const choice = chatChoice(limits, {
     micro: used?.micro_usd ?? 0, calls: used?.calls ?? 0, smartCalls: used?.smart_calls ?? 0, images: used?.images ?? 0,
-  }, { images: body.images.length, mode: body.mode ?? "chat" });
-  if (!choice.ok) return Response.json({ error: choice.error, tier: info.tier }, { status: choice.status });
+  }, { images: body.images.length, mode: body.mode ?? "chat", chars: body.text.length });
+  if (!choice.ok) {
+    return Response.json({ error: choice.error, tier: info.tier, ...(choice.error === "too_long" ? { limit: limits.chars } : {}) },
+      { status: choice.status });
+  }
 
   // The smart AI for paid tiers (up to their daily count), the fast one otherwise.
   const model = choice.smart ? (env.CAPTURE_MODEL ?? DEFAULT_MODEL) : (env.FAST_MODEL ?? DEFAULT_FAST_MODEL);

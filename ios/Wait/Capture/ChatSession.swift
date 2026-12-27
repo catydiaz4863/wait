@@ -42,6 +42,9 @@ final class ChatSession {
     static let turnsSent = 8
     /// Exchanges older than the last few are shortened to this many characters.
     static let olderReplyLength = 200
+    /// A long paste goes along whole only while it's the latest thing I said; after that
+    /// it's shortened, so it isn't paid for again with every follow-up.
+    static let olderSaidLength = 1500
 
     nonisolated init() {}
 
@@ -123,12 +126,16 @@ final class ChatSession {
         return Self.trimmed(turns)
     }
 
-    /// The last `turnsSent` exchanges; all but the latest 3 shortened.
+    /// The last `turnsSent` exchanges; replies of all but the latest 3 shortened, and
+    /// what I said in all but the latest one.
     static func trimmed(_ turns: [CaptureService.Turn]) -> [CaptureService.Turn] {
         let kept = Array(turns.suffix(turnsSent))
         return kept.enumerated().map { index, turn in
-            guard index < kept.count - 3, turn.replied.count > olderReplyLength else { return turn }
-            return CaptureService.Turn(said: turn.said, replied: String(turn.replied.prefix(olderReplyLength)) + "…")
+            var said = turn.said
+            var replied = turn.replied
+            if index < kept.count - 1, said.count > olderSaidLength { said = String(said.prefix(olderSaidLength)) + "…" }
+            if index < kept.count - 3, replied.count > olderReplyLength { replied = String(replied.prefix(olderReplyLength)) + "…" }
+            return CaptureService.Turn(said: said, replied: replied)
         }
     }
 
