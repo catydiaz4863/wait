@@ -68,6 +68,28 @@ final class MonthPeekTests: XCTestCase {
         XCTAssertNil(MonthPeek.withName("Play with clay"))
     }
 
+    func testHabitsShowOnlyWhenOnMyCalendarAndRankLow() {
+        var gym = Habit(name: "Gym")
+        gym.emoji = "🏋️"
+        gym.usualStart = 18 * 60
+        gym.usualEnd = 19 * 60
+        gym.onCalendar = true
+        var reading = gym
+        reading.id = "reading"
+        reading.name = "Read"
+        reading.onCalendar = false
+        let from = TestClock.day(27)
+        let usuals = Habits.usualTimes([gym, reading], from: from, to: TestClock.day(28), calendar: TestClock.calendar)
+        let habits = MonthPeek.habitItems(usuals)
+        XCTAssertEqual(habits.map(\.title), ["Gym 🏋️"])
+        XCTAssertTrue(MonthPeek.isHabit(habits[0]))
+        XCTAssertEqual(MonthPeek.emoji(for: habits[0]), "🏋️")
+        XCTAssertEqual(MonthPeek.word(for: habits[0]), "Gym")
+        // A to-do beats a habit; alone, the habit shows.
+        XCTAssertEqual(MonthPeek.pick(habits + [Item.on(27, "Laundry")])?.title, "Laundry")
+        XCTAssertEqual(MonthPeek.pick(habits)?.title, "Gym 🏋️")
+    }
+
     func testPinsAreKeptPerDay() {
         let defaults = UserDefaults(suiteName: "MonthPeekTests")!
         defaults.removePersistentDomain(forName: "MonthPeekTests")

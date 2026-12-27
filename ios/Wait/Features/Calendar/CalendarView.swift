@@ -536,8 +536,11 @@ private struct MonthModeView: View {
     private let cellHeight: CGFloat = 60
 
     var body: some View {
-        let byDay = grid.itemsByDay(AreaFilter.apply(store.calendarItems(answers: AnswerNeeded.current().map(\.item)), monthArea), calendar: calendar)
+        let byDay = grid.itemsByDay(AreaFilter.apply(store.calendarItems(answers: AnswerNeeded.current().map(\.item))
+                                                     + habitItems, monthArea), calendar: calendar)
         let dayItems = byDay[selected] ?? []
+        let dayHabits = dayItems.filter(MonthPeek.isHabit)
+        let dayRows = dayItems.filter { !MonthPeek.isHabit($0) }
 
         List {
             Section {
@@ -566,12 +569,19 @@ private struct MonthModeView: View {
                     onTheMonth(dayItems)
                         .listRowBackground(Theme.surface)
                 }
+                // Habits I show on my calendar: soft, like their bands in Week.
+                ForEach(dayHabits) { habit in
+                    Text("Usually \(habit.title)\(habitTime(habit))")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                        .listRowBackground(Theme.surface)
+                }
                 if dayItems.isEmpty {
                     Text("Nothing planned")
                         .foregroundStyle(Theme.secondaryText)
                         .listRowBackground(Theme.surface)
                 }
-                ForEach(dayItems) { item in
+                ForEach(dayRows) { item in
                     if AnswerNeeded.isStandIn(item) {
                         // Not mine yet: tap to answer (36.1).
                         Button { open(item) } label: {
@@ -736,6 +746,19 @@ private struct MonthModeView: View {
                 Label("Let wait. pick", systemImage: "sparkles")
             }
         }
+    }
+
+    /// Usual times of habits with "Show on my calendar" on, for the month on screen.
+    private var habitItems: [Item] {
+        guard let first = grid.days.first, let last = grid.days.last,
+              let end = calendar.date(byAdding: .day, value: 1, to: last) else { return [] }
+        return MonthPeek.habitItems(Habits.usualTimes(store.habits, from: first, to: end, calendar: calendar))
+    }
+
+    /// " · 6 – 7 PM".
+    private func habitTime(_ habit: Item) -> String {
+        guard let start = habit.startAt, let end = habit.endAt else { return "" }
+        return " · " + AddDraft.spanLabel(start, end, calendar: calendar)
     }
 
     private var dayTitle: String {

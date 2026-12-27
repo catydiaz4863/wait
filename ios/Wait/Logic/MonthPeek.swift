@@ -48,11 +48,34 @@ enum MonthPeek {
         if item.area == .work || item.area == .school { score -= 15 }
         if item.status == .done || item.crossedOut == true { score -= 60 }
         if AnswerNeeded.isStandIn(item) { score -= 5 }
+        if isHabit(item) { score -= 10 }
         return score
     }
 
     private static let big = ["birthday", "bday", "wedding", "graduation", "trip", "flight", "fly ", "vacation",
                               "christmas", "thanksgiving", "new year", "concert", "party", "funeral", "move ", "moving"]
+
+    // MARK: - Habits
+
+    /// Stand-ins start with this. Never saved.
+    static let habitPrefix = "usual-"
+
+    static func isHabit(_ item: Item) -> Bool { item.id.hasPrefix(habitPrefix) }
+
+    /// Habits I asked to see on my calendar ("Show on my calendar"), at their usual
+    /// times, as stand-ins for the squares: "Gym 💪", so the square uses the habit's
+    /// own emoji. Habits with it off never show.
+    static func habitItems(_ usuals: [Habits.Usual]) -> [Item] {
+        usuals.map { usual in
+            var item = Item(title: "\(usual.name) \(usual.emoji)")
+            item.id = "\(habitPrefix)\(usual.habitId)-\(Int(usual.start.timeIntervalSince1970))"
+            item.kind = .recurring
+            item.timePrecision = .exact
+            item.startAt = usual.start
+            item.endAt = usual.end
+            return item
+        }
+    }
 
     // MARK: - Emoji
 
