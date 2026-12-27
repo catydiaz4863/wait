@@ -61,11 +61,30 @@ final class MonthPeekTests: XCTestCase {
         XCTAssertEqual(MonthPeek.word(for: plan("Go to the gym")), "Gym")
         XCTAssertEqual(MonthPeek.emoji(for: plan("Update resume")), "📅")
         XCTAssertEqual(MonthPeek.emoji(for: plan("Brunch")), "🥞")
-        XCTAssertEqual(MonthPeek.word(for: plan("Picnic", people: ["Leo"])), "Leo")
-        XCTAssertEqual(MonthPeek.emoji(for: plan("Picnic", people: ["Leo"])), "👋")
+        XCTAssertEqual(MonthPeek.word(for: plan("Dinner", people: ["Leo"])), "Leo")
+        XCTAssertEqual(MonthPeek.emoji(for: plan("Hang", people: ["Leo"])), "👋")
+        XCTAssertEqual(MonthPeek.word(for: plan("Picnic", people: ["Leo"])), "Picnic")
         XCTAssertEqual(MonthPeek.emoji(for: Item.on(27, "Laundry")), "🧺")
         XCTAssertEqual(MonthPeek.withName("Coffee w/ Lu & Sam"), "Lu")
         XCTAssertNil(MonthPeek.withName("Play with clay"))
+    }
+
+    /// Whole words, most specific first, and 💼 only for work.
+    func testEmojiGuessesDontMisfire() {
+        let cases: [(String, String)] = [
+            ("Book club meeting", "📖"), ("Baby shower", "🍼"), ("Bridal shower for Ana", "💐"),
+            ("Nail appointment", "💅"), ("Dr. Patel", "🩺"), ("Dentist cleaning", "🦷"), ("House cleaning", "🧺"),
+            ("H-E-B run", "🛒"), ("HEB", "🛒"), ("Kwanzaa", "🕯️"), ("Avengers movie", "🎬"),
+            ("Brunch", "🥞"), ("Christmas Eve dinner", "🎁"), ("Mom's b-day", "🎂"), ("Wake up early", "📅"),
+            ("Shower", "📅"), ("Team meeting", "📅"), ("Work meeting", "💼"), ("Yard work", "🌱"),
+        ]
+        for (title, emoji) in cases {
+            XCTAssertEqual(MonthPeek.emoji(for: plan(title)), emoji, title)
+        }
+        var club = plan("Book club meeting", people: ["Lesley"])
+        XCTAssertEqual(MonthPeek.word(for: club), "Book club")
+        club.repeatRule = RepeatRule(unit: .week)
+        XCTAssertEqual(MonthPeek.emoji(for: club), "📖")
     }
 
     func testHabitsShowOnlyWhenOnMyCalendarAndRankLow() {

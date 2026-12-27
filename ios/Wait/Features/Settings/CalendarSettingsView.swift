@@ -6,35 +6,9 @@ import SwiftUI
 struct CalendarSettingsView: View {
     @State private var phone = CalendarService.shared
     @AppStorage(CantGo.key) private var cantGoRaw = CantGo.keep.rawValue
-    @AppStorage(MonthLook.key) private var monthLookRaw = MonthLook.emoji.rawValue
 
     var body: some View {
         Form {
-            Section {
-                ForEach(MonthLook.allCases) { choice in
-                    Button {
-                        monthLookRaw = choice.rawValue
-                        Haptics.light()
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(choice.title).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
-                                Text(choice.detail).font(.footnote).foregroundStyle(Theme.secondaryText)
-                            }
-                            Spacer(minLength: 0)
-                            if monthLookRaw == choice.rawValue {
-                                Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Theme.primary)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(monthLookRaw == choice.rawValue ? .isSelected : [])
-                }
-            } header: {
-                Text("Month shows")
-            }
-
             // 36.6: what Can't go (or Didn't go) does to it.
             Section {
                 ForEach(CantGo.allCases) { choice in
