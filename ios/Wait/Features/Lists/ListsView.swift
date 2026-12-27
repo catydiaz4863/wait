@@ -557,7 +557,7 @@ private struct ListRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            ListIcon(symbol: list.symbol)
+            ListIcon(list: list)
             VStack(alignment: .leading, spacing: 3) {
                 Text(list.name)
                     .font(.body.weight(.semibold))
@@ -597,18 +597,67 @@ private struct SearchHit: View {
     }
 }
 
-/// The rounded icon tile lists use.
+/// The rounded icon tile lists use: an SF Symbol or an emoji. With no icon picked
+/// ("just the name"), nothing at all.
 struct ListIcon: View {
-    let symbol: String
+    let look: ItemList.Look
     var size: CGFloat = 44
 
+    init(list: ItemList, size: CGFloat = 44) {
+        look = list.look
+        self.size = size
+    }
+
+    init(look: ItemList.Look, size: CGFloat = 44) {
+        self.look = look
+        self.size = size
+    }
+
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(Theme.onComplementary)
+        switch look {
+        case .none:
+            EmptyView()
+        case .symbol(let symbol):
+            tile {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(Theme.onComplementary)
+            }
+        case .emoji(let emoji):
+            tile {
+                Text(emoji)
+                    .font(.system(size: size * 0.5))
+                    .minimumScaleFactor(0.5)
+            }
+        }
+    }
+
+    private func tile(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
             .frame(width: size, height: size)
             .background(Theme.complementarySoft, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).strokeBorder(Theme.outline))
+    }
+}
+
+/// A list's icon inline, beside text (no tile): a symbol in the given style, or the emoji.
+struct ListGlyph<S: ShapeStyle>: View {
+    let list: ItemList
+    var font: Font = .subheadline.weight(.semibold)
+    var style: S
+
+    var body: some View {
+        switch list.look {
+        case .none:
+            EmptyView()
+        case .symbol(let symbol):
+            Image(systemName: symbol)
+                .font(font)
+                .foregroundStyle(style)
+        case .emoji(let emoji):
+            Text(emoji)
+                .font(font)
+        }
     }
 }
 

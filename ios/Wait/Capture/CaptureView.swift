@@ -198,9 +198,7 @@ struct CaptureView: View {
     private func contextPill(_ text: String) -> some View {
         HStack(spacing: 6) {
             if let id = shownScreen.listId, let list = store.lists.first(where: { $0.id == id }) {
-                Image(systemName: list.symbol)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.primary)
+                ListGlyph(list: list, font: .caption.weight(.semibold), style: Theme.primary)
             }
             Text(text)
                 .font(.subheadline.weight(.semibold))

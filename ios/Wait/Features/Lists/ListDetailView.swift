@@ -22,6 +22,7 @@ struct ListDetailView: View {
     @State private var openFolds: Set<String> = []
     @State private var showsHidden = false
     @State private var renaming = false
+    @State private var pickingIcon = false
     @State private var newName = ""
     @State private var confirmsDelete = false
     @State private var confirmsLeave = false
@@ -320,6 +321,11 @@ struct ListDetailView: View {
                         Label("Rename", systemImage: "pencil")
                     }
                     Button {
+                        pickingIcon = true
+                    } label: {
+                        Label("Icon", systemImage: "face.smiling")
+                    }
+                    Button {
                         editingAddOns = true
                     } label: {
                         Label("Fields", systemImage: "slider.horizontal.3")
@@ -456,6 +462,11 @@ struct ListDetailView: View {
             HowWasItSheet(entry: entry, scales: features.ratings.filter { $0.style != .votes },
                           shared: store.isShared(list.id), me: me)
                 .environment(store)
+        }
+        .sheet(isPresented: $pickingIcon) {
+            ListIconPicker(listId: list.id)
+                .environment(store)
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $editingAddOns) {
             ListAddOnsView(list: list)
