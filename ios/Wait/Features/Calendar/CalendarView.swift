@@ -530,7 +530,6 @@ private struct MonthModeView: View {
     private var monthArea: String { Item.Area(rawValue: areaRaw) == nil ? "" : areaRaw }
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
-    private let dotColumns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
     /// Bumped when I pick a day's main thing, so the squares redraw.
     @State private var pinsChanged = 0
     private let pins = MonthPeek.Pins()
@@ -546,16 +545,12 @@ private struct MonthModeView: View {
         List {
             Section {
                 weekdayHeader
-                LazyVGrid(columns: look == .dots ? dotColumns : columns, spacing: look == .dots ? 6 : 4) {
+                LazyVGrid(columns: columns, spacing: 4) {
                     ForEach(Array(grid.cells.enumerated()), id: \.offset) { _, day in
                         if let day {
-                            if look == .dots {
-                                dotCell(day, items: byDay[day] ?? [])
-                            } else {
-                                dayCell(day, items: byDay[day] ?? [])
-                            }
+                            dayCell(day, items: byDay[day] ?? [])
                         } else {
-                            Color.clear.frame(height: look == .dots ? 44 : cellHeight)
+                            Color.clear.frame(height: cellHeight)
                         }
                     }
                 }
@@ -570,7 +565,7 @@ private struct MonthModeView: View {
             .listRowSeparator(.hidden)
 
             Section {
-                if look == .emoji, dayItems.count > 1 {
+                if dayItems.count > 1 {
                     onTheMonth(dayItems)
                         .listRowBackground(Theme.surface)
                 }
@@ -699,57 +694,7 @@ private struct MonthModeView: View {
         .accessibilityLabel(accessibilityLabel(day, peek: peek))
     }
 
-    /// The original look (Settings › Calendars › Month shows › Dots): the number in a
-    /// circle and a dot per thing, up to 3.
-    private func dotCell(_ day: Date, items: [Item]) -> some View {
-        let isSelected = day == selected
-        let isToday = calendar.isDate(day, inSameDayAs: now)
-        let pending = items.filter { $0.status != .done && $0.crossedOut != true }
-            .sorted { dotRank($0) < dotRank($1) }
-
-        return Button {
-            selected = day
-            Haptics.light()
-        } label: {
-            VStack(spacing: 3) {
-                Text(day.formatted(.dateTime.day()))
-                    .font(.callout.weight(isToday || isSelected ? .bold : .regular))
-                    .monospacedDigit()
-                    .frame(width: 32, height: 32)
-                    // Today is always the filled red circle; the picked day is just a ring.
-                    .background {
-                        if isToday { Circle().fill(Theme.now) }
-                        if isSelected {
-                            Circle().strokeBorder(Theme.primary, lineWidth: 2)
-                                .padding(isToday ? -3 : 0)
-                        }
-                    }
-                    .foregroundStyle(isToday ? Theme.background : Theme.text)
-
-                HStack(spacing: 3) {
-                    ForEach(0..<min(pending.count, 3), id: \.self) { index in
-                        if AnswerNeeded.isStandIn(pending[index]) {
-                            // Not answered yet: an empty ring, like the outline in Week.
-                            Circle().strokeBorder(Theme.primary, lineWidth: 1.2).frame(width: 5, height: 5)
-                        } else {
-                            Circle()
-                                .fill(dotColor(pending[index]))
-                                .frame(width: 5, height: 5)
-                        }
-                    }
-                }
-                .frame(height: 5)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(dotsLabel(day, count: pending.count))
-    }
-
     @AppStorage(Areas.enabledKey) private var areasOn = false
-    @AppStorage(MonthLook.key) private var lookRaw = MonthLook.emoji.rawValue
-    private var look: MonthLook { MonthLook(rawValue: lookRaw) ?? .emoji }
 
     /// Plans first, then work and school, then the rest.
     private func dotRank(_ item: Item) -> Int {
@@ -766,15 +711,6 @@ private struct MonthModeView: View {
     private func dotColor(_ item: Item) -> Color {
         if isWorkOrSchool(item) { return Theme.onComplementary }
         return item.kind == .plan ? Theme.primary : Theme.secondaryText.opacity(0.6)
-    }
-
-    private func dotsLabel(_ day: Date, count: Int) -> String {
-        let name = day.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        switch count {
-        case 0: return name
-        case 1: return "\(name), 1 thing"
-        default: return "\(name), \(count) things"
-        }
     }
 
     /// "On the month: 🍝 Maya", with a menu to show something else on this day's square.
