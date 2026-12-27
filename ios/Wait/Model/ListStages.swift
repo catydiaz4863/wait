@@ -145,7 +145,7 @@ enum ListStages {
     static func finishedCounts(_ entries: [ListEntry], stages: [ListStage]) -> String {
         stages.filter(\.finished).compactMap { stage in
             let n = entries.filter { current($0, in: stages)?.id == stage.id }.count
-            return n == 0 ? nil : "\(stage.label) \(n)"
+            return n == 0 ? nil : "\(stage.spoken) \(n)"
         }.joined(separator: " · ")
     }
 
