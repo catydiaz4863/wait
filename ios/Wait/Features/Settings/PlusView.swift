@@ -125,7 +125,7 @@ struct PlusView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    /// Before launch (a beta with no end date yet), there's nothing to buy.
+    /// Before a launch date is set on the server (a beta with no end date yet), there's nothing to buy.
     private var beforeLaunch: Bool {
         membership.previewing == nil && membership.status?.why == .beta && membership.status?.until == nil
     }

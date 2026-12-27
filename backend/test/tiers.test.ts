@@ -23,9 +23,13 @@ const at = (iso: string) => new Date(iso);
 describe("tiers", () => {
   it("gives everyone everything before launch", async () => {
     const { env } = await setup();
-    expect(await tierFor(env, "new")).toMatchObject({ why: "beta", limits: { messages: null, smart: null } });
+    const before = await tierFor(env, "new");
+    expect(before).toMatchObject({ why: "beta", limits: { messages: null, smart: null } });
+    expect(before.until).toBeUndefined(); // nothing for sale yet
     const { env: later } = await setup("2027-01-15");
-    expect(await tierFor(later, "tester", at("2027-01-10T00:00:00Z"))).toMatchObject({ tier: "photos", why: "beta" });
+    // Once the date is set, the app can sell (for Apple's review), but nobody loses anything yet.
+    expect(await tierFor(later, "new", at("2027-01-10T00:00:00Z")))
+      .toMatchObject({ tier: "photos", why: "beta", until: "2027-07-15T00:00:00.000Z", limits: { smart: null } });
   });
 
   it("keeps the owner and comp accounts free forever, without daily counts", async () => {

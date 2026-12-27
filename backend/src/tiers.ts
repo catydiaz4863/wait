@@ -96,11 +96,14 @@ export async function tierFor(env: TierEnv, accountId: string, now = new Date())
 
   const launch = launchDate(env);
   // Before launch everyone gets the top tier with no daily counts (the owner pays for it).
-  if (!launch || now < launch) return { tier: "photos", why: "beta", limits: UNLIMITED };
+  // No LAUNCH_DATE yet: nothing is for sale. Once it's set (before submitting to Apple, so
+  // the reviewer can buy), the app shows the buy screen and when the free time ends.
+  if (!launch) return { tier: "photos", why: "beta", limits: UNLIMITED };
+  const betaEnd = addMonths(launch, Number(env.BETA_MONTHS ?? DEFAULT_BETA_MONTHS));
+  if (now < launch) return { tier: "photos", why: "beta", until: betaEnd.toISOString(), limits: UNLIMITED };
 
-  if (account && new Date(account.created_at) < launch) {
-    const end = addMonths(launch, Number(env.BETA_MONTHS ?? DEFAULT_BETA_MONTHS));
-    if (now < end) return { tier: "photos", why: "beta", until: end.toISOString(), limits: LIMITS.photos };
+  if (account && new Date(account.created_at) < launch && now < betaEnd) {
+    return { tier: "photos", why: "beta", until: betaEnd.toISOString(), limits: LIMITS.photos };
   }
 
   const rows = await env.DB.prepare(
