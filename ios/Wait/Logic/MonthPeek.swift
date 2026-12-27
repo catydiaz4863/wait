@@ -181,6 +181,31 @@ enum MonthPeek {
     }
 }
 
+/// How Month draws its days (Settings › Calendars › Month shows).
+enum MonthLook: String, CaseIterable, Identifiable {
+    /// A square per day with its main thing: "🍝 Maya".
+    case emoji
+    /// The original: the number and a dot per thing.
+    case dots
+
+    static let key = "monthLook"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .emoji: return "Emoji and a word"
+        case .dots: return "Dots"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .emoji: return "Each day shows its main thing, like 🍝 Maya. Hold a day to change it."
+        case .dots: return "A dot for each thing. Simple and quiet."
+        }
+    }
+}
+
 private extension Character {
     /// 🎄, 🎂, ❤️: an emoji picture (not a digit, # or plain letter).
     var isPeekEmoji: Bool {
