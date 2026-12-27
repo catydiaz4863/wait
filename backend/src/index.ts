@@ -2,7 +2,7 @@
 //
 //   GET  /            → hello
 //   GET  /health      → {"app":"wait.","ok":true}             (no auth)
-//   GET  /privacy, /support → public pages for the App Store   (no auth; see pages.ts)
+//   GET  /privacy, /support, POST /support → public pages and the contact form   (no auth; see pages.ts)
 //   POST /waitlist          → the website's Android "Notify me" box (no auth; see pages.ts)
 //   POST /v1/auth/apple → Sign in with Apple → this phone's key (no auth; see auth.ts)
 //   POST /v1/auth/signout → forget this phone's key            (auth)
@@ -39,7 +39,7 @@ import {
   acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setBadges, setName, setVibe, type FriendsEnv,
 } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
-import { joinWaitlist, privacyPage, supportPage, type PagesEnv } from "./pages";
+import { joinWaitlist, privacyPage, sendSupportMessage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
@@ -108,6 +108,9 @@ export default {
     }
     if (url.pathname === "/v1/appstore/notifications" && request.method === "POST") {
       return appStoreNotification(request, env);
+    }
+    if (url.pathname === "/support" && request.method === "POST") {
+      return sendSupportMessage(request, env);
     }
     if (url.pathname === "/waitlist" && request.method === "POST") {
       return joinWaitlist(request, env.DB);

@@ -1,7 +1,8 @@
 // Public pages for the App Store listing (no auth):
 //
 //   GET /privacy → the privacy policy, in plain words
-//   GET /support → how to get help
+//   GET /support → contact us: hours, a form, and quick answers
+//   POST /support → the contact form: saved in support_message, and the owner gets a push
 //   GET /        → the home page, a plain file: public/index.html (styles: public/site.css)
 //   POST /waitlist → the home page's Android "Notify me" box (an email, kept until Android ships)
 //
@@ -9,13 +10,22 @@
 //   npx wrangler secret put SUPPORT_EMAIL
 // Without it, the pages say the email is on its way.
 //
+// Read the contact form's messages:
+//   npx wrangler d1 execute wait-db --remote --command "SELECT * FROM support_message ORDER BY id DESC LIMIT 20"
+//
+// The other pages (/features, /pricing) are plain files in public/.
+//
 // Keep /privacy in step with ios/Wait/PrivacyInfo.xcprivacy and docs/APP_STORE.md.
+
+import { sendPush, type PushEnv, type PushSender } from "./push";
 
 export interface PagesEnv {
   SUPPORT_EMAIL?: string;
 }
 
-const UPDATED = "December 26, 2026";
+const UPDATED = "December 27, 2026";
+const HOURS = "Monday to Friday, 9 AM to 5 PM Central";
+const TOPICS = ["A question", "Something's broken", "An idea", "My account", "Something else"];
 
 export function privacyPage(env: PagesEnv): Response {
   return page("Privacy", `
@@ -36,6 +46,7 @@ export function privacyPage(env: PagesEnv): Response {
 <li><b>Crash reports:</b> if the app crashes or freezes, Apple's report of what broke (no account, no content), kept 30 days. Turn it off in Settings → Help.</li>
 <li><b>Reports:</b> if you report someone, what you sent and their name and picture at that moment, so we can look into it.</li>
 <li><b>Android waitlist (optional):</b> if you leave your email on our website, we keep it only to tell you when wait. is on Android, then delete it. To be taken off sooner, email us.</li>
+<li><b>Messages to support (optional):</b> if you use the contact form on our website, we keep your name, email and message only to answer you, then delete them.</li>
 </ul>
 
 <h2>What we don't keep</h2>
@@ -76,11 +87,29 @@ export function privacyPage(env: PagesEnv): Response {
 `);
 }
 
-export function supportPage(env: PagesEnv): Response {
-  return page("Support", `
-<h1 class="d">wait. support</h1>
+export function supportPage(env: PagesEnv, form: { error?: string; values?: Record<string, string> } = {}): Response {
+  const v = (name: string) => escape(form.values?.[name] ?? "");
+  const options = TOPICS.map((t) => `<option${form.values?.topic === t ? " selected" : ""}>${escape(t)}</option>`).join("");
+  const response = page("Support", `
+<h1 class="d">Contact us</h1>
 <p>Stuck, found a bug, or have an idea? We'd love to hear it.</p>
-<p>${contact(env)}</p>
+<div class="hours">
+<div><b>Hours</b><span>${HOURS}</span></div>
+<div><b>Reply time</b><span>Within 48 hours</span></div>
+</div>
+${form.error ? `<p class="form-error" role="alert">${escape(form.error)}</p>` : ""}
+<form class="contact" method="post" action="/support">
+<div class="two-up">
+<label>First name<input name="first_name" autocomplete="given-name" maxlength="60" required value="${v("first_name")}"></label>
+<label>Last name<input name="last_name" autocomplete="family-name" maxlength="60" required value="${v("last_name")}"></label>
+</div>
+<label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required value="${v("email")}"></label>
+<label>What's it about?<select name="topic">${options}</select></label>
+<label>Your message<textarea name="message" rows="6" maxlength="4000" required>${v("message")}</textarea></label>
+<label class="hidden" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+<button class="btn btn-dark" type="submit">Send</button>
+</form>
+${emailLine(env)}
 
 <h2>Quick answers</h2>
 <h3>The chat isn't sorting things for me</h3>
@@ -93,8 +122,72 @@ export function supportPage(env: PagesEnv): Response {
 <p>Open their page and tap Report or Block. They aren't told. We look at reports within a day.</p>
 <h3>How do I delete my account?</h3>
 <p>Settings → tap your account at the top → Delete my account. Everything goes with it.</p>
-
 `);
+  if (!form.error) return response;
+  return new Response(response.body, {
+    status: 400,
+    headers: { ...Object.fromEntries(response.headers), "cache-control": "no-store" },
+  });
+}
+
+/** POST /support: the contact form. Saved for the owner to read, and a push to the owner's phone. */
+export async function sendSupportMessage(
+  request: Request, env: PagesEnv & PushEnv, push: PushSender = sendPush,
+): Promise<Response> {
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return supportPage(env, { error: "Something went wrong. Please try again." });
+  }
+  const field = (name: string) => String(form.get(name) ?? "").trim();
+  const values = {
+    first_name: field("first_name").slice(0, 60),
+    last_name: field("last_name").slice(0, 60),
+    email: field("email").toLowerCase(),
+    topic: TOPICS.includes(field("topic")) ? field("topic") : TOPICS[TOPICS.length - 1],
+    message: field("message").slice(0, 4000),
+  };
+  // A hidden field people never see: bots fill it in. Act like it worked.
+  if (field("website")) return sentPage();
+  if (!values.first_name || !values.last_name) return supportPage(env, { error: "Please add your first and last name.", values });
+  if (values.email.length > 254 || !EMAIL.test(values.email)) return supportPage(env, { error: "That email doesn't look right. Check it for a typo.", values });
+  if (!values.message) return supportPage(env, { error: "Please write a message.", values });
+
+  const now = new Date();
+  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM support_message WHERE email = ? AND created_at > ?")
+    .bind(values.email, since).first<number>("n");
+  if ((recent ?? 0) >= 5) return supportPage(env, { error: "We already have a few messages from you today. We'll answer those first.", values });
+
+  await env.DB.prepare(
+    "INSERT INTO support_message (first_name, last_name, email, topic, message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).bind(values.first_name, values.last_name, values.email, values.topic, values.message, now.toISOString()).run();
+
+  const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+  if (owner) {
+    try {
+      await push(env, [owner], { title: `Support: ${values.topic}`, body: `${values.first_name} wrote in. Check the support messages.` });
+    } catch {
+      // The message is saved either way.
+    }
+  }
+  return sentPage();
+}
+
+function sentPage(): Response {
+  const response = page("Message sent", `
+<h1 class="d">Thanks, we got it.</h1>
+<p>We'll write back within 48 hours, usually sooner. Our hours are ${HOURS}.</p>
+<p><a href="/">Back to wait.</a></p>`);
+  return new Response(response.body, { headers: { ...Object.fromEntries(response.headers), "cache-control": "no-store" } });
+}
+
+function emailLine(env: PagesEnv): string {
+  const email = env.SUPPORT_EMAIL?.trim();
+  if (!email || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email)) return "";
+  const safe = escape(email);
+  return `<p class="muted">Prefer email? Write to <a href="mailto:${safe}">${safe}</a>.</p>`;
 }
 
 function contact(env: PagesEnv): string {
@@ -122,10 +215,14 @@ function page(title: string, body: string): Response {
 </head>
 <body>
 <header class="text-head"><div class="wrap"><nav class="nav" aria-label="Main"><a class="logo" href="/">wait.</a>
-<div class="links"><a href="/pricing">Pricing</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a class="btn btn-dark" href="/#get">Join the beta</a></div></nav></div></header>
+<div class="links"><a href="/features">Features</a><a href="/pricing">Pricing</a><a href="/support">Support</a><a class="btn btn-dark" href="/#get">Join the beta</a></div></nav></div></header>
 <main class="text">
 ${body.trim()}
 </main>
+<div class="wrap"><footer>
+<a class="logo" href="/">wait.</a>
+<nav aria-label="Footer"><a href="/features">Features</a><a href="/pricing">Pricing</a><a href="/support">Support</a><a href="/privacy">Privacy policy</a><span>© 2026 wait.</span></nav>
+</footer></div>
 </body>
 </html>
 `;
@@ -133,7 +230,7 @@ ${body.trim()}
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=3600",
-      "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff",
     },
   });
