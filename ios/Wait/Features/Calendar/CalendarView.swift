@@ -748,11 +748,24 @@ private struct MonthModeView: View {
         }
     }
 
-    /// Usual times of habits with "Show on my calendar" on, for the month on screen.
+    /// Usual times of habits with "Show on my calendar" on, for the month on screen, and of
+    /// habits in a running challenge (always, with a 🏆, on the challenge's days).
     private var habitItems: [Item] {
         guard let first = grid.days.first, let last = grid.days.last,
               let end = calendar.date(byAdding: .day, value: 1, to: last) else { return [] }
-        return MonthPeek.habitItems(Habits.usualTimes(store.habits, from: first, to: end, calendar: calendar))
+        let challenges = Challenges.shared
+        let always = challenges.calendarHabitIds()
+        let onCalendar = Set(store.habits.filter { $0.onCalendar == true }.map(\.id))
+        let usuals = Habits.usualTimes(store.habits, from: first, to: end, calendar: calendar, always: always).compactMap { usual -> Habits.Usual? in
+            var usual = usual
+            if challenges.calendarHabitIds(on: Habits.dayKey(usual.start, calendar: calendar)).contains(usual.habitId) {
+                usual.emoji = "🏆"
+            } else if !onCalendar.contains(usual.habitId) {
+                return nil
+            }
+            return usual
+        }
+        return MonthPeek.habitItems(usuals)
     }
 
     /// " · 6 – 7 PM".
@@ -1255,6 +1268,16 @@ private struct DayColumnsView: View {
                 .frame(width: 30, height: 30)
                 .background { if isToday { Circle().fill(Theme.now) } }
                 .foregroundStyle(isToday ? Theme.background : Theme.text)
+                // 🏆 A challenge runs this day (always shown, whatever the habit's calendar setting).
+                .overlay(alignment: .topTrailing) {
+                    if let tag = Challenges.shared.calendarTag(on: Habits.dayKey(day, calendar: calendar)) {
+                        Text(tag.done ? "✓" : "🏆")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Theme.primary)
+                            .offset(x: 9, y: -3)
+                            .accessibilityLabel(tag.done ? "\(tag.title) logged" : "\(tag.title) challenge day")
+                    }
+                }
         }
         .padding(.top, 4)
         .frame(maxWidth: .infinity)
@@ -1742,7 +1765,9 @@ private struct DayColumnsView: View {
     @ViewBuilder
     private func habitBands(_ day: Date, width: CGFloat) -> some View {
         if let next = calendar.date(byAdding: .day, value: 1, to: day) {
-            ForEach(Array(Habits.usualTimes(store.habits, from: day, to: next, calendar: calendar).enumerated()), id: \.offset) { _, usual in
+            let challengeHabits = Challenges.shared.calendarHabitIds(on: Habits.dayKey(day, calendar: calendar))
+            ForEach(Array(Habits.usualTimes(store.habits, from: day, to: next, calendar: calendar, always: challengeHabits).enumerated()),
+                    id: \.offset) { _, usual in
                 let start = max(usual.start, day), end = min(usual.end, next)
                 let top = CGFloat(start.timeIntervalSince(day) / 3600) * hourHeight
                 let height = CGFloat(end.timeIntervalSince(start) / 3600) * hourHeight
@@ -1750,7 +1775,7 @@ private struct DayColumnsView: View {
                     .fill(Theme.complementary.opacity(0.08))
                     .overlay(alignment: .topLeading) {
                         if !compact {
-                            Text("\(usual.emoji) \(usual.name)")
+                            Text("\(challengeHabits.contains(usual.habitId) ? "🏆 " : "")\(usual.emoji) \(usual.name)")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(Theme.secondaryText)
                                 .padding(.horizontal, 4)
@@ -1763,7 +1788,7 @@ private struct DayColumnsView: View {
                     .frame(width: width, height: max(height, 0))
                     .offset(y: top)
                     .allowsHitTesting(false)
-                    .accessibilityLabel("Usually \(usual.name)")
+                    .accessibilityLabel(challengeHabits.contains(usual.habitId) ? "Usually \(usual.name), in a challenge" : "Usually \(usual.name)")
             }
         }
     }

@@ -12,6 +12,8 @@ struct HabitsSection: View {
     @State private var lastLogged: String?
     /// Reached ⭐ for the first time.
     @State private var celebrating: Habit?
+    @State private var challenges = Challenges.shared
+    @State private var openedChallenge: OpenChallenge?
 
     var body: some View {
         Section {
@@ -25,6 +27,7 @@ struct HabitsSection: View {
                     .padding(.vertical, 2)
                 }
                 footer
+                challengeNews
             }
             .padding(.vertical, 4)
             .listRowBackground(Theme.surface)
@@ -32,6 +35,10 @@ struct HabitsSection: View {
                 HabitSheet(habitId: habit.id)
                     .environment(store)
                     .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $openedChallenge) { opened in
+                ChallengeView(id: opened.id)
+                    .environment(store)
             }
         } header: {
             SectionTitle("Habits")
@@ -50,6 +57,9 @@ struct HabitsSection: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     WeekDots(done: progress.thisWeek, target: progress.target)
+                    if let versus = versus(habit) {
+                        Text(versus).font(.caption2.weight(.semibold)).lineLimit(1)
+                    }
                 }
                 if done {
                     Image(systemName: "checkmark")
@@ -61,7 +71,8 @@ struct HabitsSection: View {
             .background(done ? Theme.primarySoft : Theme.surfaceSecondary,
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(done ? Theme.primary : Theme.outline, lineWidth: done ? 1.5 : 1))
+                .strokeBorder(done || inChallenge(habit) ? Theme.primary : Theme.outline,
+                              lineWidth: inChallenge(habit) ? 2 : (done ? 1.5 : 1)))
             .foregroundStyle(done ? Theme.onPrimarySoft : Theme.text)
         }
         .buttonStyle(.plain)
@@ -70,7 +81,7 @@ struct HabitsSection: View {
                 Label("How it's going", systemImage: "chart.line.uptrend.xyaxis")
             }
         }
-        .accessibilityLabel("\(habit.name), \(progress.thisWeek) of \(progress.target) this week")
+        .accessibilityLabel("\(habit.name), \(progress.thisWeek) of \(progress.target) this week" + (versus(habit).map { ", challenge: \($0)" } ?? ""))
         .accessibilityValue(done ? "Done today" : "Not yet today")
         .accessibilityHint("Double tap to log today, or undo it.")
     }
@@ -85,7 +96,8 @@ struct HabitsSection: View {
         } else if let id = lastLogged, let habit = store.habits.first(where: { $0.id == id }) {
             let progress = store.progress(habit, now: now)
             Button { opened = habit } label: {
-                footerLine("\(habit.emoji) \(progress.thisWeek) of \(progress.target) this week. \(progress.message)")
+                footerLine("\(habit.emoji) \(progress.thisWeek) of \(progress.target) this week. \(progress.message)"
+                           + (inChallenge(habit) ? " Counts for your challenge 🏆" : ""))
             }
             .buttonStyle(.plain)
         } else {
@@ -107,6 +119,49 @@ struct HabitsSection: View {
                 .foregroundStyle(Theme.secondaryText)
         }
         .contentShape(Rectangle())
+    }
+
+    // MARK: - Challenges
+
+    private func inChallenge(_ habit: Habit) -> Bool {
+        challenges.isShown && !challenges.linked(to: habit).isEmpty
+    }
+
+    /// "🏆 A 2": how the others are doing this week, on the habit's chip.
+    private func versus(_ habit: Habit) -> String? {
+        guard challenges.isShown, let challenge = challenges.linked(to: habit).first, let week = challenge.week else { return nil }
+        let others = challenge.joined.filter { $0.id != challenges.myId }
+        guard !others.isEmpty else { return nil }
+        let parts = others.prefix(2).map { "\($0.name.prefix(1)) \(challenge.checkedDays($0.id, week: week).count)" }
+        return "🏆 " + parts.joined(separator: " · ") + (others.count > 2 ? " +\(others.count - 2)" : "")
+    }
+
+    /// Something happened: an invite, or Monday's result. Otherwise nothing.
+    @ViewBuilder
+    private var challengeNews: some View {
+        if challenges.isShown {
+            if let invite = challenges.invites.first {
+                Button { openedChallenge = OpenChallenge(id: invite.id) } label: {
+                    footerLine("🏆 \(invite.hostName) challenged you: \(invite.title), \(invite.weeks) weeks. Tap to answer.")
+                }
+                .buttonStyle(.plain)
+            } else if let fresh = freshResult {
+                Button { openedChallenge = OpenChallenge(id: fresh.0.id) } label: {
+                    footerLine("\(fresh.0.emoji) \(ChallengeText.headline(fresh.1, in: fresh.0, me: challenges.myId))")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Last week's result, shown on Monday (the day it comes).
+    private var freshResult: (Challenge, Challenge.Result)? {
+        for challenge in challenges.running {
+            guard let week = challenge.week, week > 0, ChallengeDays.letter(challenge.today) == "M",
+                  let result = challenge.results.first(where: { $0.week == week - 1 && !$0.final }) else { continue }
+            return (challenge, result)
+        }
+        return nil
     }
 
     private func toggle(_ habit: Habit) {

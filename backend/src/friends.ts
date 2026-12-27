@@ -102,13 +102,13 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
   // straightOn: what that friend sends me goes straight on my list. letsMeAdd: the same,
   // their setting for me, so my send card can say what will happen (see asks.ts).
   const friends = await env.DB.prepare(
-    `SELECT a.id, a.name, f.straight_on, a.picture_rev, a.vibe, a.vibe_label,
+    `SELECT a.id, a.name, f.straight_on, a.picture_rev, a.vibe, a.vibe_label, a.badges,
             (SELECT g.straight_on FROM friend g WHERE g.account_id = f.friend_id AND g.friend_id = f.account_id) AS lets_me
      FROM friend f JOIN account a ON a.id = f.friend_id
      WHERE f.account_id = ?1 ORDER BY f.created_at`,
   ).bind(accountId).all<{
     id: string; name: string | null; straight_on: number; lets_me: number | null; picture_rev: number | null;
-    vibe: string | null; vibe_label: string | null;
+    vibe: string | null; vibe_label: string | null; badges: string | null;
   }>();
   const free = await freeState(env, accountId);
   return Response.json({
@@ -124,6 +124,8 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
       freeLevel: theirs, myFreeLevel: mine.level, myFreeAlways: mine.always, ...(mine.until ? { myFreeUntil: mine.until } : {}),
       // Only when they turned on "Friends can see my vibe".
       ...(f.vibe ? { vibe: f.vibe, vibeLabel: f.vibe_label ?? "" } : {}),
+      // Only when they turned on "Show my badges to friends".
+      ...(f.badges ? { badges: f.badges.split(",") } : {}),
       };
     }),
     requests: requests.results,
@@ -132,6 +134,21 @@ export async function listFriends(env: FriendsEnv, accountId: string): Promise<R
     sent: sent.results,
     blocked: await blockedBy(env, accountId),
   });
+}
+
+/** The challenge badges the app knows (see ChallengeHistoryView.swift). */
+const BADGES = new Set(["gymRat", "bookworm", "challenger", "neverMissed", "comeback", "rideOrDie", "goodSport", "teamPlayer", "onARoll"]);
+
+/** POST /v1/badges {badges: [id]}: up to 2 that friends see. [] turns it off and clears it. */
+export async function setBadges(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
+  const body = (await readJson(request)) as { badges?: unknown } | null;
+  const badges = Array.isArray(body?.badges) ? body.badges : null;
+  if (!badges || badges.length > 2 || !badges.every((b) => typeof b === "string" && BADGES.has(b))) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  await env.DB.prepare("UPDATE account SET badges = ?1 WHERE id = ?2")
+    .bind(badges.length ? [...new Set(badges as string[])].join(",") : null, accountId).run();
+  return Response.json({ ok: true });
 }
 
 /** The vibes the app knows (see Wrap.swift). */

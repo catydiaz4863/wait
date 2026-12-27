@@ -253,6 +253,19 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 return
             }
 
+            // A challenge (an invite, a check-in, a nudge, Monday's result): a tap opens it.
+            if let group = userInfo["groupId"] as? String, group.hasPrefix("challenge:") {
+                let id = String(group.dropFirst("challenge:".count))
+                MainActor.assumeIsolated {
+                    Task { await Challenges.shared.load() }
+                    if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                        AppRouter.shared.openChallenge = OpenChallenge(id: id)
+                    }
+                }
+                completionHandler()
+                return
+            }
+
             // A shared plan: a button runs in the background, a tap opens the plan.
             if let planId = userInfo["planId"] as? String {
                 self.handlePlanResponse(response, planId: planId, who: userInfo["who"] as? String, completion: completionHandler)

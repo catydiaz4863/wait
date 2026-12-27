@@ -7,6 +7,8 @@ struct HabitsView: View {
 
     @Environment(ItemStore.self) private var store
     @State private var editing: HabitEditorView.Target?
+    @State private var makingChallenge = false
+    @State private var openedChallenge: OpenChallenge?
 
     /// One tap to start the usual ones; everything can be changed after.
     struct Starter: Identifiable {
@@ -39,6 +41,8 @@ struct HabitsView: View {
 
         NavigationStack {
             List {
+                ChallengesSection(making: $makingChallenge, opened: $openedChallenge)
+
                 if progresses.isEmpty {
                     Section {
                         Text("Things you want to do regularly, like the gym 3 times a week or watering the plants every day. Any days count, and missing one never resets anything: it just grows a bit slower. Log them from Home with one tap.")
@@ -101,6 +105,17 @@ struct HabitsView: View {
             }
             .sheet(item: $editing) { target in
                 HabitEditorView(target: target)
+                    .environment(store)
+            }
+            .sheet(isPresented: $makingChallenge) {
+                NewChallengeView { made in
+                    // Opens once this sheet is gone (two at once never shows).
+                    Task { try? await Task.sleep(for: .milliseconds(700)); openedChallenge = OpenChallenge(id: made.id) }
+                }
+                .environment(store)
+            }
+            .sheet(item: $openedChallenge) { opened in
+                ChallengeView(id: opened.id)
                     .environment(store)
             }
         }

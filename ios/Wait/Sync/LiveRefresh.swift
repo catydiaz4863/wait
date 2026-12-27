@@ -14,6 +14,7 @@ enum LiveRefresh {
         await SyncService.shared.sync()
         await Friends.shared.load()
         await SharedPlans.shared.load()
+        await Challenges.shared.load()
         await Membership.shared.refresh()
     }
 
@@ -32,6 +33,8 @@ enum LiveRefresh {
             await friends.load()
             // Votes and RSVPs on plans I'm on (a new plan comes with a push, or on coming back).
             if !SharedPlans.shared.plans.isEmpty { await SharedPlans.shared.load() }
+            // Friends' check-ins on challenges I'm in.
+            if !Challenges.shared.running.isEmpty { await Challenges.shared.load() }
         }
     }
 }

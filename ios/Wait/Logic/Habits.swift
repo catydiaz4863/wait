@@ -236,9 +236,10 @@ extension Habits {
     }
 
     /// The usual times of habits I asked to see on my calendar, overlapping [from, to).
-    /// Habits without a usual time, or with "Show on my calendar" off, give none.
-    static func usualTimes(_ habits: [Habit], from: Date, to: Date, calendar: Calendar) -> [Usual] {
-        let shown = habits.filter { $0.deletedAt == nil && $0.onCalendar == true && $0.hasUsualTime }
+    /// Habits without a usual time, or with "Show on my calendar" off, give none, except the
+    /// ones in `always` (habits in a running challenge show while it runs).
+    static func usualTimes(_ habits: [Habit], from: Date, to: Date, calendar: Calendar, always: Set<String> = []) -> [Usual] {
+        let shown = habits.filter { $0.deletedAt == nil && ($0.onCalendar == true || always.contains($0.id)) && $0.hasUsualTime }
         guard to > from, !shown.isEmpty else { return [] }
         var result: [Usual] = []
         var day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: from)) ?? from

@@ -119,6 +119,10 @@ Who gets what, first match wins:
 
 **Renewals and refunds while the app is closed:** in App Store Connect › your app › App Information › App Store Server Notifications, set both the Production and Sandbox URL to `https://waitplanner.com/v1/appstore/notifications` (Version 2). It only updates subscriptions a phone already sent.
 
+## Habit challenges
+
+`/v1/challenges…` (`src/challenges.ts`, plan in `docs/CHALLENGES.md`): friends keep a habit for a few weeks with friendly stakes. Hidden until it's all built: only the owner sees it, until the Worker variable `CHALLENGES` is `on` (Cloudflare dashboard › the Worker › Settings › Variables). Hosting needs Plus; joining is free. The cron works out each week's result on Monday at 9 AM in the host's time zone, and deletes proof photos nobody kept 14 days after a challenge ends.
+
 ## Place search (Google)
 
 `POST /v1/places/search` and `/v1/places/details` search places with Google (`src/places.ts`), so the app finds places Apple Maps misses. Without a key the app just uses Apple Maps.
