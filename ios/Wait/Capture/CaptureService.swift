@@ -336,6 +336,16 @@ extension CaptureService {
         var friends: [String] = []
         /// Past plans the phone matched for this message (see PastPlans). Nil: it didn't look.
         var past: [ExistingItem]? = nil
+        /// 🎬 A video I saved, as the phone read it (never the video itself).
+        var video: SharedVideo? = nil
+    }
+
+    /// 🎬 A saved video, read on the phone: its length, what's said (written down by
+    /// /v1/transcribe) and the words on screen (read from its frames). See VideoReader.
+    struct SharedVideo: Codable, Equatable {
+        let seconds: Double
+        let said: String
+        let onScreen: String
     }
 
     /// Where the chat was opened: "list" with the list's ref, "habits", "calendar"…
@@ -398,7 +408,7 @@ extension CaptureService {
         lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
         habits: HabitContext = HabitContext(), schedules: ScheduleContext = ScheduleContext(),
         mode: Mode = .chat, screen: ChatScreen = .home, friends: [String] = [], past: PastLook? = nil,
-        now: Date = Date()
+        video: SharedVideo? = nil, now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -413,7 +423,7 @@ extension CaptureService {
         var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/capture"))
         request.httpMethod = "POST"
         // A long paste (a syllabus, a schedule) can turn into many items, which takes the AI longer to write.
-        request.timeoutInterval = !images.isEmpty ? 90 : text.count > 2000 ? 150 : 60
+        request.timeoutInterval = video != nil ? 150 : !images.isEmpty ? 90 : text.count > 2000 ? 150 : 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         // The owner viewing the app as another plan: the chat's limits follow it too.
@@ -432,11 +442,11 @@ extension CaptureService {
                 past: past.map { look in
                     look.sent.sorted { (Int($0.key.dropFirst()) ?? 0) < (Int($1.key.dropFirst()) ?? 0) }
                         .map { ExistingItem(ref: $0.key, item: $0.value, calendar: .current, status: PastPlans.status($0.value)) }
-                }))
+                }, video: video))
 
         // A chat message: what its refs stood for stays on the phone until the reply is
         // in, so it can still be applied if the app is closed meanwhile (ReplyWatch).
-        let snapshot = mode == .chat && images.isEmpty
+        let snapshot = mode == .chat && images.isEmpty && video == nil
             ? ReplySnapshot(
                 id: replyId, said: text, sentAt: now, items: ReplySnapshot.ids(context),
                 past: past.map { ReplySnapshot.ids($0.sent) } ?? [:], pastSearched: past?.searched ?? 0,

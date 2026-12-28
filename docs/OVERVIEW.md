@@ -59,6 +59,7 @@ Everything it does shows up with an **Undo**. It also answers questions about yo
 
 - 🎙️ **Hold to talk:** hold the wait. button and just speak. Messy sentences are fine.
 - 📸 **Snap a flyer or screenshot:** a concert poster, a party invite, a screenshot of your shifts. It turns them into plans. A poster on its own gets asked first: Going, Maybe or Just save it (that one goes on an Events to check out list, not your calendar). A ticket or booking is added Locked straight away.
+- 🎬 **Turn a saved video into instructions:** pick a video you saved or screen recorded (up to 1:30) and wait. turns it into a recipe on your recipes list, a workout on a Workouts list (one exercise per step), or plans. It reads what's said and what's written on screen, in English, Spanish or Spanglish. The video never leaves your phone: the phone reads the words on screen and sends only the sound (written down like a voice note, then deleted) and 3 still frames. Links from TikTok, Instagram or YouTube aren't downloaded: save the video first.
 - 🔒 **Locked, Flexible or Maybe:** every plan has one. Locked means booked (tickets, flights, appointments, or you said you can't miss it): never moved, reminded the night before. A concert or wedding stays Flexible until you have tickets. "Got the tickets" locks it. Change it with one tap on the plan's page.
 - 📍 **Paste a map link:** a Google or Apple Maps link becomes the real place on your plan.
 - 🔒 **Don't send to AI:** mark something private and it never leaves your phone for the AI.

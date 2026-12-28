@@ -43,6 +43,12 @@ struct CaptureView: View {
     @State private var tappedTips: Set<String> = []
     @State private var showsPhotos = false
     @State private var showsCamera = false
+    /// 🎬 A saved video to turn into instructions: picked, waiting above the box.
+    @State private var showsVideos = false
+    @State private var videoItem: PhotosPickerItem?
+    @State private var pendingVideo: PendingVideo?
+    /// "This video is 2:14…": why the video I picked can't go.
+    @State private var videoProblem: String?
     @State private var editorTarget: ItemEditorView.Target?
     /// "See wait. Plus" under a limit line.
     @State private var showsPlus = false
@@ -59,6 +65,8 @@ struct CaptureView: View {
         case hearing
         /// Claude is working on it.
         case thinking
+        /// 🎬 Reading a video: the sound written down, the words on screen read.
+        case watching
     }
 
     private var chat: ChatSession { ChatSession.shared }
@@ -76,7 +84,9 @@ struct CaptureView: View {
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
     private var imagesAvailable: Bool { aiAvailable }
-    private var canSend: Bool { stage == .idle && chat.replying == 0 && (!trimmed.isEmpty || !pending.isEmpty) && !tooLong }
+    private var canSend: Bool {
+        stage == .idle && chat.replying == 0 && (!trimmed.isEmpty || !pending.isEmpty || pendingVideo != nil) && !tooLong
+    }
     /// "Thinking…": this chat is waiting on wait., also after closing and reopening it.
     private var showsThinking: Bool { stage == .thinking || (stage == .idle && chat.replying > 0) }
     /// Longer than my plan takes. Private and no-AI messages stay on the phone, so any length is fine.
@@ -111,8 +121,9 @@ struct CaptureView: View {
                                 .id(message.id)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
-                        if stage == .hearing || showsThinking {
-                            TypingBubble(label: stage == .hearing ? "Writing down what you said" : "Thinking")
+                        if stage == .hearing || showsThinking || stage == .watching {
+                            TypingBubble(label: stage == .hearing ? "Writing down what you said"
+                                         : stage == .watching ? "Reading the video" : "Thinking")
                                 .id("typing")
                                 .transition(.opacity)
                         }
@@ -134,7 +145,7 @@ struct CaptureView: View {
                     withAnimation { proxy.scrollTo(last, anchor: .bottom) }
                 }
                 .onChange(of: stage) { _, newStage in
-                    if newStage == .hearing || newStage == .thinking {
+                    if newStage == .hearing || newStage == .thinking || newStage == .watching {
                         withAnimation { proxy.scrollTo("typing", anchor: .bottom) }
                     } else if let last = chat.messages.last?.id {
                         // The reply is in: make sure it's on screen once the layout settles.
@@ -156,13 +167,21 @@ struct CaptureView: View {
                 guard !picked.isEmpty else { return }
                 Task { await load(picked) }
             }
+            .onChange(of: videoItem) { _, picked in
+                guard let picked else { return }
+                Task { await loadVideo(picked) }
+            }
             .onChange(of: keepPrivate) { _, isPrivate in
-                if isPrivate { pending.removeAll() }  // photos can only be read by the AI
+                if isPrivate {  // photos and videos can only be read by the AI
+                    pending.removeAll()
+                    dropVideo()
+                }
             }
             .onDisappear { recorder.cancel() }
             .photosPicker(
                 isPresented: $showsPhotos, selection: $pickerItems,
                 maxSelectionCount: max(1, CaptureImage.maxCount - pending.count), matching: .images)
+            .photosPicker(isPresented: $showsVideos, selection: $videoItem, matching: .videos)
             .fullScreenCover(isPresented: $showsCamera) {
                 CameraPicker { photo in
                     if let image = CaptureImage(photo) { pending.append(image) }
@@ -250,7 +269,7 @@ struct CaptureView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 12) {
             WaitBubble {
-                Text("Hey 👋 What's on your mind? Type it, say it, or send a photo. English, Spanish, Spanglish.")
+                Text("Hey 👋 What's on your mind? Type it, say it, or send a photo or a video. English, Spanish, Spanglish.")
                     .font(.body)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -488,6 +507,9 @@ struct CaptureView: View {
                     .foregroundStyle(tooLong ? Theme.error : Theme.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            if let videoProblem {
+                Banner(systemImage: "film", text: videoProblem)
+            }
             if recorder.state == .denied {
                 Banner(systemImage: "mic.slash", text: "Mic access is off: Settings app → wait. → Microphone.")
             }
@@ -496,6 +518,10 @@ struct CaptureView: View {
                     pending.removeAll { $0.id == removed.id }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let pendingVideo {
+                VideoChip(video: pendingVideo, removable: stage == .idle) { dropVideo() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if stage == .listening {
@@ -540,6 +566,11 @@ struct CaptureView: View {
                     if CameraPicker.isAvailable {
                         Button { showsCamera = true } label: { Label("Camera", systemImage: "camera") }
                     }
+                    // 🎬 Saved or screen recorded, never a link: see VideoReader.
+                    Button { showsVideos = true } label: {
+                        Label("Video, up to 1:30", systemImage: "film")
+                        Text("Saved or screen recorded")
+                    }
                 } label: {
                     Image(systemName: "photo")
                         .font(.body.weight(.semibold))
@@ -548,11 +579,11 @@ struct CaptureView: View {
                 } primaryAction: {
                     showsPhotos = true
                 }
-                .disabled(isBusy || pending.count >= CaptureImage.maxCount)
+                .disabled(isBusy || pending.count >= CaptureImage.maxCount || pendingVideo != nil)
                 .accessibilityLabel("Add a photo or screenshot")
             }
 
-            TextField(pending.isEmpty ? "Tell me or ask me anything…" : "Anything to add? (optional)",
+            TextField(pending.isEmpty && pendingVideo == nil ? "Tell me or ask me anything…" : "Anything to add? (optional)",
                       text: $draft, axis: .vertical)
                 .lineLimit(1...6)
                 .focused($focused)
@@ -622,6 +653,7 @@ struct CaptureView: View {
                 chat.clear()
                 draft = ""
                 pending.removeAll()
+                dropVideo()
             } label: {
                 Label("New chat", systemImage: "square.and.pencil")
                     .labelStyle(.titleAndIcon)
@@ -640,6 +672,7 @@ struct CaptureView: View {
             // A filled pill so "close the chat" can't get lost.
             Button {
                 recorder.cancel()
+                dropVideo()
                 dismiss()
             } label: {
                 Text("Done")
@@ -650,8 +683,8 @@ struct CaptureView: View {
                     .background(Theme.primary, in: Capsule())
             }
             .buttonStyle(.plain)
-            .opacity(stage == .hearing || stage == .thinking ? 0.4 : 1)
-            .disabled(stage == .hearing || stage == .thinking)
+            .opacity(stage == .hearing || stage == .thinking || stage == .watching ? 0.4 : 1)
+            .disabled(stage == .hearing || stage == .thinking || stage == .watching)
         }
     }
 
@@ -661,6 +694,7 @@ struct CaptureView: View {
         guard !appeared else { return }  // only the first time, not after the editor closes
         appeared = true
         chat.startFreshIfStale()
+        VideoReader.removeLeftovers()  // wait. never keeps a video
         // Sent just before the app was closed: the reply may be waiting on the server.
         Task { await resumeLeftovers() }
         // Never said yes to the AI: ask once, the first time the chat opens.
@@ -695,6 +729,13 @@ struct CaptureView: View {
 
     private func sendDraft() async {
         guard canSend else { return }
+        if let video = pendingVideo {
+            let note = trimmed
+            draft = ""
+            pendingVideo = nil
+            await sendVideo(video, note: note)
+            return
+        }
         let message = PendingSend(text: trimmed, images: pending)
         draft = ""
         pending = []
@@ -771,7 +812,7 @@ struct CaptureView: View {
             let plan = try await CaptureService.plan(
                 linked.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
                 memories: memories, habits: habits, schedules: schedules, screen: shownScreen,
-                friends: Friends.shared.friends.compactMap(\.name), past: past)
+                friends: Friends.shared.friends.compactMap(\.name), past: past, video: message.video)
             await show(plan, context: context, lists: lists, memories: memories, habits: habits, schedules: schedules,
                        past: past, said: linked.text, places: linked.places, images: message.images)
         } catch CaptureService.CaptureError.offline {
@@ -923,6 +964,58 @@ struct CaptureView: View {
         } catch {
             stage = .idle
             chat.append(.failed(error.localizedDescription, retry: shown == nil ? nil : PendingSend(text: quick, images: [])))
+        }
+    }
+
+    // MARK: - 🎬 Videos
+
+    /// A video from Photos: copied, measured, and stopped right here if it's over 1:30.
+    private func loadVideo(_ item: PhotosPickerItem) async {
+        videoItem = nil
+        videoProblem = nil
+        do {
+            guard let picked = try await item.loadTransferable(type: PickedVideo.self) else {
+                throw VideoReader.ReadError.unreadable
+            }
+            let video = try await VideoReader.prepare(picked.url)
+            guard !VideoText.isTooLong(video.seconds) else {
+                VideoReader.remove(video)
+                videoProblem = VideoText.tooLongMessage(seconds: video.seconds)
+                Haptics.light()
+                return
+            }
+            dropVideo()
+            pending.removeAll()  // a video goes by itself
+            pendingVideo = video
+            focused = true  // room for "the second recipe", "for 2 people"
+        } catch {
+            videoProblem = (error as? LocalizedError)?.errorDescription ?? VideoReader.ReadError.unreadable.errorDescription
+        }
+    }
+
+    private func dropVideo() {
+        if let pendingVideo { VideoReader.remove(pendingVideo) }
+        pendingVideo = nil
+        videoProblem = nil
+    }
+
+    /// Shows the video in the chat, reads it on the phone (deleting it after), then sends
+    /// what was said and shown, with 3 frames, like any message.
+    private func sendVideo(_ video: PendingVideo, note: String) async {
+        guard stage == .idle, aiAvailable else {
+            VideoReader.remove(video)
+            return
+        }
+        chat.append(.mine(text: VideoText.bubble(seconds: video.seconds, note: note), images: [video.thumbnail]))
+        stage = .watching
+        focused = false
+        do {
+            let (shared, frames) = try await VideoReader.read(video)
+            stage = .idle
+            await run(PendingSend(text: note, images: frames, video: shared), showMine: false)
+        } catch {
+            stage = .idle
+            chat.append(.failed(error.localizedDescription, retry: nil))
         }
     }
 

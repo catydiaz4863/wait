@@ -9,6 +9,8 @@ enum TranscribeService {
         case nothingHeard
         case failed(String)
         case offline
+        /// 🎬 The server measured a video's sound at over 1:30.
+        case videoTooLong(seconds: Int)
 
         var errorDescription: String? {
             switch self {
@@ -18,6 +20,7 @@ enum TranscribeService {
             // The reason stays out of sight: it's for us, not the person.
             case .failed: return "Couldn't hear that right now. Try again, or type it."
             case .offline: return "You're offline. Try again once you're back, or type it."
+            case .videoTooLong(let seconds): return VideoText.tooLongMessage(seconds: Double(seconds))
             }
         }
     }
@@ -46,11 +49,13 @@ enum TranscribeService {
 
     private struct ErrorBody: Decodable {
         let error: String
+        var seconds: Int? = nil
     }
 
     /// Deletes the file when done, whatever happens: recordings don't pile up.
+    /// `video`: the sound pulled out of a saved video (🎬); the server checks it's 1:30 or less.
     @MainActor
-    static func transcribe(_ file: URL) async throws -> String {
+    static func transcribe(_ file: URL, video: Bool = false) async throws -> String {
         defer { try? FileManager.default.removeItem(at: file) }
         guard let config = SyncService.shared.config else { throw TranscribeError.notConnected }
 
@@ -60,10 +65,11 @@ enum TranscribeService {
         // Friends' names, so voice spells "Hasbanny" right.
         let names = Friends.shared.friends.compactMap(\.name).prefix(30).joined(separator: ",")
         if !names.isEmpty { components?.queryItems?.append(URLQueryItem(name: "names", value: names)) }
+        if video { components?.queryItems?.append(URLQueryItem(name: "video", value: "1")) }
         guard let url = components?.url else { throw TranscribeError.notConnected }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 60
+        request.timeoutInterval = video ? 90 : 60
         request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         let audio = try Data(contentsOf: file)
@@ -80,9 +86,11 @@ enum TranscribeService {
 
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else {
-            let reason = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? "HTTP \(code)"
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            let reason = body?.error ?? "HTTP \(code)"
             switch reason {
             case "voice_not_configured": throw TranscribeError.notConfigured
+            case "video_too_long": throw TranscribeError.videoTooLong(seconds: body?.seconds ?? 0)
             case "audio_too_short": throw TranscribeError.nothingHeard
             default: throw TranscribeError.failed(reason)
             }

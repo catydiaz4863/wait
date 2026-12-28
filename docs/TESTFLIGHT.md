@@ -9,6 +9,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- 🎬 Turn a saved video into instructions: in the chat, the photo button › Video, up to 1:30. A recipe, a workout or plans come back. Needs the server update first.
 - Chat replies keep going when you leave the app, and a "wait. replied" notification opens the chat when it's done (PR 175; needs the server step in its notes).
 
 ## Already on TestFlight
