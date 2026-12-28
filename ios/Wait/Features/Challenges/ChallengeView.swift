@@ -478,6 +478,26 @@ enum ChallengeText {
         ids.map { $0 == me ? "You" : (challenge.person($0)?.name ?? "Someone") }.formatted(.list(type: .and))
     }
 
+    /// "Gym with Angel", "Gym with Angel and Maya", "Gym with 3 friends".
+    static func withWhom(_ challenge: Challenge, me: String?) -> String {
+        let others = challenge.joined.filter { $0.id != me }.map(\.name)
+        switch others.count {
+        case 0: return challenge.title
+        case 1, 2: return "\(challenge.title) with \(others.formatted(.list(type: .and)))"
+        default: return "\(challenge.title) with \(others.count) friends"
+        }
+    }
+
+    /// Home's small line: "Week 1 of 6 · You 1/3 · Angel 0/2", or "Starts Mon, Jan 4".
+    static func homeLine(_ challenge: Challenge, me: String?) -> String {
+        guard let week = challenge.week else { return challenge.whenText }
+        let people = challenge.joined.sorted { a, b in a.id == me && b.id != me }
+        let scores = people.prefix(3).map { person in
+            "\(person.id == me ? "You" : person.name) \(challenge.checkedDays(person.id, week: week).count)/\(person.goal)"
+        }
+        return ([challenge.whenText] + scores).joined(separator: " · ")
+    }
+
     /// "Today", "Yesterday", "Mon".
     static func day(_ day: String, today: String) -> String {
         if day == today { return "Today" }

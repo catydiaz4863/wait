@@ -254,4 +254,12 @@ final class ChallengesTests: XCTestCase {
                                                  now: Date(), calendar: .current)
         XCTAssertEqual(planned, [])
     }
+
+    // MARK: - On Home
+
+    func testHomeLineShowsEveryoneThisWeek() throws {
+        let c = try challenge(checks: [("me", "2027-01-11"), ("angel", "2027-01-12"), ("angel", "2027-01-13")])
+        XCTAssertEqual(ChallengeText.withWhom(c, me: "me"), "Gym with Angel")
+        XCTAssertEqual(ChallengeText.homeLine(c, me: "me"), "Week 2 of 6 · You 1/3 · Angel 2/2")
+    }
 }

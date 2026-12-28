@@ -47,6 +47,15 @@ final class Challenges {
     var invites: [Challenge] { challenges.filter { $0.state == .on && $0.status(of: myId) == .invited } }
     var ended: [Challenge] { challenges.filter { $0.state == .done } }
 
+    /// Proof still to add today for this habit: a running challenge with photos where today
+    /// counts and I haven't sent one.
+    func proofWanted(for habit: Habit, day: String) -> Challenge? {
+        guard isShown, let me = myId else { return nil }
+        return linked(to: habit).first { c in
+            c.photos && c.covers(day) && c.hasStarted && c.check(me, day: day)?.photoId == nil
+        }
+    }
+
     /// The running challenges this habit counts for.
     func linked(to habit: Habit) -> [Challenge] {
         running.filter { $0.person(myId)?.habit == habit.id }
@@ -194,6 +203,10 @@ final class Challenges {
     /// details gone), then sent. The host's plan covers it.
     func sendProof(_ challenge: Challenge, day: String, image: UIImage) async throws {
         guard let jpeg = Self.proofJPEG(image) else { throw ChallengeError.server(0) }
+        // Right after a tap on Home the day may not have reached the server yet: log it first.
+        if let me = myId, (challenge(challenge.id) ?? challenge).check(me, day: day) == nil {
+            try await log(challenge, day: day, done: true)
+        }
         struct Body: Encodable { let id: String; let day: String; let jpeg: String }
         let (data, code) = try await send("v1/challenges/photo", encodable: Body(id: challenge.id, day: day, jpeg: jpeg.base64EncodedString()))
         if code == 409 { throw ChallengeError.closed }

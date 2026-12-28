@@ -329,3 +329,45 @@ struct KeepPhotosSheet: View {
         .tint(Theme.primary)
     }
 }
+
+/// 📸 Proof for one day, opened right from Home after logging the habit: take or choose a
+/// photo, see it once it's sent, and go to the whole challenge.
+struct ProofSheet: View {
+    let challengeId: String
+    let day: String
+    let onOpenChallenge: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var challenges = Challenges.shared
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let challenge = challenges.challenge(challengeId) {
+                        let photo = challenges.myId.flatMap { challenge.check($0, day: day)?.photoId }
+                        Text(photo == nil
+                             ? "Show the others you did it. Only people in \(challenge.title) see it."
+                             : "Sent. They can react to it now.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                        if let photo {
+                            ChallengePhoto(challenge: challenge, id: photo, height: 260)
+                        } else {
+                            ProofButtons(challenge: challenge, day: day)
+                        }
+                        Button("See the challenge", action: onOpenChallenge)
+                            .buttonStyle(PlainPlanButtonStyle())
+                    }
+                }
+                .padding(16)
+            }
+            .background(Theme.background)
+            .navigationTitle("📸 Proof for today")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .tint(Theme.primary)
+    }
+}
