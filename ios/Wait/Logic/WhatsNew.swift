@@ -31,6 +31,14 @@ enum WhatsNew {
 
     /// Newest first.
     static let all: [Release] = [
+        Release(id: "2026-12-28-build15", date: "Dec 28", features: [
+            Feature(emoji: "🔔", title: "The bell is now Activity",
+                    detail: "What's waiting on you comes first, then everything friends did this month. Tap a line to open it."),
+            Feature(emoji: "🎬", title: "Videos become instructions",
+                    detail: "In the chat, tap the photo button and pick a saved video to get the recipe, workout or plans. Replies keep going if you leave the app."),
+            Feature(emoji: "🌱", title: "Habits, your way",
+                    detail: "Add notes to a habit, hold and drag to reorder, and a habit done today on Home is filled with your color."),
+        ]),
         Release(id: "2026-12-27-build14", date: "Dec 27", features: [
             Feature(emoji: "🪜", title: "Lists your way",
                     detail: "Stages can show, fold or hide their things. Any list can be a grid with pictures, and ••• › Icon picks its icon or emoji."),
