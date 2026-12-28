@@ -5,6 +5,9 @@ import SwiftUI
 struct RecipeView: View {
     let entryId: String
     let looksOnly: Bool
+    /// Who I am, and people's names ("You", "Angel"), for the comments.
+    var me = "me"
+    var name: (String) -> String = { _ in "Someone" }
     /// Just added (61.1): it opened by itself, so it says so.
     var justAdded = false
 
@@ -21,6 +24,8 @@ struct RecipeView: View {
     @State private var doneSteps: Set<Int> = []
     /// Edit (63.3): the same page, editable. Nothing changes until Save.
     @State private var draft: Draft?
+    /// Comments: all of them, not just the newest 2.
+    @State private var showsAllComments = false
 
     private struct Draft {
         var name: String
@@ -197,6 +202,21 @@ struct RecipeView: View {
                 }
             } header: {
                 Text(steps.isEmpty ? "Steps · 0" : "Steps · \(steps.count) · tap a step when it's done")
+            }
+
+            // 💬 Comments, like on any other thing's card, when the list has them on.
+            if features(entry).commentsOn {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        CommentsList(comments: store.comments(on: entry), me: me, looksOnly: looksOnly,
+                                     name: name, showsAll: $showsAllComments)
+                        if !looksOnly {
+                            SayBar(entry: entry, inline: true) { withAnimation { showsAllComments = true } }
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                }
             }
         }
         .environment(\.defaultMinListRowHeight, 30)
