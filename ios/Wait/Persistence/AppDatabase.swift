@@ -443,6 +443,14 @@ final class AppDatabase {
             }
         }
 
+        // Habit notes (the steps of a routine) and my own order.
+        migrator.registerMigration("v34-habit-notes-order") { db in
+            try db.alter(table: "habit") { t in
+                t.add(column: "notes", .text)
+                t.add(column: "position", .double)
+            }
+        }
+
         return migrator
     }
 }

@@ -55,6 +55,8 @@ final class ThemeTests: XCTestCase {
             assertContrast(t.activeNavigation, t.surface, atLeast: 3, "\(look) selected tab")
             assertContrast(t.inactiveNavigation, t.surface, atLeast: 3, "\(look) other tabs")
             assertContrast(t.icon, t.surface, atLeast: 3, "\(look) icons")
+            // Ale: a habit done today has to look clearly different from one not done yet.
+            assertContrast(t.primary, t.surfaceSecondary, atLeast: 3, "\(look) habit done vs not yet")
         }
     }
 

@@ -70,11 +70,17 @@ struct HabitsView: View {
                             }
                             .listRowBackground(Theme.surface)
                         }
+                        .onMove { from, to in
+                            store.moveHabits(fromOffsets: from, toOffset: to)
+                            Haptics.tap()
+                        }
                     } header: {
                         SectionTitle("Your habits")
                     } footer: {
-                        if progresses.count > ItemStore.habitLimit {
-                            Text("Home shows the first \(ItemStore.habitLimit).")
+                        if progresses.count > 1 {
+                            Text(progresses.count > ItemStore.habitLimit
+                                 ? "Hold and drag to reorder. Home shows the first \(ItemStore.habitLimit)."
+                                 : "Hold and drag to reorder. Home shows them in this order.")
                         }
                     }
                 }
@@ -200,7 +206,7 @@ private struct WinTile: View {
     }
 }
 
-/// 🏋️ Gym · 3× a week · ●●○ · 🌳 Part of your routine
+/// 🏋️ Gym · 3× a week · ●●○ · 🌳 Part of your routine · its notes
 private struct HabitRow: View {
     let habit: Habit
     let progress: Habits.Progress
@@ -221,6 +227,12 @@ private struct HabitRow: View {
                 Text("\(progress.stage.emoji) \(progress.stage.title)")
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
+                if let lines = HabitDetailView.noteLines(habit) {
+                    Label(lines.joined(separator: " · "), systemImage: "note.text")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.vertical, 2)

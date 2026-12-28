@@ -7,6 +7,9 @@ extension ItemStore {
     /// Home shows the first this many, so the row stays a glance (the Habits tab has all).
     static let habitLimit = 5
 
+    /// Plenty for a routine's steps.
+    static let habitNotesLimit = 2000
+
     @discardableResult
     func addHabit(name: String, emoji: String, perWeek: Int, place: Place? = nil) -> Habit? {
         guard let name = Self.nonEmpty(name) else { return nil }
@@ -21,8 +24,28 @@ extension ItemStore {
         changed.name = name
         changed.emoji = Self.oneEmoji(habit.emoji)
         changed.perWeek = Self.clampPerWeek(habit.perWeek)
+        changed.notes = habit.noteText.map { String($0.prefix(Self.habitNotesLimit)) }
         changed.updatedAt = Date()
         write { db in try Self.saveRecord(changed, db) }
+    }
+
+    /// Drag to reorder (the Habits tab). Every habit gets its place, so the order holds on
+    /// every phone; only the ones that moved are saved.
+    func moveHabits(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var ordered = habits
+        ordered.move(fromOffsets: source, toOffset: destination)
+        let now = Date()
+        let changed = ordered.enumerated().compactMap { index, habit -> Habit? in
+            guard habit.position != Double(index) else { return nil }
+            var moved = habit
+            moved.position = Double(index)
+            moved.updatedAt = now
+            return moved
+        }
+        guard !changed.isEmpty else { return }
+        write { db in
+            for habit in changed { try Self.saveRecord(habit, db) }
+        }
     }
 
     /// Its check-ins stay in the backup, but nothing shows them.
