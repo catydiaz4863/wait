@@ -301,16 +301,11 @@ struct LinkPickerSheet: View {
     @State private var query = ""
     @State private var newTodo = ""
     /// A to-do dated after the plan it would be for: move it, or don't link it.
-    @State private var lateAsk: LateAsk?
+    @State private var lateAsk: LinkLateAsk?
     /// Linking to a plan that already happened: for history.
     @State private var pastAsk: Item?
     @State private var refused: String?
 
-    private struct LateAsk: Identifiable {
-        let child: Item
-        let plan: Item
-        var id: String { child.id }
-    }
 
     private var screenItem: Item? {
         guard screen.kind == .item else { return nil }
@@ -326,7 +321,6 @@ struct LinkPickerSheet: View {
         }
     }
 
-    private var takesItems: Bool { true }
     private var takesLists: Bool { screen.kind == .item || screen.kind == .habit }
     private var takesHabits: Bool { screen.kind == .item || screen.kind == .list }
 
@@ -371,75 +365,11 @@ struct LinkPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let screenItem, !Links.isPast(screenItem, now: Date(), calendar: .current), query.isEmpty {
-                    Section {
-                        HStack {
-                            TextField("Add a to-do…", text: $newTodo)
-                                .submitLabel(.done)
-                                .onSubmit(addTodo)
-                            Button("Add", action: addTodo)
-                                .fontWeight(.semibold)
-                                .disabled(ItemStore.nonEmpty(newTodo) == nil)
-                        }
-                    } header: {
-                        Text("New to-do")
-                    } footer: {
-                        Text("It waits in your to-dos in the days before.")
-                    }
-                }
-                if takesItems, !openItems.isEmpty {
-                    Section("Coming up") {
-                        ForEach(openItems) { item in
-                            pickRow(title: item.title, detail: itemDetail(item),
-                                    symbol: item.kind == .plan ? "calendar" : "circle") { pick(item) }
-                        }
-                    }
-                }
-                if !freeLists.isEmpty {
-                    Section("Lists") {
-                        ForEach(freeLists) { list in
-                            Button {
-                                link(.list(list.id))
-                            } label: {
-                                HStack(spacing: 12) {
-                                    ListIcon(list: list, size: 30)
-                                    Text(list.name).foregroundStyle(Theme.text)
-                                    Spacer(minLength: 0)
-                                }
-                            }
-                        }
-                    }
-                }
-                if !freeHabits.isEmpty {
-                    Section("Habits") {
-                        ForEach(freeHabits) { habit in
-                            Button {
-                                link(.habit(habit.id))
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Text(habit.emoji).frame(width: 30)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(habit.name).foregroundStyle(Theme.text)
-                                        Text(habit.rhythm).font(.footnote).foregroundStyle(Theme.secondaryText)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                            }
-                        }
-                    }
-                }
-                if takesItems, !earlierItems.isEmpty {
-                    Section {
-                        ForEach(earlierItems) { item in
-                            pickRow(title: item.title, detail: itemDetail(item),
-                                    symbol: item.status == .done ? "checkmark.circle" : "clock.arrow.circlepath") { pick(item) }
-                        }
-                    } header: {
-                        Text("Earlier")
-                    } footer: {
-                        Text("These already happened. Linking one is for your history.")
-                    }
-                }
+                newTodoSection
+                comingUpSection
+                listsSection
+                habitsSection
+                earlierSection
             }
             .searchable(text: $query, prompt: "Search plans, lists, habits")
             .navigationTitle("Link to \(screenTitle)")
@@ -449,39 +379,137 @@ struct LinkPickerSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .confirmationDialog(lateAsk.map { "\($0.child.title) is after \($0.plan.title)" } ?? "",
-                                isPresented: Binding(get: { lateAsk != nil }, set: { if !$0 { lateAsk = nil } }),
-                                titleVisibility: .visible, presenting: lateAsk) { ask in
-                Button("Move it before and link it") {
-                    store.moveBefore([ask.child], plan: ask.plan)
-                    link(.item(ask.child.id))
-                }
-                Button("Don't link it", role: .cancel) {}
-            } message: { _ in
-                Text("A to-do for a plan goes before it.")
-            }
-            .confirmationDialog(pastAsk.map { "\($0.title) already happened" } ?? "",
-                                isPresented: Binding(get: { pastAsk != nil }, set: { if !$0 { pastAsk = nil } }),
-                                titleVisibility: .visible, presenting: pastAsk) { item in
-                Button("Link it for my history") { link(.item(item.id)) }
-                Button("Cancel", role: .cancel) {}
-            }
-            .alert(refused ?? "", isPresented: Binding(get: { refused != nil }, set: { if !$0 { refused = nil } })) {
-                Button("OK", role: .cancel) {}
-            }
+            .modifier(LinkAsks(lateAsk: $lateAsk, pastAsk: $pastAsk, refused: $refused,
+                               moveAndLink: { ask in
+                                   store.moveBefore([ask.child], plan: ask.plan)
+                                   link(.item(ask.child.id))
+                               },
+                               linkPast: { item in link(.item(item.id)) }))
         }
         .tint(Theme.primary)
     }
 
-    private func pickRow(title: String, detail: String, symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    // MARK: - Sections (each its own, so the compiler keeps up)
+
+    @ViewBuilder
+    private var newTodoSection: some View {
+        if let screenItem, !Links.isPast(screenItem, now: Date(), calendar: .current), query.isEmpty {
+            Section {
+                HStack {
+                    TextField("Add a to-do…", text: $newTodo)
+                        .submitLabel(.done)
+                        .onSubmit(addTodo)
+                    Button("Add", action: addTodo)
+                        .fontWeight(.semibold)
+                        .disabled(ItemStore.nonEmpty(newTodo) == nil)
+                }
+            } header: {
+                Text("New to-do")
+            } footer: {
+                Text("It waits in your to-dos in the days before.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var comingUpSection: some View {
+        let items: [Item] = openItems
+        if !items.isEmpty {
+            Section("Coming up") {
+                ForEach(items) { item in
+                    itemRow(item)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var earlierSection: some View {
+        let items: [Item] = earlierItems
+        if !items.isEmpty {
+            Section {
+                ForEach(items) { item in
+                    itemRow(item)
+                }
+            } header: {
+                Text("Earlier")
+            } footer: {
+                Text("These already happened. Linking one is for your history.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var listsSection: some View {
+        let lists: [ItemList] = freeLists
+        if !lists.isEmpty {
+            Section("Lists") {
+                ForEach(lists) { list in
+                    listRow(list)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var habitsSection: some View {
+        let habits: [Habit] = freeHabits
+        if !habits.isEmpty {
+            Section("Habits") {
+                ForEach(habits) { habit in
+                    habitRow(habit)
+                }
+            }
+        }
+    }
+
+    private func itemRow(_ item: Item) -> some View {
+        let symbol: String
+        if item.status == .done {
+            symbol = "checkmark.circle"
+        } else if item.kind == .plan {
+            symbol = "calendar"
+        } else {
+            symbol = "circle"
+        }
+        let detail: String = itemDetail(item)
+        return Button {
+            pick(item)
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .foregroundStyle(Theme.primary)
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(Theme.text).lineLimit(2)
+                    Text(item.title).foregroundStyle(Theme.text).lineLimit(2)
                     Text(detail).font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func listRow(_ list: ItemList) -> some View {
+        Button {
+            link(.list(list.id))
+        } label: {
+            HStack(spacing: 12) {
+                ListIcon(list: list, size: 30)
+                Text(list.name).foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func habitRow(_ habit: Habit) -> some View {
+        Button {
+            link(.habit(habit.id))
+        } label: {
+            HStack(spacing: 12) {
+                Text(habit.emoji).frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(habit.name).foregroundStyle(Theme.text)
+                    Text(habit.rhythm).font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
                 Spacer(minLength: 0)
             }
@@ -508,7 +536,7 @@ struct LinkPickerSheet: View {
             if Links.isPast(plan, now: Date(), calendar: .current) {
                 refused = "\(child.title) is after \(plan.title), which already happened, so it can't be linked."
             } else {
-                lateAsk = LateAsk(child: child, plan: plan)
+                lateAsk = LinkLateAsk(child: child, plan: plan)
             }
             return
         }
@@ -523,6 +551,61 @@ struct LinkPickerSheet: View {
         store.link(picked, with: screen)
         Haptics.success()
         dismiss()
+    }
+}
+
+/// A to-do dated after the plan it would be for.
+struct LinkLateAsk: Identifiable {
+    let child: Item
+    let plan: Item
+    var id: String { child.id }
+}
+
+/// The questions + Link can ask before linking, kept apart so the sheet's body stays small.
+private struct LinkAsks: ViewModifier {
+    @Binding var lateAsk: LinkLateAsk?
+    @Binding var pastAsk: Item?
+    @Binding var refused: String?
+    let moveAndLink: (LinkLateAsk) -> Void
+    let linkPast: (Item) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(lateTitle, isPresented: lateShown, titleVisibility: .visible, presenting: lateAsk) { ask in
+                Button("Move it before and link it") { moveAndLink(ask) }
+                Button("Don't link it", role: .cancel) {}
+            } message: { _ in
+                Text("A to-do for a plan goes before it.")
+            }
+            .confirmationDialog(pastTitle, isPresented: pastShown, titleVisibility: .visible, presenting: pastAsk) { item in
+                Button("Link it for my history") { linkPast(item) }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert(refused ?? "", isPresented: refusedShown) {
+                Button("OK", role: .cancel) {}
+            }
+    }
+
+    private var lateTitle: String {
+        guard let lateAsk else { return "" }
+        return "\(lateAsk.child.title) is after \(lateAsk.plan.title)"
+    }
+
+    private var pastTitle: String {
+        guard let pastAsk else { return "" }
+        return "\(pastAsk.title) already happened"
+    }
+
+    private var lateShown: Binding<Bool> {
+        Binding(get: { lateAsk != nil }, set: { if !$0 { lateAsk = nil } })
+    }
+
+    private var pastShown: Binding<Bool> {
+        Binding(get: { pastAsk != nil }, set: { if !$0 { pastAsk = nil } })
+    }
+
+    private var refusedShown: Binding<Bool> {
+        Binding(get: { refused != nil }, set: { if !$0 { refused = nil } })
     }
 }
 
