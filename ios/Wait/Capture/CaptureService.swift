@@ -418,6 +418,9 @@ extension CaptureService {
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         // The owner viewing the app as another plan: the chat's limits follow it too.
         if let plan = Membership.shared.previewing { request.setValue(plan.rawValue, forHTTPHeaderField: "X-Wait-View-As") }
+        // The server keeps working on it if I leave the app; this is how it's asked for later.
+        let replyId = UUID().uuidString
+        request.setValue(replyId, forHTTPHeaderField: "X-Wait-Reply-Id")
         request.httpBody = try JSONEncoder().encode(
             Request(
                 text: text, now: local.string(from: now), timeZone: TimeZone.current.identifier, items: existing,
@@ -431,15 +434,14 @@ extension CaptureService {
                         .map { ExistingItem(ref: $0.key, item: $0.value, calendar: .current, status: PastPlans.status($0.value)) }
                 }))
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch let error as URLError {
-            throw CaptureError.from(error)
-        }
+        let (code, data) = try await ReplyWatch.shared.send(
+            request, id: replyId, config: config, text: mode == .chat && images.isEmpty ? text : nil)
+        return try decodePlan(code: code, data: data)
+    }
 
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+    /// What POST /v1/capture answered (or the saved reply: the same thing), as a Plan.
+    @MainActor
+    static func decodePlan(code: Int, data: Data) throws -> Plan {
         guard code == 200 else {
             let reason = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? "HTTP \(code)"
             switch reason {

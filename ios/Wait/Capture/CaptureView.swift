@@ -9,7 +9,8 @@ struct CaptureView: View {
     /// button, or holding wait. and talking (that recording, to write down and send).
     /// recorded: a hold on the wait. button, with the words heard live as a preview.
     /// prefilled: words from a tip, in the box; nothing sends until I tap send.
-    enum Start { case typing, voice, photos, camera, recorded(URL, preview: String), whatNow, prefilled(String), pasted(UIImage) }
+    /// reply: "wait. replied" tapped: the chat, to see it (no keyboard).
+    enum Start { case typing, voice, photos, camera, recorded(URL, preview: String), whatNow, prefilled(String), pasted(UIImage), reply }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -75,7 +76,9 @@ struct CaptureView: View {
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
     private var imagesAvailable: Bool { aiAvailable }
-    private var canSend: Bool { stage == .idle && (!trimmed.isEmpty || !pending.isEmpty) && !tooLong }
+    private var canSend: Bool { stage == .idle && chat.replying == 0 && (!trimmed.isEmpty || !pending.isEmpty) && !tooLong }
+    /// "Thinking…": this chat is waiting on wait., also after closing and reopening it.
+    private var showsThinking: Bool { stage == .thinking || (stage == .idle && chat.replying > 0) }
     /// Longer than my plan takes. Private and no-AI messages stay on the phone, so any length is fine.
     private var tooLong: Bool { aiAvailable && trimmed.count > CaptureService.charLimit }
     /// "3,850 / 4,000", once a paste gets close to the limit.
@@ -108,7 +111,7 @@ struct CaptureView: View {
                                 .id(message.id)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
-                        if stage == .hearing || stage == .thinking {
+                        if stage == .hearing || showsThinking {
                             TypingBubble(label: stage == .hearing ? "Writing down what you said" : "Thinking")
                                 .id("typing")
                                 .transition(.opacity)
@@ -658,6 +661,12 @@ struct CaptureView: View {
         guard !appeared else { return }  // only the first time, not after the editor closes
         appeared = true
         chat.startFreshIfStale()
+        // Sent just before the app was closed: the reply never made it back to the phone.
+        for text in ReplyWatch.shared.leftovers() {
+            chat.append(.mine(text: text, images: []))
+            chat.append(.failed("The app closed before wait. could finish that. Send it again?",
+                                retry: PendingSend(text: text, images: [])))
+        }
         // Never said yes to the AI: ask once, the first time the chat opens.
         if !aiConsent, sync.config != nil, !UserDefaults.standard.bool(forKey: AIConsent.askedKey) {
             UserDefaults.standard.set(true, forKey: AIConsent.askedKey)
@@ -681,6 +690,8 @@ struct CaptureView: View {
             // A copied screenshot (a recipe): ready to send, room to add words.
             if let image = CaptureImage(picture) { pending.append(image) }
             focused = true
+        case .reply:
+            break  // here to read the reply: no keyboard over it
         default:
             focused = true
         }
@@ -745,6 +756,9 @@ struct CaptureView: View {
         if showMine { chat.append(.mine(text: message.text, images: message.images.map(\.thumbnail))) }
         if !message.images.isEmpty { TipLog.markUsed(.snap) }
         stage = .thinking
+        // Counted on the chat, not this screen: the reply still comes if I close the chat or leave the app.
+        chat.replying += 1
+        defer { chat.replying -= 1 }
         focused = false
         let context = CaptureMapper.context(from: store.items + store.phoneEventsForChat, calendar: .current)
         let lists = ListContext.build(lists: store.lists, entries: store.entries)

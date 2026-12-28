@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // The notification delegate must be set before launch finishes,
         // or actions tapped while the app was closed are never delivered.
         NotificationManager.shared.configure()
+        // Chat replies that keep going if I leave the app: tells the server when I do.
+        MainActor.assumeIsolated { ReplyWatch.shared.start() }
         // Buttons on the big lock-screen cards do what the notification buttons do.
         WaitCardButtons.handler = { itemID, action in await LiveCards.handle(itemID: itemID, action: action) }
         Task { @MainActor in LiveCards.shared.watchStartToken() }
@@ -64,6 +66,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
+        // "wait. replied": pick the reply up now, so it's already in the chat when I open it.
+        if userInfo["source"] as? String == "chat" {
+            Task { @MainActor in
+                await ReplyWatch.shared.replyArrived(within: 20)
+                completionHandler(.newData)
+            }
+            return
+        }
         guard userInfo["source"] as? String == "friends" else { return completionHandler(.noData) }
         Task { @MainActor in
             await SyncService.shared.sync()

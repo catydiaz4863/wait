@@ -214,6 +214,23 @@ then `npm run deploy`:
 "triggers": { "crons": ["* * * * *"] },
 ```
 
+### Chat replies that keep going after leaving the app
+
+A chat reply used to stop when I left the app mid-reply: iOS drops the connection,
+and Cloudflare stops the request soon after. Now each message runs in a Durable
+Object (src/replies.ts) that finishes it either way, keeps the reply for an hour for
+the phone to pick up, and sends "wait. replied" (needs the push key above) when I
+left before it was done. Tapping it opens the chat. Durable Objects are on the free
+plan. Add these two lines to your `wrangler.jsonc`, next to `"observability"`, then
+`npm run deploy`:
+
+```jsonc
+"durable_objects": { "bindings": [{ "name": "REPLIES", "class_name": "ReplyRunner" }] },
+"migrations": [{ "tag": "replies-v1", "new_sqlite_classes": ["ReplyRunner"] }],
+```
+
+Without them the chat works as before (a reply still stops if I leave).
+
 ### "A new wait. is ready" for testers
 
 Nothing to set per release. When a tester (not the owner) opens a newer build from

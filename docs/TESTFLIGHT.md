@@ -9,6 +9,8 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Chat replies keep going when you leave the app, and a "wait. replied" notification opens the chat when it's done (PR to come; needs the server step in its notes).
+
 ## Already on TestFlight
 
 - Everything up to and including PR 172 and this build's PR 170 (build 14, Dec 27): stages lists, Rows / Grid, Diego in the sample week, the wait. Plus page, long pastes, no chat limit in the beta, View the app as (owner only), Month emojis, habit challenges (owner and invited friends only), the new onboarding (first-time setup only), list icons.

@@ -222,6 +222,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         if notification.request.content.userInfo["source"] as? String == "friends" {
             Task { @MainActor in await LiveRefresh.now() }
         }
+        // "wait. replied" while I'm in the app: no banner over the chat it's about.
+        if notification.request.content.userInfo["source"] as? String == "chat" {
+            Task { @MainActor in
+                await ReplyWatch.shared.replyArrived(within: 0)
+                completionHandler(AppRouter.shared.capture != nil ? [] : [.banner, .list, .sound])
+            }
+            return
+        }
         completionHandler([.banner, .list, .sound])
     }
 
@@ -238,6 +246,20 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             // "A new wait. is ready" (AppUpdates): straight to TestFlight.
             if userInfo["opens"] as? String == "testflight" {
                 MainActor.assumeIsolated { AppUpdates.shared.openTestFlight() }
+                completionHandler()
+                return
+            }
+
+            // "wait. replied": a chat reply that finished after I left the app (ReplyWatch).
+            // A tap opens the chat, where it shows up.
+            if userInfo["source"] as? String == "chat" {
+                MainActor.assumeIsolated {
+                    let router = AppRouter.shared
+                    if router.capture == nil, !router.showsDebrief, !router.showsWakeChat, router.schedulePhoto == nil {
+                        router.capture = CaptureRequest(start: .reply)
+                    }
+                    Task { await ReplyWatch.shared.replyArrived(within: 0) }
+                }
                 completionHandler()
                 return
             }
