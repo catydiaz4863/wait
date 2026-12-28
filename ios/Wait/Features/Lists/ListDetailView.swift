@@ -188,7 +188,9 @@ struct ListDetailView: View {
                                   Haptics.tap()
                               })
             } else if let stages = features.liveStages {
-                stageSections(list, stages: stages, entries: open + done, searching: !query.isEmpty, looksOnly: looksOnly)
+                // The picked sort as is, so it works inside each stage, even one with done and
+                // not-done things in it (a stage changed from Fold to Show).
+                stageSections(list, stages: stages, entries: shown, searching: !query.isEmpty, looksOnly: looksOnly)
             } else {
             if grid {
                 if !open.isEmpty {
@@ -238,7 +240,7 @@ struct ListDetailView: View {
                     Text("Done today · \(done.count)")
                 } footer: {
                     Text(share?.isMine ?? true
-                         ? "They leave tomorrow. To keep what's done, turn on 📒 Keep what's done in ••• › Fields."
+                         ? "They leave tomorrow. To keep what's done, turn on 📒 Keep what's done in ••• › List settings."
                          : "They leave tomorrow.")
                 }
             }
@@ -328,7 +330,7 @@ struct ListDetailView: View {
                     Button {
                         editingAddOns = true
                     } label: {
-                        Label("Fields", systemImage: "slider.horizontal.3")
+                        Label("List settings", systemImage: "slider.horizontal.3")
                     }
                     }
                     // ⏰ Mine alone (65.6), so anyone on a shared diary can set theirs.
@@ -1125,8 +1127,8 @@ struct ListDetailView: View {
 
     // MARK: Stages (55)
 
-    /// The list grouped by stage (55.3, 55.6): Show stages as sections, furthest along
-    /// first; each Fold stage folded at the bottom; Hide stages off the list, behind a small
+    /// The list grouped by stage (55.3, 55.6): Show stages as sections, in the order set in
+    /// the stage settings; each Fold stage folded at the bottom; Hide stages off the list, behind a small
     /// "2 hidden" line (searching finds them too). Hold and drag a row into another section
     /// to move it (55.7).
     @ViewBuilder

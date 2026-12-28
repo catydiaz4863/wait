@@ -13,6 +13,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Challenges no longer feel like they vanish: an invite waits in the inbox, joining shows a "You're in" card with what to do next, and "Sam is in for Gym" news opens the challenge.
 - Recipes have comments now: open a recipe on a list with 💬 Comments on, and you can read and add comments at the bottom (it was only on other things' cards before).
 - Chat replies keep going when you leave the app, and a "wait. replied" notification opens the chat when it's done (PR 175; needs the server step in its notes).
+- Stages show in the order you set in the stage settings (a new idea no longer puts "Cooked" on top), and a sort works inside each stage. ••• › Fields is now called List settings.
 - Habits, from Ale's feedback: add notes to a habit (Habits › a habit › Edit › Notes; one step per line shows as a numbered list), hold and drag to reorder habits (Home shows them in that order), and a habit done today on Home is now filled in with the full theme color so it can't be mistaken for not done yet.
 
 ## Already on TestFlight

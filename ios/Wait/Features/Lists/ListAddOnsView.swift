@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ••• › Fields (51.7): turn on only what this list needs, all off unless you want them.
+/// ••• › List settings (51.7): turn on only what this list needs, all off unless you want them.
 /// Up to 3 ratings, each in its own style. Turning one off hides it; nothing is lost.
 struct ListAddOnsView: View {
     let list: ItemList
@@ -122,7 +122,7 @@ struct ListAddOnsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle("Fields")
+            .navigationTitle("List settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -147,7 +147,7 @@ struct ListAddOnsView: View {
             }
             .sheet(isPresented: $settingStages) {
                 StagesView(stages: addOns.liveStages) { stages in
-                    // Saved right away: no second Done needed. The rest of Fields waits for Done.
+                    // Saved right away: no second Done needed. The rest of List settings waits for Done.
                     addOns.stages = stages
                     if let current = store.lists.first(where: { $0.id == list.id }) {
                         var saved = current.features
