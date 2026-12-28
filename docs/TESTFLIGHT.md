@@ -9,7 +9,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
-- Challenges on Home (owner and invited friends only): a small line under your habits for each challenge, and "📸 Add proof" right after you log the habit.
+- Challenges on Home (owner and invited friends only): a small line under your habits for each challenge, and "📸 Add proof" right after you log the habit. The challenge page opens with a big "I did it today" button. Fixed: logging your habit on Home sometimes didn't count for the challenge.
 
 ## Already on TestFlight
 
