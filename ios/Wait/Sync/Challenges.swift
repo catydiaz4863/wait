@@ -18,6 +18,8 @@ final class Challenges {
     /// The server shows challenges to me (on for everyone, or I'm the owner trying them).
     private(set) var isOn = false
     private(set) var isLoading = false
+    /// The first load since launch (or sign-in) is done, even if it failed.
+    private(set) var hasLoaded = false
 
     private let sync: SyncService
     private let store: ItemStore
@@ -93,7 +95,7 @@ final class Challenges {
     func load() async {
         guard isAvailable else { return }
         isLoading = true
-        defer { isLoading = false }
+        defer { isLoading = false; hasLoaded = true }
         struct Response: Decodable { let on: Bool; let challenges: [Challenge] }
         guard let (data, code) = try? await send("v1/challenges", method: "GET"), code == 200,
               let response = try? JSONDecoder().decode(Response.self, from: data) else { return }
