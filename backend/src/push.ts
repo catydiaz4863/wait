@@ -9,6 +9,8 @@
 // Without them nothing is sent, and shared things still show up the next time the
 // other phone syncs.
 
+import { keepsActivity, recordActivity } from "./activity";
+
 export interface PushEnv {
   DB: D1Database;
   APNS_KEY?: string;
@@ -33,6 +35,8 @@ export type PushMessage = {
   who?: string;
   /** "testflight": a tap opens TestFlight ("a new wait. is ready", updates.ts). */
   opens?: "testflight";
+  /** false: not kept in the bell's history (activity.ts). Kept by default when it's about something. */
+  activity?: boolean;
 };
 
 /** How pushes leave this Worker; replaced in tests. */
@@ -63,7 +67,10 @@ export async function savePushToken(request: Request, env: PushEnv, accountId: s
 
 /** Sends to every phone of these accounts. Never throws: a push is a bonus. */
 export const sendPush: PushSender = async (env, accountIds, message) => {
-  if (!canPush(env) || accountIds.length === 0) return;
+  if (accountIds.length === 0) return;
+  // In the bell's history too, even with notifications off or no push key.
+  if (keepsActivity(message)) await recordActivity(env, accountIds, message);
+  if (!canPush(env)) return;
   try {
     const placeholders = accountIds.map((_, i) => `?${i + 1}`).join(", ");
     const rows = await env.DB.prepare(`SELECT token, sandbox FROM push_token WHERE account_id IN (${placeholders})`)

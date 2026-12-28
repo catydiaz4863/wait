@@ -41,6 +41,7 @@ import {
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { joinWaitlist, privacyPage, sendSupportMessage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
+import { listActivity } from "./activity";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
 import { guestPage } from "./guestpage";
@@ -219,6 +220,7 @@ type Route = (request: Request, env: Env, accountId: string) => Promise<Response
 
 const FRIEND_ROUTES: Record<string, Route> = {
   "GET /v1/friends": (_request, env, id) => listFriends(env, id),
+  "GET /v1/activity": (_request, env, id) => listActivity(env, id),
   "POST /v1/friends/name": setName,
   "POST /v1/friends/add": (request, env, id) => addFriend(request, env, id),
   "POST /v1/friends/accept": (request, env, id) => acceptFriend(request, env, id),

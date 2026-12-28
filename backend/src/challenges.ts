@@ -35,6 +35,7 @@
 import { isBlocked } from "./block";
 import { areFriends, nameOf, readJson, type FriendsEnv } from "./friends";
 import { sendPush, type PushSender } from "./push";
+import { recordMine } from "./activity";
 import { tierFor, type TierEnv } from "./tiers";
 
 export interface ChallengesEnv extends FriendsEnv, TierEnv {
@@ -396,7 +397,20 @@ async function inviteFriends(env: ChallengesEnv, id: string, me: string, friends
       body: `${c.title}, ${c.weeks} ${c.weeks === 1 ? "week" : "weeks"}.${stake} Tap to see.`,
       groupId: `challenge:${id}`, from: { id: me, name },
     });
+    // In my own history: where it went, and who's been asked.
+    const names = await Promise.all(added.map((friend) => nameOf(env, friend)));
+    await recordMine(env, me, {
+      title: `🏆 You challenged ${listText(names)}`,
+      body: `${c.title}, ${c.weeks} ${c.weeks === 1 ? "week" : "weeks"}.`,
+      groupId: `challenge:${id}`,
+    }, now);
   }
+}
+
+/** "Angel", "Angel and Sam", "Angel, Sam and Priya". */
+function listText(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "a friend";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 /** Joining, changing your goal and inviting more are open until week 1 ends. */
@@ -438,6 +452,11 @@ const answer: Handler = async (request, env, me, now = new Date(), push = sendPu
       title: `🏆 ${name} is in`, body: `${loaded.c.title} starts ${startText(loaded.c, now)}. Game on.`,
       groupId: `challenge:${loaded.c.id}`, from: { id: me, name },
     });
+    await recordMine(env, me, {
+      title: `🏆 You joined ${loaded.c.title}`,
+      body: `Goal ${goal} ${goal === 1 ? "day" : "days"} a week · starts ${startText(loaded.c, now)}.`,
+      groupId: `challenge:${loaded.c.id}`,
+    }, now);
   } else {
     // Declining is quiet: the host just sees them gone.
     await env.DB.prepare(
