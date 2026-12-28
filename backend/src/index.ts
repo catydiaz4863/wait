@@ -10,6 +10,7 @@
 //   POST /v1/sync     → push changes, pull everything newer     (auth)
 //   GET  /v1/export   → every item and event as JSON            (auth)
 //   POST /v1/capture  → what I typed → clean items, via Claude  (auth; see capture.ts)
+//   GET  /v1/capture/reply/<id>, POST …/away → a chat reply that kept going after I left (auth; see replies.ts)
 //   POST /v1/transcribe → a voice note → text, via Workers AI   (auth; see transcribe.ts)
 //   POST /v1/places/search, /v1/places/details → Google place search (auth; see places.ts)
 //   /v1/friends…, /v1/shares… → friends, shared events and lists, nudges (auth; see friends.ts, shares.ts)
@@ -33,6 +34,7 @@ import { block, handleReport, listReports, report, unblock } from "./block";
 import { answerSee, askToSee, freeOf, pictureOf, saveBlocks, setFreeOff, setFreeShare, setPicture } from "./freetime";
 import { deleteAccount, identify, signInWithApple, signOut, type AuthEnv, type Caller } from "./auth";
 import { capture, type CaptureEnv } from "./capture";
+import { captureInBackground, replyRoute, type RepliesEnv } from "./replies";
 import { appStoreNotification, getTier, saveSubscriptions, type TierEnv } from "./tiers";
 import { answerAsk, dropAsk, listAsks, nudgeAsk, sendAsk, setTrust } from "./asks";
 import {
@@ -41,6 +43,7 @@ import {
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { joinWaitlist, privacyPage, sendSupportMessage, supportPage, type PagesEnv } from "./pages";
 import { savePushToken } from "./push";
+import { listActivity } from "./activity";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
 import { guestPage } from "./guestpage";
@@ -54,7 +57,7 @@ import { transcribe, type TranscribeEnv } from "./transcribe";
 import { challengeRoute, tickChallenges, type ChallengesEnv } from "./challenges";
 import { eraseDeleted } from "./sweep";
 
-export interface Env extends CaptureEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv, UpdatesEnv, TierEnv, ChallengesEnv {
+export interface Env extends CaptureEnv, RepliesEnv, EstimateEnv, TranscribeEnv, AuthEnv, PlacesEnv, FriendsEnv, PagesEnv, UpdatesEnv, TierEnv, ChallengesEnv {
   DB: D1Database;
 }
 
@@ -92,6 +95,9 @@ type SyncRequest = {
 const RECORD_KINDS = new Set(["list", "listEntry", "memory", "habit", "habitCheck", "schedule", "circle"]);
 
 const MAX_ITEMS_PER_SYNC = 500;
+
+// The Durable Object class must be exported from the Worker's main file.
+export { ReplyRunner } from "./replies";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -159,7 +165,12 @@ export default {
           return await exportAll(env, caller);
         }
         if (url.pathname === "/v1/capture" && request.method === "POST") {
-          return await capture(request, env, caller.accountId);
+          // With a reply id, it keeps going if I leave the app (replies.ts).
+          return (await captureInBackground(request, env, caller.accountId)) ?? await capture(request, env, caller.accountId);
+        }
+        if (url.pathname.startsWith("/v1/capture/reply/")) {
+          const response = await replyRoute(request, env, caller.accountId, url.pathname);
+          if (response) return response;
         }
         if (url.pathname === "/v1/tier" && request.method === "GET") {
           return await getTier(env, caller.accountId);
@@ -219,6 +230,7 @@ type Route = (request: Request, env: Env, accountId: string) => Promise<Response
 
 const FRIEND_ROUTES: Record<string, Route> = {
   "GET /v1/friends": (_request, env, id) => listFriends(env, id),
+  "GET /v1/activity": (_request, env, id) => listActivity(env, id),
   "POST /v1/friends/name": setName,
   "POST /v1/friends/add": (request, env, id) => addFriend(request, env, id),
   "POST /v1/friends/accept": (request, env, id) => acceptFriend(request, env, id),

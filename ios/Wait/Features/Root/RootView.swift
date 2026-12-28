@@ -37,7 +37,7 @@ struct RootView: View {
     static func firstDetent(_ start: CaptureView.Start) -> PresentationDetent {
         switch start {
         case .voice, .recorded: return .medium
-        case .typing, .photos, .camera, .whatNow, .prefilled, .pasted: return .large
+        case .typing, .photos, .camera, .whatNow, .prefilled, .pasted, .reply: return .large
         }
     }
 

@@ -15,6 +15,7 @@ enum LiveRefresh {
         await Friends.shared.load()
         await SharedPlans.shared.load()
         await Challenges.shared.load()
+        await ActivityFeed.shared.load()
         await Membership.shared.refresh()
     }
 

@@ -173,6 +173,7 @@ final class Account {
         sync.signedOut()
         SharedPlans.shared.signedOut()
         Challenges.shared.signedOut()
+        ActivityFeed.shared.signedOut()
     }
 
     /// Wipes this phone's copy (not the backup), so the next person starts clean.

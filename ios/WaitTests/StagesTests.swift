@@ -32,7 +32,7 @@ final class StagesTests: XCTestCase {
         XCTAssertNil(ListStages.next(after: reading[3], in: reading))
     }
 
-    func testSectionsAreFurthestAlongFirst() {
+    func testSectionsFollowTheSettingsOrder() {
         var a = ListEntry(listId: "club", text: "A")
         a.stage = reading[1].id
         let b = ListEntry(listId: "club", text: "B")
@@ -43,7 +43,7 @@ final class StagesTests: XCTestCase {
         d.isDone = true
         d.stage = reading[3].id
         let sections = ListStages.sections([a, b, c, d], stages: reading)
-        XCTAssertEqual(sections.map(\.stage.name), ["Reading", "Want to read", "Read", "Didn't finish"])
+        XCTAssertEqual(sections.map(\.stage.name), ["Want to read", "Reading", "Read", "Didn't finish"])
         XCTAssertEqual(ListStages.finishedCounts([c, d], stages: reading), "Read 1 · Didn't finish 1")
         // Empty stages don't show.
         XCTAssertEqual(ListStages.sections([b], stages: reading).map(\.stage.name), ["Want to read"])
@@ -122,7 +122,7 @@ final class StagesTests: XCTestCase {
         c.stage = recipes[3].id
         c.isDone = true
         let layout = ListStages.layout([a, b, c], stages: recipes)
-        XCTAssertEqual(layout.shown.map(\.stage.name), ["Go-to", "Want to try"])
+        XCTAssertEqual(layout.shown.map(\.stage.name), ["Want to try", "Go-to"])
         XCTAssertTrue(layout.folded.isEmpty)
         XCTAssertEqual(layout.hiddenCount, 1)
         XCTAssertEqual(ListStages.hiddenLine(layout), "1 hidden in 👎 Not again")
@@ -130,6 +130,38 @@ final class StagesTests: XCTestCase {
         var d = ListEntry(listId: "club", text: "Piranesi")
         d.isDone = true
         XCTAssertEqual(ListStages.layout([d], stages: reading).folded.map(\.stage.name), ["Read"])
+    }
+
+    /// Meal ideas, Cooked, Never again: a new idea doesn't push Cooked above it, and a moved
+    /// stage moves its section.
+    func testShownStagesKeepTheSettingsOrder() {
+        var stages = [ListStage(name: "Meal ideas", shows: .show), ListStage(name: "Cooked", shows: .show),
+                      ListStage(name: "Never cook again", shows: .hide)]
+        var cooked = ListEntry(listId: "r", text: "Caldo")
+        cooked.stage = stages[1].id
+        var idea = ListEntry(listId: "r", text: "Tostadas")
+        idea.stage = stages[0].id
+        XCTAssertEqual(ListStages.layout([cooked, idea], stages: stages).shown.map(\.stage.name), ["Meal ideas", "Cooked"])
+        stages.swapAt(0, 1)
+        XCTAssertEqual(ListStages.layout([cooked, idea], stages: stages).shown.map(\.stage.name), ["Cooked", "Meal ideas"])
+    }
+
+    /// A sort works inside each stage: things keep the order they're given, done or not.
+    func testSortWorksInsideEachStage() {
+        let stages = [ListStage(name: "Ideas", shows: .show), ListStage(name: "Cooked", shows: .show)]
+        func entry(_ text: String, _ stage: Int, done: Bool = false, made: Int) -> ListEntry {
+            var e = ListEntry(listId: "r", text: text)
+            e.stage = stages[stage].id
+            e.isDone = done
+            e.timesDone = made
+            return e
+        }
+        let all = [entry("A", 1, made: 1), entry("B", 1, done: true, made: 5), entry("C", 0, made: 0),
+                   entry("D", 1, made: 3)]
+        let sorted = ListItems.filtered(all, query: "", show: .all, tags: [], order: .mostDone, scales: [])
+        let layout = ListStages.layout(sorted, stages: stages)
+        XCTAssertEqual(layout.shown.map(\.stage.name), ["Ideas", "Cooked"])
+        XCTAssertEqual(layout.shown[1].entries.map(\.text), ["B", "D", "A"])
     }
 
     func testPlusOneCountsAndKeepsTheStage() throws {

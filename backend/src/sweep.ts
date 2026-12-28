@@ -2,6 +2,8 @@
 // the server as on the phone. The week lets their other phones and friends' phones hear
 // about the delete first. Runs once an hour from the cron.
 
+import { ACTIVITY_DAYS } from "./activity";
+
 /** How long a delete is kept so other phones hear about it. */
 export const ERASE_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
@@ -21,6 +23,9 @@ export function eraseStatements(env: SweepEnv, now: Date): D1PreparedStatement[]
     env.DB.prepare(`DELETE FROM share_group WHERE id IN (${goneGroups})`).bind(cutoff),
     // Things deleted from a shared list that's still going.
     env.DB.prepare("DELETE FROM share_row WHERE deleted_at IS NOT NULL AND deleted_at < ?1").bind(cutoff),
+    // The bell's history keeps 30 days (activity.ts).
+    env.DB.prepare("DELETE FROM activity WHERE at < ?1")
+      .bind(new Date(now.getTime() - ACTIVITY_DAYS * DAY).toISOString()),
   ];
 }
 

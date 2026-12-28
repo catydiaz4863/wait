@@ -440,7 +440,9 @@ struct InboxFold: View {
     }
 }
 
-/// The bell: everything waiting, sorted by what matters. Slides up halfway so the day stays in view.
+/// The bell: Activity. What's waiting on me on top, then everything that happened in the
+/// last 30 days (Today, This week, Earlier), each line opening what it's about. Like
+/// Instagram's. Slides up halfway so the day stays in view.
 struct InboxSheet: View {
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -448,60 +450,30 @@ struct InboxSheet: View {
 
     @State private var inbox = InboxState.shared
     @State private var friends = Friends.shared
+    @State private var feed = ActivityFeed.shared
     @State private var asksNoToAll = false
-    /// A challenge opened from here: on top of the inbox, so closing it comes back here.
+    @State private var filter = ActivityHistory.Filter.all
+    /// When I last closed it, for the dots. Read once, so the dots stay while I look.
+    @State private var seenAt = ActivityHistory.seenAt()
+    /// Opened from here: on top of the inbox, so closing it comes back here.
     @State private var openedChallenge: OpenChallenge?
+    @State private var openedPlan: OpenPlan?
+    @State private var openedList: ChatLink?
+    @State private var openedEvent: ItemEditorView.Target?
 
     var body: some View {
         let entries = inbox.entries(store: store, friends: friends, now: now)
-        let news = inbox.news(store: store, friends: friends, now: now)
+        let shown = entries.filter { ActivityHistory.shows(filter, $0) }
         NavigationStack {
             List {
-                if entries.isEmpty {
-                    Section {
-                        Text("All caught up ✨ Nothing's waiting on you.")
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    .listRowBackground(Theme.surface)
+                chips
+                waiting(shown)
+                if feed.hasLoaded {
+                    history
+                } else {
+                    news
                 }
-                ForEach(InboxEntry.Group.allCases, id: \.self) { group in
-                    let rows = entries.filter { $0.group == group }
-                    if !rows.isEmpty {
-                        Section {
-                            ForEach(rows) { entry in
-                                InboxRow(entry: entry, onLater: {
-                                    withAnimation { inbox.putOff(entry) }
-                                }, onOpenChallenge: { openedChallenge = OpenChallenge(id: $0) })
-                            }
-                        } header: {
-                            SectionTitle(group.title)
-                        }
-                        .listRowBackground(Theme.surface)
-                    }
-                }
-                if !news.isEmpty {
-                    Section {
-                        ForEach(news) { item in
-                            newsRow(item)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button {
-                                        withAnimation { inbox.clearNews(item) }
-                                    } label: {
-                                        Label("Clear", systemImage: "checkmark")
-                                    }
-                                    .tint(Theme.primary)
-                                }
-                        }
-                    } header: {
-                        SectionTitle("News · nothing to do")
-                    } footer: {
-                        Text("Doesn't add to the red number. Clears itself after 2 days.")
-                            .font(.caption)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    .listRowBackground(Theme.surface)
-                }
-                if entries.count > 1 {
+                if shown.count > 1 {
                     Section {
                         Button("Say no to all…", role: .destructive) { asksNoToAll = true }
                             .frame(maxWidth: .infinity)
@@ -511,23 +483,29 @@ struct InboxSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle("Inbox")
+            .navigationTitle("Activity")
             .navigationBarTitleDisplayMode(.inline)
+            .refreshable { await LiveRefresh.now() }
+            .task { await feed.load() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    // Only the red number goes. Everything stays here, and nobody is told.
-                    Button("Mark all read") { inbox.markAllRead(entries) }
-                        .disabled(Inbox.unread(entries, read: inbox.read) == 0)
+                    // Only the red number and the dots go. Everything stays here, and nobody is told.
+                    Button("Mark all read") {
+                        inbox.markAllRead(entries)
+                        ActivityHistory.markSeen()
+                        seenAt = ActivityHistory.seenAt()
+                    }
+                    .disabled(Inbox.unread(entries, read: inbox.read) == 0 && !hasDots)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
             .alert("Say no to everything?", isPresented: $asksNoToAll) {
-                Button("Say no to all \(entries.count)", role: .destructive) { sayNoToAll(entries) }
+                Button("Say no to all \(shown.count)", role: .destructive) { sayNoToAll(shown) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(noToAllMessage(entries))
+                Text(noToAllMessage(shown))
             }
         }
         .overlay(alignment: .bottom) { UndoPill().padding(.bottom, 12) }
@@ -535,8 +513,160 @@ struct InboxSheet: View {
             ChallengeView(id: challenge.id)
                 .environment(store)
         }
+        .sheet(item: $openedPlan) { plan in
+            PlanView(planId: plan.id)
+        }
+        .sheet(item: $openedList) { link in
+            ChatLinkSheet(link: link) { openedList = nil }
+                .environment(store)
+        }
+        .sheet(item: $openedEvent) { target in
+            ItemEditorView(target: target)
+                .environment(store)
+        }
+        // Closing it: what's here now has been seen, so the dots go next time.
+        .onDisappear { if feed.hasLoaded { ActivityHistory.markSeen() } }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    // MARK: - Parts
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(ActivityHistory.Filter.allCases) { chip in
+                    Button {
+                        Haptics.light()
+                        withAnimation(.snappy) { filter = chip }
+                    } label: {
+                        Text(chip.title)
+                            .font(.subheadline.weight(filter == chip ? .semibold : .regular))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 32)
+                            .background(filter == chip ? Theme.primary : Theme.surface, in: Capsule())
+                            .foregroundStyle(filter == chip ? Theme.onPrimary : Theme.text)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(filter == chip ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+    }
+
+    @ViewBuilder private func waiting(_ entries: [InboxEntry]) -> some View {
+        if entries.isEmpty {
+            Section {
+                Text(filter == .all ? "All caught up ✨ Nothing's waiting on you." : "Nothing here is waiting on you.")
+                    .foregroundStyle(Theme.secondaryText)
+            } header: {
+                SectionTitle("Waiting on you")
+            }
+            .listRowBackground(Theme.surface)
+        }
+        ForEach(InboxEntry.Group.allCases, id: \.self) { group in
+            let rows = entries.filter { $0.group == group }
+            if !rows.isEmpty {
+                Section {
+                    ForEach(rows) { entry in
+                        InboxRow(entry: entry, onLater: {
+                            withAnimation { inbox.putOff(entry) }
+                        }, onOpenChallenge: { openedChallenge = OpenChallenge(id: $0) })
+                    }
+                } header: {
+                    SectionTitle(group.title)
+                }
+                .listRowBackground(Theme.surface)
+            }
+        }
+    }
+
+    private var listIds: Set<String> { Set(store.lists.map(\.id)) }
+    private var eventIds: Set<String> { Set(store.shares.filter { $0.kind == .event }.map(\.id)) }
+
+    private var hasDots: Bool { feed.items.contains { ActivityHistory.isNew($0, seenAt: seenAt) } }
+
+    /// Everything that happened, newest first.
+    @ViewBuilder private var history: some View {
+        let lists = listIds
+        let events = eventIds
+        let items = feed.items.filter { ActivityHistory.shows(filter, $0, listIds: lists) }
+        let sections = ActivityHistory.sections(items, now: now, calendar: .current)
+        if sections.isEmpty {
+            Section {
+                Text("When friends answer, join, comment or nudge you, it shows up here.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .listRowBackground(Theme.surface)
+        }
+        ForEach(sections) { group in
+            Section {
+                ForEach(group.rows) { item in
+                    activityRow(item, link: ActivityHistory.link(item, listIds: lists, eventIds: events))
+                }
+            } header: {
+                SectionTitle(group.section.title)
+            } footer: {
+                if group.id == sections.last?.id {
+                    Text("Kept for 30 days. Doesn't add to the red number.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func activityRow(_ item: ActivityItem, link: ActivityHistory.Link?) -> some View {
+        let row = ActivityRow(item: item, now: now, isNew: ActivityHistory.isNew(item, seenAt: seenAt), opens: link != nil)
+        if let link {
+            Button { open(link) } label: { row }
+                .buttonStyle(.plain)
+                .listRowBackground(item.mine ? Theme.primarySoft.opacity(0.45) : Theme.surface)
+        } else {
+            row.listRowBackground(item.mine ? Theme.primarySoft.opacity(0.45) : Theme.surface)
+        }
+    }
+
+    private func open(_ link: ActivityHistory.Link) {
+        Haptics.light()
+        switch link {
+        case .challenge(let id): openedChallenge = OpenChallenge(id: id)
+        case .plan(let id): openedPlan = OpenPlan(id: id)
+        case .list(let id): openedList = .list(id)
+        case .event(let id):
+            if let item = store.items.first(where: { $0.id == id }) { openedEvent = .edit(item) }
+        }
+    }
+
+    /// Before the server has a history (an older server): the last 2 days, worked out here.
+    @ViewBuilder private var news: some View {
+        let news = inbox.news(store: store, friends: friends, now: now)
+        if !news.isEmpty, filter == .all || filter == .challenges {
+            Section {
+                ForEach(news) { item in
+                    newsRow(item)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button {
+                                withAnimation { inbox.clearNews(item) }
+                            } label: {
+                                Label("Clear", systemImage: "checkmark")
+                            }
+                            .tint(Theme.primary)
+                        }
+                }
+            } header: {
+                SectionTitle("News · nothing to do")
+            } footer: {
+                Text("Doesn't add to the red number. Clears itself after 2 days.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .listRowBackground(Theme.surface)
+        }
     }
 
     /// News about a challenge opens it; the rest has nothing to open yet.
@@ -635,6 +765,77 @@ private struct TimeLine: View {
         .padding(.bottom, 3)
         .onAppear { withAnimation(.linear(duration: seconds)) { left = 0 } }
         .accessibilityHidden(true)
+    }
+}
+
+
+/// One line of the history: a face (or mine), what happened, when, and a chevron when it opens.
+struct ActivityRow: View {
+    let item: ActivityItem
+    let now: Date
+    /// Came in since I last closed the bell: a faint dot.
+    var isNew = false
+    var opens = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(isNew ? Theme.primary : .clear)
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            face
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+                if !item.body.isEmpty {
+                    Text(item.body)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            Text(when)
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+            if opens {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 1)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text(opens ? "Opens it" : ""))
+        .accessibilityValue(Text(isNew ? "New" : ""))
+    }
+
+    @ViewBuilder private var face: some View {
+        if let from = item.from, !item.mine {
+            Avatar(name: from.name, id: from.id, size: 30)
+        } else {
+            Image(systemName: item.mine ? "person.fill" : "bell.fill")
+                .font(.caption.weight(.bold))
+                .frame(width: 30, height: 30)
+                .background(Theme.primarySoft, in: Circle())
+                .foregroundStyle(Theme.onPrimarySoft)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// "3:05 PM" today, "Fri", "Dec 12".
+    private var when: String {
+        let date = item.date
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
+        if ActivityHistory.section(date, now: now, calendar: calendar) == .thisWeek {
+            return date.formatted(.dateTime.weekday(.abbreviated))
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day())
     }
 }
 
