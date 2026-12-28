@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// "Tell me or ask me anything": a chat with wait. I type, talk or share a
 /// photo; wait. adds things, changes things, answers questions about my plans,
@@ -175,7 +176,9 @@ struct CaptureView: View {
             .onDisappear { recorder.cancel() }
             .photosPicker(
                 isPresented: $showsPhotos, selection: $pickerItems,
-                maxSelectionCount: max(1, CaptureImage.maxCount - pending.count), matching: .images)
+                // Videos show here too: a tap on the photo button goes straight to this picker,
+                // so the menu's "Video" choice (a long press) is easy to miss.
+                maxSelectionCount: max(1, CaptureImage.maxCount - pending.count), matching: .any(of: [.images, .videos]))
             .photosPicker(isPresented: $showsVideos, selection: $videoItem, matching: .videos)
             .fullScreenCover(isPresented: $showsCamera) {
                 CameraPicker { photo in
@@ -557,7 +560,7 @@ struct CaptureView: View {
 
             if imagesAvailable {
                 Menu {
-                    Button { showsPhotos = true } label: { Label("Photos & screenshots", systemImage: "photo") }
+                    Button { showsPhotos = true } label: { Label("Photos, screenshots & videos", systemImage: "photo") }
                     if CameraPicker.isAvailable {
                         Button { showsCamera = true } label: { Label("Camera", systemImage: "camera") }
                     }
@@ -575,7 +578,7 @@ struct CaptureView: View {
                     showsPhotos = true
                 }
                 .disabled(isBusy || pending.count >= CaptureImage.maxCount || pendingVideo != nil)
-                .accessibilityLabel("Add a photo or screenshot")
+                .accessibilityLabel("Add a photo, screenshot or video")
             }
 
             TextField(pending.isEmpty && pendingVideo == nil ? "Tell me or ask me anything…" : "Anything to add? (optional)",
@@ -965,6 +968,11 @@ struct CaptureView: View {
     /// Turns picked photos into small JPEGs, up to the limit.
     private func load(_ picked: [PhotosPickerItem]) async {
         pickerItems = []
+        // 🎬 A video goes by itself: the first one picked, and the photos with it are left out.
+        if let video = picked.first(where: { item in item.supportedContentTypes.contains { $0.conforms(to: .movie) } }) {
+            await loadVideo(video)
+            return
+        }
         for item in picked where pending.count < CaptureImage.maxCount {
             if let data = try? await item.loadTransferable(type: Data.self), let image = CaptureImage(data: data) {
                 pending.append(image)
