@@ -18,11 +18,11 @@ struct ActivityItem: Decodable, Identifiable, Equatable {
     var from: From?
     var mine: Bool
 
-    var date: Date { Activity.date(at) ?? .distantPast }
+    var date: Date { ActivityHistory.date(at) ?? .distantPast }
 }
 
 /// Sorting, filtering and opening the history. Only the "seen up to" time is kept, on this phone.
-enum Activity {
+enum ActivityHistory {
     /// The chips on top.
     enum Filter: String, CaseIterable, Identifiable {
         case all, challenges, plans, friends, lists

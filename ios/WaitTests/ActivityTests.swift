@@ -33,28 +33,28 @@ final class ActivityTests: XCTestCase {
     func testEachLineOpensWhatItsAbout() {
         let lists: Set<String> = ["groceries"]
         let events: Set<String> = ["dinner"]
-        XCTAssertEqual(Activity.link(item("c", group: "challenge:c1"), listIds: lists, eventIds: events), .challenge("c1"))
-        XCTAssertEqual(Activity.link(item("p", plan: "p1"), listIds: lists, eventIds: events), .plan("p1"))
-        XCTAssertEqual(Activity.link(item("l", group: "groceries"), listIds: lists, eventIds: events), .list("groceries"))
-        XCTAssertEqual(Activity.link(item("e", group: "dinner"), listIds: lists, eventIds: events), .event("dinner"))
-        XCTAssertNil(Activity.link(item("gone", group: "a-list-i-left"), listIds: lists, eventIds: events))
-        XCTAssertNil(Activity.link(item("nudge"), listIds: lists, eventIds: events))
+        XCTAssertEqual(ActivityHistory.link(item("c", group: "challenge:c1"), listIds: lists, eventIds: events), .challenge("c1"))
+        XCTAssertEqual(ActivityHistory.link(item("p", plan: "p1"), listIds: lists, eventIds: events), .plan("p1"))
+        XCTAssertEqual(ActivityHistory.link(item("l", group: "groceries"), listIds: lists, eventIds: events), .list("groceries"))
+        XCTAssertEqual(ActivityHistory.link(item("e", group: "dinner"), listIds: lists, eventIds: events), .event("dinner"))
+        XCTAssertNil(ActivityHistory.link(item("gone", group: "a-list-i-left"), listIds: lists, eventIds: events))
+        XCTAssertNil(ActivityHistory.link(item("nudge"), listIds: lists, eventIds: events))
     }
 
     func testChipsSortItOut() {
         let lists: Set<String> = ["groceries"]
-        XCTAssertEqual(Activity.filter(item("c", group: "challenge:c1"), listIds: lists), .challenges)
-        XCTAssertEqual(Activity.filter(item("p", plan: "p1"), listIds: lists), .plans)
-        XCTAssertEqual(Activity.filter(item("l", group: "groceries"), listIds: lists), .lists)
-        XCTAssertEqual(Activity.filter(item("e", group: "dinner"), listIds: lists), .plans)
-        XCTAssertEqual(Activity.filter(item("request"), listIds: lists), .friends)
-        XCTAssertTrue(Activity.shows(.all, item("c", group: "challenge:c1"), listIds: lists))
-        XCTAssertFalse(Activity.shows(.lists, item("c", group: "challenge:c1"), listIds: lists))
+        XCTAssertEqual(ActivityHistory.filter(item("c", group: "challenge:c1"), listIds: lists), .challenges)
+        XCTAssertEqual(ActivityHistory.filter(item("p", plan: "p1"), listIds: lists), .plans)
+        XCTAssertEqual(ActivityHistory.filter(item("l", group: "groceries"), listIds: lists), .lists)
+        XCTAssertEqual(ActivityHistory.filter(item("e", group: "dinner"), listIds: lists), .plans)
+        XCTAssertEqual(ActivityHistory.filter(item("request"), listIds: lists), .friends)
+        XCTAssertTrue(ActivityHistory.shows(.all, item("c", group: "challenge:c1"), listIds: lists))
+        XCTAssertFalse(ActivityHistory.shows(.lists, item("c", group: "challenge:c1"), listIds: lists))
     }
 
     func testTodayThisWeekEarlierNewestFirst() {
         let items = [item("week", daysAgo: 3), item("old", daysAgo: 12), item("now", daysAgo: 0.01), item("earlier today", daysAgo: 0.2)]
-        let sections = Activity.sections(items, now: now, calendar: calendar)
+        let sections = ActivityHistory.sections(items, now: now, calendar: calendar)
         XCTAssertEqual(sections.map(\.section), [.today, .thisWeek, .earlier])
         XCTAssertEqual(sections.map { $0.rows.map(\.id) }, [["now", "earlier today"], ["week"], ["old"]])
     }
@@ -63,11 +63,11 @@ final class ActivityTests: XCTestCase {
         let defaults = UserDefaults(suiteName: "ActivityTests")!
         defaults.removePersistentDomain(forName: "ActivityTests")
         let fresh = item("fresh", daysAgo: 0.01)
-        XCTAssertFalse(Activity.isNew(fresh, seenAt: Activity.seenAt(defaults)), "Updating the app doesn't dot a month of history")
-        Activity.markSeen(now.addingTimeInterval(-3_600), defaults)
-        XCTAssertTrue(Activity.isNew(fresh, seenAt: Activity.seenAt(defaults)))
-        XCTAssertFalse(Activity.isNew(item("older", daysAgo: 1), seenAt: Activity.seenAt(defaults)))
-        XCTAssertFalse(Activity.isNew(item("mine", daysAgo: 0.01, mine: true), seenAt: Activity.seenAt(defaults)), "My own steps")
+        XCTAssertFalse(ActivityHistory.isNew(fresh, seenAt: ActivityHistory.seenAt(defaults)), "Updating the app doesn't dot a month of history")
+        ActivityHistory.markSeen(now.addingTimeInterval(-3_600), defaults)
+        XCTAssertTrue(ActivityHistory.isNew(fresh, seenAt: ActivityHistory.seenAt(defaults)))
+        XCTAssertFalse(ActivityHistory.isNew(item("older", daysAgo: 1), seenAt: ActivityHistory.seenAt(defaults)))
+        XCTAssertFalse(ActivityHistory.isNew(item("mine", daysAgo: 0.01, mine: true), seenAt: ActivityHistory.seenAt(defaults)), "My own steps")
         defaults.removePersistentDomain(forName: "ActivityTests")
     }
 }

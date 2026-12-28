@@ -452,9 +452,9 @@ struct InboxSheet: View {
     @State private var friends = Friends.shared
     @State private var feed = ActivityFeed.shared
     @State private var asksNoToAll = false
-    @State private var filter = Activity.Filter.all
+    @State private var filter = ActivityHistory.Filter.all
     /// When I last closed it, for the dots. Read once, so the dots stay while I look.
-    @State private var seenAt = Activity.seenAt()
+    @State private var seenAt = ActivityHistory.seenAt()
     /// Opened from here: on top of the inbox, so closing it comes back here.
     @State private var openedChallenge: OpenChallenge?
     @State private var openedPlan: OpenPlan?
@@ -463,7 +463,7 @@ struct InboxSheet: View {
 
     var body: some View {
         let entries = inbox.entries(store: store, friends: friends, now: now)
-        let shown = entries.filter { Activity.shows(filter, $0) }
+        let shown = entries.filter { ActivityHistory.shows(filter, $0) }
         NavigationStack {
             List {
                 chips
@@ -492,8 +492,8 @@ struct InboxSheet: View {
                     // Only the red number and the dots go. Everything stays here, and nobody is told.
                     Button("Mark all read") {
                         inbox.markAllRead(entries)
-                        Activity.markSeen()
-                        seenAt = Activity.seenAt()
+                        ActivityHistory.markSeen()
+                        seenAt = ActivityHistory.seenAt()
                     }
                     .disabled(Inbox.unread(entries, read: inbox.read) == 0 && !hasDots)
                 }
@@ -525,7 +525,7 @@ struct InboxSheet: View {
                 .environment(store)
         }
         // Closing it: what's here now has been seen, so the dots go next time.
-        .onDisappear { if feed.hasLoaded { Activity.markSeen() } }
+        .onDisappear { if feed.hasLoaded { ActivityHistory.markSeen() } }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -535,7 +535,7 @@ struct InboxSheet: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(Activity.Filter.allCases) { chip in
+                ForEach(ActivityHistory.Filter.allCases) { chip in
                     Button {
                         Haptics.light()
                         withAnimation(.snappy) { filter = chip }
@@ -587,14 +587,14 @@ struct InboxSheet: View {
     private var listIds: Set<String> { Set(store.lists.map(\.id)) }
     private var eventIds: Set<String> { Set(store.shares.filter { $0.kind == .event }.map(\.id)) }
 
-    private var hasDots: Bool { feed.items.contains { Activity.isNew($0, seenAt: seenAt) } }
+    private var hasDots: Bool { feed.items.contains { ActivityHistory.isNew($0, seenAt: seenAt) } }
 
     /// Everything that happened, newest first.
     @ViewBuilder private var history: some View {
         let lists = listIds
         let events = eventIds
-        let items = feed.items.filter { Activity.shows(filter, $0, listIds: lists) }
-        let sections = Activity.sections(items, now: now, calendar: .current)
+        let items = feed.items.filter { ActivityHistory.shows(filter, $0, listIds: lists) }
+        let sections = ActivityHistory.sections(items, now: now, calendar: .current)
         if sections.isEmpty {
             Section {
                 Text("When friends answer, join, comment or nudge you, it shows up here.")
@@ -606,7 +606,7 @@ struct InboxSheet: View {
         ForEach(sections) { group in
             Section {
                 ForEach(group.rows) { item in
-                    activityRow(item, link: Activity.link(item, listIds: lists, eventIds: events))
+                    activityRow(item, link: ActivityHistory.link(item, listIds: lists, eventIds: events))
                 }
             } header: {
                 SectionTitle(group.section.title)
@@ -620,8 +620,8 @@ struct InboxSheet: View {
         }
     }
 
-    @ViewBuilder private func activityRow(_ item: ActivityItem, link: Activity.Link?) -> some View {
-        let row = ActivityRow(item: item, now: now, isNew: Activity.isNew(item, seenAt: seenAt), opens: link != nil)
+    @ViewBuilder private func activityRow(_ item: ActivityItem, link: ActivityHistory.Link?) -> some View {
+        let row = ActivityRow(item: item, now: now, isNew: ActivityHistory.isNew(item, seenAt: seenAt), opens: link != nil)
         if let link {
             Button { open(link) } label: { row }
                 .buttonStyle(.plain)
@@ -631,7 +631,7 @@ struct InboxSheet: View {
         }
     }
 
-    private func open(_ link: Activity.Link) {
+    private func open(_ link: ActivityHistory.Link) {
         Haptics.light()
         switch link {
         case .challenge(let id): openedChallenge = OpenChallenge(id: id)
@@ -832,7 +832,7 @@ struct ActivityRow: View {
         let date = item.date
         let calendar = Calendar.current
         if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
-        if Activity.section(date, now: now, calendar: calendar) == .thisWeek {
+        if ActivityHistory.section(date, now: now, calendar: calendar) == .thisWeek {
             return date.formatted(.dateTime.weekday(.abbreviated))
         }
         return date.formatted(.dateTime.month(.abbreviated).day())
