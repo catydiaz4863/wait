@@ -262,4 +262,18 @@ final class ChallengesTests: XCTestCase {
         XCTAssertEqual(ChallengeText.withWhom(c, me: "me"), "Gym with Angel")
         XCTAssertEqual(ChallengeText.homeLine(c, me: "me"), "Week 2 of 6 · You 1/3 · Angel 2/2")
     }
+
+    // MARK: - A second habit with the same name
+
+    func testSameNamedHabitsAreFound() {
+        var gym = Habit(name: "Gym", emoji: "🏋️", perWeek: 3)
+        gym.createdAt = Date(timeIntervalSince1970: 1)
+        var again = Habit(name: " gym ", emoji: "🏋️", perWeek: 3)
+        again.createdAt = Date(timeIntervalSince1970: 2)
+        let read = Habit(name: "Read", emoji: "📖", perWeek: 3)
+        XCTAssertEqual(ChallengeSync.sameName("GYM", in: [read, gym, again])?.id, gym.id)
+        XCTAssertNil(ChallengeSync.sameName("Run", in: [read, gym]))
+        XCTAssertEqual(ChallengeSync.twins(of: again, in: [read, gym, again]).map(\.id), [gym.id])
+        XCTAssertEqual(ChallengeSync.twins(of: read, in: [read, gym, again]), [])
+    }
 }

@@ -204,7 +204,12 @@ final class Challenges {
     func sendProof(_ challenge: Challenge, day: String, image: UIImage) async throws {
         guard let jpeg = Self.proofJPEG(image) else { throw ChallengeError.server(0) }
         // Right after a tap on Home the day may not have reached the server yet: log it first.
+        // A photo logs the day too, on the habit as well (or the next sync would take it back).
         if let me = myId, (challenge(challenge.id) ?? challenge).check(me, day: day) == nil {
+            if let habitId = challenge.person(me)?.habit, let habit = store.habits.first(where: { $0.id == habitId }),
+               let date = ChallengeDays.localDate(day, calendar: .current) {
+                store.setCheck(habit, on: date, checked: true)
+            }
             try await log(challenge, day: day, done: true)
         }
         struct Body: Encodable { let id: String; let day: String; let jpeg: String }
@@ -271,7 +276,19 @@ final class Challenges {
         for challenge in running {
             guard let habitId = challenge.person(me)?.habit, !habitId.isEmpty,
                   let habit = store.habits.first(where: { $0.id == habitId }) else { continue }
-            let change = ChallengeSync.changes(challenge, me: me, habitDays: store.checkedDays(habit),
+            // A twin with the same name ("Gym" made again for the challenge) counts too, so
+            // logging the one on Home always reaches it. While week 1 is open, the challenge
+            // moves to the older one and the empty twin goes away.
+            let twins = ChallengeSync.twins(of: habit, in: store.habits)
+            if challenge.stillOpen, let older = twins.first(where: { $0.createdAt < habit.createdAt }),
+               store.checkedDays(habit).isEmpty, let mine = challenge.person(me) {
+                if (try? await setGoal(challenge, goal: mine.goal, habit: older)) != nil {
+                    store.deleteHabit(habit)
+                    continue  // setGoal reconciles again with the new habit
+                }
+            }
+            let days = ([habit] + twins).reduce(into: Set<String>()) { $0.formUnion(store.checkedDays($1)) }
+            let change = ChallengeSync.changes(challenge, me: me, habitDays: days,
                                                sent: sentDays(challenge.id), today: today)
             for day in change.log { try? await log(challenge, day: day, done: true) }
             for day in change.unlog { try? await log(challenge, day: day, done: false) }
@@ -684,6 +701,21 @@ enum ChallengeSync {
     struct Changes: Equatable {
         var log: [String] = []
         var unlog: [String] = []
+    }
+
+    /// My habit with this name, if I have one ("gym" finds "Gym").
+    static func sameName(_ name: String, in habits: [Habit]) -> Habit? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return habits.first { $0.deletedAt == nil && $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// Other habits with the same name as this one, oldest first.
+    static func twins(of habit: Habit, in habits: [Habit]) -> [Habit] {
+        habits.filter { $0.id != habit.id && $0.deletedAt == nil
+            && $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .localizedCaseInsensitiveCompare(habit.name.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }
+            .sorted { $0.createdAt < $1.createdAt }
     }
 
     /// Days that can still change: last week and this week, from the start up to today.
