@@ -13,8 +13,10 @@ import UIKit
 final class ReplyWatch {
     static let shared = ReplyWatch()
 
-    /// The replies being waited for: id → what I wrote (to offer again if the app is closed).
-    private(set) var waiting: [String: String] = [:]
+    /// The replies being waited for, by id.
+    private(set) var waiting: Set<String> = []
+    /// Leftovers handed to a chat to pick up, so a second chat screen doesn't take them too.
+    private var claimed: Set<String> = []
     /// Wakes the loops asking for saved replies (back in the app, or a push came in).
     private var nudges: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var started = false
@@ -22,7 +24,7 @@ final class ReplyWatch {
     /// iOS may have dropped, and ask for the saved reply instead.
     private var sending: [String: Task<(Data, URLResponse), Error>] = [:]
 
-    /// Ids still waiting when the app was closed, with what I wrote. See `leftovers`.
+    /// Replies still coming when the app was closed (ReplySnapshot, as JSON). See `leftovers`.
     private static let storageKey = "chatRepliesWaiting"
     /// How long to keep asking: the server keeps a reply for an hour.
     static let gaveUpAfter: TimeInterval = 30 * 60
@@ -45,12 +47,13 @@ final class ReplyWatch {
     // MARK: - Sending
 
     /// Sends one chat message and gets its reply: the HTTP status and body, as
-    /// POST /v1/capture answers them. `text` (chat only) is kept until the reply is in.
-    func send(_ request: URLRequest, id: String, config: SyncConfig, text: String?) async throws -> (Int, Data) {
-        waiting[id] = text ?? ""
-        if let text { remember(id, text) }
+    /// POST /v1/capture answers them. `snapshot` (chat messages) is kept on the phone
+    /// until the reply is in, so it can still be picked up if the app is closed meanwhile.
+    func send(_ request: URLRequest, id: String, config: SyncConfig, snapshot: ReplySnapshot?) async throws -> (Int, Data) {
+        waiting.insert(id)
+        if let snapshot { remember(snapshot) }
         defer {
-            waiting[id] = nil
+            waiting.remove(id)
             forget(id)
         }
         // A few more seconds if I leave right away, so it's sent and often answered.
@@ -146,7 +149,7 @@ final class ReplyWatch {
     private func left() {
         guard !waiting.isEmpty, let config = SyncService.shared.config else { return }
         let background = ReplyBackgroundTask.begin("wait.reply.away")
-        let ids = Array(waiting.keys)
+        let ids = Array(waiting)
         Task {
             for id in ids { await Self.tellAway(id, away: true, config: config) }
             background.end()
@@ -159,7 +162,7 @@ final class ReplyWatch {
         for fetch in sending.values { fetch.cancel() }
         nudge()
         guard !waiting.isEmpty, let config = SyncService.shared.config else { return }
-        let ids = Array(waiting.keys)
+        let ids = Array(waiting)
         Task { for id in ids { await Self.tellAway(id, away: false, config: config) } }
     }
 
@@ -204,26 +207,74 @@ final class ReplyWatch {
 
     // MARK: - If the app is closed while waiting
 
-    /// What I wrote, for replies that never came back because the app was closed (or
-    /// iOS closed it) before they were in. The chat offers to send them again. Read once.
-    func leftovers() -> [String] {
-        let saved = UserDefaults.standard.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
-        let gone = saved.filter { waiting[$0.key] == nil }
-        guard !gone.isEmpty else { return [] }
-        UserDefaults.standard.set(saved.filter { waiting[$0.key] != nil }, forKey: Self.storageKey)
-        return gone.values.filter { !$0.isEmpty }.sorted()
+    /// Replies that were still coming when the app was closed (or iOS closed it). The
+    /// server may well have them: the chat picks each up with `resume`. Handed out once.
+    func leftovers() -> [ReplySnapshot] {
+        let found = saved().filter { !waiting.contains($0.id) && !claimed.contains($0.id) }
+        claimed.formUnion(found.map(\.id))
+        // The server keeps a reply for an hour after it's done; older ones are gone.
+        let fresh = found.filter { Date().timeIntervalSince($0.sentAt) < 2 * 60 * 60 }
+        for old in found where !fresh.contains(old) { forget(old.id) }
+        return fresh.sorted { $0.sentAt < $1.sentAt }
     }
 
-    private func remember(_ id: String, _ text: String) {
-        var saved = UserDefaults.standard.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
-        saved[id] = text
-        UserDefaults.standard.set(saved, forKey: Self.storageKey)
+    /// Waits for a leftover's reply, like `send` after a dropped connection.
+    func resume(_ snapshot: ReplySnapshot, config: SyncConfig) async throws -> (Int, Data) {
+        waiting.insert(snapshot.id)
+        defer {
+            waiting.remove(snapshot.id)
+            claimed.remove(snapshot.id)
+            forget(snapshot.id)
+        }
+        return try await savedReply(snapshot.id, config: config, otherwise: URLError(.networkConnectionLost))
+    }
+
+    private func saved() -> [ReplySnapshot] {
+        guard let data = UserDefaults.standard.data(forKey: Self.storageKey) else { return [] }
+        return (try? JSONDecoder().decode([ReplySnapshot].self, from: data)) ?? []
+    }
+
+    private func save(_ snapshots: [ReplySnapshot]) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(snapshots), forKey: Self.storageKey)
+    }
+
+    private func remember(_ snapshot: ReplySnapshot) {
+        save(saved().filter { $0.id != snapshot.id } + [snapshot])
     }
 
     private func forget(_ id: String) {
-        var saved = UserDefaults.standard.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
-        guard saved.removeValue(forKey: id) != nil else { return }
-        UserDefaults.standard.set(saved, forKey: Self.storageKey)
+        let all = saved()
+        guard all.contains(where: { $0.id == id }) else { return }
+        save(all.filter { $0.id != id })
+    }
+}
+
+/// What the phone needs to apply a reply after the app was closed and opened again:
+/// which of my things each short ref the AI saw ("i3", "l2", "m5") stood for, by id.
+/// The things themselves are looked up again, as they are now. No notes, nothing else.
+struct ReplySnapshot: Codable, Equatable {
+    var id: String
+    /// What I wrote, as it was sent.
+    var said: String
+    var sentAt: Date
+    var items: [String: String] = [:]
+    var past: [String: String] = [:]
+    var pastSearched: Int = 0
+    var lists: [String: String] = [:]
+    var entries: [String: String] = [:]
+    var memories: [String: String] = [:]
+    var habits: [String: String] = [:]
+    var schedules: [String: String] = [:]
+
+    /// ref → id, for one of the contexts.
+    static func ids<T: Identifiable>(_ refs: [String: T]) -> [String: String] where T.ID == String {
+        refs.mapValues(\.id)
+    }
+
+    /// ref → the thing with that id now. Gone ones are left out (the reply can't change them).
+    static func find<T: Identifiable>(_ ids: [String: String], in things: [T]) -> [String: T] where T.ID == String {
+        let byId = Dictionary(things.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMapValues { byId[$0] }
     }
 }
 

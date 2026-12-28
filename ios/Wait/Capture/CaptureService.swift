@@ -434,8 +434,25 @@ extension CaptureService {
                         .map { ExistingItem(ref: $0.key, item: $0.value, calendar: .current, status: PastPlans.status($0.value)) }
                 }))
 
-        let (code, data) = try await ReplyWatch.shared.send(
-            request, id: replyId, config: config, text: mode == .chat && images.isEmpty ? text : nil)
+        // A chat message: what its refs stood for stays on the phone until the reply is
+        // in, so it can still be applied if the app is closed meanwhile (ReplyWatch).
+        let snapshot = mode == .chat && images.isEmpty
+            ? ReplySnapshot(
+                id: replyId, said: text, sentAt: now, items: ReplySnapshot.ids(context),
+                past: past.map { ReplySnapshot.ids($0.sent) } ?? [:], pastSearched: past?.searched ?? 0,
+                lists: ReplySnapshot.ids(lists.lists), entries: ReplySnapshot.ids(lists.entries),
+                memories: ReplySnapshot.ids(memories.memories), habits: ReplySnapshot.ids(habits.habits),
+                schedules: ReplySnapshot.ids(schedules.schedules))
+            : nil
+        let (code, data) = try await ReplyWatch.shared.send(request, id: replyId, config: config, snapshot: snapshot)
+        return try decodePlan(code: code, data: data)
+    }
+
+    /// The reply to a message sent before the app was closed, from the server (ReplyWatch).
+    @MainActor
+    static func resumed(_ snapshot: ReplySnapshot) async throws -> Plan {
+        guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
+        let (code, data) = try await ReplyWatch.shared.resume(snapshot, config: config)
         return try decodePlan(code: code, data: data)
     }
 

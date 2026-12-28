@@ -29,4 +29,27 @@ final class ReplyWatchTests: XCTestCase {
         XCTAssertFalse(ReplyWatch.neverSent(URLError(.networkConnectionLost)))
         XCTAssertFalse(ReplyWatch.neverSent(URLError(.timedOut)))
     }
+
+    // MARK: - After the app was closed
+
+    func testLooksMyThingsUpAgainByIdAsTheyAreNow() throws {
+        var dentist = Item(title: "Dentist")
+        let gym = Item(title: "Gym")
+        let refs = ReplySnapshot.ids(["i1": dentist, "i2": gym])
+        XCTAssertEqual(refs, ["i1": dentist.id, "i2": gym.id])
+
+        // Renamed since, and the gym is gone: i1 is the new dentist, i2 is left out.
+        dentist.title = "Dentist (moved)"
+        let found = ReplySnapshot.find(refs, in: [dentist])
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found["i1"]?.title, "Dentist (moved)")
+    }
+
+    func testASnapshotSurvivesBeingSaved() throws {
+        let snapshot = ReplySnapshot(
+            id: "r-1", said: "move the dentist to friday", sentAt: Date(timeIntervalSince1970: 1_800_000_000),
+            items: ["i1": "a"], lists: ["l1": "b"], entries: ["e1": "c"], memories: ["m1": "d"])
+        let data = try JSONEncoder().encode(snapshot)
+        XCTAssertEqual(try JSONDecoder().decode(ReplySnapshot.self, from: data), snapshot)
+    }
 }
