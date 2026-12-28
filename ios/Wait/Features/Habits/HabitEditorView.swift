@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Add or edit a habit: a name, an emoji, how many times a week, and optionally
-/// where and when I usually do it (remembered, not booked unless I ask).
+/// notes (a routine's steps), where and when I usually do it (remembered, not booked unless I ask).
 struct HabitEditorView: View {
     enum Target: Identifiable {
         case new
@@ -23,6 +23,7 @@ struct HabitEditorView: View {
     @State private var emoji = "✨"
     @State private var customEmoji = ""
     @State private var perWeek = 3
+    @State private var notes = ""
     @State private var whereText = ""
     @State private var place: Place?
     @State private var confirmsDelete = false
@@ -53,6 +54,16 @@ struct HabitEditorView: View {
                         .listRowBackground(Theme.surface)
                 } header: {
                     Text("Habit")
+                }
+
+                Section {
+                    TextField("Make the bed, stretch, water, journal…", text: $notes, axis: .vertical)
+                        .lineLimit(3...12)
+                        .listRowBackground(Theme.surface)
+                } header: {
+                    Text("Notes (optional)")
+                } footer: {
+                    Text("What it is for you, like the steps of your morning routine. Put each step on its own line and it shows as a list when you open the habit.")
                 }
 
                 Section {
@@ -220,6 +231,7 @@ struct HabitEditorView: View {
             name = existing.name
             emoji = existing.emoji
             perWeek = existing.perWeek
+            notes = existing.notes ?? ""
             place = existing.place
             whereText = existing.place?.label ?? existing.usualPlace ?? ""
             hasUsualTime = existing.hasUsualTime
@@ -252,6 +264,7 @@ struct HabitEditorView: View {
     }
 
     private func details(_ habit: inout Habit) {
+        habit.notes = notes
         habit.usualPlace = typedPlace
         let timed = hasUsualTime && usualStart != usualEnd
         habit.usualStart = timed ? usualStart : nil
@@ -294,7 +307,7 @@ struct HabitEditorView: View {
             savePlace(for: habit.id)
         } else if var habit = store.addHabit(name: trimmedName, emoji: emoji, perWeek: perWeek, place: chosenPlace) {
             details(&habit)
-            if habit.usualPlace != nil || habit.usualStart != nil || habit.usualDays != nil || habit.onCalendar != nil {
+            if habit.noteText != nil || habit.usualPlace != nil || habit.usualStart != nil || habit.usualDays != nil || habit.onCalendar != nil {
                 store.update(habit)
             }
             savePlace(for: habit.id)

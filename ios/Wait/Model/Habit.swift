@@ -24,6 +24,10 @@ struct Habit: Identifiable, Equatable, Codable {
     var onCalendar: Bool?
     /// Where I usually do it, as typed or said ("Planet Fitness"), when it isn't a picked place.
     var usualPlace: String?
+    /// My own words about it: the steps of "Morning routine", what I do at the gym.
+    var notes: String?
+    /// Where it sits in my habits (I drag to reorder). Nil: after the ordered ones, oldest first.
+    var position: Double?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?
@@ -37,6 +41,22 @@ struct Habit: Identifiable, Equatable, Codable {
 
     /// Has a usual time I can see.
     var hasUsualTime: Bool { usualStart != nil && usualEnd != nil && usualStart != usualEnd }
+
+    /// The notes, if there's anything in them.
+    var noteText: String? {
+        let text = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return text.isEmpty ? nil : text
+    }
+
+    /// My order: ones I placed first by position, then the rest oldest first.
+    static func inOrder(_ a: Habit, _ b: Habit) -> Bool {
+        switch (a.position, b.position) {
+        case let (x?, y?) where x != y: return x < y
+        case (.some, nil): return true
+        case (nil, .some): return false
+        default: return a.createdAt < b.createdAt
+        }
+    }
 
     /// Where I usually do it: a picked place's name, else what I typed.
     var whereName: String? {

@@ -56,7 +56,7 @@ struct HabitsSection: View {
                     Text(habit.name)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    WeekDots(done: progress.thisWeek, target: progress.target)
+                    WeekDots(done: progress.thisWeek, target: progress.target, onFilled: done)
                     if let versus = versus(habit) {
                         Text(versus).font(.caption2.weight(.semibold)).lineLimit(1)
                     }
@@ -68,12 +68,13 @@ struct HabitsSection: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(done ? Theme.primarySoft : Theme.surfaceSecondary,
+            // Done today is the full signature color, so it can't be mistaken for not yet
+            // (the soft one was too close to it in most themes, dark ones above all).
+            .background(done ? Theme.primary : Theme.surfaceSecondary,
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(done || inChallenge(habit) ? Theme.primary : Theme.outline,
-                              lineWidth: inChallenge(habit) ? 2 : (done ? 1.5 : 1)))
-            .foregroundStyle(done ? Theme.onPrimarySoft : Theme.text)
+                .strokeBorder(chipEdge(habit, done: done), lineWidth: inChallenge(habit) ? 2 : 1))
+            .foregroundStyle(done ? Theme.onPrimary : Theme.text)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -119,6 +120,12 @@ struct HabitsSection: View {
                 .foregroundStyle(Theme.secondaryText)
         }
         .contentShape(Rectangle())
+    }
+
+    /// A challenge's habit keeps its ring when done too (light on the filled chip).
+    private func chipEdge(_ habit: Habit, done: Bool) -> Color {
+        if inChallenge(habit) { return done ? Theme.onPrimary.opacity(0.6) : Theme.primary }
+        return done ? .clear : Theme.outline
     }
 
     // MARK: - Challenges
@@ -174,23 +181,33 @@ struct HabitsSection: View {
     }
 }
 
-/// ●●○: days done this week against the goal, and "+1" past it.
+/// ●●○: days done this week against the goal, and "+1" past it. A day still to go is
+/// an empty ring, so it reads as different from a done day by shape, not only color.
 struct WeekDots: View {
     let done: Int
     let target: Int
     var size: CGFloat = 6
+    /// On a chip filled with the signature color (done today on Home).
+    var onFilled = false
 
     var body: some View {
+        let fill = onFilled ? Theme.onPrimary : Theme.primary
         HStack(spacing: 3) {
             ForEach(0..<max(target, 1), id: \.self) { index in
-                Circle()
-                    .fill(index < done ? Theme.primary : Theme.border)
-                    .frame(width: size, height: size)
+                if index < done {
+                    Circle()
+                        .fill(fill)
+                        .frame(width: size, height: size)
+                } else {
+                    Circle()
+                        .strokeBorder(onFilled ? Theme.onPrimary.opacity(0.7) : Theme.secondaryText, lineWidth: 1)
+                        .frame(width: size, height: size)
+                }
             }
             if done > target {
                 Text("+\(done - target)")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.primary)
+                    .foregroundStyle(fill)
             }
         }
         .accessibilityHidden(true)

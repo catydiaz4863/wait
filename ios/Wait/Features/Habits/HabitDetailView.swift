@@ -19,7 +19,7 @@ struct HabitSheet: View {
     }
 }
 
-/// One habit: this week (tap a day to log or undo it), how it's going, all time,
+/// One habit: my notes (a routine's steps), this week (tap a day to log or undo it), how it's going, all time,
 /// and logging a day further back. Pushed in the Habits tab, or in HabitSheet.
 struct HabitDetailView: View {
     let habitId: String
@@ -80,6 +80,31 @@ struct HabitDetailView: View {
                 .listRowBackground(Color.clear)
             }
 
+            if let lines = Self.noteLines(habit) {
+                Section {
+                    if lines.count == 1 {
+                        Text(lines[0])
+                            .listRowBackground(Theme.surface)
+                    } else {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text("\(index + 1).")
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(Theme.primary)
+                                Text(line)
+                            }
+                            .listRowBackground(Theme.surface)
+                        }
+                    }
+                } header: {
+                    SectionTitle("Notes")
+                } footer: {
+                    if allowsEditing {
+                        Text("Change them with Edit.")
+                    }
+                }
+            }
+
             Section {
                 weekRow(habit)
                 Text("\(progress.thisWeek) of \(progress.target) · \(progress.message)")
@@ -135,6 +160,19 @@ struct HabitDetailView: View {
         .foregroundStyle(Theme.text)
     }
 
+    /// The notes, a line each (blank lines and "- " / "• " bullets dropped). Nil if none.
+    static func noteLines(_ habit: Habit) -> [String]? {
+        guard let text = habit.noteText else { return nil }
+        let lines = text.split(whereSeparator: \.isNewline).map { line in
+            var line = line.trimmingCharacters(in: .whitespaces)
+            for bullet in ["- ", "• ", "* ", "– "] where line.hasPrefix(bullet) {
+                line = String(line.dropFirst(bullet.count)).trimmingCharacters(in: .whitespaces)
+            }
+            return line
+        }.filter { !$0.isEmpty }
+        return lines.isEmpty ? nil : lines
+    }
+
     /// Sun–Sat of this week; future days can't be logged yet.
     private func weekRow(_ habit: Habit) -> some View {
         let calendar = Calendar.current
@@ -160,7 +198,8 @@ struct HabitDetailView: View {
                             Circle()
                                 .fill(isDone ? Theme.primary : Theme.surfaceSecondary)
                             Circle()
-                                .strokeBorder(isToday ? Theme.primary : Theme.outline, lineWidth: isToday ? 2 : 1)
+                                .strokeBorder(isToday ? Theme.primary : (isDone ? Theme.outline : Theme.secondaryText.opacity(0.5)),
+                                              lineWidth: isToday ? 2 : 1)
                             if isDone {
                                 Image(systemName: "checkmark")
                                     .font(.caption.weight(.bold))

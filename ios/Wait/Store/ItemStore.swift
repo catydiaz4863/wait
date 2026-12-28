@@ -69,7 +69,7 @@ final class ItemStore {
                     try ItemList.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                     try ListEntry.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                     try Memory.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
-                    try Habit.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                    try Habit.filter(Column("deletedAt") == nil).fetchAll(db).sorted(by: Habit.inOrder),
                     try HabitCheck.filter(Column("deletedAt") == nil).order(Column("day")).fetchAll(db),
                     try Schedule.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                     try Share.fetchAll(db)
