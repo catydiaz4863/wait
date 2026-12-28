@@ -35,6 +35,11 @@ export type PushMessage = {
   who?: string;
   /** "testflight": a tap opens TestFlight ("a new wait. is ready", updates.ts). */
   opens?: "testflight";
+  /** What it's from, for the phone: "friends" (the default) syncs when it arrives;
+   *  "chat" is a chat reply that finished after I left the app (replies.ts). */
+  source?: "friends" | "chat";
+  /** That chat reply, so the phone picks it up; also its collapse id, so it shows once. */
+  replyId?: string;
   /** false: not kept in the bell's history (activity.ts). Kept by default when it's about something. */
   activity?: boolean;
 };
@@ -102,6 +107,7 @@ export async function sendToPhones(env: PushEnv, phones: PushPhone[], message: P
         "apns-topic": env.APPLE_BUNDLE_ID ?? DEFAULT_BUNDLE_ID,
         "apns-push-type": "alert",
         "apns-priority": "10",
+        ...(message.replyId ? { "apns-collapse-id": message.replyId.slice(0, 64) } : {}),
       },
       body: payload,
     });
@@ -132,7 +138,8 @@ export function apnsPayload(message: PushMessage) {
       ...(message.from ? { "mutable-content": 1 } : {}),
       ...(message.category ? { category: message.category } : {}),
     },
-    source: "friends",
+    source: message.source ?? "friends",
+    ...(message.replyId ? { replyId: message.replyId } : {}),
     ...(message.groupId ? { groupId: message.groupId } : {}),
     ...(message.planId ? { planId: message.planId } : {}),
     ...(message.who ? { who: message.who } : {}),

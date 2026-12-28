@@ -863,14 +863,37 @@ export async function tellOwner(
 }
 
 export async function capture(request: Request, env: CaptureEnv, accountId = ""): Promise<Response> {
-  let body: CaptureRequest;
+  let raw: unknown;
   try {
-    body = parseCaptureRequest(await request.json());
+    raw = await request.json();
   } catch (error) {
     return Response.json({ error: "bad_request", detail: String(error) }, { status: 400 });
   }
+  const reply = await captureReply(raw, env, accountId, { viewAs: request.headers.get("X-Wait-View-As") });
+  return Response.json(reply.body, { status: reply.status });
+}
+
+/** What one chat message got back: the JSON the phone reads, and its HTTP status. */
+export type CaptureReply = { status: number; body: Record<string, unknown> };
+
+/** Who's asking, beyond the account: the owner viewing the app as another plan. */
+export type CaptureOptions = { viewAs?: string | null };
+
+/** One chat message → its reply. Doesn't touch the request, so it can run with the
+ *  phone connected (capture) or after it left (replies.ts), and turn other things
+ *  (a video's words) into a reply the same way. Never throws for a bad message or
+ *  an AI error: those come back as an error body. */
+export async function captureReply(
+  raw: unknown, env: CaptureEnv, accountId = "", options: CaptureOptions = {},
+): Promise<CaptureReply> {
+  let body: CaptureRequest;
+  try {
+    body = parseCaptureRequest(raw);
+  } catch (error) {
+    return { status: 400, body: { error: "bad_request", detail: String(error) } };
+  }
   if (!env.ANTHROPIC_API_KEY) {
-    return Response.json({ error: "ai_not_configured" }, { status: 503 });
+    return { status: 503, body: { error: "ai_not_configured" } };
   }
 
   const budget = Number(env.DAILY_BUDGET_USD ?? DEFAULT_DAILY_BUDGET_USD);
@@ -878,10 +901,10 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   const spentMicro =
     (await env.DB.prepare("SELECT micro_usd FROM spend WHERE day = ?1").bind(today).first<number>("micro_usd")) ?? 0;
   if (spentMicro >= budget * 1_000_000) {
-    return Response.json({ error: "daily_budget_reached" }, { status: 429 });
+    return { status: 429, body: { error: "daily_budget_reached" } };
   }
   // What this person's tier allows today (tiers.ts): how many messages, which AI, photos.
-  const info = viewAs(await tierFor(env, accountId), request.headers.get("X-Wait-View-As"));
+  const info = viewAs(await tierFor(env, accountId), options.viewAs ?? null);
   const limits = { ...info.limits };
   // ACCOUNT_DAILY_BUDGET_USD still sets the paid tiers' dollar guard; FREE_DAILY_BUDGET_USD the free one's.
   if (info.tier === "free" && env.FREE_DAILY_BUDGET_USD) limits.dollars = Number(env.FREE_DAILY_BUDGET_USD);
@@ -895,8 +918,10 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     micro: used?.micro_usd ?? 0, calls: used?.calls ?? 0, smartCalls: used?.smart_calls ?? 0, images: used?.images ?? 0,
   }, { images: body.images.length, mode: body.mode ?? "chat", chars: body.text.length });
   if (!choice.ok) {
-    return Response.json({ error: choice.error, tier: info.tier, ...(choice.error === "too_long" ? { limit: limits.chars } : {}) },
-      { status: choice.status });
+    return {
+      status: choice.status,
+      body: { error: choice.error, tier: info.tier, ...(choice.error === "too_long" ? { limit: limits.chars } : {}) },
+    };
   }
 
   // The smart AI for paid tiers (up to their daily count), the fast one otherwise.
@@ -936,14 +961,14 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     }
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) {
-      return Response.json({ error: "ai_busy" }, { status: 503 });
+      return { status: 503, body: { error: "ai_busy" } };
     }
     if (error instanceof Anthropic.AuthenticationError) {
-      return Response.json({ error: "ai_key_invalid" }, { status: 503 });
+      return { status: 503, body: { error: "ai_key_invalid" } };
     }
     if (error instanceof Anthropic.APIError) {
       console.error("wait. capture: API error", error.status, error.message);
-      return Response.json({ error: "ai_error" }, { status: 502 });
+      return { status: 502, body: { error: "ai_error" } };
     }
     throw error;
   }
@@ -971,10 +996,10 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   }
 
   if (message.stop_reason === "refusal") {
-    return Response.json({ error: "ai_declined" }, { status: 502 });
+    return { status: 502, body: { error: "ai_declined" } };
   }
   if (message.stop_reason === "max_tokens") {
-    return Response.json({ error: "ai_too_long" }, { status: 502 });
+    return { status: 502, body: { error: "ai_too_long" } };
   }
 
   const text = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
@@ -982,14 +1007,14 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
   try {
     output = CaptureOutput.parse(JSON.parse(jsonPart(text)));
   } catch {
-    return Response.json({ error: "ai_bad_output" }, { status: 502 });
+    return { status: 502, body: { error: "ai_bad_output" } };
   }
 
   // An older app doesn't know a proposal must wait for Add these: it would save it
   // straight away. It gets the talk only, and nothing is added for it.
   const talkOnly = output.thinking && !(body.features ?? []).includes("thinking");
   const cleaned = cleanActionsWithIndex(talkOnly ? [] : output.actions, body.items);
-  return Response.json({
+  return { status: 200, body: {
     actions: cleaned.actions,
     listActions: cleanListActions(output.listActions, body.lists ?? []),
     suggestions: cleanSuggestions(output.suggestions, cleaned, body.lists ?? []),
@@ -1008,7 +1033,7 @@ export async function capture(request: Request, env: CaptureEnv, accountId = "")
     choices: keptChoices(output),
     poll: cleanPoll(output.poll, body.features ?? []),
     usage: { model: message.model, costUsd: Math.round(costMicro / 100) / 10_000 },
-  });
+  } };
 }
 
 // MARK: - Helpers

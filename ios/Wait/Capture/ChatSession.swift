@@ -37,6 +37,8 @@ final class ChatSession {
     static let shared = ChatSession()
 
     private(set) var messages: [ChatMessage] = []
+    /// Messages sent that wait. is still answering (see ReplyWatch: it keeps going if I leave).
+    var replying = 0
     @ObservationIgnored private var lastActivity = Date.distantPast
 
     private static let staleAfter: TimeInterval = 2 * 60 * 60

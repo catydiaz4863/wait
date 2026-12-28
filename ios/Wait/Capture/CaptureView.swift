@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// "Tell me or ask me anything": a chat with wait. I type, talk or share a
 /// photo; wait. adds things, changes things, answers questions about my plans,
@@ -9,7 +10,8 @@ struct CaptureView: View {
     /// button, or holding wait. and talking (that recording, to write down and send).
     /// recorded: a hold on the wait. button, with the words heard live as a preview.
     /// prefilled: words from a tip, in the box; nothing sends until I tap send.
-    enum Start { case typing, voice, photos, camera, recorded(URL, preview: String), whatNow, prefilled(String), pasted(UIImage) }
+    /// reply: "wait. replied" tapped: the chat, to see it (no keyboard).
+    enum Start { case typing, voice, photos, camera, recorded(URL, preview: String), whatNow, prefilled(String), pasted(UIImage), reply }
 
     var start: Start = .typing
     /// Where it was opened from (see ChatScreen).
@@ -83,7 +85,11 @@ struct CaptureView: View {
     /// (the keyboard's own dictation mic stays on the phone).
     private var voiceAvailable: Bool { aiAvailable }
     private var imagesAvailable: Bool { aiAvailable }
-    private var canSend: Bool { stage == .idle && (!trimmed.isEmpty || !pending.isEmpty || pendingVideo != nil) && !tooLong }
+    private var canSend: Bool {
+        stage == .idle && chat.replying == 0 && (!trimmed.isEmpty || !pending.isEmpty || pendingVideo != nil) && !tooLong
+    }
+    /// "Thinking…": this chat is waiting on wait., also after closing and reopening it.
+    private var showsThinking: Bool { stage == .thinking || (stage == .idle && chat.replying > 0) }
     /// Longer than my plan takes. Private and no-AI messages stay on the phone, so any length is fine.
     private var tooLong: Bool { aiAvailable && trimmed.count > CaptureService.charLimit }
     /// "3,850 / 4,000", once a paste gets close to the limit.
@@ -116,7 +122,7 @@ struct CaptureView: View {
                                 .id(message.id)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
-                        if stage == .hearing || stage == .thinking || stage == .watching {
+                        if stage == .hearing || showsThinking || stage == .watching {
                             TypingBubble(label: stage == .hearing ? "Writing down what you said"
                                          : stage == .watching ? "Reading the video" : "Thinking")
                                 .id("typing")
@@ -175,7 +181,9 @@ struct CaptureView: View {
             .onDisappear { recorder.cancel() }
             .photosPicker(
                 isPresented: $showsPhotos, selection: $pickerItems,
-                maxSelectionCount: max(1, CaptureImage.maxCount - pending.count), matching: .images)
+                // Videos show here too: a tap on the photo button goes straight to this picker,
+                // so the menu's "Video" choice (a long press) is easy to miss.
+                maxSelectionCount: max(1, CaptureImage.maxCount - pending.count), matching: .any(of: [.images, .videos]))
             .photosPicker(isPresented: $showsVideos, selection: $videoItem, matching: .videos)
             .fullScreenCover(isPresented: $showsCamera) {
                 CameraPicker { photo in
@@ -557,7 +565,7 @@ struct CaptureView: View {
 
             if imagesAvailable {
                 Menu {
-                    Button { showsPhotos = true } label: { Label("Photos & screenshots", systemImage: "photo") }
+                    Button { showsPhotos = true } label: { Label("Photos, screenshots & videos", systemImage: "photo") }
                     if CameraPicker.isAvailable {
                         Button { showsCamera = true } label: { Label("Camera", systemImage: "camera") }
                     }
@@ -575,7 +583,7 @@ struct CaptureView: View {
                     showsPhotos = true
                 }
                 .disabled(isBusy || pending.count >= CaptureImage.maxCount || pendingVideo != nil)
-                .accessibilityLabel("Add a photo or screenshot")
+                .accessibilityLabel("Add a photo, screenshot or video")
             }
 
             TextField(pending.isEmpty && pendingVideo == nil ? "Tell me or ask me anything…" : "Anything to add? (optional)",
@@ -690,6 +698,8 @@ struct CaptureView: View {
         appeared = true
         chat.startFreshIfStale()
         VideoReader.removeLeftovers()  // wait. never keeps a video
+        // Sent just before the app was closed: the reply may be waiting on the server.
+        Task { await resumeLeftovers() }
         // Never said yes to the AI: ask once, the first time the chat opens.
         if !aiConsent, sync.config != nil, !UserDefaults.standard.bool(forKey: AIConsent.askedKey) {
             UserDefaults.standard.set(true, forKey: AIConsent.askedKey)
@@ -713,6 +723,8 @@ struct CaptureView: View {
             // A copied screenshot (a recipe): ready to send, room to add words.
             if let image = CaptureImage(picture) { pending.append(image) }
             focused = true
+        case .reply:
+            break  // here to read the reply: no keyboard over it
         default:
             focused = true
         }
@@ -784,6 +796,9 @@ struct CaptureView: View {
         if showMine { chat.append(.mine(text: message.text, images: message.images.map(\.thumbnail))) }
         if !message.images.isEmpty { TipLog.markUsed(.snap) }
         stage = .thinking
+        // Counted on the chat, not this screen: the reply still comes if I close the chat or leave the app.
+        chat.replying += 1
+        defer { chat.replying -= 1 }
         focused = false
         let context = CaptureMapper.context(from: store.items + store.phoneEventsForChat, calendar: .current)
         let lists = ListContext.build(lists: store.lists, entries: store.entries)
@@ -801,45 +816,8 @@ struct CaptureView: View {
                 linked.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
                 memories: memories, habits: habits, schedules: schedules, screen: shownScreen,
                 friends: Friends.shared.friends.compactMap(\.name), past: past, video: message.video)
-            // My items may have changed while wait. was thinking: change the latest versions.
-            let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
-            var result = CaptureMapper.result(
-                of: plan, context: latest, lists: lists, existingLists: store.lists,
-                schedule: store.itemsWithWork(), hours: store.dayHours(), memories: memories,
-                learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, said: linked.text,
-                now: Date(), calendar: .current)
-            if let past { PastPlans.apply(past, answerRefs: plan.answerRefs, to: &result) }
-            CaptureMapper.attach(linked.places, to: &result)
-            // 🖼 A picture sent here stays on what it added (64.6), on this phone.
-            if !message.images.isEmpty, !result.proposal {
-                ListPhotos.attach(message.images.map(\.jpeg), to: &result)
-            }
-            if result.freeTimes != nil { TipLog.markUsed(.freeTime) }
-            if result.proposal || (result.isEmpty && !result.choices.isEmpty) {
-                // Talking it through: nothing is saved until I tap Add these.
-                Haptics.light()
-                chat.append(.reply(result, undone: false))
-                stage = .idle
-                return
-            }
-            store.applyCapture(result)
-            // "Wake me up for this": set with the usual time (an hour before); details show it.
-            for id in result.wakeUps {
-                if let item = store.items.first(where: { $0.id == id }), item.timePrecision == .exact {
-                    await WakeUpCenter.shared.set(for: item)
-                }
-            }
-            if !result.wakeUps.isEmpty { NotificationScheduler.shared.reschedule(items: store.items) }
-            var checked = result
-            checked.headsUp = store.realityCheck(result)
-            if let discover = result.discover {
-                // The phone looks around me; the AI never learns where I am.
-                let nearby = await PlaceSearch.shared.nearby(discover.query, known: store.entries)
-                checked.nearby = nearby.found
-                checked.nearbyNote = nearby.problem
-            }
-            if !result.isEmpty || result.answer != nil { Haptics.success() }
-            chat.append(.reply(checked, undone: false))
+            await show(plan, context: context, lists: lists, memories: memories, habits: habits, schedules: schedules,
+                       past: past, said: linked.text, places: linked.places, images: message.images)
         } catch CaptureService.CaptureError.offline {
             offlineQueue = message
             chat.append(.failed("You're offline. I'll keep it here and send it once you're back.", retry: message))
@@ -847,6 +825,88 @@ struct CaptureView: View {
             chat.append(.failed(error.localizedDescription, retry: message))
         }
         stage = .idle
+    }
+
+    /// A reply: saves what it did (or holds a proposal until Add these) and shows it.
+    private func show(
+        _ plan: CaptureService.Plan, context: [String: Item], lists: ListContext, memories: MemoryContext,
+        habits: HabitContext, schedules: ScheduleContext, past: PastLook?, said: String, places: [Place],
+        images: [CaptureImage]
+    ) async {
+        // My items may have changed while wait. was thinking: change the latest versions.
+        let latest = context.compactMapValues { old in store.items.first { $0.id == old.id } }
+        var result = CaptureMapper.result(
+            of: plan, context: latest, lists: lists, existingLists: store.lists,
+            schedule: store.itemsWithWork(), hours: store.dayHours(), memories: memories,
+            learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, said: said,
+            now: Date(), calendar: .current)
+        if let past { PastPlans.apply(past, answerRefs: plan.answerRefs, to: &result) }
+        CaptureMapper.attach(places, to: &result)
+        // 🖼 A picture sent here stays on what it added (64.6), on this phone.
+        if !images.isEmpty, !result.proposal {
+            ListPhotos.attach(images.map(\.jpeg), to: &result)
+        }
+        if result.freeTimes != nil { TipLog.markUsed(.freeTime) }
+        if result.proposal || (result.isEmpty && !result.choices.isEmpty) {
+            // Talking it through: nothing is saved until I tap Add these.
+            Haptics.light()
+            chat.append(.reply(result, undone: false))
+            return
+        }
+        store.applyCapture(result)
+        // "Wake me up for this": set with the usual time (an hour before); details show it.
+        for id in result.wakeUps {
+            if let item = store.items.first(where: { $0.id == id }), item.timePrecision == .exact {
+                await WakeUpCenter.shared.set(for: item)
+            }
+        }
+        if !result.wakeUps.isEmpty { NotificationScheduler.shared.reschedule(items: store.items) }
+        var checked = result
+        checked.headsUp = store.realityCheck(result)
+        if let discover = result.discover {
+            // The phone looks around me; the AI never learns where I am.
+            let nearby = await PlaceSearch.shared.nearby(discover.query, known: store.entries)
+            checked.nearby = nearby.found
+            checked.nearbyNote = nearby.problem
+        }
+        if !result.isEmpty || result.answer != nil { Haptics.success() }
+        chat.append(.reply(checked, undone: false))
+    }
+
+    /// Sent just before the app was closed: the server kept working on it, so pick the
+    /// reply up and apply it, with my things looked up again by id (ReplySnapshot).
+    private func resumeLeftovers() async {
+        for snapshot in ReplyWatch.shared.leftovers() {
+            chat.append(.mine(text: snapshot.said, images: []))
+            let retry = PendingSend(text: snapshot.said, images: [])
+            chat.replying += 1
+            do {
+                let plan = try await CaptureService.resumed(snapshot)
+                let context = ReplySnapshot.find(snapshot.items, in: store.items + store.phoneEventsForChat)
+                var lists = ListContext.build(lists: store.lists, entries: store.entries)
+                lists.lists = ReplySnapshot.find(snapshot.lists, in: store.lists)
+                lists.entries = ReplySnapshot.find(snapshot.entries, in: store.entries)
+                var memories = MemoryContext.build(store.memories)
+                memories.memories = ReplySnapshot.find(snapshot.memories, in: store.memories)
+                var habits = HabitContext.build(habits: store.habits, checks: store.habitChecks, now: Date(), calendar: .current)
+                habits.habits = ReplySnapshot.find(snapshot.habits, in: store.habits)
+                var schedules = ScheduleContext.build(store.schedules, now: Date(), calendar: .current)
+                schedules.schedules = ReplySnapshot.find(snapshot.schedules, in: store.schedules)
+                let past = snapshot.past.isEmpty ? nil : PastLook(
+                    asked: snapshot.said, searched: snapshot.pastSearched,
+                    sent: ReplySnapshot.find(snapshot.past, in: store.items), keptOut: [])
+                await show(plan, context: context, lists: lists, memories: memories, habits: habits, schedules: schedules,
+                           past: past, said: snapshot.said, places: [], images: [])
+            } catch CaptureService.CaptureError.offline {
+                // The server doesn't have it (or I'm offline now): send it again.
+                chat.append(.failed("The app closed before wait. could finish that. Send it again?", retry: retry))
+            } catch CaptureService.CaptureError.notConnected {
+                chat.append(.failed("The app closed before wait. could finish that. Send it again?", retry: retry))
+            } catch {
+                chat.append(.failed(error.localizedDescription, retry: retry))
+            }
+            chat.replying -= 1
+        }
     }
 
     private func startListening() async {
@@ -965,6 +1025,11 @@ struct CaptureView: View {
     /// Turns picked photos into small JPEGs, up to the limit.
     private func load(_ picked: [PhotosPickerItem]) async {
         pickerItems = []
+        // 🎬 A video goes by itself: the first one picked, and the photos with it are left out.
+        if let video = picked.first(where: { item in item.supportedContentTypes.contains { $0.conforms(to: .movie) } }) {
+            await loadVideo(video)
+            return
+        }
         for item in picked where pending.count < CaptureImage.maxCount {
             if let data = try? await item.loadTransferable(type: Data.self), let image = CaptureImage(data: data) {
                 pending.append(image)
