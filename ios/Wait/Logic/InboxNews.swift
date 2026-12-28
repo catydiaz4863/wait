@@ -12,6 +12,8 @@ struct InboxNews: Identifiable, Equatable {
     /// "is in for", "can't make", "joined", "passed on", "did"
     let verb: String
     let title: String
+    /// A challenge it's about: tapping the news opens it.
+    var challengeId: String? = nil
     var when: Date = .distantPast
 
     /// "👍 Angel is in for Secret Santa"
@@ -25,7 +27,8 @@ extension Inbox {
     static let newsKept = 400
 
     /// Everything a friend has answered, as news. Not yet filtered by how new it is.
-    static func newsCandidates(shares: [Share], asksFromMe: [FriendAsk]) -> [InboxNews] {
+    static func newsCandidates(shares: [Share], asksFromMe: [FriendAsk], challenges: [Challenge] = [],
+                               me: String? = nil) -> [InboxNews] {
         var out: [InboxNews] = []
         // Plans I'm on: someone else said yes or no. Not the person who made it (they're in).
         for share in shares where share.isGoing {
@@ -57,6 +60,14 @@ extension Inbox {
             guard let said else { continue }
             out.append(InboxNews(id: "ask:\(ask.id):\(ask.state.rawValue)", personId: ask.person,
                                  name: ask.name, emoji: said.0, verb: said.1, title: ask.title))
+        }
+        // Challenges I'm in: a friend said yes. Not me, and not the host (they made it).
+        for challenge in challenges where challenge.state != .cancelled && challenge.status(of: me) == .in {
+            for person in challenge.joined where person.id != me && person.id != challenge.host {
+                out.append(InboxNews(id: "challenge:\(challenge.id):\(person.id):in", personId: person.id,
+                                     name: person.name, emoji: "🏆", verb: "is in for",
+                                     title: challenge.title, challengeId: challenge.id))
+            }
         }
         return out
     }

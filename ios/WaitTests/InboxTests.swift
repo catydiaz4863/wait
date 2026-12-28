@@ -155,6 +155,51 @@ final class InboxTests: XCTestCase {
         XCTAssertFalse(Inbox.laterIds().contains(entry.id))
     }
 
+    // MARK: - Challenges
+
+    /// Angel hosts Gym; I'm "me". Sam joined, Priya hasn't answered.
+    private func gym(me: String = "invited", state: String = "on") throws -> Challenge {
+        let json = """
+        {"id":"c1","host":"angel","title":"Gym","emoji":"🏋️","mode":"goal","weeks":6,"startsOn":"2027-01-04",
+         "tz":"America/Chicago","weeklyStake":"","finalStake":"","teamWeeks":0,"photos":true,
+         "state":"\(state)","endedAt":null,"week":null,"today":"2026-12-28",
+         "people":[{"id":"angel","name":"Angel","status":"in","goal":3,"habit":null,"pausedWeek":null},
+                   {"id":"me","name":"Cat","status":"\(me)","goal":3,"habit":null,"pausedWeek":null},
+                   {"id":"sam","name":"Sam","status":"in","goal":2,"habit":null,"pausedWeek":null},
+                   {"id":"priya","name":"Priya","status":"invited","goal":3,"habit":null,"pausedWeek":null}],
+         "checks":[],"results":[],"keptPhotos":[],"canSeePhotos":"all","nudgesLeft":3}
+        """
+        return try JSONDecoder().decode(Challenge.self, from: Data(json.utf8))
+    }
+
+    func testAChallengeInviteWaitsInTheInboxAndOpensTheChallenge() throws {
+        let entries = Inbox.entries(requests: [], invites: [], asks: [], challenges: [try gym()], now: now, calendar: calendar)
+        XCTAssertEqual(entries.map(\.id), ["challenge-c1"])
+        XCTAssertEqual(entries.first.map { Inbox.title($0) }, "🏋️ Gym")
+        XCTAssertEqual(entries.first?.group, .whenYouCan)
+        XCTAssertEqual(Inbox.unread(entries, read: []), 1, "It counts on the bell")
+    }
+
+    @MainActor
+    func testAChallengeInviteSaysWhoAndWhatToTap() throws {
+        let entry = Inbox.entries(requests: [], invites: [], asks: [], challenges: [try gym()], now: now, calendar: calendar)[0]
+        XCTAssertEqual(InboxActions.yesTitle(entry), "See it")
+        XCTAssertEqual(InboxActions.noTitle(entry), "No thanks")
+        XCTAssertEqual(InboxActions.person(entry)?.id, "angel")
+        XCTAssertTrue(InboxActions.subtitle(entry).hasPrefix("🏆 Angel challenged you · Starts "))
+    }
+
+    func testFriendsJoiningMyChallengeIsNewsThatOpensIt() throws {
+        let news = Inbox.newsCandidates(shares: [], asksFromMe: [], challenges: [try gym(me: "in")], me: "me")
+        // Sam said yes. Angel made it, and Priya hasn't answered: neither is news.
+        XCTAssertEqual(news.map(\.sentence), ["🏆 Sam is in for Gym"])
+        XCTAssertEqual(news.first?.challengeId, "c1")
+        XCTAssertTrue(Inbox.newsCandidates(shares: [], asksFromMe: [], challenges: [try gym()], me: "me").isEmpty,
+                      "Not in it yet: no news")
+        XCTAssertTrue(Inbox.newsCandidates(shares: [], asksFromMe: [], challenges: [try gym(me: "in", state: "cancelled")],
+                                           me: "me").isEmpty)
+    }
+
     // MARK: - News
 
     private func plan(_ id: String, mine: Bool = true, angel: String) -> Share {
