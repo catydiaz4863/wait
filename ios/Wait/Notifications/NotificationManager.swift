@@ -552,11 +552,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             store.setCheck(habit, on: day, checked: true)
         case CheckInAction.undoLog.rawValue:
             store.setCheck(habit, on: day, checked: false)
-        case UNNotificationDefaultActionIdentifier:
-            // Tapped the notification itself (N2): the app opens on that plan or to-do.
-            MainActor.assumeIsolated { AppRouter.shared.openItemId = item.id }
         default:
-            break
+            break  // Tapped the notification itself: the app opens.
         }
         completion()
     }
