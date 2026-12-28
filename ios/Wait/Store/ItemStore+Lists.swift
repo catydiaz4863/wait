@@ -29,7 +29,7 @@ extension ItemStore {
         return list
     }
 
-    /// ••• › Fields (51.7): what each thing can have, 📒 Keep what's done and 📍 Pops up
+    /// ••• › List settings (51.7): what each thing can have, 📒 Keep what's done and 📍 Pops up
     /// at stores. Turning one off hides it; nothing on the list is lost.
     func setFields(_ addOns: ListAddOns, keepsDone: Bool, popsUp: Bool, of list: ItemList) {
         guard var changed = lists.first(where: { $0.id == list.id }) else { return }

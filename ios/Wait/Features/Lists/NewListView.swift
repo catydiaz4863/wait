@@ -138,7 +138,7 @@ struct NewListView: View {
             return "A diary: no checking, each one keeps its day, newest first.\(extra)"
         }
         if on.isEmpty && !keepsDone && !stores {
-            return "Tap nothing and it's a plain list: type, Return, done. Change anytime from ••• › Fields."
+            return "Tap nothing and it's a plain list: type, Return, done. Change anytime from ••• › List settings."
         }
         let done = keepsDone ? "Done things stay." : "Checked things fold away."
         return on.isEmpty ? done : "Each thing can have: \(on.joined(separator: ", ")). \(done)"

@@ -131,11 +131,12 @@ enum ListStages {
         return stages[at + 1]
     }
 
-    /// The list's sections (55.3): the furthest-along stages first, finished ones last.
+    /// The list's sections (55.3): in the order set in the stage settings, finished ones last.
+    /// Things keep the order they come in, so a sort works inside each stage.
     static func sections(_ entries: [ListEntry], stages: [ListStage]) -> [(stage: ListStage, entries: [ListEntry])] {
-        let going = stages.filter { !$0.finished }.reversed()
+        let going = stages.filter { !$0.finished }
         let finished = stages.filter(\.finished)
-        return (Array(going) + finished).compactMap { stage in
+        return (going + finished).compactMap { stage in
             let here = entries.filter { current($0, in: stages)?.id == stage.id }
             return here.isEmpty ? nil : (stage, here)
         }
@@ -149,8 +150,9 @@ enum ListStages {
         }.joined(separator: " · ")
     }
 
-    /// How the list lays out by stage: Show sections (furthest along first), then Fold
-    /// ones, then what's hidden. Empty stages don't show.
+    /// How the list lays out by stage: Show sections, then Fold ones, then what's hidden,
+    /// each in the order set in the stage settings. Things keep the order they come in, so
+    /// a sort (Newest, Top rated…) works inside each stage. Empty stages don't show.
     struct Layout {
         var shown: [(stage: ListStage, entries: [ListEntry])] = []
         var folded: [(stage: ListStage, entries: [ListEntry])] = []
@@ -164,7 +166,7 @@ enum ListStages {
             return found.isEmpty ? nil : (stage, found)
         }
         var layout = Layout()
-        layout.shown = stages.filter { $0.look == .show }.reversed().compactMap(here)
+        layout.shown = stages.filter { $0.look == .show }.compactMap(here)
         layout.folded = stages.filter { $0.look == .fold }.compactMap(here)
         layout.hidden = stages.filter { $0.look == .hide }.compactMap(here)
         return layout
