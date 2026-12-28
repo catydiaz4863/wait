@@ -14,8 +14,6 @@ struct HabitsSection: View {
     @State private var celebrating: Habit?
     @State private var challenges = Challenges.shared
     @State private var openedChallenge: OpenChallenge?
-    /// 📸 Proof for today, right after logging a challenge habit.
-    @State private var proofFor: ProofTarget?
 
     var body: some View {
         Section {
@@ -29,8 +27,6 @@ struct HabitsSection: View {
                     .padding(.vertical, 2)
                 }
                 footer
-                proofLine
-                challengeRows
                 challengeNews
             }
             .padding(.vertical, 4)
@@ -43,15 +39,6 @@ struct HabitsSection: View {
             .sheet(item: $openedChallenge) { opened in
                 ChallengeView(id: opened.id)
                     .environment(store)
-            }
-            .sheet(item: $proofFor) { target in
-                ProofSheet(challengeId: target.challengeId, day: target.day) {
-                    proofFor = nil
-                    // Opens once this sheet is gone (two at once never shows).
-                    Task { try? await Task.sleep(for: .milliseconds(700)); openedChallenge = OpenChallenge(id: target.challengeId) }
-                }
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
             }
         } header: {
             SectionTitle("Habits")
@@ -156,61 +143,6 @@ struct HabitsSection: View {
         return "🏆 " + parts.joined(separator: " · ") + (others.count > 2 ? " +\(others.count - 2)" : "")
     }
 
-    /// Right after logging a challenge habit: "📸 Add proof for Gym with Angel".
-    @ViewBuilder
-    private var proofLine: some View {
-        let today = Habits.dayKey(now, calendar: .current)
-        if let id = lastLogged, let habit = store.habits.first(where: { $0.id == id }),
-           let challenge = challenges.proofWanted(for: habit, day: today) {
-            Button { proofFor = ProofTarget(challengeId: challenge.id, day: today) } label: {
-                HStack(spacing: 8) {
-                    Text("📸").font(.title3)
-                    Text("Add proof for \(ChallengeText.withWhom(challenge, me: challenges.myId))")
-                        .font(.footnote.weight(.semibold))
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.secondaryText)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .foregroundStyle(Theme.onPrimarySoft)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    /// Each running challenge, one small line: "🏋️ Gym with Angel · Week 1 of 6 · You 1/3 · Angel 0/3".
-    @ViewBuilder
-    private var challengeRows: some View {
-        if challenges.isShown {
-            ForEach(challenges.running.prefix(3)) { challenge in
-                Button { openedChallenge = OpenChallenge(id: challenge.id) } label: {
-                    HStack(spacing: 8) {
-                        Text(challenge.emoji.isEmpty ? "🏆" : challenge.emoji)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("🏆 \(ChallengeText.withWhom(challenge, me: challenges.myId))")
-                                .font(.footnote.weight(.semibold))
-                                .lineLimit(1)
-                            Text(ChallengeText.homeLine(challenge, me: challenges.myId))
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondaryText)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.secondaryText)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.outline))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Challenge: \(ChallengeText.withWhom(challenge, me: challenges.myId)), \(ChallengeText.homeLine(challenge, me: challenges.myId))")
-            }
-        }
-    }
-
     /// Something happened: an invite, or Monday's result. Otherwise nothing.
     @ViewBuilder
     private var challengeNews: some View {
@@ -280,11 +212,4 @@ struct WeekDots: View {
         }
         .accessibilityHidden(true)
     }
-}
-
-/// Which challenge and day the proof sheet is for.
-struct ProofTarget: Identifiable, Hashable {
-    let challengeId: String
-    let day: String
-    var id: String { "\(challengeId)|\(day)" }
 }
