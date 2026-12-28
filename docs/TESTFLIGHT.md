@@ -9,6 +9,8 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- 🎬 Turn a saved video into instructions: in the chat, the photo button › Video, up to 1:30. A recipe, a workout or plans come back. Needs the server update first.
+
 ## Already on TestFlight
 
 - Everything up to and including PR 172 and this build's PR 170 (build 14, Dec 27): stages lists, Rows / Grid, Diego in the sample week, the wait. Plus page, long pastes, no chat limit in the beta, View the app as (owner only), Month emojis, habit challenges (owner and invited friends only), the new onboarding (first-time setup only), list icons.

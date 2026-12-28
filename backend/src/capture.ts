@@ -6,6 +6,7 @@
 //          items?: [ExistingItem],        // my open items, each with a short ref ("i3")
 //          past?: [PastItem],             // done or passed plans the phone matched ("p1"); see past.ts
 //          images?: [{ mediaType: "image/jpeg", data: "<base64>" }],  // flyers, screenshots
+//          video?: { seconds, said, onScreen },  // 🎬 a saved video, read on the phone (≤ 1:30)
 //          history?: [{ said, replied }],    // the last few turns of this chat, oldest first
 //          lists?: [ExistingList],           // my lists (groceries, restaurants to try…) with refs
 //          memories?: [{ ref: "m3", text, category }],  // what wait. knows about me
@@ -63,6 +64,11 @@ const MAX_TEXT = 20000;
 /** An evening debrief is talked, not typed: a few minutes of rambling. */
 const MAX_DEBRIEF_TEXT = 12000;
 const MAX_IMAGES = 3;
+/** 🎬 Videos can be up to 1:30 (plus rounding); see transcribe.ts. */
+const MAX_VIDEO_SECONDS = 90.5;
+/** What 90 seconds of fast talking and busy captions come to, with room to spare. */
+const MAX_VIDEO_SAID = 6000;
+const MAX_VIDEO_ON_SCREEN = 6000;
 const MAX_IMAGE_BASE64 = 5 * 1024 * 1024; // Claude's per-image limit is 5 MB; the app sends ~0.5 MB
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 const MAX_HISTORY = 8;
@@ -609,6 +615,15 @@ Images
 - They may share images: screenshots of chats, flyers, posters, event posts, tickets, confirmation emails, photos of a whiteboard. Pull out what they'd want to remember: events (date, time, place), deadlines, things to pay, buy or do.
 - What they wrote with the image says what they want ("remind me to buy tickets for this", "this moved to friday"). Follow it. With no words, assume they want the event or task in the image on their schedule.
 - A ticket, booking or confirmation is a locked plan: add it right away.
+Videos
+- They may share a video they saved or screen recorded (a TikTok, a Reel, a class). You get what's said, the words shown on screen and a few frames, never the video. Treat it as a request to turn it into instructions they can follow. First decide what it is: a recipe, a workout, events, or none of these. What they wrote with it says what they want ("the second recipe", "for 2 people", "in English"): follow it.
+- Merge what was said and what was shown. When amounts, times or dates disagree, prefer what's on screen (captions are usually the corrected version). Never make up an amount, a time or a date that wasn't said or shown: leave it out, and say in summary what was missing ("The oven heat wasn't said.").
+- Keep names in the language they were said or shown; when it's Spanish, add the English in parentheses ("pechuga de pollo (chicken breast)"), unless they asked for one language.
+- A recipe: add it to their recipe list (a list with recipe), or make a new list "Recipes" (newListKind general) if they have none. text is the dish's name; ingredients one each with amounts; steps in order, short, without numbers; minutes and serves in addOns when known.
+- A workout: add it to their workout list if they have one (gym, workouts, fitness), else make a new list "Workouts" (newListKind general). text names it ("Lower body, 3 rounds"); steps one exercise each, in order, with sets × reps or time and rest when given ("Goblet squat · 3 × 12 · rest 60s"); ingredients is the equipment, if any was said or shown ("Dumbbells"); minutes when known. Don't log a habit for it.
+- Events (a class, a show, a pop-up, a list of dates): create each as a plan, flexible, with its date, time, place and price in the note. Resolve "this Saturday" from Now. If a date can't be told, don't guess: put it on an events list instead ("Events to check out") with what is known.
+- None of these (or you can't tell what's in it): add nothing. In answer, say in one line what the video seemed to be about, and ask what they'd like from it.
+- summary: one friendly line ("Added Tinga de pollo to Recipes, halved for 2.").
 - A flyer, poster or event post with no words (or words that don't say if they're going): add nothing yet. In answer, name the event with everything they'd want to keep, on one or two lines (title, day and time, place and address, price, link), then ask "Are you going?". choices: exactly "Going", "Maybe", "Just save it" (in their language). When they answer, use your answer in "Earlier in this chat" for the details: "Going" creates the plan, flexible; "Maybe" creates it tentative; "Just save it" adds nothing to the schedule and adds it to an events list instead ("Events to check out", making it if they have none; the details go in the entry's note). summary says what you did ("Added it as a maybe for Sat Jan 10.").
 - A flyer with words that do say ("going to this!", "remind me to buy tickets for this", "maybe this?"): follow them, no question. "Going" or a reminder to buy tickets is flexible; "maybe" is tentative.
 - Use the image's own dates. If a year isn't shown, use the next time that date comes. Use the image's times; don't invent one.
@@ -762,6 +777,14 @@ question: almost always empty. Ask one short question only when you couldn't act
 
 type CaptureImage = { mediaType: (typeof IMAGE_TYPES)[number]; data: string };
 type Turn = { said: string; replied: string };
+const SharedVideo = z.object({
+  seconds: z.number().positive().max(MAX_VIDEO_SECONDS),
+  /** The speech, written down by /v1/transcribe; "" when it has no sound. */
+  said: z.string().max(MAX_VIDEO_SAID),
+  /** Words shown on screen, read from its frames in order, repeats dropped. */
+  onScreen: z.string().max(MAX_VIDEO_ON_SCREEN),
+});
+type SharedVideo = z.infer<typeof SharedVideo>;
 type CaptureRequest = {
   text: string;
   now: string;
@@ -770,6 +793,8 @@ type CaptureRequest = {
   /** Past plans the phone matched; undefined when it didn't search. */
   past?: PastItem[];
   images: CaptureImage[];
+  /** 🎬 A video they saved, read on the phone: the video itself never comes here. */
+  video?: SharedVideo;
   history?: Turn[];
   lists?: ExistingList[];
   memories?: KnownMemory[];
@@ -1017,7 +1042,7 @@ export function jsonPart(text: string): string {
 
 export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, past, images, history, lists, memories, habits, schedules, mode = "chat", screen, features, friends } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, past, images, video, history, lists, memories, habits, schedules, mode = "chat", screen, features, friends } = raw as Record<string, unknown>;
   if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
@@ -1033,7 +1058,8 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
     .max(MAX_IMAGES)
     .parse(images ?? []);
   if (typeof text !== "string") throw new Error("text must be a string");
-  if (text.trim().length === 0 && shared.length === 0) throw new Error("text or images are required");
+  const clip = video === undefined || video === null ? undefined : SharedVideo.parse(video);
+  if (text.trim().length === 0 && shared.length === 0 && !clip) throw new Error("text or images are required");
   const maxText = mode === "debrief" ? MAX_DEBRIEF_TEXT : MAX_TEXT;
   if (text.length > maxText) throw new Error(`text is longer than ${maxText} characters`);
   if (typeof now !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now)) throw new Error("now must be a local ISO date-time");
@@ -1044,7 +1070,7 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
   const where = Screen.safeParse(screen);
   const knows = z.array(z.string().max(30)).max(10).catch([]).parse(features ?? []);
   const friendNames = cleanFriendNames(friends);
-  return { text: text.trim(), now, timeZone, items: existing, past: pastItems, images: shared, history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows, friends: friendNames };
+  return { text: text.trim(), now, timeZone, items: existing, past: pastItems, images: shared, ...(clip ? { video: clip } : {}), history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows, friends: friendNames };
 }
 
 /** Up to 100 names, each one line and short. Anything else is dropped, not refused. */
@@ -1069,7 +1095,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, past, images = [], history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen, friends = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, past, images = [], video, history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen, friends = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -1101,10 +1127,29 @@ ${myHabits}
 Their work & school hours:
 ${hours}
 
-${friends.length ? `Their friends on wait. (how they're spelled): ${friends.join(", ")}\n\n` : ""}${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
+${friends.length ? `Their friends on wait. (how they're spelled): ${friends.join(", ")}\n\n` : ""}${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${video ? videoSection(video, images.length) : images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
 <text>
-${text || "(nothing, just the image)"}
+${text || (video ? "(nothing, just the video)" : "(nothing, just the image)")}
 </text>`;
+}
+
+/** 🎬 A saved video, as the phone read it: what's said, what's on screen, and its frames (the images above). */
+export function videoSection(video: SharedVideo, frames: number): string {
+  const total = Math.round(video.seconds);
+  const length = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  const said = video.said.trim() || "(no speech)";
+  const shown = video.onScreen.trim() || "(no words on screen)";
+  return `They shared a video they saved (${length}) to turn into instructions (see "Videos").${frames ? ` The image${frames === 1 ? "" : "s"} above ${frames === 1 ? "is a frame" : "are frames"} from it.` : ""}
+What's said in it (written down from speech; may mix English and Spanish, and may mishear words):
+<said>
+${said}
+</said>
+Words shown on screen (read from its frames in order, repeats dropped; may have typos):
+<on_screen>
+${shown}
+</on_screen>
+
+`;
 }
 
 /** Where they opened the chat: a hint for where things go, never a rule. */

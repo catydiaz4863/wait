@@ -25,6 +25,8 @@ struct ChatMessage: Identifiable {
 struct PendingSend {
     var text: String
     var images: [CaptureImage]
+    /// 🎬 A saved video, already read on the phone (so a resend doesn't read it again).
+    var video: CaptureService.SharedVideo? = nil
 }
 
 /// The chat, kept while the app runs so closing the sheet doesn't lose it.
