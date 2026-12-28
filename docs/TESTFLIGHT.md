@@ -9,7 +9,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
-- 🔔 The bell is now Activity: what's waiting on you on top, then everything friends did in the last 30 days (Today, This week, Earlier) with filters, and each line opens what it's about. Your own steps show too ("You joined Gym"). Needs the server update first.
+- 🔔 The bell is now Activity: what's waiting on you on top, then everything friends did in the last 30 days (Today, This week, Earlier) with filters, and each line opens what it's about. A to-do a friend sent opens too. Your own steps show too ("You joined Gym"). Needs the server update first.
 - 🎬 Turn a saved video into instructions: in the chat, the photo button › Video, up to 1:30. A recipe, a workout or plans come back. Needs the server update first.
 - Challenges no longer feel like they vanish: an invite waits in the inbox, joining shows a "You're in" card with what to do next, and "Sam is in for Gym" news opens the challenge.
 - Recipes have comments now: open a recipe on a list with 💬 Comments on, and you can read and add comments at the bottom (it was only on other things' cards before).

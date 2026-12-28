@@ -15,6 +15,8 @@ struct ActivityItem: Decodable, Identifiable, Equatable {
     let body: String
     var groupId: String?
     var planId: String?
+    /// A to-do a friend sent: its id on my phone.
+    var askId: String?
     var from: From?
     var mine: Bool
 
@@ -44,8 +46,8 @@ enum ActivityHistory {
         case challenge(String)
         case plan(String)
         case list(String)
-        /// A shared event: its item id.
-        case event(String)
+        /// A shared event, or a to-do a friend sent: its item id.
+        case item(String)
     }
 
     enum Section: Int, CaseIterable, Identifiable {
@@ -68,18 +70,21 @@ enum ActivityHistory {
     }
 
     /// What it opens, if that's still on this phone (a list I left has nothing to open).
-    static func link(_ item: ActivityItem, listIds: Set<String>, eventIds: Set<String>) -> Link? {
+    static func link(_ item: ActivityItem, listIds: Set<String>, itemIds: Set<String>) -> Link? {
         if let plan = item.planId { return .plan(plan) }
+        // A to-do I haven't said yes to isn't on my phone: it waits on top instead.
+        if let ask = item.askId { return itemIds.contains(ask) ? .item(ask) : nil }
         guard let group = item.groupId else { return nil }
         if group.hasPrefix("challenge:") { return .challenge(String(group.dropFirst("challenge:".count))) }
         if listIds.contains(group) { return .list(group) }
-        if eventIds.contains(group) { return .event(group) }
+        if itemIds.contains(group) { return .item(group) }
         return nil
     }
 
     /// Which chip it's under. With nothing to open, it's about a friend (a request, a nudge).
     static func filter(_ item: ActivityItem) -> Filter {
         if item.planId != nil { return .plans }
+        if item.askId != nil { return .friends }
         if item.groupId?.hasPrefix("challenge:") == true { return .challenges }
         return item.groupId == nil ? .friends : .plans
     }

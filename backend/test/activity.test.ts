@@ -84,6 +84,13 @@ describe("the list", () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM activity").first<number>("n")).toBe(0);
   });
 
+  it("a to-do a friend sent keeps its id, so the line opens it", async () => {
+    await sendPush(env, ["cat"], { title: "Angel asked you something 👋", body: "Grab dog food", askId: "ask-1",
+      from: { id: "angel", name: "Angel" } });
+    expect((await activity("cat"))[0]).toEqual(expect.objectContaining({ askId: "ask-1", title: "Angel asked you something 👋" }));
+    expect(keepsActivity({ title: "x", body: "y", askId: "ask-1" })).toBe(true);
+  });
+
   it("is only my own", async () => {
     const response = await listActivity(env, "nobody");
     expect(((await response.json()) as any).items).toEqual([]);
