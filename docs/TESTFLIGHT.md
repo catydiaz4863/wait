@@ -13,6 +13,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Challenges no longer feel like they vanish: an invite waits in the inbox, joining shows a "You're in" card with what to do next, and "Sam is in for Gym" news opens the challenge.
 - Recipes have comments now: open a recipe on a list with 💬 Comments on, and you can read and add comments at the bottom (it was only on other things' cards before).
 
+- Tapping a notification opens what it's about: a friend's list, shared plan, to-do or request, and your own reminders. Answers sent from a notification (Yes, Can't go, On my way) try again if there's no signal, and tell you if they couldn't go. Needs the server update first.
+- Signing out stops that phone's notifications, warns if some changes haven't saved yet, and signing back in doesn't ask the setup questions again.
+
 ## Already on TestFlight
 
 - Everything up to and including PR 172 and this build's PR 170 (build 14, Dec 27): stages lists, Rows / Grid, Diego in the sample week, the wait. Plus page, long pastes, no chat limit in the beta, View the app as (owner only), Month emojis, habit challenges (owner and invited friends only), the new onboarding (first-time setup only), list icons.

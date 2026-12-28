@@ -16,6 +16,7 @@
 
 import { readJson, type FriendsEnv } from "./friends";
 import { sendPush, type PushSender } from "./push";
+import { ownerId } from "./owner";
 
 /** Either one blocked the other. */
 export async function isBlocked(env: FriendsEnv, a: string, b: string): Promise<boolean> {
@@ -129,9 +130,6 @@ export async function report(
   return Response.json({ ok: true });
 }
 
-async function ownerId(env: FriendsEnv): Promise<string | null> {
-  return env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
-}
 
 /** Open reports, oldest first, for the owner. */
 export async function listReports(env: FriendsEnv, accountId: string): Promise<Response> {

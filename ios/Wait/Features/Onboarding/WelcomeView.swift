@@ -40,6 +40,11 @@ struct WelcomeView: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.error)
                         .multilineTextAlignment(.center)
+                    if let support = SupportLink.url {
+                        Link("Contact support", destination: support)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.primary)
+                    }
                 }
                 if signsIn {
                     ZStack {
@@ -107,7 +112,7 @@ struct WelcomeView: View {
                 } catch let urlError as URLError {
                     problem = urlError.code == .notConnectedToInternet
                         ? "You're offline. Connect and try again."
-                        : "Couldn't reach the backend. Try again?"
+                        : "wait. couldn't be reached. Try again in a bit."
                 } catch {
                     problem = error.localizedDescription
                 }

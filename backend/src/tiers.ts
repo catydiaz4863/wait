@@ -16,6 +16,7 @@
 // subscriptions stop renewing after a few days, so a tester can't keep one for free.
 
 import { StoreError, verifySigned, verifyTransaction, type StoreTransaction } from "./appstore";
+import { ownerId } from "./owner";
 
 export type Tier = "free" | "plus" | "photos";
 export type TierWhy = "owner" | "comp" | "beta" | "subscription" | "free";
@@ -91,7 +92,7 @@ const RANK: Record<Tier, number> = { free: 0, plus: 1, photos: 2 };
 export async function tierFor(env: TierEnv, accountId: string, now = new Date()): Promise<TierInfo> {
   const account = await env.DB.prepare("SELECT created_at, comp FROM account WHERE id = ?1")
     .bind(accountId).first<{ created_at: string; comp: number }>();
-  const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+  const owner = await ownerId(env);
   if (account && owner === accountId) return { tier: "photos", why: "owner", limits: UNLIMITED };
   if (account?.comp) return { tier: "photos", why: "comp", limits: UNLIMITED };
 
