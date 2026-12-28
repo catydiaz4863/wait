@@ -4,6 +4,8 @@
 //   in:  the audio file as the body (Content-Type: audio/mp4 for the app's .m4a),
 //        optional ?engine=nova|whisper
 //   out: { text, engine, seconds }
+//   ?video=1: the sound of a video I saved (🎬 video to instructions). It must be
+//   1:30 or shorter (read from the file itself), or it's refused with video_too_long.
 //
 // Two engines, both on my Cloudflare account (no extra API key):
 //   whisper OpenAI Whisper large v3 turbo, primed with a Spanglish example so it
@@ -25,6 +27,8 @@ type Engine = "nova" | "whisper";
 
 const MAX_BYTES = 10 * 1024 * 1024; // ≈ 40 minutes at the app's quality; notes are much shorter
 const MIN_BYTES = 1000;
+/** Videos can be up to 1:30; half a second of slack for rounding. */
+export const MAX_VIDEO_SECONDS = 90.5;
 
 export async function transcribe(request: Request, env: TranscribeEnv): Promise<Response> {
   if (!env.AI) {
@@ -39,6 +43,12 @@ export async function transcribe(request: Request, env: TranscribeEnv): Promise<
 
   const contentType = (request.headers.get("Content-Type") ?? "audio/mp4").split(";")[0].trim();
   const url = new URL(request.url);
+  if (url.searchParams.get("video") === "1") {
+    // The hard limit, checked here too and not only on the phone.
+    const length = mp4Seconds(audio);
+    if (length === null) return Response.json({ error: "video_unreadable" }, { status: 400 });
+    if (length > MAX_VIDEO_SECONDS) return Response.json({ error: "video_too_long", seconds: Math.round(length) }, { status: 413 });
+  }
   const asked = url.searchParams.get("engine") ?? env.VOICE_ENGINE ?? "whisper";
   // Friends' names, so "Hasbanny" is spelled right instead of "has bunny".
   const names = namesHint(url.searchParams.get("names"));
@@ -106,6 +116,49 @@ export function namesHint(raw: string | null): string {
     .filter((name) => name.length > 0 && name.length <= 30)
     .slice(0, 30);
   return names.length ? `Friends: ${names.join(", ")}.` : "";
+}
+
+/**
+ * How long an .m4a / .mp4 file is, from its movie header ("mvhd"), or null when there
+ * isn't one. Walks the top-level boxes to "moov", then its children.
+ */
+export function mp4Seconds(bytes: Uint8Array): number | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const find = (start: number, end: number, type: string): [number, number] | null => {
+    let at = start;
+    while (at + 8 <= end) {
+      let size = view.getUint32(at);
+      let header = 8;
+      const name = String.fromCharCode(bytes[at + 4], bytes[at + 5], bytes[at + 6], bytes[at + 7]);
+      if (size === 1) {
+        if (at + 16 > end) return null;
+        size = Number(view.getBigUint64(at + 8));
+        header = 16;
+      } else if (size === 0) {
+        size = end - at;
+      }
+      if (size < header || at + size > end) return null;
+      if (name === type) return [at + header, at + size];
+      at += size;
+    }
+    return null;
+  };
+  const moov = find(0, bytes.byteLength, "moov");
+  if (!moov) return null;
+  const mvhd = find(moov[0], moov[1], "mvhd");
+  if (!mvhd) return null;
+  const [body, end] = mvhd;
+  const version = bytes[body];
+  if (version === 1) {
+    if (body + 32 > end) return null;
+    const scale = view.getUint32(body + 20);
+    const duration = Number(view.getBigUint64(body + 24));
+    return scale > 0 ? duration / scale : null;
+  }
+  if (body + 20 > end) return null;
+  const scale = view.getUint32(body + 12);
+  const duration = view.getUint32(body + 16);
+  return scale > 0 ? duration / scale : null;
 }
 
 function base64(bytes: Uint8Array): string {

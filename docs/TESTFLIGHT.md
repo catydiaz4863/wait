@@ -9,6 +9,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- 🎬 Turn a saved video into instructions: in the chat, the photo button › Video, up to 1:30. A recipe, a workout or plans come back. Needs the server update first.
 - Challenges no longer feel like they vanish: an invite waits in the inbox, joining shows a "You're in" card with what to do next, and "Sam is in for Gym" news opens the challenge.
 
 ## Already on TestFlight
