@@ -444,7 +444,9 @@ struct ListDetailView: View {
                 .presentationDetents([.medium, .large])
         }
         .sheet(item: $cooking) { entry in
-            RecipeView(entryId: entry.id, looksOnly: store.share(for: entry.listId)?.looksOnly == true,
+            let recipeShare = store.share(for: entry.listId)
+            RecipeView(entryId: entry.id, looksOnly: recipeShare?.looksOnly == true,
+                       me: me, name: { person in recipeShare.map { name(person, in: $0) ?? "Someone" } ?? "You" },
                        justAdded: cookingNew)
                 .onDisappear { cookingNew = false }
                 .environment(store)

@@ -14,10 +14,8 @@ struct ThingCard: View {
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var draft = ""
     @State private var showsAll = false
     @State private var seesRatings = false
-    @FocusState private var typing: Bool
 
     var body: some View {
         NavigationStack {
@@ -96,7 +94,7 @@ struct ThingCard: View {
                 }
 
                 if features.commentsOn {
-                    commentsSection(entry, comments)
+                    CommentsList(comments: comments, me: me, looksOnly: looksOnly, name: name, showsAll: $showsAll)
                 }
             }
             .padding(16)
@@ -105,7 +103,7 @@ struct ThingCard: View {
         .background(Theme.background)
         .safeAreaInset(edge: .bottom) {
             if features.commentsOn && !looksOnly {
-                sayBar(entry)
+                SayBar(entry: entry) { withAnimation { showsAll = true } }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -140,78 +138,6 @@ struct ThingCard: View {
         }
         .font(.subheadline)
         .foregroundStyle(Theme.secondaryText)
-    }
-
-    @ViewBuilder
-    private func commentsSection(_ entry: ListEntry, _ comments: [ListComment]) -> some View {
-        let shown = showsAll ? comments : Array(comments.suffix(2))
-        VStack(alignment: .leading, spacing: 8) {
-            Text(comments.isEmpty ? "💬 COMMENTS" : "💬 COMMENTS · \(comments.count)")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Theme.secondaryText)
-            if comments.isEmpty {
-                Text(looksOnly ? "Nothing said yet." : "Nothing said yet. Be the first.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            if !showsAll, comments.count > 2 {
-                Button(comments.count - 2 == 1 ? "See 1 more" : "See \(comments.count - 2) more") {
-                    withAnimation { showsAll = true }
-                }
-                .font(.subheadline.weight(.bold))
-                .padding(.leading, 32)
-            }
-            ForEach(shown) { comment in
-                bubble(comment)
-            }
-        }
-    }
-
-    private func bubble(_ comment: ListComment) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Avatar(name: name(comment.by), id: comment.by, size: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(name(comment.by)).font(.caption.weight(.heavy))
-                    Text("· " + Self.ago(comment.createdAt)).font(.caption).foregroundStyle(Theme.secondaryText)
-                }
-                Text(comment.text).font(.subheadline)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contextMenu {
-                if comment.by == me {
-                    Button("Delete", role: .destructive) { store.deleteComment(comment) }
-                }
-            }
-        }
-    }
-
-    private func sayBar(_ entry: ListEntry) -> some View {
-        HStack(spacing: 8) {
-            TextField("Say something…", text: $draft, axis: .vertical)
-                .lineLimit(1...4)
-                .focused($typing)
-            Button("Send") {
-                store.addComment(draft, on: entry)
-                draft = ""
-                withAnimation { showsAll = true }
-                Haptics.tap()
-            }
-            .fontWeight(.bold)
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .background(Theme.background)
-        .onChange(of: draft) { _, text in
-            if text.count > ListComment.maxLength { draft = String(text.prefix(ListComment.maxLength)) }
-        }
     }
 
     /// "2d", "5h", "now".
@@ -284,5 +210,101 @@ struct RaterStack: View {
         }
         .accessibilityElement()
         .accessibilityLabel("\(people.count) rated")
+    }
+}
+
+/// 💬 Comments on a thing (54.2): the newest 2, See more, and mine can be deleted.
+/// On the thing's card and on an open recipe.
+struct CommentsList: View {
+    let comments: [ListComment]
+    let me: String
+    let looksOnly: Bool
+    let name: (String) -> String
+    @Binding var showsAll: Bool
+
+    @Environment(ItemStore.self) private var store
+
+    var body: some View {
+        let shown = showsAll ? comments : Array(comments.suffix(2))
+        VStack(alignment: .leading, spacing: 8) {
+            Text(comments.isEmpty ? "💬 COMMENTS" : "💬 COMMENTS · \(comments.count)")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.secondaryText)
+            if comments.isEmpty {
+                Text(looksOnly ? "Nothing said yet." : "Nothing said yet. Be the first.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            if !showsAll, comments.count > 2 {
+                Button(comments.count - 2 == 1 ? "See 1 more" : "See \(comments.count - 2) more") {
+                    withAnimation { showsAll = true }
+                }
+                .font(.subheadline.weight(.bold))
+                .buttonStyle(.borderless)
+                .padding(.leading, 32)
+            }
+            ForEach(shown) { comment in
+                bubble(comment)
+            }
+        }
+    }
+
+    private func bubble(_ comment: ListComment) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Avatar(name: name(comment.by), id: comment.by, size: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(name(comment.by)).font(.caption.weight(.heavy))
+                    Text("· " + ThingCard.ago(comment.createdAt)).font(.caption).foregroundStyle(Theme.secondaryText)
+                }
+                Text(comment.text).font(.subheadline)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contextMenu {
+                if comment.by == me {
+                    Button("Delete", role: .destructive) { store.deleteComment(comment) }
+                }
+            }
+        }
+    }
+}
+
+/// "Say something…" at the bottom, with Send.
+struct SayBar: View {
+    let entry: ListEntry
+    /// In a list row (an open recipe), not pinned to the bottom.
+    var inline = false
+    /// After a comment is sent (the list opens up to show it).
+    var onSent: () -> Void = {}
+
+    @Environment(ItemStore.self) private var store
+    @State private var draft = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Say something…", text: $draft, axis: .vertical)
+                .lineLimit(1...4)
+            Button("Send") {
+                store.addComment(draft, on: entry)
+                draft = ""
+                onSent()
+                Haptics.tap()
+            }
+            .fontWeight(.bold)
+            .buttonStyle(.borderless)
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, inline ? 0 : 16)
+        .padding(.bottom, inline ? 0 : 8)
+        .background(inline ? Color.clear : Theme.background)
+        .onChange(of: draft) { _, text in
+            if text.count > ListComment.maxLength { draft = String(text.prefix(ListComment.maxLength)) }
+        }
     }
 }
