@@ -185,6 +185,7 @@ export async function deleteAccount(
     env.DB.prepare("DELETE FROM friend_try WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM friend_request WHERE from_id = ?1 OR to_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM friend_ask WHERE from_id = ?1 OR to_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM activity WHERE account_id = ?1 OR from_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM free_share WHERE account_id = ?1 OR friend_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM busy_block WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM free_ask WHERE from_id = ?1 OR to_id = ?1").bind(id),

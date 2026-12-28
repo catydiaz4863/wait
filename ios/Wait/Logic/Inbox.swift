@@ -154,7 +154,7 @@ enum Inbox {
 
     /// Signed out: the next person starts clean.
     static func reset(_ defaults: UserDefaults = .standard) {
-        for key in [oldSavedKey, laterKey, readKey, newsKey, foldHiddenKey] { defaults.removeObject(forKey: key) }
+        for key in [oldSavedKey, laterKey, readKey, newsKey, foldHiddenKey, ActivityHistory.seenKey] { defaults.removeObject(forKey: key) }
     }
 
     // MARK: - Hiding the line on Home
