@@ -139,7 +139,8 @@ final class StagesTests: XCTestCase {
                       ListStage(name: "Never cook again", shows: .hide)]
         var cooked = ListEntry(listId: "r", text: "Caldo")
         cooked.stage = stages[1].id
-        let idea = ListEntry(listId: "r", text: "Tostadas")
+        var idea = ListEntry(listId: "r", text: "Tostadas")
+        idea.stage = stages[0].id
         XCTAssertEqual(ListStages.layout([cooked, idea], stages: stages).shown.map(\.stage.name), ["Meal ideas", "Cooked"])
         stages.swapAt(0, 1)
         XCTAssertEqual(ListStages.layout([cooked, idea], stages: stages).shown.map(\.stage.name), ["Cooked", "Meal ideas"])
