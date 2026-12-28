@@ -9,6 +9,8 @@ struct InboxEntry: Identifiable, Equatable {
         case ask(FriendAsk)
         /// "👀 Angel wants to see your work schedule" (40.7): answered in its sheet (40.9).
         case see(Friends.FreeAsk, Friends.Friend)
+        /// "🏆 Angel challenged you": opens the challenge, where I pick my goal and habit.
+        case challenge(Challenge)
     }
 
     /// Most important first.
@@ -39,6 +41,7 @@ enum Inbox {
     /// All of it, sorted: by group, then must-happen, then soonest.
     static func entries(requests: [Friends.Friend], invites: [Share], asks: [FriendAsk],
                         sees: [(Friends.FreeAsk, Friends.Friend)] = [],
+                        challenges: [Challenge] = [],
                         now: Date, calendar: Calendar) -> [InboxEntry] {
         func isToday(_ date: Date?) -> Bool { date.map { calendar.isDate($0, inSameDayAs: now) } ?? false }
         var list: [InboxEntry] = []
@@ -49,6 +52,10 @@ enum Inbox {
         for (ask, friend) in sees {
             list.append(InboxEntry(id: "see-" + ask.id + "-" + ask.level.rawValue, kind: .see(ask, friend),
                                    group: .whenYouCan, when: nil, mustHappen: false))
+        }
+        for challenge in challenges {
+            list.append(InboxEntry(id: "challenge-" + challenge.id, kind: .challenge(challenge), group: .whenYouCan,
+                                   when: nil, mustHappen: false))
         }
         for share in invites {
             let start = share.event?.startAt
@@ -96,6 +103,7 @@ enum Inbox {
         case .invite(let share): share.event?.title ?? share.listName ?? "An invite"
         case .ask(let ask): ask.title
         case .see(let ask, let friend): "\(friend.displayName) \(ask.level.asking)"
+        case .challenge(let challenge): "\(challenge.emoji.isEmpty ? "🏆" : challenge.emoji) \(challenge.title)"
         }
     }
 
@@ -103,7 +111,7 @@ enum Inbox {
         switch entry.kind {
         case .invite(let share): share.event?.timePrecision == .exact
         case .ask(let ask): ask.precision == "exact"
-        case .request, .see: false
+        case .request, .see, .challenge: false
         }
     }
 

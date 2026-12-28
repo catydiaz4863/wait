@@ -41,6 +41,7 @@ final class InboxState {
         // Event invites have their own card up top: ⏳ Answer needed (36.3).
         Inbox.entries(requests: friends.requests, invites: store.invites.filter { $0.kind != .event }, asks: friends.asksToMe,
                       sees: friends.freeAsks.compactMap { ask in friends.friend(ask.id).map { (ask, $0) } },
+                      challenges: Challenges.shared.isShown ? Challenges.shared.invites : [],
                       now: now, calendar: .current)
             .filter { !pendingNo.contains($0.id) }
     }
@@ -51,7 +52,11 @@ final class InboxState {
     /// Friends' answers to my plans and asks, from the last 2 days. Nothing to do.
     func news(store: ItemStore, friends: Friends, now: Date) -> [InboxNews] {
         _ = newsRev
-        return Inbox.news(Inbox.newsCandidates(shares: store.shares, asksFromMe: friends.asksFromMe), now: now)
+        let challenges = Challenges.shared
+        return Inbox.news(Inbox.newsCandidates(shares: store.shares, asksFromMe: friends.asksFromMe,
+                                               challenges: challenges.isShown ? challenges.challenges : [],
+                                               me: challenges.myId),
+                          now: now)
     }
 
     func clearNews(_ news: InboxNews) {
@@ -154,6 +159,7 @@ enum InboxActions {
         case .invite(let share): share.kind == .list ? "Join" : "Going"
         case .ask: "Add it"
         case .see: "Choose"
+        case .challenge: "See it"
         }
     }
 
@@ -163,6 +169,7 @@ enum InboxActions {
         case .invite(let share): share.kind == .list ? "No thanks" : "Can't make it"
         case .ask: "No thanks"
         case .see: "Not now"
+        case .challenge: "No thanks"
         }
     }
 
@@ -173,6 +180,7 @@ enum InboxActions {
         case .invite(let share): share.inviter.map { Friends.Friend(id: $0.id, name: $0.name) }
         case .ask(let ask): Friends.Friend(id: ask.person, name: ask.name)
         case .see(_, let friend): friend
+        case .challenge(let challenge): Friends.Friend(id: challenge.host, name: challenge.hostName)
         }
     }
 
@@ -188,6 +196,8 @@ enum InboxActions {
             return ["\(ask.name) asked you", ask.whenText()].compactMap { $0 }.joined(separator: " · ")
         case .see(_, let friend):
             return "👀 Now they see \(friend.myLevel.short.lowercased())"
+        case .challenge(let challenge):
+            return "🏆 \(challenge.hostName) challenged you · \(challenge.whenText)"
         }
     }
 
@@ -210,6 +220,10 @@ enum InboxActions {
         case .see(let ask, _):
             // Choose opens the sheet (40.9), where they see what the friend would get.
             if yes { AppRouter.shared.freeAsk = ask.id } else { try await friends.answer(ask, .notnow) }
+        case .challenge(let challenge):
+            // See it opens the challenge, where they pick their goal and habit. No thanks is quiet.
+            if yes { AppRouter.shared.openChallenge = OpenChallenge(id: challenge.id) }
+            else { try await Challenges.shared.answer(challenge, join: false) }
         }
     }
 }
@@ -219,6 +233,8 @@ struct InboxRow: View {
     let entry: InboxEntry
     /// Off Home's fold (swipe right).
     var onLater: (() -> Void)?
+    /// Opens a challenge from inside the inbox sheet, which can't show the app's own sheet on top.
+    var onOpenChallenge: ((String) -> Void)?
 
     @State private var busy = false
     @State private var problem: String?
@@ -306,6 +322,11 @@ struct InboxRow: View {
         guard yes else {
             Haptics.tap()
             withAnimation { InboxState.shared.sayNo([entry]) }
+            return
+        }
+        if case .challenge(let challenge) = entry.kind, let onOpenChallenge {
+            Haptics.light()
+            onOpenChallenge(challenge.id)
             return
         }
         busy = true
@@ -428,6 +449,8 @@ struct InboxSheet: View {
     @State private var inbox = InboxState.shared
     @State private var friends = Friends.shared
     @State private var asksNoToAll = false
+    /// A challenge opened from here: on top of the inbox, so closing it comes back here.
+    @State private var openedChallenge: OpenChallenge?
 
     var body: some View {
         let entries = inbox.entries(store: store, friends: friends, now: now)
@@ -446,9 +469,9 @@ struct InboxSheet: View {
                     if !rows.isEmpty {
                         Section {
                             ForEach(rows) { entry in
-                                InboxRow(entry: entry) {
+                                InboxRow(entry: entry, onLater: {
                                     withAnimation { inbox.putOff(entry) }
-                                }
+                                }, onOpenChallenge: { openedChallenge = OpenChallenge(id: $0) })
                             }
                         } header: {
                             SectionTitle(group.title)
@@ -459,7 +482,7 @@ struct InboxSheet: View {
                 if !news.isEmpty {
                     Section {
                         ForEach(news) { item in
-                            NewsRow(news: item, now: now)
+                            newsRow(item)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button {
                                         withAnimation { inbox.clearNews(item) }
@@ -508,8 +531,24 @@ struct InboxSheet: View {
             }
         }
         .overlay(alignment: .bottom) { UndoPill().padding(.bottom, 12) }
+        .sheet(item: $openedChallenge) { challenge in
+            ChallengeView(id: challenge.id)
+                .environment(store)
+        }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    /// News about a challenge opens it; the rest has nothing to open yet.
+    @ViewBuilder private func newsRow(_ item: InboxNews) -> some View {
+        if let id = item.challengeId {
+            Button { openedChallenge = OpenChallenge(id: id) } label: {
+                NewsRow(news: item, now: now, opens: true)
+            }
+            .buttonStyle(.plain)
+        } else {
+            NewsRow(news: item, now: now)
+        }
     }
 
     /// Names who will be told, so nobody is turned down by surprise.
@@ -603,6 +642,8 @@ private struct TimeLine: View {
 struct NewsRow: View {
     let news: InboxNews
     let now: Date
+    /// Tapping it opens what it's about: a small chevron says so.
+    var opens = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -615,8 +656,15 @@ struct NewsRow: View {
             Text(when)
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)
+            if opens {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.vertical, 1)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 

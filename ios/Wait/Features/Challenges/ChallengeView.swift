@@ -21,6 +21,9 @@ struct ChallengeView: View {
             Group {
                 if let challenge = challenges.challenge(id) {
                     content(challenge)
+                } else if challenges.isAvailable, challenges.isLoading || !challenges.hasLoaded {
+                    // Opened from a notification before the app had it: it's on its way.
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ContentUnavailableView("That challenge isn't there anymore", systemImage: "trophy")
                 }
@@ -54,6 +57,14 @@ struct ChallengeView: View {
                 if challenge.status(of: me) == .invited {
                     ChallengeAnswerCard(challenge: challenge)
                 } else {
+                    if challenge.state == .on, challenge.status(of: me) == .in, let me,
+                       !challenge.checks.contains(where: { $0.who == me }) {
+                        // Just said I'm in: what happens now, and where it lives.
+                        ChallengeJoinedCard(challenge: challenge, me: me) {
+                            dismiss()
+                            AppRouter.shared.goTo = AppRouter.GoTo(place: .habits)
+                        }
+                    }
                     if challenge.state == .done {
                         ChallengeEndCard(challenge: challenge, me: me) { rematch = ChallengeDraft(rematch: challenge, me: me, store: store, friends: Friends.shared.friends.map(\.id)) }
                     } else if let latest = challenge.results.filter({ !$0.final }).max(by: { $0.week < $1.week }),
@@ -285,6 +296,51 @@ private struct ChallengePersonRow: View {
         if standing.paused { return "⏸ Paused this week" }
         if standing.hitGoal { return "\(standing.done) of \(standing.person.goal) · goal hit 🎉" }
         return "\(standing.done) of \(standing.person.goal) this week"
+    }
+}
+
+/// Right after I'm in (until I log a first day): when it starts, which habit counts, my
+/// goal, and where to find it again. Without it, saying yes felt like it went nowhere.
+struct ChallengeJoinedCard: View {
+    let challenge: Challenge
+    let me: String
+    var onHabits: () -> Void
+    @Environment(ItemStore.self) private var store
+
+    var body: some View {
+        PlanCard(title: "✅ You're in") {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(steps, id: \.self) { step in
+                    Text(step).font(.subheadline)
+                }
+            }
+            Button("Go to my habits", action: onHabits)
+                .buttonStyle(PlainPlanButtonStyle())
+        }
+    }
+
+    private var steps: [String] {
+        let mine = challenge.person(me)
+        let habit = mine?.habit.flatMap { id in store.habits.first { $0.id == id } }
+        let goal = mine?.goal ?? 3
+        let others = challenge.joined.filter { $0.id != me }.map(\.name)
+        var out: [String] = []
+        if challenge.hasStarted {
+            out.append("📅 It's on now: \(challenge.whenText.lowercased()).")
+        } else {
+            out.append("📅 It starts \(challenge.whenText.replacingOccurrences(of: "Starts ", with: "")).")
+        }
+        if let habit {
+            out.append("\(habit.emoji) Log \(habit.name) like always. It counts here by itself.")
+        } else {
+            out.append("✔️ Tap a day on the board below when you do it.")
+        }
+        out.append("🎯 Your goal: \(goal) \(goal == 1 ? "day" : "days") a week.")
+        if !others.isEmpty {
+            out.append("👀 You'll see \(others.formatted(.list(type: .and))) here as they log theirs.")
+        }
+        out.append("🏆 It lives in Habits › Your challenges.")
+        return out
     }
 }
 
