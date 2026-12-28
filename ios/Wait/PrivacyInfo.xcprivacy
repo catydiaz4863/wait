@@ -10,7 +10,8 @@
     Photos           your picture, only if you add one
     Other content    backup of plans, to-dos, lists, habits, hours, shares with friends
     Device ID        push tokens, so friends' nudges and the big cards can reach you
-    Audio            voice notes, turned into text and deleted (declared to be safe)
+    Audio            voice notes and the sound of a video shared in the chat, turned into
+                     text and deleted (declared to be safe). The video itself stays on the phone.
   And, not linked to anyone: crash and hang reports from MetricKit (kept 30 days).
   Calendar events, the chat's words and pictures pass through to the AI and aren't kept.
 -->
