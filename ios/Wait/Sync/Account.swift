@@ -15,6 +15,8 @@ final class Account {
 
     private nonisolated static let accountKey = "accountId"
     private nonisolated static let ownerKey = "accountOwner"
+    /// Who signed out on this phone last, so the same person signing back in keeps their setup.
+    private nonisolated static let lastAccountKey = "account.lastSignedOut"
 
     /// The account this phone last signed in to. Kept when the key stops working, so
     /// signing back in to the same account keeps what's here.
@@ -73,10 +75,10 @@ final class Account {
 
         var errorDescription: String? {
             switch self {
-            case .noBackend: "This build has no backend to sign in to."
+            case .noBackend: "This copy of wait. can't sign in. Get the latest one from TestFlight."
             case .noToken: "Apple didn't send what wait. needs. Try again?"
-            case .refused: "The backend didn't accept that sign-in. Try again?"
-            case .server(let code): "The backend had a problem (\(code)). Try again in a bit."
+            case .refused: "wait. couldn't confirm that sign-in with Apple. Try again?"
+            case .server: "Something went wrong on wait.'s side. Try again in a bit, or contact support."
             }
         }
     }
@@ -111,6 +113,12 @@ final class Account {
         if let accountId, accountId != result.accountId {
             forgetThisPhone()
         }
+        // Someone else signed out here before: their setup answers don't come along either.
+        // The same person signing back in keeps theirs, so setup isn't asked again (S3).
+        if let last = UserDefaults.standard.string(forKey: Self.lastAccountKey), last != result.accountId {
+            SetupAnswers.reset()
+        }
+        UserDefaults.standard.removeObject(forKey: Self.lastAccountKey)
         accountId = result.accountId
         store.personKey = ListItems.myKey(account: result.accountId)
         isOwner = result.isOwner ?? false
@@ -124,10 +132,24 @@ final class Account {
 
     // MARK: - Signing out
 
-    /// Signs out and clears this phone. Everything stays in the account.
+    /// Signs out and clears this phone. Everything stays in the account. What hasn't
+    /// gone up yet goes first (Settings warns when it can't, S1). This phone stops
+    /// getting friends' notifications (N5).
     func signOut() async {
-        _ = try? await send("v1/auth/signout", method: "POST")
-        endSession()
+        if sync.config != nil, store.hasPendingChanges { await sync.sync() }
+        let body = Friends.lastPushToken.map { ["pushToken": $0] }
+        _ = try? await send("v1/auth/signout", method: "POST", body: body)
+        UIApplication.shared.unregisterForRemoteNotifications()
+        if let accountId { UserDefaults.standard.set(accountId, forKey: Self.lastAccountKey) }
+        endSession(keepSetup: true)
+    }
+
+    /// Changes on this phone that haven't reached the account yet, tried once more right now.
+    /// True when some are still waiting (offline): signing out now would lose them.
+    func hasUnsavedChanges() async -> Bool {
+        guard store.hasPendingChanges else { return false }
+        if sync.config != nil { await sync.sync() }
+        return store.hasPendingChanges
     }
 
     /// Deletes the account and everything in it, on the backend and here. Apple's
@@ -139,8 +161,10 @@ final class Account {
         endSession()
     }
 
-    private func endSession() {
-        forgetThisPhone()
+    private func endSession(keepSetup: Bool = false) {
+        forgetThisPhone(keepSetup: keepSetup)
+        NotificationManager.shared.cancelAll()
+        NotificationSends.forget()
         accountId = nil
         store.personKey = ListItems.myKey(account: nil)
         isOwner = false
@@ -153,11 +177,11 @@ final class Account {
     }
 
     /// Wipes this phone's copy (not the backup), so the next person starts clean.
-    private func forgetThisPhone() {
+    private func forgetThisPhone(keepSetup: Bool = false) {
         store.useTestMode(false)
         store.forgetLocalData()
         Task { await WakeUpCenter.shared.turnOffAll() }
-        SetupAnswers.reset()
+        if !keepSetup { SetupAnswers.reset() }
         CalendarService.shared.reset()
         Friends.shared.forget()
         Pictures.shared.forgetAll()

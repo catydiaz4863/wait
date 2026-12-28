@@ -8,6 +8,8 @@
 // count for the day to stop floods. Apple's addresses aren't readable on their own:
 // to see the code lines, match them with the build's dSYM in Xcode.
 
+import { ownerId } from "./owner";
+
 export interface CrashEnv {
   DB: D1Database;
 }
@@ -61,7 +63,7 @@ export async function saveCrash(request: Request, env: CrashEnv, accountId: stri
 }
 
 export async function listCrashes(env: CrashEnv, accountId: string): Promise<Response> {
-  const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+  const owner = await ownerId(env);
   if (accountId !== owner) return Response.json({ error: "not_found" }, { status: 404 });
   const rows = await env.DB.prepare(
     "SELECT id, created_at, kind, app_version, os_version, device, summary FROM crash_report ORDER BY created_at DESC LIMIT 50",

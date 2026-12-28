@@ -21,6 +21,14 @@ final class AppRouter {
     var openPlan: OpenPlan?
     /// A challenge, from its notification.
     var openChallenge: OpenChallenge?
+    /// A plan or to-do, from its notification (my own reminder, or one a friend shared or sent).
+    var openItemId: String?
+    /// A shared list, from a friend's notification ("Maya is heading to the store").
+    var openLink: ChatLink?
+    /// A friend's page, from "Angel accepted your friend request".
+    var openFriend: String?
+    /// The inbox, from a notification about something waiting on my answer.
+    var showsInbox = false
     /// "📸 Snap it" on the next-schedule ask (38.5): the photo flow for that schedule.
     var schedulePhoto: String?
     /// The floating + tapped on Home or the Calendar (39.4): that tab opens Add.
@@ -66,4 +74,14 @@ final class AppRouter {
     }
 
     nonisolated init() {}
+
+    /// A friend's notification tapped (N1): open what it's about.
+    func open(_ route: PushRoute) {
+        switch route {
+        case .list(let id): openLink = .list(id)
+        case .item(let id): openItemId = id
+        case .friend(let id): openFriend = id
+        case .inbox: showsInbox = true
+        }
+    }
 }

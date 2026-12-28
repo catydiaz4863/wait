@@ -29,6 +29,8 @@ export type PushMessage = {
   from?: { id: string; name: string };
   /** A shared plan it's about (plans.ts), so tapping it opens that plan. */
   planId?: string;
+  /** A to-do a friend sent (asks.ts): it's that to-do's id on my phone, so a tap opens it. */
+  askId?: string;
   /** Which buttons show when it's pressed and held (the app registers them). */
   category?: string;
   /** Who it's about ("a:<id>" or "g:<id>"), for a button like 📍 Approve. */
@@ -142,6 +144,7 @@ export function apnsPayload(message: PushMessage) {
     ...(message.replyId ? { replyId: message.replyId } : {}),
     ...(message.groupId ? { groupId: message.groupId } : {}),
     ...(message.planId ? { planId: message.planId } : {}),
+    ...(message.askId ? { askId: message.askId } : {}),
     ...(message.who ? { who: message.who } : {}),
     ...(message.opens ? { opens: message.opens } : {}),
     ...(message.from ? { from: { id: message.from.id, name: clip(message.from.name, 40) } } : {}),

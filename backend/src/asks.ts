@@ -85,8 +85,8 @@ export async function sendAsk(
   const name = await nameOf(env, accountId);
   const from = { id: accountId, name };
   await push(env, [ask.to], state === "added"
-    ? { title: `${name} added to your list ✅`, body: ask.title, from }
-    : { title: `${name} asked you something 👋`, body: ask.title, from });
+    ? { title: `${name} added to your list ✅`, body: ask.title, from, askId: ask.id }
+    : { title: `${name} asked you something 👋`, body: ask.title, from, askId: ask.id });
   return Response.json({ state });
 }
 
@@ -171,6 +171,7 @@ export async function nudgeAsk(
   const name = await nameOf(env, accountId);
   await push(env, [ask.to_id], {
     title: `${name} 👋`, body: nudgeText(ask.title, ask.state, body.just === true), from: { id: accountId, name },
+    askId: body.id,
   });
   return Response.json({ nudges: ask.nudges + 1 });
 }

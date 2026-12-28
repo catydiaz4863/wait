@@ -14,6 +14,7 @@
 // push address the build it runs.
 
 import { buildNumber, canPush, sendToPhones, type PushEnv, type PushMessage, type PushPhone } from "./push";
+import { ownerId } from "./owner";
 
 export interface UpdatesEnv extends PushEnv {
   /** Optional: the TestFlight public link (https://testflight.apple.com/join/…), which opens
@@ -104,9 +105,6 @@ async function setMeta(env: UpdatesEnv, key: string, value: number): Promise<voi
   ).bind(key, value).run();
 }
 
-async function ownerId(env: UpdatesEnv): Promise<string | null> {
-  return env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
-}
 
 async function readJson(request: Request): Promise<unknown> {
   try {

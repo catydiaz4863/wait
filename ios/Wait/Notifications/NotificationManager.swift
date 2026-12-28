@@ -323,6 +323,19 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 self.handleSweepResponse(response, completion: completionHandler)
                 return
             }
+            // Any other friend's notification (N1): a tap opens what it's about.
+            if userInfo["source"] as? String == "friends" {
+                if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                    let groupId = userInfo["groupId"] as? String
+                    let askId = userInfo["askId"] as? String
+                    let fromId = (userInfo["from"] as? [String: Any])?["id"] as? String
+                    MainActor.assumeIsolated {
+                        Task { @MainActor in await Self.openFriendPush(groupId: groupId, askId: askId, fromId: fromId) }
+                    }
+                }
+                completionHandler()
+                return
+            }
 
             guard
                 let idString = userInfo["itemID"] as? String,
@@ -369,16 +382,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 return
             }
             Task { @MainActor in
-                let plans = SharedPlans.shared
-                await plans.load()
-                if let plan = plans.plan(planId) {
-                    switch action {
-                    case .automatic: try? await plans.setAdvance(plan, .auto)
-                    case .nextRound: try? await plans.nextRound(plan)
-                    case .approve:
-                        if let who, let person = plan.person(who) { try? await plans.approveAddress(for: person, in: plan) }
-                    }
-                }
+                // Tried twice; if it still doesn't go, a notification says so (N3).
+                await NotificationSends.send(.init(kind: .plan, action: action.rawValue, id: planId, who: who))
                 completion()
             }
         }
@@ -400,11 +405,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let store = ItemStore.shared
         // Yes · Maybe · Can't go: the answer goes to the host (and nobody's there to ask,
         // so Can't go follows my setting, "Ask every time" keeping it).
-        if let answer = CheckInAction(rawValue: action)?.rsvp {
+        if CheckInAction(rawValue: action)?.rsvp != nil {
             Task { @MainActor in
-                if let source = RsvpNotes.source(forItem: itemID) {
-                    try? await RsvpCard.send(answer, to: source)
-                }
+                await NotificationSends.send(.init(kind: .item, action: action, id: itemID))
                 NotificationScheduler.shared.reschedule(items: store.items) { completion?() }
             }
             return
@@ -427,16 +430,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
            action == CheckInAction.onMyWay.rawValue || action == CheckInAction.drop.rawValue {
             if action == CheckInAction.onMyWay.rawValue { KeepRemindingAnswers.answer(item) }
             Task { @MainActor in
-                let plans = SharedPlans.shared
-                if plans.plan(forItem: item.id) == nil { await plans.load() }
-                if let plan = plans.plan(forItem: item.id) {
-                    if action == CheckInAction.onMyWay.rawValue {
-                        try? await plans.onMyWay(plan)
-                    } else {
-                        try? await plans.rsvp(plan, .no)
-                    }
-                    await plans.load()
-                }
+                await NotificationSends.send(.init(kind: .item, action: action, id: item.id))
                 NotificationScheduler.shared.reschedule(items: store.items) { completion?() }
             }
             return
@@ -472,13 +466,35 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 await WakeUpCenter.shared.set(for: item)
                 NotificationScheduler.shared.reschedule(items: store.items)
             }
+        case UNNotificationDefaultActionIdentifier:
+            // Tapped the notification itself (N2): the app opens on that plan or to-do.
+            MainActor.assumeIsolated { AppRouter.shared.openItemId = item.id }
         default:
-            break  // Tapped the notification itself: the app opens.
+            break
         }
 
         NotificationScheduler.shared.reschedule(items: store.items) {
             completion?()
         }
+    }
+
+    /// Opens what a friend's notification is about. What's on the phone first; if it isn't
+    /// here yet (it only just arrived), catch up with the server, then look again.
+    @MainActor
+    private static func openFriendPush(groupId: String?, askId: String?, fromId: String?) async {
+        func route() -> PushRoute {
+            let store = ItemStore.shared
+            return PushRoute.route(
+                groupId: groupId, askId: askId, fromId: fromId,
+                lists: Set(store.lists.map(\.id)), items: Set(store.items.map(\.id)),
+                friends: Set(Friends.shared.friends.map(\.id)))
+        }
+        var destination = route()
+        if destination == .inbox {
+            await LiveRefresh.now()
+            destination = route()
+        }
+        AppRouter.shared.open(destination)
     }
 
     /// Wake me up / No thanks on an early shift; Snap it / Not yet on the ask for my next

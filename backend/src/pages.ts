@@ -18,6 +18,7 @@
 // Keep /privacy in step with ios/Wait/PrivacyInfo.xcprivacy and docs/APP_STORE.md.
 
 import { sendPush, type PushEnv, type PushSender } from "./push";
+import { ownerId } from "./owner";
 
 export interface PagesEnv {
   SUPPORT_EMAIL?: string;
@@ -164,7 +165,7 @@ export async function sendSupportMessage(
     "INSERT INTO support_message (first_name, last_name, email, topic, message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).bind(values.first_name, values.last_name, values.email, values.topic, values.message, now.toISOString()).run();
 
-  const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+  const owner = await ownerId(env);
   if (owner) {
     try {
       await push(env, [owner], { title: `Support: ${values.topic}`, body: `${values.first_name} wrote in. Check the support messages.` });

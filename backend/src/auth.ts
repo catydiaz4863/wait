@@ -1,7 +1,7 @@
 // Accounts: Sign in with Apple.
 //
 //   POST   /v1/auth/apple  → { identityToken, nonce } → { token, accountId, isNew, isOwner }   (no auth)
-//   POST   /v1/auth/signout → forgets this phone's key                              (auth)
+//   POST   /v1/auth/signout → { pushToken? } → forgets this phone's key and push address (auth)
 //   DELETE /v1/account      → { authorizationCode? } → deletes the account and everything in it,
 //                             and cancels its Sign in with Apple (see apple.ts)  (auth)
 //
@@ -16,6 +16,7 @@
 import { revokeAppleSignIn, type AppleRevokeEnv } from "./apple";
 import { accountPlanStatements } from "./plans";
 import { challengeDeletes } from "./challenges";
+import { ownerId } from "./owner";
 
 export interface AuthEnv extends AppleRevokeEnv {
   DB: D1Database;
@@ -147,14 +148,31 @@ export async function signInWithApple(request: Request, env: AuthEnv, keys: KeyS
   const token = randomToken();
   await env.DB.prepare("INSERT INTO account_session (token_hash, account_id, created_at) VALUES (?1, ?2, ?3)")
     .bind(await sha256Hex(token), accountId, now).run();
-  // The owner (the first account) sees test mode and the developer tools on TestFlight builds.
-  const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+  // The owner (see owner.ts) sees test mode and the developer tools on TestFlight builds.
+  const owner = await ownerId(env);
   return Response.json({ token, accountId, isNew, isOwner: owner === accountId });
 }
 
 export async function signOut(request: Request, env: AuthEnv): Promise<Response> {
   const token = bearer(request);
-  if (token) await env.DB.prepare("DELETE FROM account_session WHERE token_hash = ?1").bind(await sha256Hex(token)).run();
+  if (!token) return Response.json({ ok: true });
+  const hash = await sha256Hex(token);
+  // This phone's push address too, so a signed-out phone stops getting friends' news.
+  let pushToken = "";
+  try {
+    const body = (await request.json()) as { pushToken?: unknown };
+    if (typeof body?.pushToken === "string") pushToken = body.pushToken.toLowerCase();
+  } catch {
+    // No body: an older app. Only the key goes.
+  }
+  const accountId = await env.DB.prepare("SELECT account_id FROM account_session WHERE token_hash = ?1")
+    .bind(hash).first<string>("account_id");
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM account_session WHERE token_hash = ?1").bind(hash),
+    ...(accountId && pushToken
+      ? [env.DB.prepare("DELETE FROM push_token WHERE token = ?1 AND account_id = ?2").bind(pushToken, accountId)]
+      : []),
+  ]);
   return Response.json({ ok: true });
 }
 
@@ -218,7 +236,7 @@ export async function identify(request: Request, env: AuthEnv): Promise<Caller |
   if (accountId !== null) return { accountId };
 
   if (await isLegacyToken(token, env)) {
-    const owner = await env.DB.prepare("SELECT id FROM account ORDER BY created_at, id LIMIT 1").first<string>("id");
+    const owner = await ownerId(env);
     return { accountId: owner ?? UNCLAIMED };
   }
   return null;

@@ -5,7 +5,7 @@
 //   GET  /privacy, /support, POST /support → public pages and the contact form   (no auth; see pages.ts)
 //   POST /waitlist          → the website's Android "Notify me" box (no auth; see pages.ts)
 //   POST /v1/auth/apple → Sign in with Apple → this phone's key (no auth; see auth.ts)
-//   POST /v1/auth/signout → forget this phone's key            (auth)
+//   POST /v1/auth/signout → forget this phone's key and push address  (auth)
 //   DELETE /v1/account → delete my account and all my data     (auth)
 //   POST /v1/sync     → push changes, pull everything newer     (auth)
 //   GET  /v1/export   → every item and event as JSON            (auth)

@@ -247,6 +247,8 @@ struct AccountView: View {
     @State private var confirmsDeleteAgain = false
     @State private var isLeaving = false
     @State private var accountProblem: String?
+    /// Changes that haven't reached the account yet, and can't right now (S1).
+    @State private var hasUnsaved = false
     /// Signed out or deleted: close Settings.
     let left: () -> Void
 
@@ -282,24 +284,38 @@ struct AccountView: View {
 
             if account.isRequired {
                 Section {
-                    Button("Sign out") { confirmsSignOut = true }
-                        .confirmationDialog("Sign out?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
-                            Button("Sign out", role: .destructive) {
+                    Button("Sign out") {
+                        isLeaving = true
+                        Task {
+                            hasUnsaved = await account.hasUnsavedChanges()
+                            isLeaving = false
+                            confirmsSignOut = true
+                        }
+                    }
+                        .confirmationDialog(hasUnsaved ? "Some changes haven't saved yet" : "Sign out?",
+                                            isPresented: $confirmsSignOut, titleVisibility: .visible) {
+                            Button(hasUnsaved ? "Sign out anyway" : "Sign out", role: .destructive) {
                                 leave { await account.signOut() }
                             }
                         } message: {
-                            Text("This phone gets cleared. Everything comes back when you sign in again.")
+                            Text(hasUnsaved
+                                 ? "Some of what you added or changed on this phone hasn't reached your account, because you're offline. Signing out now loses it. Get online first, then sign out."
+                                 : "This phone gets cleared. Everything comes back when you sign in again.")
                         }
                     Button("Delete my account…", role: .destructive) { confirmsDelete = true }
                         .confirmationDialog("Delete your account?", isPresented: $confirmsDelete, titleVisibility: .visible) {
                             Button("Delete account", role: .destructive) { confirmsDeleteAgain = true }
                         } message: {
-                            Text("Every plan, list, habit and memory, in your account and on this phone.")
+                            Text("Every plan, list, habit and memory, in your account and on this phone. If you pay for Plus, Apple keeps charging until you cancel it in Settings › Apple Account › Subscriptions.")
                         }
                     if let accountProblem {
                         Text(accountProblem)
                             .font(.footnote)
                             .foregroundStyle(Theme.error)
+                        if let support = SupportLink.url {
+                            Link("Contact support", destination: support)
+                                .font(.footnote.weight(.semibold))
+                        }
                     }
                 } footer: {
                     Text("Signing out clears this phone; your stuff stays in your account for next time.")
@@ -335,7 +351,7 @@ struct AccountView: View {
             } catch is CancellationError {
                 // Closed Apple's sheet: nothing deleted, nothing to say.
             } catch {
-                accountProblem = "Couldn't reach the backend, so nothing was deleted. Try again when you're online."
+                accountProblem = SupportLink.problem(error, nothingHappened: "nothing was deleted")
             }
             isLeaving = false
         }

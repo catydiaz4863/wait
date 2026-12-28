@@ -863,8 +863,13 @@ final class Friends {
         #endif
         // The build too, so "a new wait. is ready" only reaches phones on older ones.
         let build = UpdateNotice.build(from: Bundle.main.infoDictionary ?? [:])
+        UserDefaults.standard.set(hex, forKey: Self.pushTokenKey)
         _ = try? await send("v1/push/token", encodable: PushToken(token: hex, sandbox: sandbox, build: build))
     }
+
+    /// This phone's push address, so signing out can take it off the account (N5).
+    nonisolated static var lastPushToken: String? { UserDefaults.standard.string(forKey: pushTokenKey) }
+    nonisolated private static let pushTokenKey = "push.lastToken"
 
     private struct PushToken: Encodable { let token: String; let sandbox: Bool; let build: Int }
 

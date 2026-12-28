@@ -198,6 +198,7 @@ struct RootView: View {
             ChallengeView(id: challenge.id)
                 .environment(store)
         }
+        .modifier(NotificationSheets(router: router, store: store))
         .fullScreenCover(item: $router.wrap) { request in
             WrapView(monthly: request.monthly)
         }
@@ -283,7 +284,11 @@ struct RootView: View {
                 if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
                 // Keeps the 7-day window of briefs and sweeps rolling forward.
                 NotificationScheduler.shared.reschedule(items: store.items)
-                Task { await LiveRefresh.now() }
+                Task {
+                    await LiveRefresh.now()
+                    // Answers from notifications that didn't go through (N3).
+                    await NotificationSends.retryPending()
+                }
             case .background:
                 SyncService.shared.syncBeforeSuspending()
             default:
@@ -315,8 +320,10 @@ extension RootView {
 
     /// Nothing else is up, so the update card doesn't land on top of something.
     private var canShowUpdate: Bool {
-        whatsNew == nil && router.capture == nil && !router.showsDebrief
+        let sheetsClosed = whatsNew == nil && router.capture == nil && !router.showsDebrief
             && !router.showsWakeChat && router.openPlan == nil && router.openChallenge == nil && router.wrap == nil
+        let notificationClosed = router.openItemId == nil && router.openLink == nil
+        return sheetsClosed && notificationClosed && router.openFriend == nil && !router.showsInbox
     }
 
     /// Where the wait. button sits above the bottom edge: the middle of the tab bar.
@@ -355,5 +362,52 @@ extension View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// What a tapped notification opens (N1, N2), kept apart so RootView's body stays small
+/// enough for the compiler.
+private struct NotificationSheets: ViewModifier {
+    @Bindable var router: AppRouter
+    let store: ItemStore
+
+    private var openItem: ItemEditorView.Target? {
+        guard let id = router.openItemId, let item = store.items.first(where: { $0.id == id }) else { return nil }
+        return .edit(item)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // A notification tapped (N1, N2): what it's about.
+            .sheet(item: Binding(
+                get: { openItem },
+                set: { if $0 == nil { router.openItemId = nil } })
+            ) { target in
+                ItemEditorView(target: target)
+                    .environment(store)
+            }
+            .sheet(item: $router.openLink) { link in
+                ChatLinkSheet(link: link) { router.openLink = nil }
+                    .environment(store)
+            }
+            .sheet(item: Binding(
+                get: { router.openFriend.map(PhotoTarget.init) },
+                set: { router.openFriend = $0?.id })
+            ) { target in
+                NavigationStack {
+                    FriendView(friendId: target.id)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { router.openFriend = nil }
+                            }
+                        }
+                }
+                .tint(Theme.primary)
+                .environment(store)
+            }
+            .sheet(isPresented: $router.showsInbox) {
+                InboxSheet(now: Date())
+                    .environment(store)
+            }
     }
 }
