@@ -154,7 +154,7 @@ const LIST_FIELDS = {
 const OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "habitActions", "findTime", "summary", "question", "answer", "answerRefs", "thinking", "choices", "poll"],
+  required: ["actions", "listActions", "suggestions", "discover", "remember", "forget", "habitChecks", "scheduleActions", "habitActions", "linkActions", "findTime", "summary", "question", "answer", "answerRefs", "thinking", "choices", "poll"],
   properties: {
     actions: {
       type: "array",
@@ -242,6 +242,7 @@ const OUTPUT_SCHEMA = {
       description: "Work/school hours to add or change, one line each (see Work & school schedules)",
     },
     habitActions: { type: "array", items: { type: "string" }, description: "Habits to make or change, one line each (see Habits)" },
+    linkActions: { type: "array", items: { type: "string" }, description: "Things to link, unlink or ask about linking, one line each (see Linked)" },
     findTime: { type: "string", description: "When they ask when they (or they and friends) are free, or when a friend works: one line (see Finding a time), else empty" },
     summary: { type: "string" },
     question: { type: "string" },
@@ -338,6 +339,7 @@ const CaptureOutput = z.object({
   habitChecks: z.array(z.object({ type: z.enum(HABIT_CHECK_TYPES), habitRef: z.string(), date: z.string() })).max(30).default([]),
   scheduleActions: z.array(z.string().max(4000)).max(10).default([]),
   habitActions: z.array(z.string().max(500)).max(10).default([]),
+  linkActions: z.array(z.string().max(100)).max(40).default([]),
   findTime: z.string().max(600).default(""),
   summary: z.string(),
   question: z.string(),
@@ -406,6 +408,8 @@ const ExistingItem = z.object({
   dueDate: z.string().default(""),
   dueTime: z.string().default(""),
   area: z.enum(AREAS).default("personal"),
+  // Linked (optional so an app from before links still works): refs of what's linked to it.
+  linked: z.array(z.string().max(8)).max(20).optional(),
 });
 export type ExistingItem = z.infer<typeof ExistingItem>;
 
@@ -685,6 +689,18 @@ discover (new places near them, found by the phone)
 - You can still give suggestions from their lists at the same time. In summary, at most a short "Here's what's near you." when discover is set and you changed nothing else.
 - Otherwise query is "", action -1, reason "".
 
+Linked (what goes with what)
+- Things can be linked: a to-do to the plan it's for ("order the cake" for "Mom's birthday brunch"), a list or a habit to a plan, a list thing to the plan that picked it. An item's "linked:" shows what's already linked to it, by ref.
+- linkActions lines, each a type and two refs: "link a1 a0", "unlink l2 i5", "ask a0 i3". Refs: a0, a1… are your actions by index (from 0), i… their items, l… their lists, e… list things, h… their habits.
+- link when they say it goes together: "mom's bday brunch the 24th, need to book a table and order a cake, and add the gift list" → the plan, two to-dos, then "link a1 a0", "link a2 a0", "link l3 a0". "Add pick up flowers to the brunch" → the to-do, then "link a0 i4". A place picked from their list for a plan ("somewhere from my brunch list" → Snooze) also gets "link e7 a0".
+- A to-do is for one plan. Lists and habits can go with many.
+- A to-do for a plan goes before it. A to-do they put after the plan isn't linked: say so in summary and ask if it should move before.
+- "Which brunch?": when two plans could be the one they mean and nothing tells them apart, don't guess. Add nothing, ask in question, and give choices with each plan's name and day ("Mom's, Jan 24", "Maya's, Jan 9").
+- unlink when they take something off ("take the gift list off the brunch"). Unlinking never deletes the thing itself: say it's still in their lists.
+- ask, only for something you just added that looks like it goes with one of their plans but they didn't say so ("buy candles for mom thursday" with "Mom's birthday brunch" on Saturday): "ask a0 i3". The phone asks "For Mom's birthday brunch?" with Yes and No. At most one ask per message, never for a pair they said No to, and don't also mention it in summary.
+- In summary, a short word on what you linked ("Added the plan with its 2 to-dos and the gift list.").
+- Otherwise linkActions is [].
+
 Habits ("Their habits" in the message)
 - Habits are things they're trying to do regularly and keep count of (gym 3 times a week, read more, water the plants more often). Plans are things that happen once, with someone or somewhere, on a day ("movies with Jenny Friday"). Habits are not on the schedule.
 - Making a habit: "I want to read more", "I need to water my plants more often", "gym 3 times a week", "track my water" → habitActions create. Don't also add it to actions.
@@ -755,7 +771,7 @@ Thinking it through
 - Most messages are clear: add, change or answer right away, with thinking false. "dentist tuesday at 3" just gets added.
 - When they're unsure or thinking out loud ("gym or study tonight?", "help me plan my weekend", "where do I start this week?", "should I go to the party or rest?", "idk what to do first"), set thinking true and talk it through in answer: 2-4 short, warm sentences built on their real schedule, work & school hours, deadlines and habits. Give at most 3 options, or ask one question back. Not a lecture: just enough to decide.
 - choices: up to 3 very short replies they could tap (1-4 words, in their language: "Both", "Just study", "Saturday instead"), or [] when there's nothing to pick.
-- While thinking, actions holds only the plan you're proposing, once it's concrete (with times when you can): the app shows it as a card with "Add these" and adds nothing until they tap it. No concrete plan yet: actions is []. Never use listActions, habitChecks, habitActions, scheduleActions, remember, forget, findTime or discover while thinking.
+- While thinking, actions holds only the plan you're proposing, once it's concrete (with times when you can): the app shows it as a card with "Add these" and adds nothing until they tap it. No concrete plan yet: actions is []. Never use listActions, habitChecks, habitActions, linkActions, scheduleActions, remember, forget, findTime or discover while thinking.
 - When they settle ("both but short gym", "ok the first one", "yeah"), keep thinking true and put the final plan in actions, with one short line in answer ("Nice. Short gym first so you're awake for studying:"). If they plainly tell you to add it ("add them", "do it", "put it on my calendar"), thinking is false and you add it like any message.
 - "Earlier in this chat" shows what you proposed and whether they added it. Never propose the same thing again once it's added.
 - summary and question stay empty while thinking.
@@ -808,6 +824,8 @@ type CaptureRequest = {
   features?: string[];
   /** Their friends' names on wait., spelled as they are, so "kat" means Cat. */
   friends?: string[];
+  /** Pairs they said No to linking ("i3 l2"): never asked about again. */
+  declinedLinks?: string[];
 };
 
 const Screen = z.object({
@@ -1024,6 +1042,7 @@ export async function captureReply(
     scheduleActions: cleanScheduleActions(
       output.scheduleActions.map(parseScheduleLine).filter((a): a is ScheduleAction => a !== null), body.schedules ?? []),
     habitActions: cleanHabitActions(output.habitActions.map(parseHabitLine), body.habits ?? []),
+    linkActions: talkOnly || output.thinking ? [] : cleanLinkActions(output.linkActions, cleaned, body),
     findTime: parseFindTime(output.findTime, body.now.slice(0, 10)),
     summary: output.summary.trim(),
     question: output.question.trim(),
@@ -1067,7 +1086,7 @@ export function jsonPart(text: string): string {
 
 export function parseCaptureRequest(raw: unknown): CaptureRequest {
   if (typeof raw !== "object" || raw === null) throw new Error("body must be an object");
-  const { text = "", now, timeZone, items, past, images, video, history, lists, memories, habits, schedules, mode = "chat", screen, features, friends } = raw as Record<string, unknown>;
+  const { text = "", now, timeZone, items, past, images, video, history, lists, memories, habits, schedules, mode = "chat", screen, features, friends, declinedLinks } = raw as Record<string, unknown>;
   if (mode !== "chat" && mode !== "debrief") throw new Error("mode must be chat or debrief");
   const known = z.array(KnownMemory).max(MAX_MEMORIES).parse(memories ?? []);
   const myHabits = z.array(KnownHabit).max(MAX_HABITS).parse(habits ?? []);
@@ -1095,7 +1114,8 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
   const where = Screen.safeParse(screen);
   const knows = z.array(z.string().max(30)).max(10).catch([]).parse(features ?? []);
   const friendNames = cleanFriendNames(friends);
-  return { text: text.trim(), now, timeZone, items: existing, past: pastItems, images: shared, ...(clip ? { video: clip } : {}), history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows, friends: friendNames };
+  const declined = z.array(z.string().max(20)).max(100).catch([]).parse(declinedLinks ?? []);
+  return { text: text.trim(), now, timeZone, items: existing, past: pastItems, images: shared, ...(clip ? { video: clip } : {}), history: turns, lists: myLists, memories: known, habits: myHabits, schedules: mySchedules, mode, screen: where.success ? where.data : undefined, features: knows, friends: friendNames, declinedLinks: declined };
 }
 
 /** Up to 100 names, each one line and short. Anything else is dropped, not refused. */
@@ -1120,7 +1140,7 @@ function userContent(body: CaptureRequest): Anthropic.Beta.BetaContentBlockParam
 }
 
 /** "Now: Saturday 2026-12-05 14:03 (America/New_York)", their schedule, then the text. */
-export function userMessage({ text, now, timeZone, items, past, images = [], video, history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen, friends = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
+export function userMessage({ text, now, timeZone, items, past, images = [], video, history = [], lists = [], memories = [], habits = [], schedules = [], mode = "chat", screen, friends = [], declinedLinks = [] }: Omit<CaptureRequest, "images"> & { images?: CaptureImage[] }): string {
   const date = now.slice(0, 10);
   const time = now.slice(11, 16);
   const [y, m, d] = date.split("-").map(Number);
@@ -1152,7 +1172,7 @@ ${myHabits}
 Their work & school hours:
 ${hours}
 
-${friends.length ? `Their friends on wait. (how they're spelled): ${friends.join(", ")}\n\n` : ""}${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${video ? videoSection(video, images.length) : images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
+${friends.length ? `Their friends on wait. (how they're spelled): ${friends.join(", ")}\n\n` : ""}${declinedLinks.length ? `They said No to linking these, so never ask about them again: ${declinedLinks.join("; ")}\n\n` : ""}${earlier}${mode === "chat" ? whereTheyAre(screen, lists) : ""}${mode === "debrief" ? "This is their evening debrief: they're talking through their day (see \"Evening debrief\").\n\n" : ""}${video ? videoSection(video, images.length) : images.length ? `They shared ${images.length === 1 ? "an image" : `${images.length} images`} (above).\n\n` : ""}${mode === "debrief" ? "What they said" : "What they wrote"}:
 <text>
 ${text || (video ? "(nothing, just the video)" : "(nothing, just the image)")}
 </text>`;
@@ -1254,6 +1274,53 @@ export function cleanHabitChecks(checks: HabitCheck[], habits: KnownHabit[], tod
   return out.slice(0, 20);
 }
 
+export type LinkAction = { type: "link" | "unlink" | "ask"; a: string; b: string };
+
+/** "link a1 a0", "unlink l2 i5", "ask a0 i3": both refs must be real (a = an action that
+ *  was kept, renumbered), never the same thing, and an ask they already said No to is dropped. */
+export function cleanLinkActions(
+  lines: string[], cleaned: { actions: Action[]; from: number[] },
+  body: Pick<CaptureRequest, "items" | "lists" | "habits" | "declinedLinks">,
+): LinkAction[] {
+  const items = new Set(body.items.map((item) => item.ref));
+  const lists = new Set((body.lists ?? []).map((list) => list.ref));
+  const entries = new Set((body.lists ?? []).flatMap((list) => list.entries.map((entry) => entry.ref)));
+  const habits = new Set((body.habits ?? []).map((habit) => habit.ref));
+  const declined = new Set((body.declinedLinks ?? []).map((pair) => pair.trim().split(/\s+/).sort().join(" ")));
+  // An action ref (a0) points at the action as Claude numbered it; the phone gets the kept order.
+  const ref = (raw: string, newOk: boolean): string | null => {
+    const action = /^a(\d{1,2})$/.exec(raw);
+    if (action) {
+      const index = cleaned.from.indexOf(Number(action[1]));
+      return newOk && index >= 0 && cleaned.actions[index].forFriend === "" ? `a${index}` : null;
+    }
+    const kind = raw[0];
+    if (kind === "i" && items.has(raw)) return raw;
+    if (kind === "l" && lists.has(raw)) return raw;
+    if (kind === "e" && entries.has(raw)) return raw;
+    if (kind === "h" && habits.has(raw)) return raw;
+    return null;
+  };
+  const out: LinkAction[] = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const match = /^\s*(link|unlink|ask)\s+(\S+)\s+(?:(?:to|from|>)\s+)?(\S+)\s*$/i.exec(line);
+    if (!match) continue;
+    const type = match[1].toLowerCase() as LinkAction["type"];
+    const a = ref(match[2], type !== "unlink");
+    const b = ref(match[3], type !== "unlink");
+    if (!a || !b || a === b) continue;
+    // Two lists, two habits, a list and a habit: fine. Two list things: not a link.
+    if (a[0] === "e" && b[0] === "e") continue;
+    const key = [a, b].sort().join(" ");
+    if (seen.has(key)) continue;
+    if (type === "ask" && declined.has([match[2], match[3]].sort().join(" "))) continue;
+    seen.add(key);
+    out.push({ type, a, b });
+  }
+  return out.slice(0, 20);
+}
+
 /** Add-on values within reason (60): the phone keeps only what that list has on. */
 export function cleanListFields(action: ListAction) {
   const lines = (list: string[], max: number) => list.map((line) => line.trim()).filter(Boolean).slice(0, max);
@@ -1314,6 +1381,7 @@ export function describe(item: ExistingItem): string {
   if (item.repeats.unit) parts.push(`repeats ${describeRepeats(item.repeats)}`);
   if (DATE.test(item.dueDate)) parts.push(`due ${item.dueDate}${TIME.test(item.dueTime) ? ` ${item.dueTime}` : ""}`);
   if (item.area !== "personal") parts.push(item.area);
+  if (item.linked?.length) parts.push(`linked: ${item.linked.join(", ")}`);
   return parts.join(" | ");
 }
 

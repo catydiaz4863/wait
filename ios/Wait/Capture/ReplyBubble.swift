@@ -186,6 +186,8 @@ struct ReplyBubble: View {
                     .strikethrough(undone)
                 }
 
+                ReplyLinks(result: result, undone: undone)
+
                 if !result.scheduleChanges.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(result.scheduleChanges) { change in

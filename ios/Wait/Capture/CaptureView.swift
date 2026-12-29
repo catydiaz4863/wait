@@ -815,7 +815,8 @@ struct CaptureView: View {
             let plan = try await CaptureService.plan(
                 linked.text, images: message.images.map(\.jpeg), history: history, context: context, lists: lists,
                 memories: memories, habits: habits, schedules: schedules, screen: shownScreen,
-                friends: Friends.shared.friends.compactMap(\.name), past: past, video: message.video)
+                friends: Friends.shared.friends.compactMap(\.name), past: past, video: message.video,
+                links: store.links, declinedLinks: LinkDeclines.load())
             await show(plan, context: context, lists: lists, memories: memories, habits: habits, schedules: schedules,
                        past: past, said: linked.text, places: linked.places, images: message.images)
         } catch CaptureService.CaptureError.offline {
@@ -839,7 +840,7 @@ struct CaptureView: View {
             of: plan, context: latest, lists: lists, existingLists: store.lists,
             schedule: store.itemsWithWork(), hours: store.dayHours(), memories: memories,
             learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, said: said,
-            now: Date(), calendar: .current)
+            links: store.links, now: Date(), calendar: .current)
         if let past { PastPlans.apply(past, answerRefs: plan.answerRefs, to: &result) }
         CaptureMapper.attach(places, to: &result)
         // 🖼 A picture sent here stays on what it added (64.6), on this phone.
