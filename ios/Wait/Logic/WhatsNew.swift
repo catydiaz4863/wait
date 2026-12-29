@@ -31,6 +31,12 @@ enum WhatsNew {
 
     /// Newest first.
     static let all: [Release] = [
+        Release(id: "2026-12-29-build16", date: "Dec 29", features: [
+            Feature(emoji: "✅", title: "Open a friend's to-do from Activity",
+                    detail: "Tap a to-do a friend sent you in Activity and it opens right there."),
+            Feature(emoji: "🙂", title: "Your picture, everywhere",
+                    detail: "Your own profile picture now shows on lists and comments, not just a letter."),
+        ]),
         Release(id: "2026-12-28-build15", date: "Dec 28", features: [
             Feature(emoji: "🔔", title: "The bell is now Activity",
                     detail: "What's waiting on you comes first, then everything friends did this month. Tap a line to open it."),

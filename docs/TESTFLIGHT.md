@@ -9,15 +9,9 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
-- Challenges on Home (owner and invited friends only): right under the top card, one row per challenge. Tap ✓ Log to log today, then 📸 to add a photo. The challenge page opens with a big "I did it today" button too. Fixed: logging your habit on Home sometimes didn't count for the challenge.
-- Challenge photos look like instant photos: the whole picture in a white frame, nothing cut off, with a "This week's proof" wall on the challenge page. Tap a photo to see it big. The photo buttons now say what's wrong instead of doing nothing (camera turned off, a photo that won't open or send).
-- The challenge page looks like the mockup: "You vs Angel" rings for the week, a block per week (who took it, NOW, 🏆 at the end), one big "📸 Check in with proof" (or "Just log it, no photo" under it), and one-tap tags like "+ Leg day" on today's check-in.
-- Fixed: tapping ✅ on Home's challenge row undid the day and deleted its photo. Now ✅ opens the challenge, Undo there asks first, and an undone day's photo comes back if you log the day again (the server keeps it). Today's photo is smaller, so Today and the week board fit on one screen.
-- Fixed: your own profile picture showed as a letter on challenges, lists and comments (friends already saw the picture).
-- In Activity, tapping a to-do a friend sent opens that to-do. Needs the server update first (PR 184).
-
 ## Already on TestFlight
 
+- Everything up to and including PR 193 and this build's PR (build 16, Dec 29): challenges on Home with two-tap logging, instant-photo frames and a "This week's proof" wall, the challenge page like the mockup (You vs them rings, week blocks, Check in with proof, tags), photos kept on undo (challenges are owner and invited friends only), opening a friend's to-do from Activity, your own profile picture showing. Linked (PR 185) was taken back out (PR 191) and is not in this build.
 - Everything up to and including PR 182 and this build's PR (build 15, Dec 28): Activity instead of the bell, saved videos into instructions, chat replies that keep going in the background, recipe comments, the challenge next steps (owner and invited friends only), stages in settings order and List settings, habit notes, reordering and the done color, notification taps and safer sign out.
 - Everything up to and including PR 172 and this build's PR 170 (build 14, Dec 27): stages lists, Rows / Grid, Diego in the sample week, the wait. Plus page, long pastes, no chat limit in the beta, View the app as (owner only), Month emojis, habit challenges (owner and invited friends only), the new onboarding (first-time setup only), list icons.
 - Everything up to and including PR 143 (build 13, Dec 26).
