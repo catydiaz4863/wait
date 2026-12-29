@@ -16,6 +16,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Fixed: your own profile picture showed as a letter on challenges, lists and comments (friends already saw the picture).
 - In Activity, tapping a to-do a friend sent opens that to-do. Needs the server update first (PR 184).
 - Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
+- Linked in the chat: one message can make a plan with its to-dos and link a list ("mom's brunch the 24th, book a table, order a cake, add the gift list"). "Take the gift list off it" unlinks, Undo takes it all back, and wait. can ask "For Mom's birthday brunch?" with Yes and No (No means it never asks about that again). Needs the server deployed first.
 
 ## Already on TestFlight
 

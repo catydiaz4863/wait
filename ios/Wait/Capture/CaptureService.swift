@@ -143,12 +143,16 @@ struct CaptureResult {
     var pastLook: PastLook? = nil
     /// "Like this morning's": each new thing's id → the past plan it was copied from.
     var copiedFrom: [String: Item] = [:]
+    /// Linked: links made or taken away ("the cake for Mom's birthday brunch").
+    var linkChanges: [LinkChange] = []
+    /// "For Mom's birthday brunch?": linked only if I tap Yes.
+    var linkAsks: [LinkAsk] = []
 
     /// Nothing was added or changed (there may still be an answer).
     var isEmpty: Bool {
         created.isEmpty && changes.isEmpty && newLists.isEmpty && listChanges.isEmpty && friendAsks.isEmpty
             && remembered.isEmpty && forgotten.isEmpty && habitChanges.isEmpty
-            && scheduleChanges.isEmpty && habitEdits.isEmpty
+            && scheduleChanges.isEmpty && habitEdits.isEmpty && linkChanges.isEmpty
     }
 }
 
@@ -268,6 +272,8 @@ extension CaptureService {
         var choices: [String] = []
         /// A group plan with things still open, offered as a shared plan (34.24).
         var poll: PollWire? = nil
+        /// Linked: what to link, unlink or ask about ("link a1 a0").
+        var linkActions: [LinkActionWire] = []
     }
 
     /// "Posada", with the days and times to vote on.
@@ -338,6 +344,8 @@ extension CaptureService {
         var past: [ExistingItem]? = nil
         /// 🎬 A video I saved, as the phone read it (never the video itself).
         var video: SharedVideo? = nil
+        /// Linked: pairs I said No to linking ("i3 i5"), so they're never asked about again.
+        var declinedLinks: [String]? = nil
     }
 
     /// 🎬 A saved video, read on the phone: its length, what's said (written down by
@@ -394,6 +402,7 @@ extension CaptureService {
         let thinking: Bool?
         let choices: [String]?
         let poll: PollWire?
+        let linkActions: [LinkActionWire]?
     }
 
     private struct ErrorBody: Decodable {
@@ -408,7 +417,7 @@ extension CaptureService {
         lists: ListContext = ListContext(), memories: MemoryContext = MemoryContext(),
         habits: HabitContext = HabitContext(), schedules: ScheduleContext = ScheduleContext(),
         mode: Mode = .chat, screen: ChatScreen = .home, friends: [String] = [], past: PastLook? = nil,
-        video: SharedVideo? = nil, now: Date = Date()
+        video: SharedVideo? = nil, links: [ThingLink] = [], declinedLinks: Set<String> = [], now: Date = Date()
     ) async throws -> Plan {
         guard let config = SyncService.shared.config else { throw CaptureError.notConnected }
 
@@ -416,9 +425,16 @@ extension CaptureService {
         local.timeZone = .current
         local.formatOptions = [.withInternetDateTime]  // 2026-12-05T14:03:00-05:00
 
+        // Linked: what's linked to each item, by the refs Claude sees.
+        let linkRefs = LinkRefs(context: context, lists: lists, habits: habits)
         let existing = context
             .sorted { (Int($0.key.dropFirst()) ?? 0) < (Int($1.key.dropFirst()) ?? 0) }
-            .map { ExistingItem(ref: $0.key, item: $0.value, calendar: .current) }
+            .map { pair -> ExistingItem in
+                var described = ExistingItem(ref: pair.key, item: pair.value, calendar: .current)
+                described.linked = linkRefs.linked(to: pair.value, links: links)
+                return described
+            }
+        let declined = linkRefs.declined(declinedLinks)
 
         var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/capture"))
         request.httpMethod = "POST"
@@ -442,7 +458,7 @@ extension CaptureService {
                 past: past.map { look in
                     look.sent.sorted { (Int($0.key.dropFirst()) ?? 0) < (Int($1.key.dropFirst()) ?? 0) }
                         .map { ExistingItem(ref: $0.key, item: $0.value, calendar: .current, status: PastPlans.status($0.value)) }
-                }, video: video))
+                }, video: video, declinedLinks: declined.isEmpty ? nil : declined))
 
         // A chat message: what its refs stood for stays on the phone until the reply is
         // in, so it can still be applied if the app is closed meanwhile (ReplyWatch).
@@ -492,7 +508,8 @@ extension CaptureService {
             remember: decoded.remember ?? [], forget: decoded.forget ?? [],
             habitChecks: decoded.habitChecks ?? [], habitActions: decoded.habitActions ?? [], scheduleActions: decoded.scheduleActions ?? [],
             findTime: decoded.findTime, discover: decoded.discover,
-            thinking: decoded.thinking ?? false, choices: decoded.choices ?? [], poll: decoded.poll)
+            thinking: decoded.thinking ?? false, choices: decoded.choices ?? [], poll: decoded.poll,
+            linkActions: decoded.linkActions ?? [])
     }
 }
 
@@ -542,6 +559,8 @@ struct ExistingItem: Encodable, Equatable {
     var dueDate: String
     var dueTime: String
     var area: String
+    /// Linked: refs of what's linked to it ("l2", "i5"). Nil: nothing (or nothing Claude sees).
+    var linked: [String]? = nil
 
     /// `status`: for a past plan, what happened to it ("done", "dropped", "passed").
     init(ref: String, item: Item, calendar: Calendar, status: String? = nil) {
@@ -717,7 +736,8 @@ enum CaptureMapper {
         of plan: CaptureService.Plan, context: [String: Item], lists: ListContext = ListContext(),
         existingLists: [ItemList] = [], schedule: [Item]? = nil, hours: Slotting.Window = Slotting.day,
         memories: MemoryContext = MemoryContext(), learns: Bool = true, habits: HabitContext = HabitContext(),
-        schedules: ScheduleContext = ScheduleContext(), said: String? = nil, now: Date, calendar: Calendar
+        schedules: ScheduleContext = ScheduleContext(), said: String? = nil, links: [ThingLink] = [],
+        now: Date, calendar: Calendar
     ) -> CaptureResult {
         var created: [Item] = []
         var changes: [CaptureChange] = []
@@ -811,6 +831,11 @@ enum CaptureMapper {
                 reason: wire.reason.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
 
+        let linking = Self.linkSide(
+            plan.linkActions, itemForAction: itemForAction,
+            refs: LinkRefs(context: context, lists: lists, habits: habits),
+            items: Array(context.values) + created, links: links, now: now)
+
         let memorySide = memoryChanges(
             remember: plan.remember, forget: plan.forget, context: memories, learns: learns, now: now)
 
@@ -839,6 +864,8 @@ enum CaptureMapper {
             discover: discover)
         out.friendAsks = friendAsks
         out.poll = plan.poll?.draft
+        out.linkChanges = linking.changes
+        out.linkAsks = linking.asks
         if plan.thinking {
             thinkingItThrough(&out, choices: plan.choices)
         } else if out.answer != nil || out.question != nil {
@@ -854,6 +881,8 @@ enum CaptureMapper {
     static func thinkingItThrough(_ result: inout CaptureResult, choices: [String]) {
         result.newLists = []
         result.listChanges = []
+        result.linkChanges = []
+        result.linkAsks = []
         result.remembered = []
         result.forgotten = []
         result.habitChanges = []
