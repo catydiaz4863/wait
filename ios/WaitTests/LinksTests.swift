@@ -163,4 +163,8 @@ final class LinksTests: XCTestCase {
         XCTAssertTrue(other.applyRemote(items: [], events: [], links: pending.links))
         XCTAssertEqual(other.links.map(\.fromId), ["gifts"])
     }
+
+    func testBreakItIntoStepsAsksTheChat() {
+        XCTAssertEqual(Links.stepsAsk(for: Item(title: "Move to the new place")), "Break Move to the new place into steps")
+    }
 }

@@ -305,6 +305,8 @@ struct LinkPickerSheet: View {
     /// Linking to a plan that already happened: for history.
     @State private var pastAsk: Item?
     @State private var refused: String?
+    /// "Break it into steps": the chat, with the ask typed in for me.
+    @State private var breaking: String?
 
 
     private var screenItem: Item? {
@@ -366,6 +368,7 @@ struct LinkPickerSheet: View {
         NavigationStack {
             List {
                 newTodoSection
+                stepsSection
                 comingUpSection
                 listsSection
                 habitsSection
@@ -407,6 +410,29 @@ struct LinkPickerSheet: View {
                 Text("New to-do")
             } footer: {
                 Text("It waits in your to-dos in the days before.")
+            }
+        }
+    }
+
+    /// Break it into steps: wait. suggests steps on the days before, linked to this one.
+    @ViewBuilder
+    private var stepsSection: some View {
+        if let screenItem, store.items.contains(where: { $0.id == screenItem.id }),
+           !Links.isPast(screenItem, now: Date(), calendar: .current), query.isEmpty {
+            Section {
+                Button {
+                    breaking = Links.stepsAsk(for: screenItem)
+                } label: {
+                    Label("Break it into steps", systemImage: "list.number")
+                        .foregroundStyle(Theme.primary)
+                }
+            } footer: {
+                Text("wait. suggests steps on the days before. You can change them in the chat.")
+            }
+            .sheet(isPresented: Binding(get: { breaking != nil }, set: { if !$0 { breaking = nil } }),
+                   onDismiss: { dismiss() }) {
+                CaptureView(start: .prefilled(breaking ?? ""))
+                    .environment(store)
             }
         }
     }
