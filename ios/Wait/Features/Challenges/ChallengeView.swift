@@ -99,9 +99,24 @@ struct ChallengeView: View {
             NewChallengeView(draft: draft)
                 .environment(store)
         }
-        .confirmationDialog(challenge.host == me ? "Cancel this challenge for everyone?" : "Leave this challenge?",
+        .confirmationDialog(challenge.host == me ? "Leaving ends it for everyone" : "Leave this challenge?",
                             isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button(challenge.host == me ? "Cancel the challenge" : "Leave", role: .destructive) {
+            if challenge.host == me, challenge.state == .on {
+                // B3: hand it to someone still in it, so it goes on without me.
+                ForEach(challenge.joined.filter { $0.id != me }) { person in
+                    Button("Hand it to \(person.name) and leave") {
+                        Task {
+                            do {
+                                try await challenges.handOver(challenge, to: person.id)
+                                dismiss()
+                            } catch {
+                                problem = error.localizedDescription
+                            }
+                        }
+                    }
+                }
+            }
+            Button(challenge.host == me ? "End it for everyone" : "Leave", role: .destructive) {
                 Task {
                     do {
                         try await challenges.leave(challenge)
@@ -112,7 +127,11 @@ struct ChallengeView: View {
                 }
             }
         } message: {
-            Text(challenge.host == me ? "Its photos are deleted. Your habit stays." : "Your habit stays, and nobody is told.")
+            Text(challenge.host == me
+                 ? (challenge.joined.contains { $0.id != me } && challenge.state == .on
+                    ? "Hand it to someone so it keeps going, or end it: its photos are deleted for everyone. Your habit stays."
+                    : "It ends for everyone and its photos are deleted. Your habit stays.")
+                 : "Your habit stays, and nobody is told.")
         }
     }
 
@@ -236,7 +255,7 @@ struct ChallengeView: View {
                     Button("Invite more friends") { inviting = true }
                         .buttonStyle(PlainPlanButtonStyle())
                 }
-                Button(challenge.host == me ? "Cancel the challenge" : "Leave the challenge") { confirmLeave = true }
+                Button("Leave the challenge") { confirmLeave = true }
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
                     .padding(.top, 4)
