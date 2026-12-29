@@ -170,8 +170,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private static func category(_ category: NotificationCategory, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
-        UNNotificationCategory(identifier: category.rawValue, actions: actions, intentIdentifiers: [], options: [])
+        // Swiping these away means Later, not ignored (N9): "Did it happen?" and the spaced
+        // check-ins come back at the next check-in, and nice-to-haves still go after a while.
+        let options: UNNotificationCategoryOptions = laterWhenSwiped.contains(category) ? [.customDismissAction] : []
+        return UNNotificationCategory(identifier: category.rawValue, actions: actions, intentIdentifiers: [], options: options)
     }
+
+    /// The kinds where swiping a notification away puts it off (N9).
+    static let laterWhenSwiped: Set<NotificationCategory> = [.checkIn, .resurface, .waiting, .money]
 
     func requestPermission() async -> Bool {
         (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
@@ -212,7 +218,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: - UNUserNotificationCenterDelegate
 
-    /// Show the banner even when the app is open, so every scenario can be tested.
+    /// Banners show while the app is open too, except over the very thing they're about (N7).
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
@@ -230,7 +236,25 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
             return
         }
-        completionHandler([.banner, .list, .sound])
+        // Already looking at it (that list, plan, challenge or to-do): no banner, just the list.
+        let info = notification.request.content.userInfo
+        Task { @MainActor in
+            completionHandler(Self.isOnScreen(info) ? [.list] : [.banner, .list, .sound])
+        }
+    }
+
+    /// Whether what a notification is about is open on screen right now (N7).
+    @MainActor
+    static func isOnScreen(_ info: [AnyHashable: Any]) -> Bool {
+        let router = AppRouter.shared
+        let ids = ["groupId", "planId", "askId", "itemID"].compactMap { info[$0] as? String }
+        var open: [String] = []
+        if let list = router.openList { open.append(list.id) }
+        if let plan = router.openPlan { open.append(plan.id) }
+        if let item = router.openItemId { open.append(item) }
+        if let challenge = router.openChallenge { open.append("challenge:" + challenge.id) }
+        if case .list(let id) = router.openLink { open.append(id) }
+        return ids.contains { open.contains($0) }
     }
 
     /// Runs when an action is tapped. If the app was closed, iOS launches it
@@ -321,6 +345,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
             if userInfo["source"] as? String == "sweep" {
                 self.handleSweepResponse(response, completion: completionHandler)
+                return
+            }
+            // "Wanna talk about your week?" (N4): opens the chat.
+            if userInfo["source"] as? String == "comeBack" {
+                if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                    MainActor.assumeIsolated { AppRouter.shared.capture = CaptureRequest(start: .typing) }
+                }
+                completionHandler()
                 return
             }
             // Any other friend's notification (N1): a tap opens what it's about.
@@ -469,6 +501,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         case UNNotificationDefaultActionIdentifier:
             // Tapped the notification itself (N2): the app opens on that plan or to-do.
             MainActor.assumeIsolated { AppRouter.shared.openItemId = item.id }
+        case UNNotificationDismissActionIdentifier:
+            // Swiped away (N9): Later. Only the kinds in `laterWhenSwiped` send this.
+            if item.status == .open || item.status == .waiting { store.notNow(item) }
         default:
             break
         }
