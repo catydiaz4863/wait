@@ -46,7 +46,7 @@ import {
 } from "./pages";
 import { accountLosing, getSettings, putSettings } from "./account";
 import { reportTrouble, serverError } from "./trouble";
-import { savePushToken } from "./push";
+import { pingMyOtherPhones, savePushToken, sendLaterPushes } from "./push";
 import { listActivity } from "./activity";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
@@ -230,6 +230,7 @@ export default {
     ctx.waitUntil(tickChallenges(env).catch((error) => console.error("wait. challenges cron failed", error)));
     // Once an hour: deletes from over a week ago are erased for good (51).
     ctx.waitUntil(eraseDeleted(env).catch((error) => console.error("wait. erase cron failed", error)));
+    ctx.waitUntil(sendLaterPushes(env).catch((error) => console.error("wait. later pushes cron failed", error)));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -353,6 +354,11 @@ async function sync(request: Request, env: Env, caller: Caller): Promise<Respons
       .map((a) => a.row);
   }
   if (landed.length > 0) await announce(env, owner, landed);
+  // My other phones sync too, so they don't ring for what I just did here (N6).
+  if (body.items.length > 0 || body.records.length > 0) {
+    const mine = (request.headers.get("x-wait-push-token") ?? "").toLowerCase() || null;
+    await pingMyOtherPhones(env, owner, mine);
+  }
 
   const items = await env.DB.prepare("SELECT data FROM item WHERE account_id = ?1 AND rev > ?2 ORDER BY rev")
     .bind(owner, body.since).all<{ data: string }>();

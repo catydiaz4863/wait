@@ -206,8 +206,18 @@ struct SettingsView: View {
 
 /// Settings → Notifications: the style, wake-ups and a test one, together.
 struct NotificationsView: View {
+    @State private var badgeOn = AppBadge.isOn
+
     var body: some View {
         Form {
+            Section {
+                Toggle(isOn: $badgeOn) {
+                    Label("Red number on the app icon", systemImage: "app.badge")
+                }
+                .onChange(of: badgeOn) { _, on in AppBadge.isOn = on }
+            } footer: {
+                Text("How many things are waiting on your answer. Off by default, so the icon never nags.")
+            }
             Section {
                 NavigationLink {
                     NotificationStyleView()

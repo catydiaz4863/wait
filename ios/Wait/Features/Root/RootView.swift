@@ -290,6 +290,9 @@ struct RootView: View {
                     await LiveRefresh.now()
                     // Answers from notifications that didn't go through (N3).
                     await NotificationSends.retryPending()
+                    AppBadge.update()
+                    // Quiet hours or time zone changed: friends' pushes follow (N12).
+                    await Friends.shared.refreshPushSettings()
                     // Friends' answers and invites done offline (X2).
                     await FriendOutbox.flush()
                     // Settings I changed on my other phone (S2).
@@ -297,6 +300,7 @@ struct RootView: View {
                 }
             case .background:
                 SyncService.shared.syncBeforeSuspending()
+                AppBadge.update()
             default:
                 break
             }

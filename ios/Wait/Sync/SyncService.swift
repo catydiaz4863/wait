@@ -293,6 +293,10 @@ final class SyncService {
         urlRequest.timeoutInterval = 20
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        // Which phone this is, so my other phones hear about the change and this one doesn't (N6).
+        if let pushToken = Friends.lastPushToken {
+            urlRequest.setValue(pushToken, forHTTPHeaderField: "X-Wait-Push-Token")
+        }
         urlRequest.httpBody = try SyncWire.makeEncoder().encode(request)
 
         let (data, response) = try await session.data(for: urlRequest)
