@@ -9,6 +9,8 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Challenges on Home (owner and invited friends only): right under the top card, one row per challenge. Tap ✓ Log to log today, then 📸 to add a photo. The challenge page opens with a big "I did it today" button too. Fixed: logging your habit on Home sometimes didn't count for the challenge.
+
 ## Already on TestFlight
 
 - Everything up to and including PR 182 and this build's PR (build 15, Dec 28): Activity instead of the bell, saved videos into instructions, chat replies that keep going in the background, recipe comments, the challenge next steps (owner and invited friends only), stages in settings order and List settings, habit notes, reordering and the done color, notification taps and safer sign out.
