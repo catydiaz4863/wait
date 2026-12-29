@@ -211,6 +211,7 @@ enum SyncWire {
         let habitCheck: HabitCheck?
         let schedule: Schedule?
         let circle: FriendCircle?
+        let link: ThingLink?
 
         private enum CodingKeys: String, CodingKey { case kind, data }
 
@@ -224,6 +225,7 @@ enum SyncWire {
             habitCheck = kind == "habitCheck" ? try? c.decode(HabitCheck.self, forKey: .data) : nil
             schedule = kind == "schedule" ? try? c.decode(Schedule.self, forKey: .data) : nil
             circle = kind == "circle" ? try? c.decode(FriendCircle.self, forKey: .data) : nil
+            link = kind == "link" ? try? c.decode(ThingLink.self, forKey: .data) : nil
         }
     }
 
@@ -256,6 +258,7 @@ enum SyncWire {
         var habitChecks: [HabitCheck] { records?.compactMap(\.habitCheck) ?? [] }
         var schedules: [Schedule] { records?.compactMap(\.schedule) ?? [] }
         var circles: [FriendCircle] { records?.compactMap(\.circle) ?? [] }
+        var links: [ThingLink] { records?.compactMap(\.link) ?? [] }
     }
 
     static func request(since: Int, pending: PendingChanges) -> Request {
@@ -277,6 +280,9 @@ enum SyncWire {
         }
         records += pending.circles.map {
             RecordPush(kind: "circle", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0)
+        }
+        records += pending.links.map {
+            RecordPush(kind: "link", id: $0.id, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt, data: $0)
         }
         var shares: [SharePush] = pending.sharedItems.map { SharePush.event($0, known: pending.knownEvents[$0.id]) }
         shares += pending.sharedLists.map { SharePush.list($0) }

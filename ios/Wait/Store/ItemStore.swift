@@ -37,6 +37,8 @@ final class ItemStore {
     private(set) var comments: [ListComment] = []
     /// Each person's own rating on shared lists (54), taken back ones too.
     private(set) var ratingRows: [ListRating] = []
+    /// What goes with what (Linked), removed ones left out. See ItemStore+Links.
+    private(set) var links: [ThingLink] = []
     /// Who I am on shared lists: my account, or "me" signed out (Account sets it).
     @ObservationIgnored var personKey = "me"
 
@@ -82,6 +84,9 @@ final class ItemStore {
             (comments, ratingRows) = try database.dbQueue.read { db in
                 (try ListComment.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                  try ListRating.fetchAll(db))
+            }
+            links = try database.dbQueue.read { db in
+                try ThingLink.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db)
             }
             // Everyone's own rating rows count over what's on the thing itself (54).
             entries = Self.withRatings(entries, ratingRows)

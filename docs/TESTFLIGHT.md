@@ -13,6 +13,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Challenge photos look like instant photos: the whole picture in a white frame, nothing cut off, with a "This week's proof" wall on the challenge page. Tap a photo to see it big. The photo buttons now say what's wrong instead of doing nothing (camera turned off, a photo that won't open or send).
 - The challenge page looks like the mockup: "You vs Angel" rings for the week, a block per week (who took it, NOW, 🏆 at the end), one big "📸 Check in with proof" (or "Just log it, no photo" under it), and one-tap tags like "+ Leg day" on today's check-in.
 - Fixed: tapping ✅ on Home's challenge row undid the day and deleted its photo. Now ✅ opens the challenge, Undo there asks first, and an undone day's photo comes back if you log the day again (the server keeps it). Today's photo is smaller, so Today and the week board fit on one screen.
+- Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
 
 ## Already on TestFlight
 
