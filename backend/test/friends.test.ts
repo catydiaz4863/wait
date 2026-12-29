@@ -470,15 +470,3 @@ describe("circles", () => {
     expect(JSON.stringify(theirs)).not.toContain("Girls");
   });
 });
-
-describe("links", () => {
-  it("sync to my own backup, so Linked works on every phone", async () => {
-    const link = {
-      kind: "link", id: "item:todo>item:brunch", updatedAt: "2026-12-28T10:00:00.000Z", deletedAt: null,
-      data: { id: "item:todo>item:brunch", fromKind: "item", fromId: "todo", toKind: "item", toId: "brunch" },
-    };
-    expect((await call("cat", "POST", "/v1/sync", { since: 0, items: [], events: [], records: [link], shares: [] })).status).toBe(200);
-    const mine = (await call("cat", "POST", "/v1/sync", { since: 0, items: [], events: [], records: [], shares: [] })).body;
-    expect(mine.records.map((r: any) => [r.kind, r.data.toId])).toEqual([["link", "brunch"]]);
-  });
-});

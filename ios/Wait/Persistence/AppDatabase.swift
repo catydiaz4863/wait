@@ -451,21 +451,6 @@ final class AppDatabase {
             }
         }
 
-        // Linked: two things that go together (a to-do for a plan, a list on a trip).
-        migrator.registerMigration("v35-links") { db in
-            try db.create(table: "thingLink") { t in
-                t.primaryKey("id", .text)
-                t.column("fromKind", .text).notNull()
-                t.column("fromId", .text).notNull().indexed()
-                t.column("toKind", .text).notNull()
-                t.column("toId", .text).notNull().indexed()
-                t.column("createdAt", .datetime).notNull()
-                t.column("updatedAt", .datetime).notNull()
-                t.column("deletedAt", .datetime)
-                t.column("needsSync", .boolean).notNull().defaults(to: true)
-            }
-        }
-
         return migrator
     }
 }
