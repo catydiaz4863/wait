@@ -97,7 +97,7 @@ describe("blocking", () => {
     expect((await call("jenny", "POST", "/v1/shares/nudge", { groupId: "group", to: "cat", text: "Don't forget" })).status).toBe(200);
 
     expect((await call("cat", "POST", "/v1/friends/block", { id: "jenny" })).body.left).toEqual(["just-us"]);
-    expect(await myStatus("cat", "just-us")).toBe("declined");
+    expect(await myStatus("cat", "just-us")).toBe("removed");
     expect(await myStatus("cat", "group")).toBe("going");
     expect((await call("jenny", "POST", "/v1/shares/nudge", { groupId: "group", to: "cat", text: "Don't forget" })).status).toBe(403);
     expect((await call("cat", "POST", "/v1/shares/nudge", { groupId: "group", to: "jenny", text: "Hi" })).status).toBe(403);

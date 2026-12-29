@@ -42,7 +42,7 @@ import {
 } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
 import { joinWaitlist, privacyPage, sendSupportMessage, supportPage, type PagesEnv } from "./pages";
-import { savePushToken } from "./push";
+import { pingMyOtherPhones, savePushToken, sendLaterPushes } from "./push";
 import { listActivity } from "./activity";
 import { saveCards, sendDueCards } from "./cards";
 import { listCrashes, saveCrash } from "./crashes";
@@ -51,7 +51,7 @@ import { noticeStatus, reportBuild, sendNotice, type UpdatesEnv } from "./update
 import { guestRoute, listPlans, PLAN_ROUTES, tickPlans } from "./plans";
 import {
   announce, answerShare, createShare, headingToStore, inviteToShare, nudgeNow, parseShareRows, pullShares,
-  setScheduledNudges, setViewOnly, shareStatements, type ShareRowPush,
+  removeFromList, setScheduledNudges, setViewOnly, shareStatements, type ShareRowPush,
 } from "./shares";
 import { transcribe, type TranscribeEnv } from "./transcribe";
 import { challengeRoute, tickChallenges, type ChallengesEnv } from "./challenges";
@@ -223,6 +223,7 @@ export default {
     ctx.waitUntil(tickChallenges(env).catch((error) => console.error("wait. challenges cron failed", error)));
     // Once an hour: deletes from over a week ago are erased for good (51).
     ctx.waitUntil(eraseDeleted(env).catch((error) => console.error("wait. erase cron failed", error)));
+    ctx.waitUntil(sendLaterPushes(env).catch((error) => console.error("wait. later pushes cron failed", error)));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -248,6 +249,7 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/shares/nudge": (request, env, id) => nudgeNow(request, env, id),
   "POST /v1/shares/nudges": setScheduledNudges,
   "POST /v1/shares/view-only": setViewOnly,
+  "POST /v1/shares/remove": (request, env, id) => removeFromList(request, env, id),
   "POST /v1/shares/heading": (request, env, id) => headingToStore(request, env, id),
   "POST /v1/push/token": savePushToken,
   "POST /v1/cards": saveCards,
@@ -340,6 +342,11 @@ async function sync(request: Request, env: Env, caller: Caller): Promise<Respons
       .map((a) => a.row);
   }
   if (landed.length > 0) await announce(env, owner, landed);
+  // My other phones sync too, so they don't ring for what I just did here (N6).
+  if (body.items.length > 0 || body.records.length > 0) {
+    const mine = (request.headers.get("x-wait-push-token") ?? "").toLowerCase() || null;
+    await pingMyOtherPhones(env, owner, mine);
+  }
 
   const items = await env.DB.prepare("SELECT data FROM item WHERE account_id = ?1 AND rev > ?2 ORDER BY rev")
     .bind(owner, body.since).all<{ data: string }>();

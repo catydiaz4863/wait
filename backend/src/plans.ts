@@ -16,6 +16,7 @@
 //   POST /v1/plans/decide         {id, idx?, how: top|top3|pick|options, option?, options?} (auth, host)
 //   POST /v1/plans/advance        {id, advance: auto|manual}                       (auth, host)
 //   POST /v1/plans/nudge          {id} → 👋 everyone who hasn't voted (manual: 3 in all) (auth, host)
+//   POST /v1/plans/nudgehost      {id} → 👋 the host, when it's waiting on them (once a round) (auth, not host)
 //   POST /v1/plans/link           {id, on, renew?} → {link}                         (auth, host)
 //   POST /v1/plans/remove         {id, who: "a:…"|"g:…"}                            (auth, host)
 //   POST /v1/plans/approve        {id, who} → they can see the address              (auth, host)
@@ -31,6 +32,7 @@
 //   POST /v1/link/<token>/rsvp     {secret, rsvp}
 //   POST /v1/link/<token>/address  {secret} → ask for the address
 //   POST /v1/link/<token>/me       {code} → {secret}: come back on another browser
+//   POST /v1/link/<token>/nudge    {secret} → 👋 the host, when it's waiting on them (once a round)
 //
 // Rules (agreed with the user):
 // - Only the host's friends are invited from the app; anyone else comes by the link,
@@ -78,8 +80,11 @@ const MAX_OPEN_HOSTED = 20;
 export const CODE_TRIES_PER_HOUR = 20;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Plans nobody touched in this long are deleted, guests and votes with them. */
+/** O1: the server keeps a plan's votes and guests until this long after its day. People's
+ *  calendars keep it for good: the phone never removes a plan just because it's gone here. */
 const KEEP_DAYS = 90;
+/** O4: a vote waiting on the host this long nudges the host (once a round). */
+export const STALE_DAYS = 3;
 
 type PlanRow = {
   id: string; host_id: string; title: string; emoji: string; mode: Mode; advance: Advance; state: State;
@@ -324,6 +329,7 @@ async function view(env: PlansEnv, loaded: Loaded, accountId: string) {
     } : {}),
     me: {
       rsvp: me?.rsvp ?? null, oldRsvp: me?.old_rsvp ?? null, askedAddress: me?.wants_address === 1, canSeeAddress: seeAddress,
+      canNudgeHost: !isHost && waitingOnHost(p) && !flags[hostNudgeKey(p, voterOf(accountId))],
       votes: Object.fromEntries([...p.votes.entries()].filter(([, m]) => m.has(voterOf(accountId)))
         .map(([i, m]) => [i, m.get(voterOf(accountId))])),
     },
@@ -345,6 +351,7 @@ function guestView(p: Loaded, hostName: string, guest: GuestRow | null) {
     going: decided ? p.members.filter((m) => m.rsvp === "yes").length + p.guests.filter((g) => g.rsvp === "yes").length : null,
     me: guest ? {
       name: guest.name, code: guest.code, rsvp: guest.rsvp, askedAddress: guest.wants_address === 1,
+      canNudgeHost: waitingOnHost(p) && !told(p.plan)[hostNudgeKey(p, `g:${guest.id}`)],
       votes: Object.fromEntries([...p.votes.entries()].filter(([, m]) => m.has(`g:${guest.id}`))
         .map(([i, m]) => [i, m.get(`g:${guest.id}`)])),
     } : null,
@@ -994,6 +1001,40 @@ export const nudgePlan: Handler = async (request, env, accountId, push = sendPus
   return Response.json({ sent: sent.length, plan: await view(env, p, accountId) });
 };
 
+// MARK: - O4 Waiting on the host
+
+/** Only the host can move it along: no clear win yet, or rounds moved by hand. */
+function waitingOnHost(p: Loaded): boolean {
+  return p.plan.state === "stuck" || (p.plan.state === "voting" && p.plan.advance === "manual" && p.plan.mode !== "rsvp");
+}
+
+/** One 👋 to the host per person, per round (and again once it's stuck). */
+function hostNudgeKey(p: Loaded, voter: string): string {
+  return `asked:${p.plan.round}:${p.plan.state}:${voter}`;
+}
+
+async function nudgeHost(env: PlansEnv, p: Loaded, voter: string, name: string, from: PushMessage["from"], push: PushSender): Promise<boolean> {
+  if (!waitingOnHost(p) || !(await markTold(env, p.plan, hostNudgeKey(p, voter)))) return false;
+  await push(env, [p.plan.host_id], {
+    title: `👋 ${name} is waiting on ${p.plan.title}`,
+    body: p.plan.state === "stuck" ? "No clear winner yet. Pick one so everyone can plan." : "Ready to move it to what's next?",
+    planId: p.plan.id, from, category: "PLAN_TIP",
+  });
+  return true;
+}
+
+export const nudgeHostPlan: Handler = async (request, env, accountId, push = sendPush) => {
+  const b = await body(request);
+  const p = await mine(env, b?.id, accountId);
+  if (!p) return notFound();
+  if (accountId === p.plan.host_id) return bad();
+  if (!waitingOnHost(p)) return tooLate(p.plan.state);
+  const name = await nameOf(env, accountId);
+  const sent = await nudgeHost(env, p, voterOf(accountId), name, { id: accountId, name }, push);
+  if (!sent) return Response.json({ error: "already_nudged" }, { status: 429 });
+  return Response.json({ plan: await view(env, p, accountId) });
+};
+
 export const setLink: Handler = async (request, env, accountId, _push, now = new Date()) => {
   const b = await body(request);
   const p = await hosted(env, b?.id, accountId);
@@ -1111,16 +1152,16 @@ export const editPlan: Handler = async (request, env, accountId, push = sendPush
   const hostName = await nameOf(env, accountId);
   const from = hostFrom(p, hostName);
   const decided = p.plan.state === "decided";
-  // 58.3: a new day or time asks everyone again ("Still going?"): their yes was for the old one.
-  // What they'd said is kept to show "You said Going for the old time."
+  // 58.3, O8: a new day or time asks everyone "Still going?", but what they said stays: a Yes
+  // is still a Yes (and the plan stays on their calendar) until they say otherwise.
+  // old_rsvp marks "asked again, not answered yet"; any answer clears it.
   if (decided && when !== before.when && before.when) {
     const what: Change["what"] = was.day?.label !== after.day?.label && was.time?.label !== after.time?.label ? "when"
       : was.day?.label !== after.day?.label ? "day" : "time";
     const change: Change = { by: hostName, what, from: before.when, to: when, at: now.toISOString() };
     await env.DB.batch([
-      env.DB.prepare(`UPDATE plan_member SET old_rsvp = COALESCE(old_rsvp, rsvp), rsvp = NULL
+      env.DB.prepare(`UPDATE plan_member SET old_rsvp = COALESCE(old_rsvp, rsvp)
                       WHERE plan_id = ?1 AND account_id != ?2 AND removed = 0 AND rsvp IS NOT NULL`).bind(p.plan.id, accountId),
-      env.DB.prepare("UPDATE plan_guest SET rsvp = NULL WHERE plan_id = ?1").bind(p.plan.id),
       env.DB.prepare("UPDATE plan SET last_change = ?1 WHERE id = ?2").bind(JSON.stringify(change), p.plan.id),
     ]);
     for (const m of p.members) {
@@ -1342,14 +1383,28 @@ export const guestMe: GuestRoute = async (request, env, token, _push, now) => {
   return Response.json({ secret, code, plan: guestView(p, await nameOf(env, p.plan.host_id), guest) });
 };
 
-/** /v1/link/<token>[/vote|/rsvp|/address|/me]: no account. */
+/** O4: a guest can 👋 the host too, once a round. */
+export const guestNudgeHost: GuestRoute = async (request, env, token, push) => {
+  const p = await guestPlan(env, token);
+  const b = await body(request);
+  if (!p) return notFound();
+  const guest = await guestBySecret(env, p, b?.secret);
+  if (!guest) return notFound();
+  if (!waitingOnHost(p)) return tooLate(p.plan.state);
+  if (!(await nudgeHost(env, p, `g:${guest.id}`, guest.name, undefined, push))) {
+    return Response.json({ error: "already_nudged" }, { status: 429 });
+  }
+  return Response.json({ plan: guestView(p, await nameOf(env, p.plan.host_id), guest) });
+};
+
+/** /v1/link/<token>[/vote|/rsvp|/address|/me|/nudge]: no account. */
 export async function guestRoute(request: Request, env: PlansEnv, path: string, push: PushSender = sendPush, now = new Date()): Promise<Response | null> {
-  const m = path.match(/^\/v1\/link\/([A-Za-z0-9_-]{16,40})(?:\/(vote|rsvp|address|me))?$/);
+  const m = path.match(/^\/v1\/link\/([A-Za-z0-9_-]{16,40})(?:\/(vote|rsvp|address|me|nudge))?$/);
   if (!m) return null;
   const [, token, action] = m;
   if (!action && request.method === "GET") return guestGet(env, token, request.headers.get("x-guest-secret"));
   if (request.method !== "POST") return null;
-  const routes: Record<string, GuestRoute> = { vote: guestVote, rsvp: guestRsvp, address: guestAddress, me: guestMe };
+  const routes: Record<string, GuestRoute> = { vote: guestVote, rsvp: guestRsvp, address: guestAddress, me: guestMe, nudge: guestNudgeHost };
   return routes[action!](request, env, token, push, now);
 }
 
@@ -1407,15 +1462,64 @@ export async function tickPlans(env: PlansEnv, now = new Date(), push: PushSende
     });
   }
 
-  // Once an hour: plans nobody touched in a long time, with their guests and votes.
+  // O4: waiting on the host for days (no clear win, or rounds moved by hand): one 👋 a round.
+  const staleCutoff = new Date(now.getTime() - STALE_DAYS * DAY).toISOString();
+  const stale = await env.DB.prepare(
+    `SELECT id FROM plan WHERE ((state = 'stuck' AND updated_at < ?1)
+       OR (state = 'voting' AND advance = 'manual' AND mode != 'rsvp' AND COALESCE(round_started_at, starts_at) < ?1))
+       AND told NOT LIKE '%"stale:' || round || ':' || state || '"%' LIMIT 100`,
+  ).bind(staleCutoff).all<{ id: string }>();
+  for (const { id } of stale.results) {
+    const p = await load(env, id);
+    if (!p || !waitingOnHost(p) || !(await markTold(env, p.plan, `stale:${p.plan.round}:${p.plan.state}`))) continue;
+    const stuck = p.plan.state === "stuck";
+    await push(env, [p.plan.host_id], {
+      title: `🗳 ${p.plan.title} is waiting on you`,
+      body: stuck ? "No clear winner. Go with the top one, or pick one yourself."
+        : `This round's been open ${STALE_DAYS} days. Move it along, or nudge people to vote.`,
+      planId: p.plan.id, category: "PLAN_TIP",
+    });
+  }
+
+  // Once an hour (O1): plans 90 days past their day, and cancelled ones after 14 days.
+  // A plan with a day far ahead is kept, and marked so it isn't looked at again until then.
   if (now.getUTCMinutes() === 0) {
     const cutoff = new Date(now.getTime() - KEEP_DAYS * DAY).toISOString();
     const cancelled = new Date(now.getTime() - 14 * DAY).toISOString();
     const old = await env.DB.prepare(
-      "SELECT id FROM plan WHERE updated_at < ?1 OR (state = 'cancelled' AND updated_at < ?2) LIMIT 100",
-    ).bind(cutoff, cancelled).all<{ id: string }>();
-    for (const { id } of old.results) await deletePlan(env, id);
+      `SELECT id FROM plan WHERE (state = 'cancelled' AND updated_at < ?2)
+         OR (updated_at < ?1 AND COALESCE(json_extract(told, '$.keep'), 0) < ?3) LIMIT 100`,
+    ).bind(cutoff, cancelled, now.getTime()).all<{ id: string }>();
+    for (const { id } of old.results) {
+      const p = await load(env, id);
+      if (!p) continue;
+      const keep = p.plan.state === "cancelled" ? 0 : keepUntil(p);
+      if (keep > now.getTime()) {
+        const flags = told(p.plan);
+        flags.keep = keep;
+        await env.DB.prepare("UPDATE plan SET told = ?1 WHERE id = ?2").bind(JSON.stringify(flags), id).run();
+      } else {
+        await deletePlan(env, id);
+      }
+    }
   }
+}
+
+/** O1: 90 days after the plan's last possible day: the day it's on, or any day still in the
+ *  vote, or the end of the poll, or its last change, whichever is latest. */
+export function keepUntil(p: Loaded): number {
+  const days: string[] = [];
+  const f = final(p);
+  if (f.day?.value) days.push(f.day.value);
+  for (const q of p.questions) if (q.kind === "day" && q.winner === null) for (const o of q.opts) if (o.value) days.push(o.value);
+  let last = Math.max(Date.parse(p.plan.updated_at) || 0, Date.parse(p.plan.ends_at ?? "") || 0);
+  for (const day of days) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+    // The end of that day anywhere: a day late is fine for a 90-day keep.
+    const at = Date.parse(`${day}T00:00:00Z`) + 2 * DAY;
+    if (at > last) last = at;
+  }
+  return last + KEEP_DAYS * DAY;
 }
 
 export function deletePlanStatements(env: PlansEnv, id: string): D1PreparedStatement[] {
@@ -1455,6 +1559,7 @@ export const PLAN_ROUTES: Record<string, Handler> = {
   "POST /v1/plans/decide": decidePlan,
   "POST /v1/plans/advance": setAdvance,
   "POST /v1/plans/nudge": nudgePlan,
+  "POST /v1/plans/nudgehost": nudgeHostPlan,
   "POST /v1/plans/link": setLink,
   "POST /v1/plans/remove": removeFromPlan,
   "POST /v1/plans/approve": approveAddress,

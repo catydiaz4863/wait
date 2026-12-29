@@ -232,6 +232,9 @@ final class SharedPlans {
         keep(data)
     }
 
+    /// O4: 👋 the host when it's waiting on them (no clear win, or rounds moved by hand). Once a round.
+    func nudgeHost(_ plan: SharedPlan) async throws { try await planCall("v1/plans/nudgehost", IdBody(id: plan.id)) }
+
     func remove(_ person: SharedPlan.Person, from plan: SharedPlan) async throws {
         struct Body: Encodable { let id: String; let who: String }
         try await planCall("v1/plans/remove", Body(id: plan.id, who: person.id))
@@ -356,8 +359,10 @@ struct SharedPlan: Codable, Equatable, Identifiable {
         let askedAddress: Bool
         let canSeeAddress: Bool
         let votes: [String: [Int]]
-        /// 58.3: what I'd said before a new day or time asked me again.
+        /// 58.3, O8: what I'd said before a new day or time asked me again. It still stands.
         var oldRsvp: Rsvp? = nil
+        /// O4: it's waiting on the host, and I haven't 👋'd them this round.
+        var canNudgeHost: Bool? = nil
     }
 
     /// 58.3: the last change to the day or time ("Sat 19 7 PM" → "Sun 20 6 PM").

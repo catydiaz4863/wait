@@ -564,6 +564,11 @@ private struct NewPlanInvite: View {
                     Text("Off unless you turn it on. Can’t be searched.").font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
             }
+            if live?.link != nil {
+                // O2: guests have no account, so one person could vote twice under two names.
+                Text("Anyone who gets the link can \(draft.dayIsSet ? "answer" : "vote"), even twice with a different name. Share it with people you trust.")
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+            }
             if let current = live, let url = plans.shareURL(for: current) {
                 Text("\(Self.message(for: current))\n\(url.absoluteString)")
                     .font(.subheadline)

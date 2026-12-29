@@ -1,6 +1,6 @@
 // Push notifications through Apple (APNs): invites, changes to shared events, nudges.
 //
-//   POST /v1/push/token {token, sandbox} → this phone gets pushes   (auth)
+//   POST /v1/push/token {token, sandbox, build?, quietStart?, quietEnd?, tz?} → this phone gets pushes (auth)
 //
 // Needs three secrets the owner sets with `wrangler secret put` (never in the repo):
 //   APNS_KEY     the .p8 key from developer.apple.com → Keys (Apple Push Notifications service)
@@ -53,7 +53,7 @@ const DEFAULT_BUNDLE_ID = "com.waitplanner.wait";
 const TOKEN = /^[0-9a-f]{64,200}$/;
 
 export async function savePushToken(request: Request, env: PushEnv, accountId: string): Promise<Response> {
-  let body: { token?: unknown; sandbox?: unknown; build?: unknown };
+  let body: { token?: unknown; sandbox?: unknown; build?: unknown; quietStart?: unknown; quietEnd?: unknown; tz?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -63,12 +63,17 @@ export async function savePushToken(request: Request, env: PushEnv, accountId: s
   if (!TOKEN.test(token)) return Response.json({ error: "bad_request" }, { status: 400 });
   // Which build this phone runs (builds before 13 don't say), for "a new wait. is ready".
   const build = buildNumber(body.build);
+  // Quiet hours (minutes after midnight) and time zone: friends' pushes wait until they end (N12).
+  const quiet = quietHours(body.quietStart, body.quietEnd, body.tz);
   // A phone that changed hands moves to the new account.
   await env.DB.prepare(
-    `INSERT INTO push_token (token, account_id, sandbox, updated_at, build) VALUES (?1, ?2, ?3, ?4, ?5)
+    `INSERT INTO push_token (token, account_id, sandbox, updated_at, build, quiet_start, quiet_end, tz)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
      ON CONFLICT (token) DO UPDATE SET account_id = excluded.account_id, sandbox = excluded.sandbox,
-       updated_at = excluded.updated_at, build = excluded.build`,
-  ).bind(token, accountId, body.sandbox === true ? 1 : 0, new Date().toISOString(), build).run();
+       updated_at = excluded.updated_at, build = excluded.build,
+       quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, tz = excluded.tz`,
+  ).bind(token, accountId, body.sandbox === true ? 1 : 0, new Date().toISOString(), build,
+    quiet?.start ?? null, quiet?.end ?? null, quiet?.tz ?? null).run();
   return Response.json({ ok: true });
 }
 
@@ -80,15 +85,103 @@ export const sendPush: PushSender = async (env, accountIds, message) => {
   if (!canPush(env)) return;
   try {
     const placeholders = accountIds.map((_, i) => `?${i + 1}`).join(", ");
-    const rows = await env.DB.prepare(`SELECT token, sandbox FROM push_token WHERE account_id IN (${placeholders})`)
-      .bind(...accountIds).all<PushPhone>();
-    await sendToPhones(env, rows.results, message);
+    const rows = await env.DB.prepare(
+      `SELECT token, sandbox, quiet_start, quiet_end, tz FROM push_token WHERE account_id IN (${placeholders})`,
+    ).bind(...accountIds).all<PushPhone & QuietRow>();
+    const now = new Date();
+    // A chat reply I'm waiting on comes right away; friends' news waits for my quiet hours to end.
+    const held = message.source === "chat" ? [] : rows.results.filter((row) => quietEndsIn(row, now) !== null);
+    const right = rows.results.filter((row) => !held.includes(row));
+    if (held.length > 0) {
+      const payload = JSON.stringify(apnsPayload(message));
+      await env.DB.batch(held.map((row) => env.DB.prepare(
+        "INSERT INTO push_later (token, sandbox, payload, send_at) VALUES (?1, ?2, ?3, ?4)",
+      ).bind(row.token, row.sandbox, payload, new Date(now.getTime() + quietEndsIn(row, now)! * 60_000).toISOString())));
+    }
+    await sendToPhones(env, right, message);
   } catch (error) {
     console.error("wait. push failed", error);
   }
 };
 
 export type PushPhone = { token: string; sandbox: number };
+type QuietRow = { quiet_start: number | null; quiet_end: number | null; tz: string | null };
+
+/** Quiet hours a phone sent, if they make sense. */
+export function quietHours(start: unknown, end: unknown, tz: unknown): { start: number; end: number; tz: string } | null {
+  const minute = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 1440;
+  if (!minute(start) || !minute(end) || start === end || typeof tz !== "string" || tz.length > 64) return null;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+  } catch {
+    return null;
+  }
+  return { start: start as number, end: end as number, tz };
+}
+
+/** Minutes until this phone's quiet hours end, or null when it isn't in them now. */
+export function quietEndsIn(row: QuietRow, now: Date): number | null {
+  if (row.quiet_start === null || row.quiet_end === null || !row.tz) return null;
+  let local: number;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: row.tz, hour: "numeric", minute: "numeric", hourCycle: "h23" })
+      .formatToParts(now);
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    local = get("hour") * 60 + get("minute");
+  } catch {
+    return null;
+  }
+  const { quiet_start: start, quiet_end: end } = row;
+  const inQuiet = start > end ? local >= start || local < end : local >= start && local < end;
+  if (!inQuiet) return null;
+  return (end - local + 1440) % 1440 || 1440;
+}
+
+/**
+ * Every minute: pushes held during quiet hours whose time came. One goes as itself;
+ * more than one for the same phone go as one line, so the morning isn't a pile (N12).
+ */
+export async function sendLaterPushes(env: PushEnv, now = new Date()): Promise<void> {
+  const due = (await env.DB.prepare("SELECT id, token, sandbox, payload FROM push_later WHERE send_at <= ?1 ORDER BY id LIMIT 500")
+    .bind(now.toISOString()).all<{ id: number; token: string; sandbox: number; payload: string }>()).results;
+  if (due.length === 0) return;
+  await env.DB.batch(due.map((row) => env.DB.prepare("DELETE FROM push_later WHERE id = ?1").bind(row.id)));
+  if (!canPush(env)) return;
+  const byPhone = new Map<string, typeof due>();
+  for (const row of due) byPhone.set(row.token, [...(byPhone.get(row.token) ?? []), row]);
+  for (const rows of byPhone.values()) {
+    const phone = { token: rows[0].token, sandbox: rows[0].sandbox };
+    const payload = rows.length === 1 ? rows[0].payload : JSON.stringify(apnsPayload({
+      title: "While you were quiet",
+      body: `${rows.length} updates from friends. Tap to see them.`,
+      activity: false,
+    }));
+    try {
+      await sendPayloads(env, [phone], payload, {});
+    } catch (error) {
+      console.error("wait. later push failed", error);
+    }
+  }
+}
+
+/**
+ * I changed something on one phone: my other phones hear it quietly and sync, so they
+ * don't ring for what I already did (N6). At most once a minute per phone.
+ */
+export async function pingMyOtherPhones(env: PushEnv, accountId: string, exceptToken: string | null, now = new Date()): Promise<void> {
+  if (!canPush(env)) return;
+  try {
+    const since = new Date(now.getTime() - 60_000).toISOString();
+    const phones = (await env.DB.prepare(
+      `SELECT token, sandbox FROM push_token WHERE account_id = ?1 AND token <> ?2 AND (pinged_at IS NULL OR pinged_at < ?3)`,
+    ).bind(accountId, exceptToken ?? "", since).all<PushPhone>()).results;
+    if (phones.length === 0) return;
+    await env.DB.batch(phones.map((p) => env.DB.prepare("UPDATE push_token SET pinged_at = ?1 WHERE token = ?2").bind(now.toISOString(), p.token)));
+    await sendPayloads(env, phones, JSON.stringify({ aps: { "content-available": 1 }, source: "sync" }), { background: true });
+  } catch (error) {
+    console.error("wait. sync ping failed", error);
+  }
+}
 
 /** Apple's push key is set up (three secrets). Without it nothing is sent. */
 export function canPush(env: PushEnv): boolean {
@@ -97,9 +190,16 @@ export function canPush(env: PushEnv): boolean {
 
 /** Sends to these phones. Throws only if Apple's key itself can't be used. */
 export async function sendToPhones(env: PushEnv, phones: PushPhone[], message: PushMessage): Promise<void> {
+  const collapse = message.replyId ? message.replyId.slice(0, 64) : undefined;
+  await sendPayloads(env, phones, JSON.stringify(apnsPayload(message)), { collapse });
+}
+
+/** Sends a ready payload. `background`: a silent "sync now" (no alert, low priority). */
+async function sendPayloads(
+  env: PushEnv, phones: PushPhone[], payload: string, options: { collapse?: string; background?: boolean },
+): Promise<void> {
   if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || phones.length === 0) return;
   const jwt = await providerToken(env.APNS_KEY, env.APNS_KEY_ID, env.APNS_TEAM_ID);
-  const payload = JSON.stringify(apnsPayload(message));
   await Promise.all(phones.map(async (row) => {
     const host = row.sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
     const response = await fetch(`https://${host}/3/device/${row.token}`, {
@@ -107,9 +207,9 @@ export async function sendToPhones(env: PushEnv, phones: PushPhone[], message: P
       headers: {
         authorization: `bearer ${jwt}`,
         "apns-topic": env.APPLE_BUNDLE_ID ?? DEFAULT_BUNDLE_ID,
-        "apns-push-type": "alert",
-        "apns-priority": "10",
-        ...(message.replyId ? { "apns-collapse-id": message.replyId.slice(0, 64) } : {}),
+        "apns-push-type": options.background ? "background" : "alert",
+        "apns-priority": options.background ? "5" : "10",
+        ...(options.collapse ? { "apns-collapse-id": options.collapse } : {}),
       },
       body: payload,
     });
