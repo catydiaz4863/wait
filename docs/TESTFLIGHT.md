@@ -16,6 +16,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Fixed: your own profile picture showed as a letter on challenges, lists and comments (friends already saw the picture).
 - In Activity, tapping a to-do a friend sent opens that to-do. Needs the server update first (PR 184).
 - Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
+- Notifications are calmer: friends' notifications wait until your quiet hours end and come as one "While you were quiet" summary, swiping away "Did it happen?" means ask me later, no banner pops up over the list or plan you're already looking at, and a change on one phone stops reminders for it on your other phone. New in Settings → Notifications: an optional red number on the app icon (off by default). If you haven't opened the app in six days, wait. checks in before your reminders run out. Needs the server update first.
 
 ## Already on TestFlight
 

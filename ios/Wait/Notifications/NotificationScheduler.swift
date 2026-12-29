@@ -43,7 +43,8 @@ final class NotificationScheduler {
             wrapWeekly: WrapSettings.frequency == .weeklyAndMonthly,
             wrapMonthly: WrapSettings.frequency != .off,
             invited: invited, answers: answers,
-            workReminders: ScheduleNotes.reminders(for: store.typedSchedules))
+            workReminders: ScheduleNotes.reminders(for: store.typedSchedules),
+            sayHi: true)
         // Plus nudges friends set for me, within iOS's limit on pending notifications.
         let nudges = ShareNudges.planned(shares: store.shares, items: items, now: now)
         let plan = nudges.isEmpty ? planned
@@ -154,6 +155,8 @@ final class NotificationScheduler {
             content.userInfo = ["source": "item", "itemID": itemID]
         } else if planned.kind == .sweep {
             content.userInfo = ["source": "sweep"]
+        } else if planned.kind == .comeBack {
+            content.userInfo = ["source": "comeBack"]
         } else if planned.kind == .wrap {
             content.userInfo = ["source": "wrap", "monthly": planned.id.contains(".month.")]
         }
