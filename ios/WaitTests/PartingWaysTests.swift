@@ -19,7 +19,7 @@ final class PartingWaysTests: XCTestCase {
     }
 
     func testTwoPeopleWithTheSameNameCarryATag() throws {
-        let json = #"{"id":"a:c1","accountId":"c1","name":"Cat","guest":false,"host":false,"voted":true,"tag":"#0420"}"#
+        let json = ##"{"id":"a:c1","accountId":"c1","name":"Cat","guest":false,"host":false,"voted":true,"tag":"#0420"}"##
         let person = try JSONDecoder().decode(SharedPlan.Person.self, from: Data(json.utf8))
         XCTAssertEqual(person.tag, "#0420")
         let plain = #"{"id":"a:c2","accountId":"c2","name":"Angel","guest":false,"host":false,"voted":true}"#
