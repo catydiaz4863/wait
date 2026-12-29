@@ -371,7 +371,7 @@ struct ItemEditorView: View {
                 }
 
                 Section {
-                    LinkedDraftCard(screen: .item(draftId), draft: $linkDraft, item: draftItem,
+                    LinkedDraftCard(screen: .item(draftId), draft: $linkDraft, item: linkingItem,
                                     name: canSave ? savedTitle : nil)
                 }
                 .listRowBackground(Color.clear)
@@ -786,7 +786,7 @@ struct ItemEditorView: View {
     }
 
     /// This one as it is on screen so far: Linked uses its kind and day.
-    private var draftItem: Item {
+    private var linkingItem: Item {
         var draft: Item
         if case .edit(let existing) = target { draft = existing } else { draft = Item(title: "") }
         draft.id = draftId
