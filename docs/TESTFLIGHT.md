@@ -11,6 +11,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 - Challenges on Home (owner and invited friends only): right under the top card, one row per challenge. Tap ✓ Log to log today, then 📸 to add a photo. The challenge page opens with a big "I did it today" button too. Fixed: logging your habit on Home sometimes didn't count for the challenge.
 - Challenge photos look like instant photos: the whole picture in a white frame, nothing cut off, with a "This week's proof" wall on the challenge page. Tap a photo to see it big. The photo buttons now say what's wrong instead of doing nothing (camera turned off, a photo that won't open or send).
+- Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
 
 ## Already on TestFlight
 

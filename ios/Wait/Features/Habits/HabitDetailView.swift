@@ -156,6 +156,12 @@ struct HabitDetailView: View {
             } header: {
                 SectionTitle("Log another day")
             }
+
+            Section {
+                LinkedCard(end: .habit(habit.id))
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
         }
         .foregroundStyle(Theme.text)
     }
