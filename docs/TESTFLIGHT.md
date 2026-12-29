@@ -16,7 +16,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Fixed: your own profile picture showed as a letter on challenges, lists and comments (friends already saw the picture).
 - In Activity, tapping a to-do a friend sent opens that to-do. Needs the server update first (PR 184).
 - Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
-- Linked on Home, To-dos and the calendar: a to-do shows "🔗 For Mom's birthday brunch", a plan shows "🔗 3 of 4 ready", and the night-before "📅 Tomorrow" says "1 to-do still open". A habit linked to a plan logs itself when the plan is done (once a day), and undoing the plan takes back only that log.
+- Linked on Home, To-dos and the calendar: a to-do shows "🔗 For Mom's birthday brunch" (or "🔗 Step 2 of 5 · For The move"), a plan shows "🔗 3 of 4 ready", calendar blocks show up to 3 linked badges then "+2", and the night-before "📅 Tomorrow" says "1 to-do still open". A habit linked to a plan logs itself when the plan is done (once a day), and undoing the plan takes back only that log.
 
 ## Already on TestFlight
 

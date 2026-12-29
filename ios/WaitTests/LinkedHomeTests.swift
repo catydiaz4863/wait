@@ -60,4 +60,21 @@ final class LinkedHomeTests: XCTestCase {
         store.reopen(try XCTUnwrap(store.items.first { $0.id == brunch.id }))
         XCTAssertEqual(store.checkedDays(habit).count, 1, "my own log stays")
     }
+
+    func testStepsAndBadges() {
+        let move = plan(20, "The move")
+        let pack = Item.on(15, "Pack the kitchen")
+        let movers = Item.on(12, "Book the movers")
+        let boxes = Item(title: "Get boxes")
+        let gifts = ItemList(name: "Gift ideas")
+        let links = [pack, movers, boxes].map { ThingLink(from: .item($0.id), to: .item(move.id)) }
+        let all = [move, pack, movers, boxes]
+        XCTAssertEqual(Links.rowLine(for: pack, links: links, items: all), "🔗 Step 2 of 3 · For The move")
+        XCTAssertEqual(Links.rowLine(for: boxes, links: links, items: all), "🔗 Step 3 of 3 · For The move", "undated last")
+
+        let habit = Habit(name: "Call Mom", emoji: "📞")
+        let badges = Links.badges([.item(pack), .list(gifts), .habit(habit), .item(boxes), .item(movers)])
+        XCTAssertEqual(badges.shown, ["☑️", "📋", "📞"])
+        XCTAssertEqual(badges.more, 2)
+    }
 }

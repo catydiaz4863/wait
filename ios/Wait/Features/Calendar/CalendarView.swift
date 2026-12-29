@@ -1961,6 +1961,19 @@ private struct BlockView: View {
                     .lineLimit(titleLines)
                     .minimumScaleFactor(compact ? 0.85 : 1)
             }
+            // Linked: up to 3 badges, then "+2" (opening it shows them all).
+            if height >= 30, case let badges = Links.badges(ItemStore.shared.linked(to: .item(item.id))),
+               !badges.shown.isEmpty {
+                HStack(spacing: 1) {
+                    ForEach(Array(badges.shown.enumerated()), id: \.offset) { _, glyph in Text(glyph) }
+                    if badges.more > 0 {
+                        Text("+\(badges.more)").fontWeight(.bold)
+                    }
+                }
+                .font(.system(size: compact ? 8 : 9))
+                .lineLimit(1)
+                .accessibilityLabel("\(badges.shown.count + badges.more) linked")
+            }
             if height >= 40, !compact {
                 Text(block.softLabel ?? ItemFormat.scheduleLabel(for: item))
                     .font(.system(size: 10))
