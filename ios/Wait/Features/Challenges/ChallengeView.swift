@@ -57,6 +57,7 @@ struct ChallengeView: View {
                 if challenge.status(of: me) == .invited {
                     ChallengeAnswerCard(challenge: challenge)
                 } else {
+                    ChallengeVersusCard(challenge: challenge, me: me)
                     if challenge.state == .on, challenge.status(of: me) == .in, challenge.hasStarted,
                        challenge.covers(challenge.today) {
                         // The one obvious thing to do here: log today, with a photo if I want.
@@ -597,6 +598,7 @@ struct ChallengeTodayCard: View {
     let onToggle: () -> Void
     @Environment(ItemStore.self) private var store
     @State private var challenges = Challenges.shared
+    @State private var confirmUndo = false
 
     var body: some View {
         let check = challenge.check(me, day: challenge.today)
@@ -611,26 +613,35 @@ struct ChallengeTodayCard: View {
                     Text("✅").font(.title2)
                     Text("\(challenge.title) done today").font(.system(size: 20, weight: .heavy))
                     Spacer()
-                    Button("Undo", action: onToggle).font(.footnote).foregroundStyle(Theme.secondaryText)
+                    Button("Undo") {
+                        if check.photoId != nil { confirmUndo = true } else { onToggle() }
+                    }
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+                    .confirmationDialog("Undo today?", isPresented: $confirmUndo, titleVisibility: .visible) {
+                        Button("Undo today", role: .destructive, action: onToggle)
+                    } message: {
+                        Text("Your photo is saved. It comes back if you log today again.")
+                    }
                 }
                 if check.photoId != nil {
                     // The whole picture in an instant-photo frame, like the mockup.
-                    ProofCard(challenge: challenge, check: check, me: me, fit: true, height: 420, tilt: -1,
+                    ProofCard(challenge: challenge, check: check, me: me, fit: true, height: 220, tilt: -1,
                               sticker: ("\(done) of \(goal)", done >= goal ? "done for the week" : "this week"))
                         .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
                 } else if challenge.photos {
                     Text("Add a photo so the others can see. Optional.").font(.footnote).foregroundStyle(Theme.secondaryText)
                     ProofButtons(challenge: challenge, day: challenge.today)
                 }
+                ChallengeTagRow(challenge: challenge, check: check, me: me)
+            } else if challenge.photos {
+                // One way in (mockup 3): the photo logs the day too; no photo is one tap under it.
+                ProofButtons(challenge: challenge, day: challenge.today, onJustLog: onToggle)
             } else {
                 Button(action: onToggle) {
                     Text("💪 I did \(challenge.title.lowercased()) today")
                 }
                 .buttonStyle(FunButtonStyle())
-                if challenge.photos {
-                    Text("Or log it with a photo:").font(.footnote).foregroundStyle(Theme.secondaryText)
-                    ProofButtons(challenge: challenge, day: challenge.today)
-                }
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
             habitLine(habit)

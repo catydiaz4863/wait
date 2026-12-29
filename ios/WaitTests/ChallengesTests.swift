@@ -276,4 +276,25 @@ final class ChallengesTests: XCTestCase {
         XCTAssertEqual(ChallengeSync.twins(of: again, in: [read, gym, again]).map(\.id), [gym.id])
         XCTAssertEqual(ChallengeSync.twins(of: read, in: [read, gym, again]), [])
     }
+
+    // MARK: - The top card and tags (mockup 3)
+
+    func testWeekBlocksSayWhoTookIt() throws {
+        func result(_ winners: [String], _ losers: [String]) throws -> Challenge.Result {
+            func list(_ ids: [String]) -> String { "[" + ids.map { "\"\($0)\"" }.joined(separator: ",") + "]" }
+            let json = "{\"week\":0,\"final\":false,\"winners\":\(list(winners)),\"losers\":\(list(losers)),\"team\":false,\"settled\":[]}"
+            return try JSONDecoder().decode(Challenge.Result.self, from: Data(json.utf8))
+        }
+        let c = try challenge()
+        XCTAssertEqual(ChallengeVersusCard.label(try result(["me", "angel"], []), in: c, me: "me"), "BOTH")
+        XCTAssertEqual(ChallengeVersusCard.label(try result(["me"], ["angel"]), in: c, me: "me"), "YOU")
+        XCTAssertEqual(ChallengeVersusCard.label(try result(["angel"], ["me"]), in: c, me: "me"), "ANGEL")
+        XCTAssertEqual(ChallengeVersusCard.label(try result([], ["me", "angel"]), in: c, me: "me"), "·")
+    }
+
+    func testTagIdeasFitTheChallenge() throws {
+        let c = try challenge()
+        XCTAssertEqual(ChallengeTagRow.suggestions(for: c, me: "me"), ["Leg day", "Arms", "Cardio", "With Angel", "PR!", "Felt great"])
+        XCTAssertEqual(ChallengeTagRow.suggestions(for: c, me: "me", tags: ["Back day"]).first, "Back day")
+    }
 }

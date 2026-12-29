@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Home's challenges, right under the top card: one small row each. Tap ✓ to log today
-/// (the linked habit too); then 📸 opens the camera right away. Tap the row for the board.
+/// (the linked habit too); then 📸 opens the camera right away. Tap the row (or ✅) for the
+/// board. Nothing here undoes a day, so a stray tap can't take a photo away.
 /// Shown only while one is running and I'm in it.
 struct ChallengeHomeSection: View {
     let now: Date
@@ -61,11 +62,13 @@ struct ChallengeHomeSection: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Log \(challenge.title) today")
                 } else {
-                    Button { Task { await log(challenge, done: false) } } label: {
+                    // Done: a tap opens the challenge, never undoes (undo lives on the page).
+                    Button { opened = OpenChallenge(id: challenge.id) } label: {
                         Text("✅").font(.title3)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(challenge.title) done today. Double tap to undo.")
+                    .accessibilityLabel("\(challenge.title) done today")
+                    .accessibilityHint("Opens the challenge")
                 }
             }
             // Logged, no photo yet: the camera is one tap away.

@@ -534,22 +534,29 @@ const logDay: Handler = async (request, env, me, now = new Date(), push = sendPu
   const day = body!.day as string;
   if (!canLog(loaded.c, day, now)) return bad("closed", 409);
   if (body!.done === false) {
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM challenge_photo WHERE id IN (SELECT photo_id FROM challenge_check WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3)")
-        .bind(loaded.c.id, me, day),
-      env.DB.prepare("DELETE FROM challenge_reaction WHERE challenge_id = ?1 AND owner_id = ?2 AND day = ?3").bind(loaded.c.id, me, day),
-      env.DB.prepare("DELETE FROM challenge_check WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3").bind(loaded.c.id, me, day),
-    ]);
+    // The photo and reactions stay (hidden while the day isn't logged): an undo by mistake,
+    // or a habit sync, must never lose a photo. Logging the day again brings them back.
+    // They go with the rest when the challenge's photos are cleared.
+    await env.DB.prepare("DELETE FROM challenge_check WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3").bind(loaded.c.id, me, day).run();
     return respond(env, loaded.c.id, me, now);
   }
-  const tags = Array.isArray(body!.tags)
-    ? body!.tags.map((t) => clean(t, 24)).filter((t): t is string => !!t).slice(0, 4) : [];
+  // Tags change only when sent: logging the day again (a habit sync) keeps them.
+  const sentTags = Array.isArray(body!.tags);
+  const tags = sentTags
+    ? (body!.tags as unknown[]).map((t) => clean(t, 24)).filter((t): t is string => !!t).slice(0, 4) : [];
   const existed = await env.DB.prepare("SELECT 1 FROM challenge_check WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3")
     .bind(loaded.c.id, me, day).first();
   await env.DB.prepare(
     `INSERT INTO challenge_check (challenge_id, account_id, day, tags, created_at) VALUES (?1, ?2, ?3, ?4, ?5)
-     ON CONFLICT (challenge_id, account_id, day) DO UPDATE SET tags = ?4`,
-  ).bind(loaded.c.id, me, day, JSON.stringify(tags), now.toISOString()).run();
+     ON CONFLICT (challenge_id, account_id, day) DO UPDATE SET tags = CASE WHEN ?6 = 1 THEN ?4 ELSE tags END`,
+  ).bind(loaded.c.id, me, day, JSON.stringify(tags), now.toISOString(), sentTags ? 1 : 0).run();
+  if (!existed) {
+    // Logged again after an undo: the day's photo comes back.
+    await env.DB.prepare(
+      `UPDATE challenge_check SET photo_id = (SELECT id FROM challenge_photo WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3
+         ORDER BY created_at DESC LIMIT 1) WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3`,
+    ).bind(loaded.c.id, me, day).run();
+  }
   // Tell the others once per new check-in, only for today (logging last Tuesday stays quiet).
   if (!existed && day === localDay(now, loaded.c.tz)) {
     const others = inIds(loaded.members).filter((id) => id !== me);
@@ -637,7 +644,8 @@ const uploadPhoto: Handler = async (request, env, me, now = new Date()) => {
   if (!check) return bad("not_logged", 409);
   const photoId = crypto.randomUUID();
   await env.DB.batch([
-    ...(check.photo_id ? [env.DB.prepare("DELETE FROM challenge_photo WHERE id = ?1").bind(check.photo_id)] : []),
+    // A new photo replaces the day's (and any from before an undo).
+    env.DB.prepare("DELETE FROM challenge_photo WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3").bind(loaded.c.id, me, day),
     env.DB.prepare("INSERT INTO challenge_photo (id, challenge_id, account_id, day, data, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
       .bind(photoId, loaded.c.id, me, day, jpeg, now.toISOString()),
     env.DB.prepare("UPDATE challenge_check SET photo_id = ?4 WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3")
