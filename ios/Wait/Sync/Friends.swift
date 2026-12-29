@@ -864,14 +864,54 @@ final class Friends {
         // The build too, so "a new wait. is ready" only reaches phones on older ones.
         let build = UpdateNotice.build(from: Bundle.main.infoDictionary ?? [:])
         UserDefaults.standard.set(hex, forKey: Self.pushTokenKey)
-        _ = try? await send("v1/push/token", encodable: PushToken(token: hex, sandbox: sandbox, build: build))
+        // My quiet hours and time zone: friends' pushes wait until they end (N12).
+        let rules = NotificationRules.standard
+        let body = PushToken(
+            token: hex, sandbox: sandbox, build: build,
+            quietStart: rules.quietStartHour * 60 + rules.quietStartMinute,
+            quietEnd: rules.quietEndHour * 60 + rules.quietEndMinute,
+            tz: TimeZone.current.identifier)
+        if (try? await send("v1/push/token", encodable: body))?.1 == 200 {
+            UserDefaults.standard.set(body.settingsKey, forKey: Self.pushSettingsKey)
+        }
+    }
+
+    /// Coming back to the app: if my quiet hours or time zone changed, the server hears it.
+    func refreshPushSettings() async {
+        guard let hex = Self.lastPushToken, let token = Self.data(fromHex: hex) else { return }
+        let rules = NotificationRules.standard
+        let now = "\(rules.quietStartHour * 60 + rules.quietStartMinute)-\(rules.quietEndHour * 60 + rules.quietEndMinute)-\(TimeZone.current.identifier)"
+        guard UserDefaults.standard.string(forKey: Self.pushSettingsKey) != now else { return }
+        await registerPush(token: token)
+    }
+
+    nonisolated private static let pushSettingsKey = "push.lastSettings"
+
+    nonisolated private static func data(fromHex hex: String) -> Data? {
+        var data = Data()
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            guard let next = hex.index(index, offsetBy: 2, limitedBy: hex.endIndex),
+                  let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            data.append(byte)
+            index = next
+        }
+        return data
     }
 
     /// This phone's push address, so signing out can take it off the account (N5).
     nonisolated static var lastPushToken: String? { UserDefaults.standard.string(forKey: pushTokenKey) }
     nonisolated private static let pushTokenKey = "push.lastToken"
 
-    private struct PushToken: Encodable { let token: String; let sandbox: Bool; let build: Int }
+    private struct PushToken: Encodable {
+        let token: String
+        let sandbox: Bool
+        let build: Int
+        let quietStart: Int
+        let quietEnd: Int
+        let tz: String
+        var settingsKey: String { "\(quietStart)-\(quietEnd)-\(tz)" }
+    }
 
     /// The next day's big cards, so the server can start them while the app is closed
     /// (see LiveCards). False when it didn't go through.
