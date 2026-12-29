@@ -45,6 +45,9 @@ struct ItemEditorView: View {
     @State private var note: String
     @State private var location: String
     @State private var place: Place?
+    /// Pick from a list: the list thing the place came from, linked on save.
+    @State private var pickedEntry: ListEntry?
+    @State private var picksFromList = false
     /// "Remind me when I'm here": tags the place on save.
     @State private var remindHere = false
     @State private var myPlaces = MyPlaces.load()
@@ -333,6 +336,20 @@ struct ItemEditorView: View {
 
                 Section {
                     PlaceField(prompt: "Where? (optional)", text: $location, place: $place)
+                    Button {
+                        picksFromList = true
+                    } label: {
+                        Label("Pick from a list", systemImage: "list.bullet")
+                            .foregroundStyle(Theme.primary)
+                    }
+                    .sheet(isPresented: $picksFromList) {
+                        ListEntryPicker { entry in
+                            pickedEntry = entry
+                            place = entry.place
+                            location = Self.placeText(entry)
+                        }
+                        .environment(store)
+                    }
                     if let place {
                         PlaceMapPreview(place: place, height: 140)
                             .listRowInsets(EdgeInsets())
@@ -871,6 +888,12 @@ struct ItemEditorView: View {
         } else {
             store.update(item)
         }
+        // Pick from a list: the spot it came from shows it's planned. Another place unlinks it.
+        if let picked = pickedEntry, item.location == Self.placeText(picked) {
+            store.setPickedEntry(picked, for: item.id)
+        } else if case .edit(let existing) = target, existing.location != item.location {
+            store.setPickedEntry(nil, for: item.id)
+        }
         Haptics.light()
         if !invitees.isEmpty {
             let ids = invitees.map(\.id)
@@ -886,6 +909,14 @@ struct ItemEditorView: View {
             return
         }
         finish()
+    }
+
+    /// What the place reads once picked from a list: the map place, else its name and where.
+    static func placeText(_ entry: ListEntry) -> String {
+        if let place = entry.place { return place.label }
+        let location = entry.location?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let name = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return location.isEmpty ? name : "\(name), \(location)"
     }
 
     /// Who's already on this plan, besides me.
