@@ -205,7 +205,7 @@ final class Challenges {
         guard let jpeg = Self.proofJPEG(image) else { throw ChallengeError.server(0) }
         // Right after a tap on Home the day may not have reached the server yet: log it first.
         // A photo logs the day too, on the habit as well (or the next sync would take it back).
-        if let me = myId, (challenge(challenge.id) ?? challenge).check(me, day: day) == nil {
+        if let me = myId, (self.challenge(challenge.id) ?? challenge).check(me, day: day) == nil {
             if let habitId = challenge.person(me)?.habit, let habit = store.habits.first(where: { $0.id == habitId }),
                let date = ChallengeDays.localDate(day, calendar: .current) {
                 store.setCheck(habit, on: date, checked: true)
