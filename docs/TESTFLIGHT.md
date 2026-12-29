@@ -16,6 +16,13 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Fixed: your own profile picture showed as a letter on challenges, lists and comments (friends already saw the picture).
 - In Activity, tapping a to-do a friend sent opens that to-do. Needs the server update first (PR 184).
 - Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
+- Your settings come along to a new phone (or a second one) when you sign in: theme, setup answers, notification style, My places, wake-up defaults, tips already seen. Needs the server update first.
+- Deleting your account shows what you'd lose first, and what your friends would lose (plans, challenges and shared lists you host). They get a notification that it's cancelled.
+- If wait.'s server has trouble, Home says "your stuff is safe on this phone", and after a day without backing up it says since when. Answering friends, invites and votes while offline waits and goes by itself once you're back online.
+- Restore purchases works when you paid with a different Apple Account than the one you sign in to wait. with. Every limit on Free offers wait. Plus.
+- A must that passed days ago and was never answered is marked as didn't happen. A call during the evening check-in keeps what you said, with Keep talking. The New form remembers what you were typing if you're interrupted.
+- Shift photos say when a photo is too blurry, or which days they couldn't read. Night shifts say "Ends the next morning". Deleting a schedule keeps past shifts on the calendar.
+- Long pastes in the chat can go in parts. With AI off, the New form says what it couldn't work out. Asking the chat about something private says why it can't see it. A line on Home when location is only "While using the app".
 
 ## Already on TestFlight
 

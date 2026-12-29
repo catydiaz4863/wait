@@ -179,7 +179,7 @@ struct MyHours: Equatable {
     /// don't count, they'd fill the day). 9-5 with none.
     static func from(_ schedules: [Schedule]) -> MyHours {
         var spans: [(Int, Int)] = []
-        for schedule in schedules where schedule.deletedAt == nil {
+        for schedule in schedules where schedule.isCurrent {
             spans += schedule.week.map { ($0.start, $0.end) }
             spans += schedule.shifts.map { ($0.start, $0.end) }
             if let rotation = schedule.rotation { spans.append((rotation.start, rotation.end)) }

@@ -90,6 +90,17 @@ enum Resurfacing {
            let caughtUp = Repeats.caughtUp(original, now: now, calendar: calendar) {
             return Change(item: caughtUp, event: .rescheduled)
         }
+        // A must on a day that passed days ago, and nobody said whether it happened (the
+        // doctor's appointment three days ago): it didn't happen. It's marked so, still on
+        // its day, instead of hanging around (H2). Repeating ones move on below instead.
+        if original.repeatRule == nil, original.importance == .must,
+           original.daySpan(in: calendar) != nil,
+           Missed.isLetGo(original, now: now, calendar: calendar) {
+            var item = original
+            item.status = .dropped
+            item.nextCheckAt = nil
+            return Change(item: item, event: .dropped)
+        }
         // A repeating must (rent) waits while Missed still shows it, then moves on to
         // the next one so the next month still comes.
         if original.repeatRule != nil, original.importance == .must,

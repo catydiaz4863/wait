@@ -3,7 +3,8 @@ import Foundation
 /// Things whose day passed and that I never said happened. Today stays today: they
 /// never pile into it. The day after, Home shows them in one small card (and the
 /// evening debrief lists them); musts for a few days. After that they're let go
-/// quietly: still not done, still on their day in the calendar, never asked about again.
+/// quietly: still on their day in the calendar, never asked about again. A must that
+/// wasn't answered by then is marked as didn't happen (Resurfacing, H2).
 enum Missed {
     /// Musts are shown this many days after their day; everything else only the day after.
     static let mustDays = 3

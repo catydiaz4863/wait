@@ -22,6 +22,9 @@ final class VoiceRecorder {
     private(set) var elapsed: TimeInterval = 0
     /// Set when the recording stopped by itself (time limit, or a phone call).
     private(set) var stoppedOnItsOwn = false
+    /// A phone call (or Siri, or an alarm) took the mic: it stopped because of that, not the time limit.
+    private(set) var wasInterrupted = false
+    @ObservationIgnored private var interruptions: NSObjectProtocol?
 
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var timer: Timer?
@@ -60,6 +63,15 @@ final class VoiceRecorder {
             elapsed = 0
             level = 0
             stoppedOnItsOwn = false
+            wasInterrupted = false
+            interruptions = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began
+                guard began else { return }
+                MainActor.assumeIsolated { self?.wasInterrupted = true }
+            }
             state = .recording
             timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
@@ -113,6 +125,8 @@ final class VoiceRecorder {
     private func cleanUp(deleting: Bool) {
         timer?.invalidate()
         timer = nil
+        if let interruptions { NotificationCenter.default.removeObserver(interruptions) }
+        interruptions = nil
         recorder = nil
         if deleting, let file { try? FileManager.default.removeItem(at: file) }
         file = nil

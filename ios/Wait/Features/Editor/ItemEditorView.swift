@@ -68,6 +68,13 @@ struct ItemEditorView: View {
     @State private var repeatTimes = 10
     /// "Easier to just say it?" at the bottom of a new one, till I close it.
     @AppStorage("editorSayItTipClosed") private var sayItTipClosed = false
+    /// A New form I didn't finish last time (A1): offered at the top, until I pick.
+    @State private var unfinished: NewDraft?
+    /// What I typed that the phone couldn't work out without the AI (C8), said at the top.
+    private var unreadNote: String? {
+        guard case .newWithText(let text, _) = target else { return nil }
+        return NoAIHints.sentence(NoAIHints.unread(text))
+    }
     /// The chat, over this editor ("Talk" / "Snap a pic").
     @State private var chatStart: CaptureView.Start?
     @State private var itemsBeforeChat = 0
@@ -242,6 +249,40 @@ struct ItemEditorView: View {
     private var editor: some View {
         NavigationStack {
             Form {
+                if let unfinished {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("You were still working on “\(unfinished.title)”. Finish it?")
+                                .font(.subheadline.weight(.semibold))
+                            HStack(spacing: 16) {
+                                Button("Finish it") {
+                                    title = unfinished.title
+                                    if note.isEmpty { note = unfinished.note }
+                                    self.unfinished = nil
+                                }
+                                Button("No thanks") {
+                                    NewDraft.clear()
+                                    self.unfinished = nil
+                                }
+                                .foregroundStyle(Theme.secondaryText)
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(.borderless)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                if let unreadNote {
+                    Section {
+                        Label(unreadNote, systemImage: "questionmark.bubble")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.text)
+                    } footer: {
+                        if !AIConsent.given {
+                            Text(brand: "With wait.'s AI chat on, it sorts out repeats and exceptions like this for you (Settings › Chat & AI).")
+                        }
+                    }
+                }
                 Section {
                     TextField("What are we doing?", text: $title)
                         .font(.title3)
@@ -415,6 +456,7 @@ struct ItemEditorView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         // Editing something I have: back to its details.
+                        if isNew { NewDraft.clear() }
                         if isNew { dismiss() } else { showsDetails = true }
                     }
                 }
@@ -427,15 +469,31 @@ struct ItemEditorView: View {
             .onAppear {
                 if isNew { titleFocused = true }
                 if case .newWithText = target { applyGuess(title) }
+                // Opened New with nothing typed: offer the one I didn't finish (A1).
+                if isNew, unfinished == nil, title.trimmingCharacters(in: .whitespaces).isEmpty,
+                   let draft = NewDraft.recent() {
+                    unfinished = draft
+                }
             }
             .onChange(of: title) { _, newTitle in
                 if isNew { applyGuess(newTitle) }
+                // Kept as I type, so a call or closing the app loses nothing (A1).
+                if isNew, !newTitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                    unfinished = nil
+                    NewDraft.keep(title: newTitle, note: note)
+                }
+            }
+            .onChange(of: note) { _, newNote in
+                if isNew, !title.trimmingCharacters(in: .whitespaces).isEmpty { NewDraft.keep(title: title, note: newNote) }
             }
             .askBeforeMovingAgain($moveAsk, store: store) { dismiss() }
             .sheet(isPresented: Binding(get: { chatStart != nil }, set: { if !$0 { chatStart = nil } }),
                    onDismiss: {
                        // Said it instead: wait. added it, so this editor is done.
-                       if store.items.count > itemsBeforeChat { dismiss() }
+                       if store.items.count > itemsBeforeChat {
+                           if isNew { NewDraft.clear() }
+                           dismiss()
+                       }
                    }) {
                 CaptureView(start: chatStart ?? .typing)
                     .environment(store)
@@ -935,6 +993,7 @@ struct ItemEditorView: View {
 
     private func finish() {
         // Saved changes show in the details; a new one is done.
+        if isNew { NewDraft.clear() }
         if isNew { dismiss() } else { showsDetails = true }
     }
 

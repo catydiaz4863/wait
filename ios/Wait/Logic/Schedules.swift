@@ -14,6 +14,8 @@ enum Schedules {
     /// The hours a schedule has on one day, from its own rules (minutes; may run past midnight).
     static func hours(_ schedule: Schedule, on day: Date, calendar: Calendar) -> [(start: Int, end: Int)] {
         let key = Habits.dayKey(day, calendar: calendar)
+        // Removed: its past stays, nothing from the day it ended (W4).
+        if let ended = schedule.endedOn, key >= ended { return [] }
         let dated = schedule.shifts.filter { $0.day == key }
         if !dated.isEmpty { return dated.map { ($0.start, $0.end) } }
         if schedule.offDays.contains(key) { return [] }
