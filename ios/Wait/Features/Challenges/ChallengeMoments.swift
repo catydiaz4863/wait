@@ -175,7 +175,7 @@ struct ChallengePhoto: View {
                 if fit {
                     Image(uiImage: image).resizable().scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        .frame(maxWidth: .infinity, maxHeight: height)
+                        .frame(maxHeight: height)  // as wide as the picture: the frame hugs it
                 } else {
                     Color.clear
                         .frame(maxWidth: .infinity).frame(height: height)
@@ -339,7 +339,7 @@ struct ProofWall: View {
                     .padding(.horizontal, 4)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
                     ForEach(Array(proofs.enumerated()), id: \.element.photoId) { index, check in
-                        ProofCard(challenge: challenge, check: check, me: me, fit: true, height: 220, tilt: index.isMultiple(of: 2) ? -1.5 : 1.5)
+                        ProofCard(challenge: challenge, check: check, me: me, fit: true, height: 180, tilt: index.isMultiple(of: 2) ? -1.5 : 1.5)
                     }
                 }
                 .padding(.horizontal, 2)

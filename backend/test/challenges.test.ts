@@ -226,6 +226,23 @@ describe("logging, photos and reactions", () => {
     expect((await call("cat", "POST", "/v1/challenges/react", { id: "ch-gym-1", owner: "cat", day: today(), emoji: "🔥" })).status).toBe(404);
   });
 
+  it("never loses a photo to an undo: logging the day again brings it back", async () => {
+    await call("cat", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: true });
+    const up = await call("cat", "POST", "/v1/challenges/photo", { id: "ch-gym-1", day: today(), jpeg: "/9j/AAAA" });
+    await call("angel", "POST", "/v1/challenges/react", { id: "ch-gym-1", owner: "cat", day: today(), emoji: "🔥" });
+    await call("cat", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: false });
+    expect((await mine("angel")).checks).toEqual([]);
+    expect((await call("angel", "POST", "/v1/challenges/photos", { id: "ch-gym-1", photoId: up.body.photoId })).status).toBe(200);
+    await call("cat", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: true });
+    const back = (await mine("angel")).checks[0];
+    expect(back.photoId).toBe(up.body.photoId);
+    expect(back.reactions).toEqual([{ from: "angel", emoji: "🔥" }]);
+    // A new photo replaces it for good.
+    const next = await call("cat", "POST", "/v1/challenges/photo", { id: "ch-gym-1", day: today(), jpeg: "/9j/BBBB" });
+    expect((await call("angel", "POST", "/v1/challenges/photos", { id: "ch-gym-1", photoId: up.body.photoId })).status).toBe(404);
+    expect((await mine("cat")).checks[0].photoId).toBe(next.body.photoId);
+  });
+
   it("nudges up to 3 times a week", async () => {
     for (let n = 0; n < MAX_NUDGES; n++) {
       expect((await call("cat", "POST", "/v1/challenges/nudge", { id: "ch-gym-1", to: "angel" })).status).toBe(200);
