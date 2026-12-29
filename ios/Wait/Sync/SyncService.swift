@@ -233,7 +233,7 @@ final class SyncService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["minutes": minutes, "what": "backup"])
-        let session = session
+        let session = self.session
         Task { _ = try? await session.data(for: request) }
     }
 
