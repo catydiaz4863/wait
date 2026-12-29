@@ -22,7 +22,7 @@
 //
 // Changes made after sharing travel with /v1/sync (`shares` in the push and the pull).
 
-import { isBlocked } from "./block";
+import { hiddenFor, isBlocked } from "./block";
 import { areFriends, nameOf, readJson, type FriendsEnv } from "./friends";
 import { clip, sendPush, type PushSender } from "./push";
 
@@ -203,6 +203,8 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
   ).bind(accountId, since).all<{ id: string; kind: ShareKind; created_by: string; deleted_at: string | null; view_only: number; status: string }>();
 
   const out: SharedGroup[] = [];
+  // Someone I blocked (or who blocked me) isn't shown on things a third friend hosts (B1).
+  const hidden = await hiddenFor(env, accountId);
   for (let start = 0; start < groups.results.length; start += 50) {
     const chunk = groups.results.slice(start, start + 50);
     const ids = chunk.map((group) => group.id);
@@ -219,15 +221,19 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
 
     for (const group of chunk) {
       const mine = nudges.results.filter((n) => n.group_id === group.id);
+      // Taken off it (L2, or when we parted ways in block.ts): to me it's as if it was cancelled,
+      // so it leaves my phone, calendar too.
+      const gone = group.status === "removed";
       out.push({
         id: group.id,
         kind: group.kind,
         createdBy: group.created_by,
-        cancelled: group.deleted_at !== null,
+        cancelled: group.deleted_at !== null || gone,
         viewOnly: group.view_only === 1,
         myStatus: group.status,
-        // Someone taken off a list (L2) isn't shown to the others.
-        members: members.results.filter((m) => m.group_id === group.id && (m.status !== "removed" || m.account_id === accountId))
+        // Someone taken off (L2, or when we parted ways) isn't shown to the others, nor is
+        // someone hidden from me by a block.
+        members: gone ? [] : members.results.filter((m) => m.group_id === group.id && m.status !== "removed" && !hidden.has(m.account_id))
           .map((m) => ({ id: m.account_id, name: m.name, status: m.status, me: m.account_id === accountId })),
         nudgesForMe: group.status === "going"
           ? mine.filter((n) => n.to_id === accountId)
@@ -252,9 +258,15 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
      ORDER BY r.rev`,
   ).bind(accountId, since).all<{ kind: RowKind; id: string; group_id: string; data: string; deleted_at: string | null }>();
 
+  // Claims, ratings and comments by someone hidden from me stay out too.
+  const visible = hidden.size === 0 ? rows.results : rows.results.filter((row) => {
+    if (!OWN_PREFIX[row.kind]) return true;
+    const by = (JSON.parse(row.data) as { by?: unknown }).by;
+    return typeof by !== "string" || !hidden.has(by);
+  });
   return {
     groups: out,
-    rows: rows.results.map((row): SharedRow => ({
+    rows: visible.map((row): SharedRow => ({
       kind: row.kind, id: row.id, groupId: row.group_id, deleted: row.deleted_at !== null, data: JSON.parse(row.data),
     })),
   };
@@ -646,7 +658,9 @@ async function mainRow(env: FriendsEnv, groupId: string): Promise<unknown> {
 
 async function otherMembers(env: FriendsEnv, groupId: string, accountId: string): Promise<string[]> {
   const rows = await env.DB.prepare(
-    "SELECT account_id FROM share_member WHERE group_id = ?1 AND account_id <> ?2 AND status = 'going'",
+    `SELECT account_id FROM share_member m WHERE group_id = ?1 AND account_id <> ?2 AND status = 'going'
+     AND NOT EXISTS (SELECT 1 FROM block b WHERE (b.account_id = ?2 AND b.blocked_id = m.account_id)
+                                            OR (b.account_id = m.account_id AND b.blocked_id = ?2))`,
   ).bind(groupId, accountId).all<{ account_id: string }>();
   return rows.results.map((row) => row.account_id);
 }
@@ -658,6 +672,9 @@ async function inviteStatement(
   const row = await env.DB.prepare("SELECT status, invites FROM share_member WHERE group_id = ?1 AND account_id = ?2")
     .bind(groupId, friendId).first<{ status: string; invites: number }>();
   if (row && (row.status === "going" || row.invites >= MAX_INVITES)) return null;
+  // Someone else on it can't bring back a person its host blocked (B1).
+  const host = await env.DB.prepare("SELECT created_by FROM share_group WHERE id = ?1").bind(groupId).first<string>("created_by");
+  if (host && host !== from && (await isBlocked(env, host, friendId))) return null;
   return env.DB.prepare(
     `INSERT INTO share_member (group_id, account_id, status, invited_by, invites, updated_at, rev)
      VALUES (?1, ?2, 'invited', ?3, 1, ?4, ?5)

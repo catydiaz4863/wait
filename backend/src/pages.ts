@@ -120,7 +120,7 @@ ${emailLine(env)}
 <h3>I'm not getting reminders</h3>
 <p>Settings → Notifications → Send a test. If nothing arrives, allow notifications in the iPhone Settings app → wait. → Notifications.</p>
 <h3>Someone is bothering me</h3>
-<p>Open their page and tap Report or Block. They aren't told. We look at reports within a day.</p>
+<p>Open their page and tap Report or Block. They aren't told. We look at reports within a few days.</p>
 <h3>How do I delete my account?</h3>
 <p>Settings → tap your account at the top → Delete my account. Everything goes with it.</p>
 `);

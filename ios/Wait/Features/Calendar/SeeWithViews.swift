@@ -174,6 +174,39 @@ struct SeeWithPicker: View {
     }
 }
 
+/// K4: someone picked (or in a picked circle) who doesn't share with me. They're still
+/// shown, with Ask, instead of quietly left out.
+struct LeftOutRow: View {
+    let people: [Friends.Friend]
+    @State private var asked: Set<String> = []
+
+    var body: some View {
+        if !people.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(people) { friend in
+                    HStack(spacing: 8) {
+                        Avatar(name: friend.displayName, id: friend.id, size: 22)
+                        Text("\(friend.displayName) isn’t sharing with you")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                        Spacer(minLength: 8)
+                        Button(asked.contains(friend.id) ? "Asked" : "Ask") {
+                            asked.insert(friend.id)
+                            Task { try? await Friends.shared.askToSee(.busy, of: friend) }
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.borderless)
+                        .disabled(asked.contains(friend.id))
+                        .accessibilityLabel(asked.contains(friend.id) ? "Asked \(friend.displayName)" : "Ask \(friend.displayName) to share")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+        }
+    }
+}
+
 /// A picked friend or circle, with ✕ to take it off.
 struct SeeWithPill: View {
     let face: Friends.Friend?
@@ -330,13 +363,7 @@ struct SeeWithDayView: View {
 
         VStack(spacing: 8) {
             pills(colors: colors)
-            if let note = SeeWith.leftOutNote(people.left.map(\.displayName)) {
-                Text(note)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-            }
+            LeftOutRow(people: people.left)
             GeometryReader { geo in
                 let groupWidth = max((geo.size.width - gutter) / CGFloat(shownDays), 60)
                 let columnWidth = max(groupWidth / CGFloat(shown.count + 1), 12)
@@ -824,13 +851,7 @@ struct SeeWithMonthView: View {
         ScrollView {
             VStack(spacing: 12) {
                 SeeWithPillRow(picks: $picks, circles: circles, colors: colors, edit: edit)
-                if let note = SeeWith.leftOutNote(people.left.map(\.displayName)) {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                }
+                LeftOutRow(people: people.left)
                 grid(busy: busy, color: dotColor, ready: !shown.isEmpty)
                     .padding(.horizontal, 16)
                 legend(color: dotColor, name: shown.count == 1 ? shown[0].displayName : nil)
