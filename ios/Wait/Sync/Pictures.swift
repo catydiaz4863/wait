@@ -34,7 +34,11 @@ final class Pictures {
         }
     }
 
-    func image(for id: String) -> UIImage? { images[id] }
+    /// A friend's picture, or mine: mine is kept as "me", but challenges, lists and comments
+    /// ask by my account id.
+    func image(for id: String) -> UIImage? {
+        images[id] ?? (id == Account.shared.accountId ? images["me"] : nil)
+    }
 
     /// The latest versions from the friends list: fetches what changed, drops who's gone.
     func update(revs latest: [String: Int]) async {
