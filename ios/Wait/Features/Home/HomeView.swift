@@ -110,6 +110,10 @@ struct HomeView: View {
 
                 topCard(next: Today.next(store.items + store.phoneEvents, now: now), planning: planning)
 
+                // 🏆 Running challenges: one tap logs today, one more adds the photo. Right
+                // under the top card, so it never needs scrolling.
+                ChallengeHomeSection(now: now)
+
                 // Shared plans waiting on my vote (34.25).
                 YourVoteSection()
 

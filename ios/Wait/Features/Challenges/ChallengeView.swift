@@ -57,12 +57,12 @@ struct ChallengeView: View {
                 if challenge.status(of: me) == .invited {
                     ChallengeAnswerCard(challenge: challenge)
                 } else {
-                    if challenge.state == .on, challenge.status(of: me) == .in, let me,
-                       !challenge.checks.contains(where: { $0.who == me }) {
-                        // Just said I'm in: what happens now, and where it lives.
-                        ChallengeJoinedCard(challenge: challenge, me: me) {
-                            dismiss()
-                            AppRouter.shared.goTo = AppRouter.GoTo(place: .habits)
+                    ChallengeVersusCard(challenge: challenge, me: me)
+                    if challenge.state == .on, challenge.status(of: me) == .in, challenge.hasStarted,
+                       challenge.covers(challenge.today) {
+                        // The one obvious thing to do here: log today, with a photo if I want.
+                        ChallengeTodayCard(challenge: challenge, me: me ?? "", problem: problem) {
+                            Task { await toggle(challenge, day: challenge.today) }
                         }
                     }
                     if challenge.state == .done {
@@ -73,7 +73,18 @@ struct ChallengeView: View {
                         WeekResultCard(challenge: challenge, result: latest, me: me)
                     }
                     board(challenge)
-                    if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
+                    ProofWall(challenge: challenge, me: me)
+                    if let problem, !(challenge.hasStarted && challenge.covers(challenge.today)) {
+                        Text(problem).font(.footnote).foregroundStyle(Theme.error)
+                    }
+                    if challenge.state == .on, challenge.status(of: me) == .in, let me,
+                       !challenge.checks.contains(where: { $0.who == me }) {
+                        // Just said I'm in: what happens now, and where it lives.
+                        ChallengeJoinedCard(challenge: challenge, me: me) {
+                            dismiss()
+                            AppRouter.shared.goTo = AppRouter.GoTo(place: .habits)
+                        }
+                    }
                     CheckInFeed(challenge: challenge, me: me)
                     results(challenge)
                     actions(challenge)
@@ -275,6 +286,9 @@ private struct ChallengePersonRow: View {
                                 Circle().fill(done ? Theme.primary : Theme.surfaceSecondary)
                                 if done {
                                     Text(challenge.emoji.isEmpty ? "✓" : challenge.emoji).font(.system(size: 13))
+                                } else if isMe, !future, challenge.state == .on {
+                                    // Mine can be tapped: say so.
+                                    Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.primary)
                                 }
                             }
                             .frame(width: 30, height: 30)
@@ -331,9 +345,9 @@ struct ChallengeJoinedCard: View {
             out.append("📅 It starts \(challenge.whenText.replacingOccurrences(of: "Starts ", with: "")).")
         }
         if let habit {
-            out.append("\(habit.emoji) Log \(habit.name) like always. It counts here by itself.")
+            out.append("\(habit.emoji) Tap \"I did it today\" up top, or log \(habit.name) on Home. Both count.")
         } else {
-            out.append("✔️ Tap a day on the board below when you do it.")
+            out.append("✔️ Tap \"I did it today\" up top when you do it.")
         }
         out.append("🎯 Your goal: \(goal) \(goal == 1 ? "day" : "days") a week.")
         if !others.isEmpty {
@@ -474,8 +488,33 @@ private struct ChallengeInviteSheet: View {
 
 /// Words for results, kind to everyone.
 enum ChallengeText {
+    /// "You" or their first name.
+    static func who(_ id: String, in challenge: Challenge, me: String?) -> String {
+        id == me ? "You" : (challenge.person(id)?.name ?? "Someone")
+    }
+
     static func names(_ ids: [String], in challenge: Challenge, me: String?) -> String {
         ids.map { $0 == me ? "You" : (challenge.person($0)?.name ?? "Someone") }.formatted(.list(type: .and))
+    }
+
+    /// "Gym with Angel", "Gym with Angel and Maya", "Gym with 3 friends".
+    static func withWhom(_ challenge: Challenge, me: String?) -> String {
+        let others = challenge.joined.filter { $0.id != me }.map(\.name)
+        switch others.count {
+        case 0: return challenge.title
+        case 1, 2: return "\(challenge.title) with \(others.formatted(.list(type: .and)))"
+        default: return "\(challenge.title) with \(others.count) friends"
+        }
+    }
+
+    /// Home's small line: "Week 1 of 6 · You 1/3 · Angel 0/2", or "Starts Mon, Jan 4".
+    static func homeLine(_ challenge: Challenge, me: String?) -> String {
+        guard let week = challenge.week else { return challenge.whenText }
+        let people = challenge.joined.sorted { a, b in a.id == me && b.id != me }
+        let scores = people.prefix(3).map { person in
+            "\(person.id == me ? "You" : person.name) \(challenge.checkedDays(person.id, week: week).count)/\(person.goal)"
+        }
+        return ([challenge.whenText] + scores).joined(separator: " · ")
     }
 
     /// "Today", "Yesterday", "Mon".
@@ -546,6 +585,91 @@ enum ChallengeText {
             if result.winners.isEmpty { return "Nobody this time" }
             if result.losers.isEmpty { return "Tie, everyone won 🎉" }
             return "\(names(result.winners, in: challenge, me: me)) took it 🏆"
+        }
+    }
+}
+
+/// Today, at the top of the challenge: one big "I did it today", then proof. Once logged:
+/// done, the photo (or a way to add one), and undo. Also which habit counts.
+struct ChallengeTodayCard: View {
+    let challenge: Challenge
+    let me: String
+    let problem: String?
+    let onToggle: () -> Void
+    @Environment(ItemStore.self) private var store
+    @State private var challenges = Challenges.shared
+    @State private var confirmUndo = false
+
+    var body: some View {
+        let check = challenge.check(me, day: challenge.today)
+        let week = challenge.week ?? 0
+        let done = challenge.checkedDays(me, week: week).count
+        let goal = challenge.person(me)?.goal ?? 3
+        let habit = challenge.person(me)?.habit.flatMap { id in store.habits.first { $0.id == id } }
+        PlanCard(title: nil) {
+            Text("TODAY · \(done) OF \(goal) THIS WEEK").font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Theme.secondaryText)
+            if let check {
+                HStack(spacing: 8) {
+                    Text("✅").font(.title2)
+                    Text("\(challenge.title) done today").font(.system(size: 20, weight: .heavy))
+                    Spacer()
+                    Button("Undo") {
+                        if check.photoId != nil { confirmUndo = true } else { onToggle() }
+                    }
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+                    .confirmationDialog("Undo today?", isPresented: $confirmUndo, titleVisibility: .visible) {
+                        Button("Undo today", role: .destructive, action: onToggle)
+                    } message: {
+                        Text("Your photo is saved. It comes back if you log today again.")
+                    }
+                }
+                if check.photoId != nil {
+                    // The whole picture in an instant-photo frame, like the mockup.
+                    ProofCard(challenge: challenge, check: check, me: me, fit: true, height: 220, tilt: -1,
+                              sticker: ("\(done) of \(goal)", done >= goal ? "done for the week" : "this week"))
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
+                } else if challenge.photos {
+                    Text("Add a photo so the others can see. Optional.").font(.footnote).foregroundStyle(Theme.secondaryText)
+                    ProofButtons(challenge: challenge, day: challenge.today)
+                }
+                ChallengeTagRow(challenge: challenge, check: check, me: me)
+            } else if challenge.photos {
+                // One way in (mockup 3): the photo logs the day too; no photo is one tap under it.
+                ProofButtons(challenge: challenge, day: challenge.today, onJustLog: onToggle)
+            } else {
+                Button(action: onToggle) {
+                    Text("💪 I did \(challenge.title.lowercased()) today")
+                }
+                .buttonStyle(FunButtonStyle())
+            }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
+            habitLine(habit)
+        }
+    }
+
+    /// "Logging 🏋️ Gym on Home counts too", with a way to switch habits during week 1.
+    @ViewBuilder
+    private func habitLine(_ habit: Habit?) -> some View {
+        let text = habit.map { "Logging \($0.emoji) \($0.name) on Home counts too." } ?? "Pick which of your habits counts."
+        if challenge.stillOpen, !store.habits.isEmpty {
+            Menu {
+                ForEach(store.habits) { option in
+                    Button {
+                        Task { try? await challenges.setGoal(challenge, goal: challenge.person(me)?.goal ?? 3, habit: option) }
+                    } label: {
+                        if option.id == habit?.id { Label("\(option.emoji) \(option.name)", systemImage: "checkmark") }
+                        else { Text("\(option.emoji) \(option.name)") }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(text).font(.footnote).foregroundStyle(Theme.secondaryText)
+                    Text("Change").font(.footnote.weight(.semibold))
+                }
+            }
+        } else {
+            Text(text).font(.footnote).foregroundStyle(Theme.secondaryText)
         }
     }
 }
