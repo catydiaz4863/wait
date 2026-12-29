@@ -15,7 +15,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Fixed: tapping ✅ on Home's challenge row undid the day and deleted its photo. Now ✅ opens the challenge, Undo there asks first, and an undone day's photo comes back if you log the day again (the server keeps it). Today's photo is smaller, so Today and the week board fit on one screen.
 - Fixed: your own profile picture showed as a letter on challenges, lists and comments (friends already saw the picture).
 - In Activity, tapping a to-do a friend sent opens that to-do. Needs the server update first (PR 184).
-- Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
+- Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, also while making or editing one (nothing is linked until Save), a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
 
 ## Already on TestFlight
 

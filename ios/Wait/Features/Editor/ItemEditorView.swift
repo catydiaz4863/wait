@@ -48,6 +48,10 @@ struct ItemEditorView: View {
     /// Pick from a list: the list thing the place came from, linked on save.
     @State private var pickedEntry: ListEntry?
     @State private var picksFromList = false
+    /// Linked: picked here, written on Save (never before, so Cancel leaves nothing behind).
+    @State private var linkDraft = LinkDraft()
+    /// Something new gets its id now, so its Linked section can point at it before it's saved.
+    @State private var draftId: String
     /// "Remind me when I'm here": tags the place on save.
     @State private var remindHere = false
     @State private var myPlaces = MyPlaces.load()
@@ -108,6 +112,7 @@ struct ItemEditorView: View {
             if case .edit(let item) = target { return item }
             return nil
         }()
+        _draftId = State(initialValue: item?.id ?? UUID().uuidString)
         if case .newWithText(let text, _) = target {
             _title = State(initialValue: text)
         } else {
@@ -366,6 +371,13 @@ struct ItemEditorView: View {
                 }
 
                 Section {
+                    LinkedDraftCard(screen: .item(draftId), draft: $linkDraft, item: draftItem,
+                                    name: canSave ? savedTitle : nil)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
+                Section {
                     PeopleField(names: $people, invitees: $invitees, members: sharedMembers, canInvite: canInvite)
                 } header: {
                     Label("People", systemImage: "person.2")
@@ -415,6 +427,7 @@ struct ItemEditorView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         // Editing something I have: back to its details.
+                        linkDraft = LinkDraft()
                         if isNew { dismiss() } else { showsDetails = true }
                     }
                 }
@@ -772,6 +785,17 @@ struct ItemEditorView: View {
         Calendar.current.date(byAdding: .month, value: 3, to: start ?? Date()) ?? Date()
     }
 
+    /// This one as it is on screen so far: Linked uses its kind and day.
+    private var draftItem: Item {
+        var draft: Item
+        if case .edit(let existing) = target { draft = existing } else { draft = Item(title: "") }
+        draft.id = draftId
+        draft.title = canSave ? savedTitle : ""
+        draft.kind = kind
+        when.apply(to: &draft, now: Date(), calendar: .current)
+        return draft
+    }
+
     /// Heads-up lines for this item as it would be saved: overlaps, trips, a packed day.
     private var headsUpNotes: [RealityCheck.Note] {
         guard when.kind != .none else { return [] }
@@ -809,9 +833,12 @@ struct ItemEditorView: View {
 
         var item: Item
         switch target {
-        case .new, .newOn, .newAt: item = Item(title: trimmed)
+        case .new, .newOn, .newAt:
+            item = Item(title: trimmed)
+            item.id = draftId
         case .newWithText(_, let keepPrivate):
             item = Item(title: trimmed)
+            item.id = draftId
             item.keepPrivate = keepPrivate ? true : nil
         case .edit(let existing): item = existing
         }
@@ -894,6 +921,8 @@ struct ItemEditorView: View {
         } else if case .edit(let existing) = target, existing.location != item.location {
             store.setPickedEntry(nil, for: item.id)
         }
+        store.apply(linkDraft, to: .item(item.id))
+        linkDraft = LinkDraft()
         Haptics.light()
         if !invitees.isEmpty {
             let ids = invitees.map(\.id)

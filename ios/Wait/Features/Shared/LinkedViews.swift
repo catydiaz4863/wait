@@ -192,7 +192,7 @@ struct LinkedCard: View {
 }
 
 /// The small picture by a linked thing: its list's icon, its habit's emoji, a circle or a calendar.
-private struct LinkedIcon: View {
+struct LinkedIcon: View {
     let thing: Links.Thing
 
     var body: some View {
@@ -295,6 +295,26 @@ private struct LinkedNotices: View {
 /// then lists and habits, then plans that already happened (linked for history).
 struct LinkPickerSheet: View {
     let screen: ThingLink.End
+    /// On a create or edit screen: the thing as it is so far (it may not be saved yet).
+    var draft: Item?
+    /// Its name, for something new that isn't an item ("Link to Gym").
+    var draftName: String?
+    /// On a create or edit screen: what's already shown as linked there.
+    var taken: [ThingLink.End]?
+    /// On a create or edit screen: the pick goes back to it instead of linking now.
+    /// `movingBefore`: I said "Move it before and link it".
+    var onPick: ((_ end: ThingLink.End, _ movingBefore: Bool) -> Void)?
+    var onAddTodo: ((String) -> Void)?
+
+    init(screen: ThingLink.End, draft: Item? = nil, draftName: String? = nil, taken: [ThingLink.End]? = nil,
+         onPick: ((ThingLink.End, Bool) -> Void)? = nil, onAddTodo: ((String) -> Void)? = nil) {
+        self.screen = screen
+        self.draft = draft
+        self.draftName = draftName
+        self.taken = taken
+        self.onPick = onPick
+        self.onAddTodo = onAddTodo
+    }
 
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -309,10 +329,23 @@ struct LinkPickerSheet: View {
 
     private var screenItem: Item? {
         guard screen.kind == .item else { return nil }
-        return store.items.first { $0.id == screen.id }
+        return draft ?? store.items.first { $0.id == screen.id }
+    }
+
+    /// My items, with the one being edited as it is on screen.
+    private var allItems: [Item] {
+        guard let draft else { return store.items }
+        return store.items.filter { $0.id != draft.id } + [draft]
     }
 
     private var screenTitle: String {
+        if let name = draftName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        if draft != nil, let title = screenItem?.title, !title.isEmpty { return title }
+        if onPick != nil, store.items.first(where: { $0.id == screen.id }) == nil,
+           store.lists.first(where: { $0.id == screen.id }) == nil,
+           store.habits.first(where: { $0.id == screen.id }) == nil {
+            return "this"
+        }
         switch screen.kind {
         case .item: return screenItem?.title ?? "this"
         case .list: return store.lists.first { $0.id == screen.id }?.name ?? "this list"
@@ -325,7 +358,9 @@ struct LinkPickerSheet: View {
     private var takesHabits: Bool { screen.kind == .item || screen.kind == .list }
 
     private func isFree(_ end: ThingLink.End) -> Bool {
-        end != screen && !Links.isLinked(end, screen, in: store.links)
+        guard end != screen else { return false }
+        if let taken { return !taken.contains(end) }
+        return !Links.isLinked(end, screen, in: store.links)
     }
 
     private var openItems: [Item] {
@@ -381,8 +416,15 @@ struct LinkPickerSheet: View {
             }
             .modifier(LinkAsks(lateAsk: $lateAsk, pastAsk: $pastAsk, refused: $refused,
                                moveAndLink: { ask in
-                                   store.moveBefore([ask.child], plan: ask.plan)
-                                   link(.item(ask.child.id))
+                                   let picked: ThingLink.End = ask.child.id == screen.id ? .item(ask.plan.id) : .item(ask.child.id)
+                                   if let onPick {
+                                       onPick(picked, true)
+                                       Haptics.success()
+                                       dismiss()
+                                   } else {
+                                       store.moveBefore([ask.child], plan: ask.plan)
+                                       link(picked)
+                                   }
                                },
                                linkPast: { item in link(.item(item.id)) }))
         }
@@ -521,6 +563,14 @@ struct LinkPickerSheet: View {
     }
 
     private func addTodo() {
+        if let onAddTodo {
+            guard ItemStore.nonEmpty(newTodo) != nil else { return }
+            onAddTodo(newTodo)
+            newTodo = ""
+            Haptics.success()
+            dismiss()
+            return
+        }
         guard let plan = screenItem, store.addTodo(newTodo, for: plan) != nil else { return }
         newTodo = ""
         Haptics.success()
@@ -528,10 +578,11 @@ struct LinkPickerSheet: View {
 
     /// An item: first the date checks (after the plan, or a plan that already happened).
     private func pick(_ item: Item) {
-        let (from, to) = Links.direction(screen: screen, picked: .item(item.id), items: store.items)
+        let items = allItems
+        let (from, to) = Links.direction(screen: screen, picked: .item(item.id), items: items)
         if from.kind == .item, to.kind == .item,
-           let child = store.items.first(where: { $0.id == from.id }),
-           let plan = store.items.first(where: { $0.id == to.id }),
+           let child = items.first(where: { $0.id == from.id }),
+           let plan = items.first(where: { $0.id == to.id }),
            Links.landsAfter(child, plan: plan, calendar: .current) {
             if Links.isPast(plan, now: Date(), calendar: .current) {
                 refused = "\(child.title) is after \(plan.title), which already happened, so it can't be linked."
@@ -548,6 +599,12 @@ struct LinkPickerSheet: View {
     }
 
     private func link(_ picked: ThingLink.End) {
+        if let onPick {
+            onPick(picked, false)
+            Haptics.success()
+            dismiss()
+            return
+        }
         store.link(picked, with: screen)
         Haptics.success()
         dismiss()

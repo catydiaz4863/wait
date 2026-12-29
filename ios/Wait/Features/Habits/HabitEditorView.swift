@@ -35,6 +35,10 @@ struct HabitEditorView: View {
     /// "✅ Log it when I'm here" (35.6), and how long I have to stay.
     @State private var logsHere = false
     @State private var stayMinutes = 20
+    /// Linked: picked here, written on Save.
+    @State private var linkDraft = LinkDraft()
+    /// Where Linked points before a new habit is saved (links are written after, to its real id).
+    @State private var draftId = UUID().uuidString
 
     static let suggestions = ["🏋️", "🏃", "🚶", "🧘", "💧", "🪴", "📖", "✍️",
                               "🦷", "💊", "🛏️", "🥗", "🧹", "🎸", "☀️", "📵"]
@@ -195,6 +199,12 @@ struct HabitEditorView: View {
                     }
                 }
 
+                Section {
+                    LinkedDraftCard(screen: .habit(existing?.id ?? draftId), draft: $linkDraft, name: trimmedName)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
                 if existing != nil {
                     Section {
                         Button("Delete habit", role: .destructive) { confirmsDelete = true }
@@ -305,12 +315,14 @@ struct HabitEditorView: View {
             details(&habit)
             store.update(habit)
             savePlace(for: habit.id)
+            store.apply(linkDraft, to: .habit(habit.id))
         } else if var habit = store.addHabit(name: trimmedName, emoji: emoji, perWeek: perWeek, place: chosenPlace) {
             details(&habit)
             if habit.noteText != nil || habit.usualPlace != nil || habit.usualStart != nil || habit.usualDays != nil || habit.onCalendar != nil {
                 store.update(habit)
             }
             savePlace(for: habit.id)
+            store.apply(linkDraft, to: .habit(habit.id))
         }
         Haptics.success()
         dismiss()

@@ -16,6 +16,9 @@ struct NewListView: View {
     @State private var shares = false
     @State private var making = false
     @State private var settingStages = false
+    /// Linked: plans and habits this list goes with, written once it's created.
+    @State private var linkDraft = LinkDraft()
+    @State private var draftId = UUID().uuidString
     @FocusState private var naming: Bool
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -84,6 +87,9 @@ struct NewListView: View {
                             chip("👥 People or a 🔒 circle", on: shares) { shares = true }
                         }
                     }
+
+                    LinkedDraftCard(screen: .list(draftId), draft: $linkDraft, name: trimmed)
+                        .padding(.top, 6)
                 }
                 .padding(16)
                 .contentShape(Rectangle())
@@ -170,6 +176,7 @@ struct NewListView: View {
         let fitting = starter.flatMap { $0.addOns == addOns ? $0 : nil }
         let list = store.createList(name: trimmed, kind: fitting?.kind ?? .general, icon: fitting?.icon,
                                    addOns: addOns, keepsDone: keepsDone || addOns.diary, stores: stores)
+        store.apply(linkDraft, to: .list(list.id))
         // 📸 A diary template (65.9): its emoji on the reminder, and Outfit of the day's
         // reminder starts on at 8 AM. Picked on purpose, so iOS asks about notifications now.
         if addOns.diary {
