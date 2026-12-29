@@ -31,6 +31,8 @@ struct CaptureView: View {
     private var shownScreen: ChatScreen { contextOn ? screen : .home }
     /// Sent while offline: kept, and sent once the phone is back online.
     @State private var offlineQueue: PendingSend?
+    /// A long paste going in parts (C5): the ones still to send, one after each reply.
+    @State private var laterParts: [String] = []
     @State private var net = Connectivity.shared
     /// "✨ What should I do?" opened from a starter.
     @State private var showsWhatNow = false
@@ -161,6 +163,12 @@ struct CaptureView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
             .onAppear(perform: firstAppear)
+            // The next part of a long paste, once the last one's reply is in (C5).
+            .onChange(of: stage == .idle && chat.replying == 0) { _, ready in
+                guard ready, !laterParts.isEmpty else { return }
+                let next = laterParts.removeFirst()
+                Task { await send(PendingSend(text: next, images: [])) }
+            }
             .onChange(of: recorder.stoppedOnItsOwn) { _, stopped in
                 if stopped, stage == .listening { Task { await finishListening() } }
             }
@@ -497,6 +505,15 @@ struct CaptureView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Banner(systemImage: "text.badge.xmark",
                            text: CaptureService.CaptureError.tooLongText(limit: CaptureService.charLimit))
+                    // Long, but it fits in a few parts: send it that way (C5).
+                    if LongPaste.fits(trimmed, limit: CaptureService.charLimit) {
+                        Button("Send it in \(LongPaste.parts(trimmed, limit: CaptureService.charLimit).count) parts") {
+                            sendInParts()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                        .disabled(isBusy || chat.replying > 0)
+                    }
                     if CaptureService.CaptureError.offersPlus(CaptureService.CaptureError.tooLongText(limit: CaptureService.charLimit)) {
                         Button { showsPlus = true } label: { Text(brand: "See wait. Plus") }
                             .font(.subheadline.weight(.semibold))
@@ -745,6 +762,18 @@ struct CaptureView: View {
         await send(message)
     }
 
+    /// Too long for one message (C5): it goes as a few in a row, each with its own reply,
+    /// with a heads-up about the limit first.
+    private func sendInParts() {
+        let parts = LongPaste.parts(trimmed, limit: CaptureService.charLimit)
+        guard parts.count > 1, stage == .idle, chat.replying == 0 else { return }
+        draft = ""
+        let words = CaptureService.charLimit <= CaptureService.freeCharLimit ? "650" : "3,000"
+        chat.append(.note("That's long, so it goes in \(parts.count) parts. The chat reads about \(words) words at a time."))
+        laterParts = Array(parts.dropFirst())
+        Task { await send(PendingSend(text: parts[0], images: [])) }
+    }
+
     private func send(_ message: PendingSend) async {
         guard stage == .idle else { return }
         if message.images.isEmpty && FocusAsk.matchesChoose(message.text) {
@@ -819,6 +848,8 @@ struct CaptureView: View {
                 links: store.links, declinedLinks: LinkDeclines.load())
             await show(plan, context: context, lists: lists, memories: memories, habits: habits, schedules: schedules,
                        past: past, said: linked.text, places: linked.places, images: message.images)
+            // Asked about something private: say why it isn't in the answer (C9).
+            if let note = PrivateMention.note(message.text, items: store.items) { chat.append(.note(note)) }
         } catch CaptureService.CaptureError.offline {
             offlineQueue = message
             chat.append(.failed("You're offline. I'll keep it here and send it once you're back.", retry: message))

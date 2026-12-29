@@ -28,6 +28,9 @@ struct DebriefView: View {
     @State private var chatLink: ChatLink?
     @AppStorage(AIConsent.key) private var aiConsent = false
     @State private var asksConsent = false
+    /// What I said before a phone call cut me off (H5): kept, not sent, until I keep
+    /// talking or send it. Only while this is open; never saved.
+    @State private var kept = ""
 
     var body: some View {
         NavigationStack {
@@ -213,6 +216,8 @@ struct DebriefView: View {
             case .ready:
                 if typing {
                     typingRow
+                } else if !kept.isEmpty {
+                    keptCard
                 } else {
                     talkButtons
                 }
@@ -248,6 +253,48 @@ struct DebriefView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.primary)
+        .disabled(sync.config == nil)
+    }
+
+    /// After a call: what I'd said so far, and picking up where I left off.
+    private var keptCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            note("phone.down", "A call stopped the recording. What you said so far is kept, and nothing was sent.")
+            Text(kept)
+                .font(.footnote)
+                .italic()
+                .lineLimit(4)
+                .foregroundStyle(Theme.text)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Button {
+                Task { await startListening() }
+            } label: {
+                Label("Keep talking", systemImage: "mic.fill")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .foregroundStyle(Theme.onPrimary)
+            }
+            HStack {
+                Button("Send what I said") {
+                    let text = kept
+                    Task { await send(text) }
+                }
+                Spacer()
+                Button("Type the rest") {
+                    draft = kept
+                    kept = ""
+                    typing = true
+                    focused = true
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.primary)
+        }
+        .buttonStyle(.plain)
         .disabled(sync.config == nil)
     }
 
@@ -329,6 +376,7 @@ struct DebriefView: View {
 
     private func finishListening() async {
         guard stage == .listening else { return }
+        let interrupted = recorder.wasInterrupted
         guard let file = recorder.stop() else {
             stage = .ready
             return
@@ -336,8 +384,17 @@ struct DebriefView: View {
         Haptics.light()
         stage = .hearing
         do {
-            let heard = try await TranscribeService.transcribe(file)  // deletes the recording
+            let words = try await TranscribeService.transcribe(file)  // deletes the recording
             stage = .ready
+            // Picking up after a call: what I said before comes first.
+            let heard = [kept, words].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }.joined(separator: " ")
+            if interrupted {
+                // A call cut me off: keep it, don't send it (H5).
+                kept = heard
+                return
+            }
+            kept = ""
             if SensitiveCheck.looksSensitive(heard) {
                 draft = heard
                 looksPrivate = true
@@ -373,6 +430,7 @@ struct DebriefView: View {
                 learns: ItemStore.learnsFromChats, habits: habits, schedules: schedules, now: Date(), calendar: .current)
             store.applyCapture(result, detail: "debrief")
             draft = ""
+            kept = ""
             Debrief.markHandled()
             Haptics.success()
             withAnimation { self.result = result }

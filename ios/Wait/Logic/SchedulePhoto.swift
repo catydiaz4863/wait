@@ -63,6 +63,10 @@ enum SchedulePhoto {
     /// What the chat is asked: just this schedule's shifts, nothing else.
     static func prompt(for schedule: Schedule) -> String {
         "This is a photo of my \(schedule.name) schedule (s1). Add every shift and day off it shows to s1 as dated shifts. "
-            + "Don't change anything else and don't add anything else."
+            + "Don't change anything else and don't add anything else. "
+            // W1: never guess a blurry 7 as a 9.
+            + "Only add what you can read for sure. If the photo is too blurry, dark or cut off to read, add nothing "
+            + "and say so in your question. If only some days or times are hard to read, add the ones you're sure of "
+            + "and ask about the rest in your question, naming the days (\"I couldn't read Tuesday's start time\")."
     }
 }

@@ -31,7 +31,7 @@ struct ScheduleContext {
     static func build(_ schedules: [Schedule], now: Date, calendar: Calendar) -> ScheduleContext {
         var context = ScheduleContext()
         let today = calendar.startOfDay(for: now)
-        for (index, schedule) in schedules.filter({ $0.deletedAt == nil }).prefix(maxSchedules).enumerated() {
+        for (index, schedule) in schedules.filter({ $0.isCurrent }).prefix(maxSchedules).enumerated() {
             let ref = "s\(index + 1)"
             context.schedules[ref] = schedule
             let days = (0..<daysAhead).compactMap { offset -> KnownSchedule.Day? in

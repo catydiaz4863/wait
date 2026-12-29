@@ -466,6 +466,13 @@ final class AppDatabase {
             }
         }
 
+        // A removed schedule keeps its past hours on the calendar (W4).
+        migrator.registerMigration("v36-schedule-ended") { db in
+            try db.alter(table: "schedule") { t in
+                t.add(column: "endedOn", .text)
+            }
+        }
+
         return migrator
     }
 }

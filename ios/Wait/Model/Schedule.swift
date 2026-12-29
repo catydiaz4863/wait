@@ -71,6 +71,12 @@ struct Schedule: Identifiable, Equatable, Codable {
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var deletedAt: Date?
+    /// Removed after it had already been used ("2026-12-29"): the hours before this day
+    /// stay on the calendar for looking back, and nothing from this day on (W4).
+    var endedOn: String?
+
+    /// Still mine: not deleted and not ended. Only these count for anything ahead.
+    var isCurrent: Bool { deletedAt == nil && endedOn == nil }
 }
 
 // Like items, the sync flag lives in a `needsSync` column only.

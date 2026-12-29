@@ -23,6 +23,13 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Linked in the chat: one message can make a plan with its to-dos and link a list ("mom's brunch the 24th, book a table, order a cake, add the gift list"). "Take the gift list off it" unlinks, Undo takes it all back, and wait. can ask "For Mom's birthday brunch?" with Yes and No (No means it never asks about that again). Needs the server deployed first.
 - Break it into steps: on a plan or to-do, + Link › Break it into steps (or just ask the chat). wait. suggests steps on the days before, each linked to it. Drag one to another day on the calendar, or ask the chat to change them. Needs the server deployed first.
 - Blocking and removing a friend: whatever they host (shared plans and lists, occasions, challenges) leaves your app, calendar too, and they come off whatever you host while everyone else stays. After a block you don't see each other on a third friend's plans. Also: "Everything for 24 hours" on a friend's sharing menu, an Ask button in See with… for friends who don't share, a faded #1234 when two people on an occasion have the same name, and reports say "within a few days". Needs the server deployed first.
+- Your settings come along to a new phone (or a second one) when you sign in: theme, setup answers, notification style, My places, wake-up defaults, tips already seen. Needs the server update first.
+- Deleting your account shows what you'd lose first, and what your friends would lose (plans, challenges and shared lists you host). They get a notification that it's cancelled.
+- If wait.'s server has trouble, Home says "your stuff is safe on this phone", and after a day without backing up it says since when. Answering friends, invites and votes while offline waits and goes by itself once you're back online.
+- Restore purchases works when you paid with a different Apple Account than the one you sign in to wait. with. Every limit on Free offers wait. Plus.
+- A must that passed days ago and was never answered is marked as didn't happen. A call during the evening check-in keeps what you said, with Keep talking. The New form remembers what you were typing if you're interrupted.
+- Shift photos say when a photo is too blurry, or which days they couldn't read. Night shifts say "Ends the next morning". Deleting a schedule keeps past shifts on the calendar.
+- Long pastes in the chat can go in parts. With AI off, the New form says what it couldn't work out. Asking the chat about something private says why it can't see it. A line on Home when location is only "While using the app".
 
 ## Already on TestFlight
 

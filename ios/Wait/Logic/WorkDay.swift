@@ -48,7 +48,7 @@ enum WorkDay {
 
     /// Nothing today, but I do work or go to school: "🌴 Day off" in small print.
     static func isDayOff(_ schedules: [Schedule], now: Date, calendar: Calendar) -> Bool {
-        guard schedules.contains(where: { $0.deletedAt == nil }) else { return false }
+        guard schedules.contains(where: { $0.isCurrent }) else { return false }
         let start = calendar.startOfDay(for: now)
         guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return false }
         return Schedules.blocks(schedules, from: start, to: end, calendar: calendar).isEmpty
@@ -178,7 +178,7 @@ enum WorkDay {
     /// 2 days before my last shift; "Not yet" asks once more the next day, then waits.
     static func askAt(_ schedule: Schedule, addDays: [Int], notYetOn: String?, now: Date, askHour: Int,
                       calendar: Calendar) -> Date? {
-        guard schedule.deletedAt == nil, schedule.kind == .changing,
+        guard schedule.isCurrent, schedule.kind == .changing,
               let lastKey = lastShiftDay(schedule), let last = Habits.date(fromKey: lastKey, calendar: calendar)
         else { return nil }
         let today = calendar.startOfDay(for: now)
@@ -218,7 +218,7 @@ enum WorkDay {
 
     /// "📸 Your shifts end Saturday" on Home: within 2 days of my last shift.
     static func endsSoon(_ schedule: Schedule, now: Date, calendar: Calendar) -> Date? {
-        guard schedule.deletedAt == nil, schedule.kind == .changing,
+        guard schedule.isCurrent, schedule.kind == .changing,
               let lastKey = lastShiftDay(schedule), let last = Habits.date(fromKey: lastKey, calendar: calendar)
         else { return nil }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: last).day ?? 0
