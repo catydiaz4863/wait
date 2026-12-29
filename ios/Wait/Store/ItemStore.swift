@@ -15,6 +15,8 @@ final class ItemStore {
 
     /// Test mode: a separate database that never syncs and never schedules notifications.
     private(set) var isTesting = false
+    /// Where Linked keeps what's only on this phone (habit days a plan logged). Tests use their own.
+    @ObservationIgnored var linkDefaults: UserDefaults = .standard
 
     private(set) var items: [Item] = []
     /// My lists and everything on them (deleted ones left out). See ItemStore+Lists.
@@ -129,9 +131,17 @@ final class ItemStore {
             item.nextCheckAt = nil
         }
         // A session of a habit ("Gym 5–6") counts for the habit, on the day it was.
+        let day = min(item.startAt ?? Date(), Date())
         if let habit = Habits.habit(for: item.title, in: habits) {
-            setCheck(habit, on: min(item.startAt ?? Date(), Date()), checked: true)
+            setCheck(habit, on: day, checked: true)
         }
+        // Linked habits log themselves too, once a day at most. Undo takes back only these.
+        var logged: [String] = []
+        for habit in Links.habits(linkedTo: item, links: links, habits: habits)
+        where setCheck(habit, on: day, checked: true, calendar: calendar) {
+            logged.append("\(habit.id) \(Habits.dayKey(day, calendar: calendar))")
+        }
+        if !logged.isEmpty { LinkedHabitLogs.record(logged, for: item.id, linkDefaults) }
     }
 
     func drop(_ item: Item) {
@@ -162,6 +172,18 @@ final class ItemStore {
             item.completedAt = nil
             item.crossedOut = nil
         }
+        // What its linked habits logged when it was done goes back; days I logged myself stay.
+        let logged = LinkedHabitLogs.logged(by: item.id, linkDefaults)
+        guard !logged.isEmpty else { return }
+        let stamp = Date()
+        write { db in
+            for pair in logged {
+                let parts = pair.split(separator: " ").map(String.init)
+                guard parts.count == 2, let habit = habits.first(where: { $0.id == parts[0] }) else { continue }
+                try Self.setHabitCheck(habit, day: parts[1], checked: false, at: stamp, db)
+            }
+        }
+        LinkedHabitLogs.record([], for: item.id, linkDefaults)
     }
 
     /// "Not now" / "Still waiting" / "Not yet" from a resurfacing notification.

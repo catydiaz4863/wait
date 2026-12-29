@@ -249,3 +249,60 @@ enum Links {
         return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 }
+
+// MARK: - Home, calendar and reminders (part 3)
+
+extension Links {
+    /// The line under a row on Home, To-dos and the calendar: a to-do says what it's for,
+    /// a plan with to-dos says how many are done ("3 of 4 ready").
+    static func rowLine(for item: Item, links: [ThingLink], items: [Item]) -> String? {
+        let todos = children(of: item.id, links: links, items: items).filter { $0.status != .dropped }
+        if !todos.isEmpty {
+            let done = todos.filter { $0.status == .done }.count
+            return done == todos.count ? "🔗 All \(todos.count) ready" : "🔗 \(done) of \(todos.count) ready"
+        }
+        if let plan = parent(of: item.id, links: links, items: items) {
+            return "🔗 For \(plan.title)"
+        }
+        return nil
+    }
+
+    /// For the night-before reminder: "1 to-do still open", or nil when all are done.
+    static func stillOpen(for item: Item, links: [ThingLink], items: [Item]) -> String? {
+        let open = children(of: item.id, links: links, items: items).filter(isOpen)
+        switch open.count {
+        case 0: return nil
+        case 1: return "1 to-do still open"
+        default: return "\(open.count) to-dos still open"
+        }
+    }
+
+    /// Habits linked to this plan: they log themselves when it's done.
+    static func habits(linkedTo item: Item, links: [ThingLink], habits: [Habit]) -> [Habit] {
+        let ids = Set(ends(linkedTo: .item(item.id), in: links).filter { $0.kind == .habit }.map(\.id))
+        return habits.filter { ids.contains($0.id) }
+    }
+}
+
+/// The habit days a done plan logged ("Call Mom" when Mom's birthday brunch was done), so
+/// undoing the plan takes back only those, never a day I logged myself. Kept on this phone.
+enum LinkedHabitLogs {
+    private static let key = "linkedHabitLogs"
+
+    static func load(_ defaults: UserDefaults) -> [String: [String]] {
+        (defaults.dictionary(forKey: key) as? [String: [String]]) ?? [:]
+    }
+
+    /// "habitId day" pairs this item logged.
+    static func logged(by itemId: String, _ defaults: UserDefaults) -> [String] {
+        load(defaults)[itemId] ?? []
+    }
+
+    static func record(_ pairs: [String], for itemId: String, _ defaults: UserDefaults) {
+        var all = load(defaults)
+        if pairs.isEmpty { all[itemId] = nil } else { all[itemId] = pairs }
+        // Only the latest few hundred are worth keeping.
+        if all.count > 300 { all = Dictionary(uniqueKeysWithValues: all.suffix(300).map { ($0.key, $0.value) }) }
+        defaults.set(all, forKey: key)
+    }
+}

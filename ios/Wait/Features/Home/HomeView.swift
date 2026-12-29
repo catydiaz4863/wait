@@ -506,7 +506,7 @@ struct HomeView: View {
 
     /// "🛒 While you're there: conditioner, eggs" and "🧳 Pack: 5 things on Packing".
     private func links(for item: Item) -> [String] {
-        PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)
+        store.linkLines(for: item) + PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)
     }
 
     private func visitSection(_ visit: PlanLinks.Visit) -> some View {

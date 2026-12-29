@@ -141,7 +141,8 @@ enum NotificationPlanner {
         wrapMonthly: Bool = false,
         invited: Set<String> = [],
         answers: [AnswerNeeded] = [],
-        workReminders: WorkReminders = WorkReminders()
+        workReminders: WorkReminders = WorkReminders(),
+        links: [ThingLink] = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
         guard let horizon = calendar.date(byAdding: .day, value: rules.daysAhead, to: today) else { return [] }
@@ -157,7 +158,7 @@ enum NotificationPlanner {
             if let sweepAt = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: day) {
                 // Two at night, one job each: what's tomorrow, then how today went.
                 if let tomorrow = tomorrow(items: items, at: sweepAt.addingTimeInterval(-tomorrowBefore),
-                                           planning: rules.planning, calendar: calendar) {
+                                           planning: rules.planning, calendar: calendar, links: links) {
                     planned.append(tomorrow)
                 }
                 if let sweep = sweep(items: items, at: sweepAt, planning: rules.planning, calendar: calendar) {
@@ -578,13 +579,16 @@ enum NotificationPlanner {
 
     /// "📅 Tomorrow" with what's on: one job, no counts. Nil when tomorrow's clear.
     static func tomorrow(
-        items: [Item], at date: Date, planning: SetupAnswers.Planning = .inBetween, calendar: Calendar = .current
+        items: [Item], at date: Date, planning: SetupAnswers.Planning = .inBetween, calendar: Calendar = .current,
+        links: [ThingLink] = []
     ) -> PlannedNotification? {
         let next = tomorrowItems(items: items, at: date, planning: planning, calendar: calendar)
         guard !next.isEmpty else { return nil }
         var lines = next.prefix(3).map { item in
             let early = item.startAt.map { Reminders.isEarly($0, item: item, calendar: calendar) } ?? false
-            return line(for: item, at: date, calendar: calendar) + (early ? " (early start)" : "")
+            // Linked: "· 1 to-do still open" on a plan that still has some.
+            let open = Links.stillOpen(for: item, links: links, items: items).map { " · \($0)" } ?? ""
+            return line(for: item, at: date, calendar: calendar) + (early ? " (early start)" : "") + open
         }
         if next.count > 3 { lines.append("+ \(next.count - 3) more") }
         return PlannedNotification(

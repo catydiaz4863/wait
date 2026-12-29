@@ -616,7 +616,7 @@ private struct MonthModeView: View {
                         .listRowBackground(Theme.surface)
                     } else {
                         ItemRowView(item: item, now: now, showsDay: false,
-                                    links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
+                                    links: store.linkLines(for: item) + PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
                             ItemRowActions.toggleDone(item, store: store)
                         }
                         .itemRowActions(item, store: store) { open(item) }
