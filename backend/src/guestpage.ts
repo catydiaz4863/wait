@@ -150,7 +150,7 @@ export function guestPage(token: string): Response | null {
     kids.push(nameField("name"));
     kids.push(el("button", { class: "big", text: data.me ? "Update my vote" : "Vote", onclick: vote }));
     if (message) kids.push(el("div", { class: "err center", text: message }));
-    kids.push(codeCard(), codeLink());
+    kids.push(nudgeHost(), codeCard(), codeLink());
     app.replaceChildren(...kids.filter(Boolean));
   }
 
@@ -197,8 +197,21 @@ export function guestPage(token: string): Response | null {
     keep(r.json); message = ""; render();
   }
 
+  // O4: waiting on the host? A guest can give them one 👋.
+  function nudgeHost() {
+    if (!data.me || !data.me.canNudgeHost) return null;
+    return el("div", { class: "center" }, el("button", { class: "link", text: "👋 Nudge " + data.host + " to move it along", onclick: async () => {
+      const r = await api("/nudge", { secret });
+      if (r.ok) keep(r.json);
+      message = r.ok || r.status === 429 ? "Nudged " + data.host + " 👋" : "That didn't go through. Try again.";
+      if (data.me) data.me.canNudgeHost = false;
+      render();
+    } }));
+  }
+
   function waiting() {
-    app.replaceChildren(...[title(), el("p", { class: "sub center", text: data.host + " is picking what's next. Check back soon." }), codeCard(), codeLink()].filter(Boolean));
+    app.replaceChildren(...[title(), el("p", { class: "sub center", text: data.host + " is picking what's next. Check back soon." }),
+      nudgeHost(), message ? el("div", { class: "sub center", text: message }) : null, codeCard(), codeLink()].filter(Boolean));
   }
 
   function render() {

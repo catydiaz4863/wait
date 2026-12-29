@@ -196,6 +196,7 @@ final class SyncService {
             } while runAgain
             lastSyncedAt = Date()
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedKey)
+            OfflineChanges.markOnline()
             status = .idle
             recovered(config)
         } catch SyncError.unauthorized where isBuiltIn {
@@ -204,6 +205,7 @@ final class SyncService {
             store.markAllForSync()
             signedOut()
         } catch {
+            if !Connectivity.shared.isOnline { OfflineChanges.markOffline() }
             status = .failed(Self.describe(error))
             failed(error)
         }
@@ -278,6 +280,11 @@ final class SyncService {
                 memories: response.memories, habits: response.habits, habitChecks: response.habitChecks,
                 schedules: response.schedules, circles: response.circles, links: response.links)
             if let shares = response.shares {
+                if OfflineChanges.wasOffline() {
+                    // L3: back from offline: say on each list what the others changed meanwhile.
+                    let mine = Set(pending.sharedEntries.map(\.id))
+                    OfflineChanges.add(OfflineChanges.changed(rows: shares.rows, mine: mine, shares: store.shares))
+                }
                 store.applyShares(groups: shares.groups, rows: shares.rows)
             }
             store.markSynced(pending)

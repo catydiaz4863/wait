@@ -55,7 +55,7 @@ import { noticeStatus, reportBuild, sendNotice, type UpdatesEnv } from "./update
 import { guestRoute, listPlans, PLAN_ROUTES, tickPlans } from "./plans";
 import {
   announce, answerShare, createShare, headingToStore, inviteToShare, nudgeNow, parseShareRows, pullShares,
-  setScheduledNudges, setViewOnly, shareStatements, type ShareRowPush,
+  removeFromList, setScheduledNudges, setViewOnly, shareStatements, type ShareRowPush,
 } from "./shares";
 import { transcribe, type TranscribeEnv } from "./transcribe";
 import { challengeRoute, tickChallenges, type ChallengesEnv } from "./challenges";
@@ -256,6 +256,7 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/shares/nudge": (request, env, id) => nudgeNow(request, env, id),
   "POST /v1/shares/nudges": setScheduledNudges,
   "POST /v1/shares/view-only": setViewOnly,
+  "POST /v1/shares/remove": (request, env, id) => removeFromList(request, env, id),
   "POST /v1/shares/heading": (request, env, id) => headingToStore(request, env, id),
   "POST /v1/push/token": savePushToken,
   "POST /v1/cards": saveCards,

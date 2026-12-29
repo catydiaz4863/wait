@@ -501,7 +501,13 @@ struct ChallengeEndCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("🏁 IT'S DONE").font(.caption.weight(.heavy)).tracking(0.5).foregroundStyle(Theme.onPrimarySoft)
+            Text(challenge.endedEarly == true ? "🏁 NOT COMPLETED" : "🏁 IT'S DONE")
+                .font(.caption.weight(.heavy)).tracking(0.5).foregroundStyle(Theme.onPrimarySoft)
+            if challenge.endedEarly == true {
+                // B4: everyone else left, so it ended with what happened so far.
+                Text("Everyone else left, so it ended early. Here’s how it went.")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onPrimarySoft)
+            }
             if let final = challenge.finalResult {
                 Text(ChallengeText.finalHeadline(final, in: challenge, me: me))
                     .font(.system(size: 24, weight: .black)).foregroundStyle(Theme.onPrimarySoft)

@@ -169,6 +169,7 @@ struct PlanView: View {
                 .font(.footnote).foregroundStyle(Theme.secondaryText).frame(maxWidth: .infinity)
         }
         if plan.isHost && plan.advance == .manual { hostButtons(plan) }
+        if !plan.isHost && plan.iVotedOnOpen { nudgeHostButton(plan).frame(maxWidth: .infinity) }
     }
 
     private func whosIn(_ plan: SharedPlan) -> some View {
@@ -195,6 +196,12 @@ struct PlanView: View {
                         .frame(width: 40, height: 40)
                         .background(Theme.surfaceSecondary, in: Circle())
                 }
+            }
+            if plan.link != nil {
+                // O2: trust is fine, but the host should know.
+                let guests = plan.people.filter(\.guest).count
+                Text("🔗 \(guests == 0 ? "No one" : guests == 1 ? "1 person" : "\(guests) people") came by the link. Anyone with it can vote, even twice with another name.")
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
             }
         }
     }
@@ -257,7 +264,18 @@ struct PlanView: View {
             PlanCard(title: nil) {
                 Text("\(plan.host.name) is picking what’s next. Check back soon.")
                     .font(.body.weight(.semibold))
+                nudgeHostButton(plan)
             }
+        }
+    }
+
+    /// O4: a stuck vote, or rounds the host moves by hand: anyone on it can 👋 the host, once a round.
+    @ViewBuilder
+    private func nudgeHostButton(_ plan: SharedPlan) -> some View {
+        if plan.me.canNudgeHost == true {
+            Button("👋 Nudge \(plan.host.name) to move it along") { run { try await plans.nudgeHost(plan) } }
+                .font(.subheadline.weight(.semibold))
+                .disabled(busy)
         }
     }
 
@@ -289,7 +307,7 @@ struct PlanView: View {
         if showsButton {
             onMyWayButton(plan, me: me)
         }
-        if let change = plan.change, !plan.isHost, plan.me.rsvp == nil {
+        if let change = plan.change, !plan.isHost, plan.me.rsvp == nil || plan.me.oldRsvp != nil {
             changeCard(plan, change)
         } else {
         PlanCard(title: plan.isHost ? "You’re hosting" : "Are you going?") {
@@ -395,7 +413,8 @@ struct PlanView: View {
                 Text(change.to).font(.body.weight(.heavy))
             }
             if let old = plan.me.oldRsvp {
-                Text("You said \(old == .yes ? "Going" : old == .maybe ? "Maybe" : "No") for the old time.")
+                // O8: what they said stays, so the plan stays on their calendar at the new time.
+                Text("You’re still down as \(old == .yes ? "Going" : old == .maybe ? "Maybe" : "Can’t go"). Still OK?")
                     .font(.footnote).foregroundStyle(Theme.secondaryText)
             }
             HStack(spacing: 8) {

@@ -15,6 +15,8 @@ final class Connectivity {
     private init() {
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied
+            // L3: shared lists say what changed while this phone was away.
+            if !online { OfflineChanges.markOffline() }
             Task { @MainActor in
                 let was = Connectivity.shared.isOnline
                 Connectivity.shared.isOnline = online
