@@ -10,8 +10,14 @@
 //   npx wrangler secret put SUPPORT_EMAIL
 // Without it, the pages say the email is on its way.
 //
-// Read the contact form's messages:
-//   npx wrangler d1 execute wait-db --remote --command "SELECT * FROM support_message ORDER BY id DESC LIMIT 20"
+// Read the contact form's messages in the app (the owner only): Settings › Developer ›
+// Support messages. That's GET /v1/support/messages and POST /v1/support/read { id } (auth).
+//
+// "We got it" emails (Y1): whoever writes in gets an automatic reply, sent through Resend
+// (resend.com, free for 3,000 emails a month) once these two secrets are set:
+//   npx wrangler secret put RESEND_API_KEY
+//   npx wrangler secret put SUPPORT_FROM      (an address on a domain verified in Resend)
+// Without them the message is still saved and the owner still gets a push.
 //
 // The other pages (/features, /pricing) are plain files in public/.
 //
@@ -22,6 +28,10 @@ import { ownerId } from "./owner";
 
 export interface PagesEnv {
   SUPPORT_EMAIL?: string;
+  /** Resend's API key, for the automatic "we got it" email (Y1). */
+  RESEND_API_KEY?: string;
+  /** The address that email comes from, on a domain verified in Resend. */
+  SUPPORT_FROM?: string;
 }
 
 const UPDATED = "December 27, 2026";
@@ -47,7 +57,7 @@ export function privacyPage(env: PagesEnv): Response {
 <li><b>Crash reports:</b> if the app crashes or freezes, Apple's report of what broke (no account, no content), kept 30 days. Turn it off in Settings → Help.</li>
 <li><b>Reports:</b> if you report someone, what you sent and their name and picture at that moment, so we can look into it.</li>
 <li><b>Android waitlist (optional):</b> if you leave your email on our website, we keep it only to tell you when wait. is on Android, then delete it. To be taken off sooner, email us.</li>
-<li><b>Messages to support (optional):</b> if you use the contact form on our website, we keep your name, email and message only to answer you, then delete them.</li>
+<li><b>Messages to support (optional):</b> if you use the contact form on our website, we keep your name, email and message only to answer you, then delete them. Our email service (Resend) gets your email address and message only to send you a copy saying we got it.</li>
 </ul>
 
 <h2>What we don't keep</h2>
@@ -133,7 +143,7 @@ ${emailLine(env)}
 
 /** POST /support: the contact form. Saved for the owner to read, and a push to the owner's phone. */
 export async function sendSupportMessage(
-  request: Request, env: PagesEnv & PushEnv, push: PushSender = sendPush,
+  request: Request, env: PagesEnv & PushEnv, push: PushSender = sendPush, fetcher: typeof fetch = fetch,
 ): Promise<Response> {
   let form: FormData;
   try {
@@ -173,13 +183,78 @@ export async function sendSupportMessage(
       // The message is saved either way.
     }
   }
-  return sentPage();
+  const emailed = await sendReceipt(env, values, fetcher);
+  return sentPage(emailed);
 }
 
-function sentPage(): Response {
+/** The automatic "we got it" email (Y1). False when it isn't set up or didn't go. Never throws. */
+export async function sendReceipt(
+  env: PagesEnv, to: { first_name: string; email: string; topic: string; message: string }, fetcher: typeof fetch = fetch,
+): Promise<boolean> {
+  const from = env.SUPPORT_FROM?.trim();
+  if (!env.RESEND_API_KEY || !from || !EMAIL.test(from)) return false;
+  const replyTo = env.SUPPORT_EMAIL?.trim();
+  const quoted = to.message.split("\n").map((line) => `> ${line}`).join("\n");
+  try {
+    const response = await fetcher("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: `wait. <${from}>`,
+        to: [to.email],
+        ...(replyTo && EMAIL.test(replyTo) ? { reply_to: replyTo } : {}),
+        subject: "We got your message",
+        text: `Hi ${to.first_name},\n\nThanks for writing to wait. We got your message about "${to.topic}" and we'll write back within 48 hours, usually sooner. Our hours are ${HOURS}.\n\nYou don't need to do anything else. If you want to add something, just reply to this email.\n\nwait.\n\nWhat you sent:\n${quoted}`,
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+// MARK: - Reading them in the app (the owner only)
+
+type SupportRow = {
+  id: number; first_name: string; last_name: string; email: string; topic: string; message: string;
+  created_at: string; read_at: string | null;
+};
+
+/** GET /v1/support/messages: the latest 100, newest first. Anyone but the owner gets a 404. */
+export async function listSupportMessages(env: { DB: D1Database }, accountId: string): Promise<Response> {
+  if (accountId !== (await ownerId(env))) return Response.json({ error: "not_found" }, { status: 404 });
+  const rows = await env.DB.prepare(
+    `SELECT id, first_name, last_name, email, topic, message, created_at, read_at
+     FROM support_message ORDER BY id DESC LIMIT 100`,
+  ).all<SupportRow>();
+  return Response.json({
+    messages: rows.results.map((row) => ({
+      id: row.id, name: `${row.first_name} ${row.last_name}`.trim(), email: row.email, topic: row.topic,
+      message: row.message, createdAt: row.created_at, read: row.read_at !== null,
+    })),
+  });
+}
+
+/** POST /v1/support/read { id }: the owner opened it. */
+export async function readSupportMessage(request: Request, env: { DB: D1Database }, accountId: string): Promise<Response> {
+  if (accountId !== (await ownerId(env))) return Response.json({ error: "not_found" }, { status: 404 });
+  let body: { id?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  if (typeof body.id !== "number" || !Number.isInteger(body.id)) return Response.json({ error: "bad_request" }, { status: 400 });
+  await env.DB.prepare("UPDATE support_message SET read_at = ?2 WHERE id = ?1 AND read_at IS NULL")
+    .bind(body.id, new Date().toISOString()).run();
+  return Response.json({ ok: true });
+}
+
+function sentPage(emailed = false): Response {
   const response = page("Message sent", `
 <h1 class="d">Thanks, we got it.</h1>
 <p>We'll write back within 48 hours, usually sooner. Our hours are ${HOURS}.</p>
+${emailed ? "<p>We sent you an email to say so. If it isn't there, check your spam folder.</p>" : ""}
 <p><a href="/">Back to wait.</a></p>`);
   return new Response(response.body, { headers: { ...Object.fromEntries(response.headers), "cache-control": "no-store" } });
 }
@@ -213,6 +288,7 @@ function page(title: string, body: string): Response {
 <title>wait. · ${title}</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
 </head>
 <body>
 <header class="text-head"><div class="wrap"><nav class="nav" aria-label="Main"><a class="logo" href="/">wait.</a>
@@ -231,7 +307,7 @@ ${body.trim()}
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=3600",
-      "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff",
     },
   });

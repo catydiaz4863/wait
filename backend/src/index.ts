@@ -41,7 +41,11 @@ import {
   acceptFriend, addFriend, declineFriend, listFriends, removeFriend, setBadges, setName, setVibe, type FriendsEnv,
 } from "./friends";
 import { placeDetails, placesSearch, type PlacesEnv } from "./places";
-import { joinWaitlist, privacyPage, sendSupportMessage, supportPage, type PagesEnv } from "./pages";
+import {
+  joinWaitlist, listSupportMessages, privacyPage, readSupportMessage, sendSupportMessage, supportPage, type PagesEnv,
+} from "./pages";
+import { accountLosing, getSettings, putSettings } from "./account";
+import { reportTrouble, serverError } from "./trouble";
 import { savePushToken } from "./push";
 import { listActivity } from "./activity";
 import { saveCards, sendDueCards } from "./cards";
@@ -127,6 +131,7 @@ export default {
         return await signInWithApple(request, env);
       } catch (error) {
         console.error("wait. sign-in error", error);
+        await serverError(env, url.pathname);
         return Response.json({ error: "server_error" }, { status: 500 });
       }
     }
@@ -141,6 +146,7 @@ export default {
         if (response) return response;
       } catch (error) {
         console.error("wait. link error", error);
+        await serverError(env, url.pathname);
         return Response.json({ error: "server_error" }, { status: 500 });
       }
       return new Response("Not found", { status: 404 });
@@ -207,6 +213,7 @@ export default {
         }
       } catch (error) {
         console.error("wait. backend error", error);
+        await serverError(env, url.pathname);
         return Response.json({ error: "server_error" }, { status: 500 });
       }
     }
@@ -271,6 +278,12 @@ const FRIEND_ROUTES: Record<string, Route> = {
   "POST /v1/app/build": reportBuild,
   "GET /v1/app/notice": (_request, env, id) => noticeStatus(env, id),
   "POST /v1/app/notice": sendNotice,
+  "GET /v1/account/losing": (_request, env, id) => accountLosing(env, id),
+  "GET /v1/settings": (_request, env, id) => getSettings(env, id),
+  "PUT /v1/settings": putSettings,
+  "POST /v1/trouble": (request, env, id) => reportTrouble(request, env, id),
+  "GET /v1/support/messages": (_request, env, id) => listSupportMessages(env, id),
+  "POST /v1/support/read": readSupportMessage,
 };
 
 // MARK: - Sync

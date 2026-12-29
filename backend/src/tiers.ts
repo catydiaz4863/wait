@@ -186,7 +186,7 @@ export async function saveSubscriptions(
   verify: (jws: string) => Promise<StoreTransaction> = (jws) =>
     verifyTransaction(jws, { rootSha256: env.STORE_ROOT_SHA256 }),
 ): Promise<Response> {
-  let body: { transactions?: unknown };
+  let body: { transactions?: unknown; restore?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -214,10 +214,14 @@ export async function saveSubscriptions(
       return Response.json({ error: "bad_transaction", detail: "not a wait. subscription" }, { status: 400 });
     }
     // One subscription, one account: an Apple ID that pays for wait. pays for one person.
+    // Tapping Restore purchases moves it to the account that's signed in now (M3): someone
+    // who paid with one Apple ID and signs in to wait. with another still gets it.
     const holder = await env.DB.prepare("SELECT account_id FROM subscription WHERE original_transaction_id = ?1")
       .bind(transaction.originalTransactionId).first<string>("account_id");
     if (holder !== null && holder !== accountId) {
-      return Response.json({ error: "subscription_elsewhere" }, { status: 409 });
+      if (body.restore !== true) return Response.json({ error: "subscription_elsewhere" }, { status: 409 });
+      await env.DB.prepare("UPDATE subscription SET account_id = ?2, updated_at = ?3 WHERE original_transaction_id = ?1")
+        .bind(transaction.originalTransactionId, accountId, now).run();
     }
     await saveTransaction(env, accountId, transaction, tier, now);
   }

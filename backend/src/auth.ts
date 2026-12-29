@@ -17,8 +17,10 @@ import { revokeAppleSignIn, type AppleRevokeEnv } from "./apple";
 import { accountPlanStatements } from "./plans";
 import { challengeDeletes } from "./challenges";
 import { ownerId } from "./owner";
+import { accountDeletes, tellBeforeDelete } from "./account";
+import type { PushEnv, PushSender } from "./push";
 
-export interface AuthEnv extends AppleRevokeEnv {
+export interface AuthEnv extends AppleRevokeEnv, PushEnv {
   DB: D1Database;
   API_TOKEN?: string;
   /** The app's bundle ID, which Apple puts in the token's audience. */
@@ -178,7 +180,7 @@ export async function signOut(request: Request, env: AuthEnv): Promise<Response>
 
 /** Everything goes: plans, lists, history, spend, sessions, the account, and Apple's link. */
 export async function deleteAccount(
-  caller: Caller, env: AuthEnv, request?: Request, fetcher: typeof fetch = fetch,
+  caller: Caller, env: AuthEnv, request?: Request, fetcher: typeof fetch = fetch, push?: PushSender,
 ): Promise<Response> {
   if (caller.accountId === UNCLAIMED) return Response.json({ error: "no_account" }, { status: 400 });
   const id = caller.accountId;
@@ -190,6 +192,8 @@ export async function deleteAccount(
     // No body (older app): delete anyway.
   }
   const apple = await revokeAppleSignIn(code, env, fetcher);
+  // Everyone on what I host hears it's gone, while my name and their spots still exist (O3, S6).
+  await tellBeforeDelete(env, id, push);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM item WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM item_event WHERE account_id = ?1").bind(id),
@@ -218,6 +222,7 @@ export async function deleteAccount(
     // Shared plans: the ones I host go (with their guests); I'm off the rest.
     ...accountPlanStatements(env, id),
     ...challengeDeletes(env, id),
+    ...accountDeletes(env, id),
     env.DB.prepare("DELETE FROM push_token WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM card_token WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM live_card WHERE account_id = ?1").bind(id),
