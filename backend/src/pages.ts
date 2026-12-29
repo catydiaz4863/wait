@@ -34,7 +34,7 @@ export interface PagesEnv {
   SUPPORT_FROM?: string;
 }
 
-const UPDATED = "December 27, 2026";
+const UPDATED = "December 29, 2026";
 const HOURS = "Monday to Friday, 9 AM to 5 PM Central";
 const TOPICS = ["A question", "Something's broken", "An idea", "My account", "Something else"];
 

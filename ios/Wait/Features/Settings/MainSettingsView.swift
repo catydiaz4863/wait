@@ -151,6 +151,7 @@ struct SettingsView: View {
                         row("Developer", "hammer", nil) { DeveloperSettingsView() }
                         if account.isOwner {
                             row("Reports", "exclamationmark.bubble", nil) { ReportsView() }
+                            row("Support messages", "envelope", nil) { SupportMessagesView() }
                         }
                     }
                 }
@@ -244,7 +245,6 @@ struct AccountView: View {
     @State private var account = Account.shared
     @State private var confirmsSignOut = false
     @State private var confirmsDelete = false
-    @State private var confirmsDeleteAgain = false
     @State private var isLeaving = false
     @State private var accountProblem: String?
     /// Changes that haven't reached the account yet, and can't right now (S1).
@@ -302,12 +302,8 @@ struct AccountView: View {
                                  ? "Some of what you added or changed on this phone hasn't reached your account, because you're offline. Signing out now loses it. Get online first, then sign out."
                                  : "This phone gets cleared. Everything comes back when you sign in again.")
                         }
+                    // What I'd lose, and what my friends would, before anything goes (S6).
                     Button("Delete my account…", role: .destructive) { confirmsDelete = true }
-                        .confirmationDialog("Delete your account?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                            Button("Delete account", role: .destructive) { confirmsDeleteAgain = true }
-                        } message: {
-                            Text("Every plan, list, habit and memory, in your account and on this phone. If you pay for Plus, Apple keeps charging until you cancel it in Settings › Apple Account › Subscriptions.")
-                        }
                     if let accountProblem {
                         Text(accountProblem)
                             .font(.footnote)
@@ -327,16 +323,13 @@ struct AccountView: View {
         .background(Theme.background)
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Really delete everything?", isPresented: $confirmsDeleteAgain) {
-            Button("Delete forever", role: .destructive) {
+        .sheet(isPresented: $confirmsDelete) {
+            DeleteAccountView {
                 leave {
                     let code = try await AppleReauth.code()
                     try await account.deleteAccount(authorizationCode: code)
                 }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(brand: "This can't be undone. Apple asks you to confirm, so wait. is disconnected from your Apple ID too.")
         }
     }
 

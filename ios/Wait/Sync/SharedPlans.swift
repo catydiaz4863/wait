@@ -288,8 +288,13 @@ final class SharedPlans {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(encodable)
         }
-        let (data, response) = try await session.data(for: request)
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        do {
+            let (data, response) = try await session.data(for: request)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        } catch {
+            // Offline: answers and invites wait on the phone and go once it's back (X2).
+            try FriendOutbox.hold(path, body: request.httpBody, after: error)
+        }
     }
 
     func signedOut() { plans = [] }

@@ -15,7 +15,12 @@ final class Connectivity {
     private init() {
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied
-            Task { @MainActor in Connectivity.shared.isOnline = online }
+            Task { @MainActor in
+                let was = Connectivity.shared.isOnline
+                Connectivity.shared.isOnline = online
+                // Back online: friends' answers and invites done offline go now (X2).
+                if online && !was { await FriendOutbox.flush() }
+            }
         }
         monitor.start(queue: DispatchQueue(label: "wait.connectivity"))
     }

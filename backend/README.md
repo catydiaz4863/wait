@@ -71,6 +71,20 @@ The old shared `API_TOKEN` still works (as the first account) so an older build 
 npx wrangler secret delete API_TOKEN
 ```
 
+### Settings, deleting, trouble alerts and support messages
+
+- **Settings on a new phone** (`src/account.ts`): `GET`/`PUT /v1/settings` keep one copy of each person's settings (theme, setup answers, notification style…), the newest phone's. The phone decides which settings travel (`ios/Wait/Sync/SettingsBackup.swift`).
+- **Deleting an account**: `GET /v1/account/losing` lists what friends would lose (plans, challenges and shared lists the person hosts). Right before the delete, everyone on those gets a push saying it's cancelled.
+- **Trouble alerts** (`src/trouble.ts`): the owner gets a push when the server answers with an error, and when a phone couldn't back up for over 30 minutes, at most once an hour each.
+- **Support messages**: the owner reads them in the app (Settings › For testing › Support messages). For the automatic "we got it" email, make a free account at resend.com, verify your domain there, then:
+  ```bash
+  npx wrangler secret put RESEND_API_KEY
+  ```
+  ```bash
+  npx wrangler secret put SUPPORT_FROM
+  ```
+  (`SUPPORT_FROM` is the address it comes from, like `hello@waitplanner.com`.) Replies go to `SUPPORT_EMAIL`.
+
 ## AI capture (M4)
 
 `POST /v1/capture` turns what I type into new items, or changes to items I already have ("brunch moved to sunday"), using Claude (`src/capture.ts`).

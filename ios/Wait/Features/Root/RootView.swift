@@ -264,6 +264,8 @@ struct RootView: View {
         .task {
             // Renewals and purchases made elsewhere; what this account gets.
             Membership.shared.start()
+            // My settings go up when they change, and come down from my other phones (S2).
+            SettingsBackup.shared.start()
             // Opened while a wake-up chat is on: go straight to it.
             if WakeUpCenter.shared.active != nil { router.showsWakeChat = true }
             // Setup asks for notifications itself; someone who switched them off there isn't asked again.
@@ -288,6 +290,10 @@ struct RootView: View {
                     await LiveRefresh.now()
                     // Answers from notifications that didn't go through (N3).
                     await NotificationSends.retryPending()
+                    // Friends' answers and invites done offline (X2).
+                    await FriendOutbox.flush()
+                    // Settings I changed on my other phone (S2).
+                    await SettingsBackup.shared.pull()
                 }
             case .background:
                 SyncService.shared.syncBeforeSuspending()

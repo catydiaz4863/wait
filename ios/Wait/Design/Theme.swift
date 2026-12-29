@@ -763,6 +763,16 @@ final class ThemeSettings {
         dark = .make(choice, contrast, dark: true)
     }
 
+    /// My settings came from my account (SettingsBackup): use what's saved now.
+    func reload() {
+        let name = defaults.string(forKey: Self.nameKey).flatMap(Theme.Name.init) ?? .roseGarden
+        let high: Theme.Contrast = defaults.bool(forKey: Self.contrastKey) ? .high : .regular
+        let saved = defaults.string(forKey: Self.modeKey).flatMap(Theme.Mode.init) ?? .phone
+        if choice != name { choice = name }
+        if contrast != high { contrast = high }
+        if mode != saved { mode = saved }
+    }
+
     private func rebuild() {
         light = .make(choice, contrast)
         dark = .make(choice, contrast, dark: true)

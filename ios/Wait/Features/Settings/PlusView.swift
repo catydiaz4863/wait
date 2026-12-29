@@ -73,7 +73,7 @@ struct PlusView: View {
                         }
 
                         HStack(spacing: 20) {
-                            Button("Restore purchases") { Task { await membership.restore() } }
+                            Button("Restore purchases") { Task { problem = await membership.restore() } }
                             if membership.status?.why == .subscription {
                                 Button("Manage") { manages = true }
                             }

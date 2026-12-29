@@ -115,19 +115,35 @@ final class Membership {
         return true
     }
 
-    /// "Restore purchases": asks Apple again, then sends what's current.
-    func restore() async {
+    /// "Restore purchases": asks Apple again, then sends what's current. A subscription
+    /// bought while signed in to another wait. account moves to this one (M3). Says how it went.
+    func restore() async -> String {
         try? await AppStore.sync()
-        await sendCurrent()
+        let signed = await currentTransactions()
+        guard !signed.isEmpty else {
+            await refresh()
+            return "No wait. subscription on this Apple Account. If you paid with another one, sign in to it in iPhone Settings › your name › Media & Purchases, then try again."
+        }
+        guard let reply = await call("v1/subscription", method: "POST", body: ["transactions": Array(signed.prefix(10))],
+                                     restore: true) else {
+            return "Couldn't reach wait. to restore it. Try again in a bit."
+        }
+        save(reply)
+        return hasPlus ? "Restored. You have wait. Plus on this account." : "Your subscription has ended, so there was nothing to restore."
     }
 
-    private func sendCurrent() async {
+    private func currentTransactions() async -> [String] {
         var signed: [String] = []
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result, transaction.productType == .autoRenewable {
                 signed.append(result.jwsRepresentation)
             }
         }
+        return signed
+    }
+
+    private func sendCurrent() async {
+        let signed = await currentTransactions()
         if signed.isEmpty { await refresh() } else { await send(signed) }
     }
 
@@ -144,7 +160,12 @@ final class Membership {
         defaults.set(data, forKey: Self.statusKey)
     }
 
-    private func call(_ path: String, method: String, body: [String: [String]]?) async -> Data? {
+    private struct SubscriptionBody: Encodable {
+        let transactions: [String]
+        let restore: Bool?
+    }
+
+    private func call(_ path: String, method: String, body: [String: [String]]?, restore: Bool = false) async -> Data? {
         guard let config = SyncService.shared.config else { return nil }
         var request = URLRequest(url: config.baseURL.appendingPathComponent(path))
         request.httpMethod = method
@@ -152,7 +173,8 @@ final class Membership {
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONEncoder().encode(body)
+            request.httpBody = try? JSONEncoder().encode(
+                SubscriptionBody(transactions: body["transactions"] ?? [], restore: restore ? true : nil))
         }
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
