@@ -62,8 +62,8 @@ extension ItemStore {
 
     private static func apply(_ group: SyncWire.RemoteGroup, _ db: Database, keepCantGo: Bool) throws {
         guard let kind = Share.Kind(rawValue: group.kind) else { return }
-        // Cancelled, or I said no to a list: it leaves this phone (it stays on theirs).
-        if group.cancelled || (group.myStatus == "declined" && kind == .list) {
+        // Cancelled, or I left a list or was taken off it (L2): it leaves this phone (it stays on theirs).
+        if group.cancelled || ((group.myStatus == "declined" || group.myStatus == "removed") && kind == .list) {
             try removeLocalCopy(id: group.id, kind: kind, db)
             try Share.deleteOne(db, key: group.id)
             return
