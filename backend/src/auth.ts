@@ -16,6 +16,7 @@
 import { revokeAppleSignIn, type AppleRevokeEnv } from "./apple";
 import { accountPlanStatements } from "./plans";
 import { challengeDeletes } from "./challenges";
+import { hostedListDeletes } from "./shares";
 import { ownerId } from "./owner";
 
 export interface AuthEnv extends AppleRevokeEnv {
@@ -190,7 +191,10 @@ export async function deleteAccount(
     // No body (older app): delete anyway.
   }
   const apple = await revokeAppleSignIn(code, env, fetcher);
+  // L1: lists I shared are deleted for everyone (marked gone first, so their phones hear).
+  const hostedLists = await hostedListDeletes(env, id);
   await env.DB.batch([
+    ...hostedLists,
     env.DB.prepare("DELETE FROM item WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM item_event WHERE account_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM record WHERE account_id = ?1").bind(id),

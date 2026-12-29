@@ -10,6 +10,11 @@
 //   POST /v1/shares/nudges   {groupId, to, minutesBefore}   scheduled nudges          (auth)
 //   POST /v1/shares/view-only {groupId, on}                 lists: others can only look (auth)
 //   POST /v1/shares/heading  {groupId}                      "Heading to the store" (auth)
+//   POST /v1/shares/remove   {groupId, who}                 lists: the owner takes someone off, quietly (auth)
+//
+// Lists (L2): anyone can leave (answer no) and the owner can take people off. Nobody is told
+// either way, so there's no drama. Someone taken off can't rejoin unless the owner invites them.
+// L1: deleting an account deletes the lists that person shared, for everyone.
 //
 // Lists (48): an entry can say who it's for (`forAccount`): that person never gets it,
 // even if they're on the list. A "claim" ("I'm getting this") is its own row; on a
@@ -221,7 +226,8 @@ export async function pullShares(env: FriendsEnv, accountId: string, since: numb
         cancelled: group.deleted_at !== null,
         viewOnly: group.view_only === 1,
         myStatus: group.status,
-        members: members.results.filter((m) => m.group_id === group.id)
+        // Someone taken off a list (L2) isn't shown to the others.
+        members: members.results.filter((m) => m.group_id === group.id && (m.status !== "removed" || m.account_id === accountId))
           .map((m) => ({ id: m.account_id, name: m.name, status: m.status, me: m.account_id === accountId })),
         nudgesForMe: group.status === "going"
           ? mine.filter((n) => n.to_id === accountId)
@@ -410,7 +416,9 @@ export async function answerShare(
     bump,
   ]);
   const others = await otherMembers(env, groupId, accountId);
-  if (others.length > 0) {
+  // L2: leaving a list is quiet. Events still say who's in or can't make it.
+  const quiet = next === "declined" && (await env.DB.prepare("SELECT kind FROM share_group WHERE id = ?1").bind(groupId).first<string>("kind")) === "list";
+  if (others.length > 0 && !quiet) {
     const name = await nameOf(env, accountId);
     const title = titleOf(await mainRow(env, groupId)) ?? "your plan";
     await push(env, others, {
@@ -421,6 +429,54 @@ export async function answerShare(
     });
   }
   return Response.json({ ok: true });
+}
+
+/** L2: the owner takes someone off a list. They aren't told; it just leaves their phone. */
+export async function removeFromList(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
+  const body = (await readJson(request)) as Record<string, unknown> | null;
+  const groupId = body?.groupId;
+  const who = body?.who;
+  if (typeof groupId !== "string" || typeof who !== "string" || who === accountId) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  const group = await env.DB.prepare("SELECT kind, created_by, deleted_at FROM share_group WHERE id = ?1")
+    .bind(groupId).first<{ kind: string; created_by: string; deleted_at: string | null }>();
+  if (!group || group.kind !== "list" || group.created_by !== accountId || group.deleted_at !== null) {
+    return Response.json({ error: "not_yours" }, { status: 403 });
+  }
+  const status = await memberStatus(env, groupId, who);
+  if (!status || status === "removed") return Response.json({ ok: true });
+  const { rev, bump } = await nextRevision(env);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE share_member SET status = 'removed', updated_at = ?1, rev = ?2 WHERE group_id = ?3 AND account_id = ?4")
+      .bind(now.toISOString(), rev, groupId, who),
+    env.DB.prepare("DELETE FROM share_nudge WHERE group_id = ?1 AND (from_id = ?2 OR to_id = ?2)").bind(groupId, who),
+    env.DB.prepare("UPDATE share_group SET rev = ?1 WHERE id = ?2").bind(rev, groupId),
+    bump,
+  ]);
+  return Response.json({ ok: true });
+}
+
+/**
+ * L1: deleting my account deletes the lists I shared, for everyone: each is marked gone, so
+ * every phone on it takes it off at its next sync, and the sweep erases it a week later.
+ * Telling people is done once, by the account delete (see account.ts), not here.
+ */
+export async function hostedListDeletes(env: FriendsEnv, accountId: string, now = new Date()): Promise<D1PreparedStatement[]> {
+  const any = await env.DB.prepare("SELECT 1 AS yes FROM share_group WHERE created_by = ?1 AND kind = 'list' AND deleted_at IS NULL LIMIT 1")
+    .bind(accountId).first<number>("yes");
+  if (any === null) return [];
+  const { rev, bump } = await nextRevision(env);
+  const at = now.toISOString();
+  return [
+    env.DB.prepare("UPDATE share_group SET deleted_at = ?1, rev = ?2 WHERE created_by = ?3 AND kind = 'list' AND deleted_at IS NULL")
+      .bind(at, rev, accountId),
+    env.DB.prepare(
+      `UPDATE share_row SET deleted_at = COALESCE(deleted_at, ?1), rev = ?2
+       WHERE group_id IN (SELECT id FROM share_group WHERE created_by = ?3 AND kind = 'list')`,
+    ).bind(at, rev, accountId),
+    bump,
+  ];
 }
 
 /** "Nudge Angel": right now, at most 3 times per person for the whole event. */
