@@ -185,7 +185,7 @@ struct PlanView: View {
                             .overlay(alignment: .bottomTrailing) {
                                 if !person.voted { Text("⏳").font(.caption2) }
                             }
-                        Text(person.name).font(.caption2).lineLimit(1)
+                        person.nameText.font(.caption2).lineLimit(1)
                     }
                     .frame(width: 52)
                 }
@@ -364,7 +364,7 @@ struct PlanView: View {
         HStack(spacing: 10) {
             Avatar(name: person.name, id: person.accountId ?? person.id, size: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(person.name).font(.body.weight(.bold)).foregroundStyle(Theme.text)
+                person.nameText.font(.body.weight(.bold)).foregroundStyle(Theme.text)
                 Text((person.rsvp == .yes ? "Going" : "Maybe") + (person.accountId == me ? " (you)" : ""))
                     .font(.caption).foregroundStyle(Theme.secondaryText)
             }
@@ -760,7 +760,7 @@ struct PlanPeopleSheet: View {
             Avatar(name: person.name, id: person.accountId ?? person.id, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(person.name).font(.body.weight(.semibold))
+                    person.nameText.font(.body.weight(.semibold))
                     if person.host { PlanTag(text: "HOST") }
                     if person.guest { PlanTag(text: "GUEST") }
                     if stranger && !person.host { PlanTag(text: "NOT FRIENDS") }
@@ -835,7 +835,7 @@ struct YoureGoingSheet: View {
                                     HStack(spacing: 12) {
                                         Avatar(name: person.name, id: person.accountId ?? person.id, size: 38)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(person.name).font(.body.weight(.semibold))
+                                            person.nameText.font(.body.weight(.semibold))
                                             Text(person.rsvp == .yes ? "✅ Going" : "🤔 Maybe")
                                                 .font(.footnote).foregroundStyle(Theme.secondaryText)
                                         }
@@ -979,7 +979,7 @@ struct PlanPersonView: View {
             VStack(spacing: 14) {
                 Avatar(name: person.name, id: person.accountId ?? person.id, size: 96)
                     .padding(.top, 20)
-                Text(person.name).font(.system(size: 28, weight: .black))
+                person.nameText.font(.system(size: 28, weight: .black))
                 if let plan = plans.plan(planId) {
                     Text("On \(plan.fullTitle) with you · not your friend")
                         .font(.subheadline).foregroundStyle(Theme.secondaryText)

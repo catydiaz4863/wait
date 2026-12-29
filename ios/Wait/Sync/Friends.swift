@@ -208,20 +208,35 @@ final class Friends {
         requests.removeAll { $0.id == request.id }
     }
 
-    /// Unfriends, or takes back a request I sent.
+    /// Unfriends, or takes back a request I sent. Works like blocking (B2, F2, F3): what
+    /// they host leaves my app and they come off what I host, but we can add each other again.
     func remove(_ friend: Friend) async throws {
+        let wasFriend = friends.contains { $0.id == friend.id }
         let (_, code) = try await send("v1/friends/remove", body: ["id": friend.id])
         guard code == 200 else { throw FriendError.server(code) }
         friends.removeAll { $0.id == friend.id }
         sent.removeAll { $0.id == friend.id }
+        asksToMe.removeAll { $0.person == friend.id }
+        asksFromMe.removeAll { $0.person == friend.id }
         freeTimes[friend.id] = nil
         Pictures.shared.forget(friend.id)
         store.removeFromCircles(friend.id)
+        if wasFriend { await refreshAfterPartingWays() }
+    }
+
+    /// What we shared just changed on the server: plans, lists, occasions, challenges and
+    /// the bell's history catch up, so what they hosted leaves this phone now.
+    private func refreshAfterPartingWays() async {
+        await sync.sync()
+        await SharedPlans.shared.load()
+        await Challenges.shared.load()
+        await ActivityFeed.shared.load()
     }
 
     // MARK: - Blocking (see backend/src/block.ts)
 
-    /// They can't reach me at all, and aren't told. Plans and lists only we two share go.
+    /// They can't reach me at all, and aren't told. They disappear as if they never existed (B1):
+    /// what they host leaves my app, they come off what I host.
     func block(_ person: Friend) async throws {
         let (_, code) = try await send("v1/friends/block", body: ["id": person.id])
         guard code == 200 else { throw FriendError.server(code) }
@@ -236,8 +251,8 @@ final class Friends {
         if !blocked.contains(where: { $0.id == person.id }) {
             blocked.append(Friend(id: person.id, name: person.name))
         }
-        // The plans and lists I left go away here too.
-        await sync.sync()
+        // What they hosted goes away here too.
+        await refreshAfterPartingWays()
     }
 
     enum ReportReason: String, CaseIterable, Identifiable {
@@ -253,7 +268,7 @@ final class Friends {
         }
     }
 
-    /// Tells us about someone, so we can look within a day. They aren't told.
+    /// Tells us about someone, so we can look within a few days. They aren't told.
     func report(_ person: Friend, reason: ReportReason, note: String) async throws {
         let (_, code) = try await send("v1/friends/report",
                                        body: ["id": person.id, "reason": reason.rawValue, "note": note])
@@ -719,6 +734,22 @@ final class Friends {
             friends[index].iShareFree = level != .none
         }
         if level != .none { freeOff = false }
+        FreeTimeShare.shared.refresh(force: true)
+    }
+
+    /// F5: "Everything for 24 hours", then it goes back to what I picked by itself.
+    func shareEverythingForADay(with friend: Friend) async throws {
+        struct Body: Encodable { let id: String; let level: String; let hours: Int }
+        struct Response: Decodable { let until: String? }
+        let (data, code) = try await send("v1/free/share", encodable: Body(id: friend.id, level: FreeTime.Level.all.rawValue, hours: 24))
+        guard code == 200 else { throw code == 404 ? FriendError.notFriends : FriendError.server(code) }
+        if let index = friends.firstIndex(where: { $0.id == friend.id }) {
+            friends[index].myFreeAlways = friends[index].myChosenLevel
+            friends[index].myFreeLevel = .all
+            friends[index].myFreeUntil = (try? JSONDecoder().decode(Response.self, from: data))?.until
+            friends[index].iShareFree = true
+        }
+        freeOff = false
         FreeTimeShare.shared.refresh(force: true)
     }
 

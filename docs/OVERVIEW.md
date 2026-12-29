@@ -105,7 +105,7 @@ Home puts first what matters, based on how you said you plan:
 - **Work and school hours** show as bold blocks in your theme's strongest color (school a little softer). You can pick the color for each schedule. Plans sit beside them.
 - **Invites:** ones you haven't answered show as an outline. Maybe is striped; Can't go is crossed out, or comes off your calendar if you prefer.
 - **Occasions sparkle**, with faces and who's going.
-- **👥 See with…:** pick any friends and circles, and the day shows a column for you and one for each person, each friend in their own bright color. Times everyone is free light up; tap one and the New form opens with that time filled in and them invited. It scrolls and zooms like Week: up and down through the day, swipe for the next day, pinch sideways for 2 days side by side. Anyone who doesn't share is left out, and it says so. From Month, it shows their month instead: dots on the days you're free together this week (more dots, more time), tap a day for its free times and a + Plan.
+- **👥 See with…:** pick any friends and circles, and the day shows a column for you and one for each person, each friend in their own bright color. Times everyone is free light up; tap one and the New form opens with that time filled in and them invited. It scrolls and zooms like Week: up and down through the day, swipe for the next day, pinch sideways for 2 days side by side. Anyone who doesn't share is left out, with an **Ask** button right there. From Month, it shows their month instead: dots on the days you're free together this week (more dots, more time), tap a day for its free times and a + Plan.
 - **Your iPhone calendar, mixed in** (Apple, plus Google or Outlook if they're on your iPhone):
   - wait. only **reads** it. It can't change or delete anything, and your events are never sent to wait.'s servers.
   - Each calendar gets its own color (you can pick it) and a little tag showing where it's from ("iCloud · Home", "Google").
@@ -222,15 +222,16 @@ Being friends shares **nothing** on its own. You choose what to share, one thing
   - **Free and busy**: just busy, never what or where.
   - **+ Work and school**: your shifts say "💼 Work" or "🎓 School".
   - **Everything**: also the names of plans you made in wait. Never to-dos, lists or habits, and never events from your phone calendar.
+  - **Everything for 24 hours**: on a friend's menu, just for a day, then it goes back to what you picked by itself.
   - One switch in Settings → Sharing my time turns it all off. Your phone calendar counts as busy unless you turn that off; only the times are sent.
   - **When you add a friend,** one question with Free and busy already picked.
 - **👀 Asking to see more:** ask a friend to see their work schedule or more. They get a plain notification ("👀 Angel wants to see your work schedule · Tap to choose.") and answer in the app, where they see exactly what you'd get: **For 1 hour** or **Always**, then Share. Or Not now (you can ask again tomorrow) or Decline (not for 30 days). You aren't told which.
 - **A friend's page** (tap them in You): what they share with you and what you share with them, and Remove / Report / Block. **Plan with Angel** opens Calendar's 👥 See with… with them picked, so finding a time lives in one place.
 - **Your profile, top to bottom:** you and your code, then friends and circles together, occasions, my stuff (schedule, places), and privacy last.
 - **Friend notifications show their face** (their picture or letter) instead of the app icon.
-- **Remove a friend:** swipe left on them, or tap Remove friend on their page. Things you already share stay shared.
-- **🚫 Block someone:** from their page, or the ⋯ on any request, invite or to-do they send (no need to be friends first). They can't reach you at all: no requests, plans, lists, nudges or to-dos, and they stop seeing your free time and picture. Plans and lists only you two share go away; group ones stay. They aren't told. Unblock any time in You → Blocked.
-- **🚩 Report someone:** same places as Block. Pick why (harassing, spam, inappropriate name or picture, something else), add a note if you want, and block them too (on by default). We look within a day; they aren't told. Reports are deleted with either account.
+- **Remove a friend:** swipe left on them, or tap Remove friend on their page. Works like Block, except you can add each other again later: whatever they host (shared plans and lists, occasions, challenges) leaves your app, they come off whatever you host and everyone else stays, and to-dos between you go. Things a third friend hosts stay. They aren't told.
+- **🚫 Block someone:** from their page, or the ⋯ on any request, invite or to-do they send (no need to be friends first). They can't reach you at all: no requests, plans, lists, nudges or to-dos, and they stop seeing your free time and picture. They disappear as if they never existed: whatever they host (shared plans and lists, occasions, challenges) leaves your app, they come off whatever you host and everyone else stays, and on things a third friend hosts you don't see each other. They aren't told. Unblock any time in You → Blocked (it doesn't bring anything back).
+- **🚩 Report someone:** same places as Block. Pick why (harassing, spam, inappropriate name or picture, something else), add a note if you want, and block them too (on by default). We look within a few days; they aren't told. Reports are deleted with either account.
 
 ---
 

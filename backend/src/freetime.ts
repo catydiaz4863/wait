@@ -1,6 +1,7 @@
 // Seeing time with friends (mock section 40) and profile pictures.
 //
 //   POST /v1/free/share   {id, level}       → what a friend sees of me: none|busy|work|all   (auth)
+//                         ({id, level, hours: 24}: that much for 24 hours, then back by itself)
 //                         ({id, on} still works: on = busy, off = none)
 //   POST /v1/free/off     {off}             → "Friends see when I'm free" off for everyone, or back on (auth)
 //   POST /v1/free/blocks  {blocks}          → my busy times for the coming week               (auth)
@@ -30,6 +31,8 @@ export const MAX_PICTURE_BYTES = 80_000;
 export const MAX_TITLE = 60;
 /** "For 1 hour". */
 export const HOUR_MS = 3600_000;
+/** "See everything for 24 hours" (F5). */
+export const DAY_MS = 24 * HOUR_MS;
 /** After "Not now" they can ask again the next day; after "Decline", in 30 days. */
 export const NOT_NOW_MS = 24 * HOUR_MS;
 export const DECLINE_MS = 30 * 24 * HOUR_MS;
@@ -129,9 +132,23 @@ function parseLevel(body: { level?: unknown; on?: unknown } | null): Level | nul
 }
 
 export async function setFreeShare(request: Request, env: FriendsEnv, accountId: string, now = new Date()): Promise<Response> {
-  const body = (await readJson(request)) as { id?: unknown; level?: unknown; on?: unknown } | null;
+  const body = (await readJson(request)) as { id?: unknown; level?: unknown; on?: unknown; hours?: unknown } | null;
   const level = parseLevel(body);
   if (typeof body?.id !== "string" || !level) return Response.json({ error: "bad_request" }, { status: 400 });
+  if (body.hours !== undefined) {
+    // F5: "See everything for 24 hours", then it goes back to what I picked by itself.
+    if (body.hours !== 24 || level === "none") return Response.json({ error: "bad_request" }, { status: 400 });
+    if (!(await areFriends(env, accountId, body.id))) return Response.json({ error: "not_found" }, { status: 404 });
+    const until = new Date(now.getTime() + DAY_MS).toISOString();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO free_share (account_id, friend_id, level, temp_level, temp_until) VALUES (?1, ?2, 'none', ?3, ?4)
+         ON CONFLICT (account_id, friend_id) DO UPDATE SET temp_level = excluded.temp_level, temp_until = excluded.temp_until`,
+      ).bind(accountId, body.id, level, until),
+      env.DB.prepare("UPDATE account SET free_off = 0 WHERE id = ?1").bind(accountId),
+    ]);
+    return Response.json({ ok: true, level, until });
+  }
   if (level === "none") {
     await env.DB.prepare("DELETE FROM free_share WHERE account_id = ?1 AND friend_id = ?2").bind(accountId, body.id).run();
     await forgetBlocksIfUnseen(env, accountId, now);

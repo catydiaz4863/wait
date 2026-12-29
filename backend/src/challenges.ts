@@ -32,7 +32,7 @@
 //   everyone hits their goal). A paused week doesn't count for or against that person.
 // - Never shames: results always say something kind, and nothing goes down.
 
-import { isBlocked } from "./block";
+import { hiddenFor, isBlocked } from "./block";
 import { areFriends, nameOf, readJson, type FriendsEnv } from "./friends";
 import { sendPush, type PushSender } from "./push";
 import { recordMine } from "./activity";
@@ -45,7 +45,8 @@ export interface ChallengesEnv extends FriendsEnv, TierEnv {
 
 type Mode = "goal" | "most" | "owe" | "team";
 const MODES: Mode[] = ["goal", "most", "owe", "team"];
-type Status = "invited" | "in" | "declined" | "left";
+/** removed: taken off when the host and they parted ways (block.ts). */
+type Status = "invited" | "in" | "declined" | "left" | "removed";
 
 export const MAX_WEEKS = 12;
 /** How far ahead a challenge can start, in weeks. */
@@ -221,7 +222,10 @@ function entriesFor(c: ChallengeRow, members: MemberRow[], checks: CheckRow[], w
   }));
 }
 
-async function view(env: ChallengesEnv, c: ChallengeRow, members: MemberRow[], me: string, now: Date) {
+async function view(env: ChallengesEnv, c: ChallengeRow, all: MemberRow[], me: string, now: Date) {
+  // Someone I blocked (or who blocked me) isn't shown on a third friend's challenge (B1).
+  const hidden = await hiddenFor(env, me);
+  const members = all.filter((m) => m.account_id === c.host_id || !hidden.has(m.account_id));
   const checks = await checksOf(env, c.id);
   const results = (await env.DB.prepare("SELECT * FROM challenge_result WHERE challenge_id = ?1 ORDER BY week")
     .bind(c.id).all<{ week: number; winners: string; losers: string; team: number }>()).results;
@@ -248,11 +252,11 @@ async function view(env: ChallengesEnv, c: ChallengeRow, members: MemberRow[], m
       who: k.account_id, day: k.day, tags: safeTags(k.tags),
       photoId: k.photo_id && (seePhotos === "all" || (seePhotos === "kept" && kept.has(k.photo_id))) ? k.photo_id : null,
       reactions: reactions.filter((r) => r.owner_id === k.account_id && r.day === k.day)
-        .map((r) => ({ from: r.from_id, emoji: r.emoji })),
+        .filter((r) => !hidden.has(r.from_id)).map((r) => ({ from: r.from_id, emoji: r.emoji })),
     })),
     results: results.map((r) => ({
-      week: r.week, final: r.week === c.weeks, winners: JSON.parse(r.winners) as string[],
-      losers: JSON.parse(r.losers) as string[], team: r.team === 1,
+      week: r.week, final: r.week === c.weeks, winners: (JSON.parse(r.winners) as string[]).filter((id) => !hidden.has(id)),
+      losers: (JSON.parse(r.losers) as string[]).filter((id) => !hidden.has(id)), team: r.team === 1,
       settled: settled.filter((s) => s.week === r.week).map((s) => s.account_id),
     })),
     keptPhotos: [...kept],
@@ -380,7 +384,7 @@ async function inviteFriends(env: ChallengesEnv, id: string, me: string, friends
   for (const friend of [...new Set(friends)].slice(0, MAX_PEOPLE)) {
     if (count >= MAX_PEOPLE || friend === me) continue;
     const existing = memberOf(members, friend);
-    if (existing && existing.status !== "declined") continue;
+    if (existing && existing.status !== "declined" && existing.status !== "removed") continue;
     if (!(await areFriends(env, me, friend)) || (await isBlocked(env, me, friend))) continue;
     await env.DB.prepare(
       `INSERT INTO challenge_member (challenge_id, account_id, status, goal, updated_at) VALUES (?1, ?2, 'invited', ?3, ?4)
@@ -599,6 +603,7 @@ const nudge: Handler = async (request, env, me, now = new Date(), push = sendPus
   const mine = loaded && memberOf(loaded.members, me);
   const them = loaded && typeof body?.to === "string" ? memberOf(loaded.members, body.to) : undefined;
   if (!loaded || !mine || mine.status !== "in" || !them || them.status !== "in" || them.account_id === me) return bad("not_found", 404);
+  if (await isBlocked(env, me, them.account_id)) return bad("not_found", 404);
   const week = weekOf(loaded.c, localDay(now, loaded.c.tz));
   if (loaded.c.state !== "on" || week === null) return bad("closed", 409);
   const used = mine.nudges_week === week ? mine.nudges : 0;
@@ -672,6 +677,7 @@ const react: Handler = async (request, env, me, now = new Date(), push = sendPus
   const loaded = await load(env, body?.id);
   const mine = loaded && memberOf(loaded.members, me);
   if (!loaded || !mine || mine.status !== "in" || typeof body?.owner !== "string" || body.owner === me) return bad("not_found", 404);
+  if (await isBlocked(env, me, body.owner)) return bad("not_found", 404);
   const check = await env.DB.prepare("SELECT 1 FROM challenge_check WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3")
     .bind(loaded.c.id, body.owner, body.day).first();
   if (!check) return bad("not_found", 404);

@@ -16,6 +16,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Fixed: your own profile picture showed as a letter on challenges, lists and comments (friends already saw the picture).
 - In Activity, tapping a to-do a friend sent opens that to-do. Needs the server update first (PR 184).
 - Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
+- Blocking and removing a friend: whatever they host (shared plans and lists, occasions, challenges) leaves your app, calendar too, and they come off whatever you host while everyone else stays. After a block you don't see each other on a third friend's plans. Also: "Everything for 24 hours" on a friend's sharing menu, an Ask button in See with… for friends who don't share, a faded #1234 when two people on an occasion have the same name, and reports say "within a few days". Needs the server deployed first.
 
 ## Already on TestFlight
 

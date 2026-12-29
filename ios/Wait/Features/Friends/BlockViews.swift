@@ -28,7 +28,9 @@ struct BlockSheet: View {
                     point("👋", "You're not friends anymore", "\(name) leaves your friends list.")
                     point("🚫", "\(name) can't reach you", "No requests, plans, lists, nudges or to-dos. Your code won't work for \(name).")
                     point("🙈", "\(name) stops seeing you", "No free time, no picture.")
-                    point("🧹", "Shared plans and lists", "Ones just you and \(name) share go away. Group ones stay, without \(name)'s nudges.")
+                    point("🧹", "What \(name) hosts goes away", "Plans, lists, occasions and challenges \(name) made leave your app.")
+                    point("👥", "What you host stays", "\(name) comes off it. Everyone else stays.")
+                    point("🙅", "A friend's group plans", "You both stay on them, but you won't see each other there.")
                     point("🤫", "\(name) isn't told", "To \(name), it looks like your code doesn't exist.")
                 }
                 .padding(16)
@@ -166,7 +168,7 @@ struct BlockedView: View {
                     }
                 }
             } footer: {
-                Text(problem ?? "Unblocking doesn't make you friends again. You'd add each other with your codes.")
+                Text(problem ?? "Unblocking doesn't make you friends again or bring back what you shared. You'd add each other with your codes.")
                     .foregroundStyle(problem == nil ? Theme.secondaryText : Theme.error)
             }
         }
@@ -179,7 +181,7 @@ struct BlockedView: View {
 }
 
 /// "Report Jenny": why, an optional note, and block them too (on by default). Goes to
-/// us so we can look within a day; they aren't told.
+/// us so we can look within a few days; they aren't told.
 struct ReportSheet: View {
     let person: Friends.Friend
     var onDone: () -> Void = {}
@@ -202,7 +204,7 @@ struct ReportSheet: View {
                         VStack(spacing: 10) {
                             Text("🙏").font(.system(size: 44))
                             Text("Thanks for telling us").font(.title3.weight(.bold))
-                            Text("We'll look at it within a day. \(name) isn't told.")
+                            Text("We'll look at it within a few days. \(name) isn't told.")
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.secondaryText)
                                 .multilineTextAlignment(.center)

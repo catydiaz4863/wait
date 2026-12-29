@@ -6,12 +6,12 @@
 //   POST /v1/friends/add      {code} → {requested: {id, name}} or {friend}  (auth)
 //   POST /v1/friends/accept   {id}   → {friend: {id, name}}                 (auth)
 //   POST /v1/friends/decline  {id}   → their request goes away, quietly     (auth)
-//   POST /v1/friends/remove   {id}   → unfriend, or take back my request    (auth)
+//   POST /v1/friends/remove   {id}   → unfriend (see partWays), or take back my request (auth)
 //
 // A code sends a request; they're friends once the other person accepts. If both
 // typed each other's code, that counts as accepting.
 
-import { blockedBy, iBlocked, isBlocked } from "./block";
+import { blockedBy, iBlocked, isBlocked, partWays } from "./block";
 import { defaultShares, freeState } from "./freetime";
 import { sendPush, type PushEnv, type PushSender } from "./push";
 
@@ -273,22 +273,18 @@ async function befriend(
   return Response.json({ friend: other });
 }
 
-/** Unfriends both ways (or takes back a request). Things already shared stay shared; nothing new can be. */
+/**
+ * Unfriends both ways (or takes back a request). Works like blocking (B2, F2, F3): whatever
+ * they host leaves my app, they come off whatever I host, and nobody is told. Unlike a
+ * block, we can send each other a new request later.
+ */
 export async function removeFriend(request: Request, env: FriendsEnv, accountId: string): Promise<Response> {
   const id = ((await readJson(request)) as { id?: unknown })?.id;
-  if (typeof id !== "string") return Response.json({ error: "bad_request" }, { status: 400 });
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(accountId, id),
-    env.DB.prepare("DELETE FROM friend WHERE account_id = ?1 AND friend_id = ?2").bind(id, accountId),
-    env.DB.prepare("DELETE FROM friend_request WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
-      .bind(accountId, id),
-    // Not friends anymore: neither sees the other's free time.
-    env.DB.prepare("DELETE FROM free_share WHERE (account_id = ?1 AND friend_id = ?2) OR (account_id = ?2 AND friend_id = ?1)")
-      .bind(accountId, id),
-    env.DB.prepare("DELETE FROM free_ask WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
-      .bind(accountId, id),
-  ]);
-  return Response.json({ ok: true });
+  if (typeof id !== "string" || id === accountId) return Response.json({ error: "bad_request" }, { status: 400 });
+  await env.DB.prepare("DELETE FROM friend_request WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
+    .bind(accountId, id).run();
+  const parted = await partWays(env, accountId, id);
+  return Response.json({ ok: true, ...parted });
 }
 
 export async function readJson(request: Request): Promise<unknown> {
