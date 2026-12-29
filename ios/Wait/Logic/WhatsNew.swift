@@ -33,11 +33,11 @@ enum WhatsNew {
     static let all: [Release] = [
         Release(id: "2026-12-29-build16", date: "Dec 29", features: [
             Feature(emoji: "🔗", title: "Link things together",
-                    detail: "Plans, to-dos, lists and habits have a Linked section: tap + Link. Pick a plan's place from a list, like your brunch spots."),
+                    detail: "Plans, to-dos, lists and habits have a Linked section: tap + Link. Or tell the chat “mom's brunch the 24th, book a table, add the gift list”."),
+            Feature(emoji: "🌙", title: "Calmer notifications",
+                    detail: "Friends' notifications wait for your quiet hours to end and come as one summary. Turn on a red number on the app icon in Settings → Notifications."),
             Feature(emoji: "✅", title: "Open a friend's to-do from Activity",
-                    detail: "Tap a to-do a friend sent you in Activity and it opens right there."),
-            Feature(emoji: "🙂", title: "Your picture, everywhere",
-                    detail: "Your own profile picture now shows on lists and comments, not just a letter."),
+                    detail: "Tap a to-do a friend sent you in Activity and it opens right there. Your own profile picture shows everywhere now too."),
         ]),
         Release(id: "2026-12-28-build15", date: "Dec 28", features: [
             Feature(emoji: "🔔", title: "The bell is now Activity",
