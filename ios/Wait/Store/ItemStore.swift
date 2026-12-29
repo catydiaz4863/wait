@@ -325,6 +325,9 @@ final class ItemStore {
                 if !isTesting { ScheduleNotes.noteAdded(before: change.before, after: change.after) }
                 try Self.saveRecord(change.after, db)
             }
+            for change in result.linkChanges {
+                try Self.saveRecord(change.after, db)
+            }
         }
     }
 
@@ -333,6 +336,17 @@ final class ItemStore {
         guard !result.isEmpty else { return }
         let stamp = Date()
         write { db in
+            for change in result.linkChanges {
+                if var restored = change.before {
+                    restored.updatedAt = stamp
+                    try Self.saveRecord(restored, db)
+                } else {
+                    var gone = change.after
+                    gone.deletedAt = stamp
+                    gone.updatedAt = stamp
+                    try Self.saveRecord(gone, db)
+                }
+            }
             for item in result.created {
                 var deleted = item
                 deleted.deletedAt = stamp
