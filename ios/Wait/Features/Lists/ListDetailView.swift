@@ -245,6 +245,15 @@ struct ListDetailView: View {
                 }
             }
             }
+
+            // Linked: the plans and habits this list goes with.
+            if !diary {
+                Section {
+                    LinkedCard(end: .list(list.id), canChange: !looksOnly)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
         }
         // Search first, like everywhere else on iPhone, and it stays put while you scroll.
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -349,8 +358,8 @@ struct ListDetailView: View {
                     }
                     if owns {
                     Button(role: .destructive) {
-                        // Mine go right away, with Undo on Lists; shared ones ask first.
-                        if store.isShared(list.id) {
+                        // Mine go right away, with Undo on Lists; shared or linked ones ask first.
+                        if store.isShared(list.id) || store.linkedItemCount(of: list) > 0 {
                             confirmsDelete = true
                         } else {
                             let stamp = store.delete(list)
@@ -392,7 +401,7 @@ struct ListDetailView: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("It's shared: this deletes it for everyone on it.")
+                    Text(Self.deleteWarning(shared: store.isShared(list.id), linked: store.linkedItemCount(of: list)))
                 }
             }
         }
@@ -690,6 +699,16 @@ struct ListDetailView: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(2)
+        }
+    }
+
+    /// Before deleting a shared list, or one plans are linked to.
+    static func deleteWarning(shared: Bool, linked: Int) -> String {
+        let plans = linked == 1 ? "1 plan" : "\(linked) plans"
+        switch (shared, linked > 0) {
+        case (true, true): return "It's shared: this deletes it for everyone on it. It's linked to \(plans), and they'll lose it."
+        case (true, false): return "It's shared: this deletes it for everyone on it."
+        default: return "It's linked to \(plans). They'll lose it, but stay as they are."
         }
     }
 

@@ -12,6 +12,7 @@ struct PendingChanges {
     var habitChecks: [HabitCheck] = []
     var schedules: [Schedule] = []
     var circles: [FriendCircle] = []
+    var links: [ThingLink] = []
     /// Shared with friends: these go up as shared rows (see ItemStore+Shares), not to my backup.
     var sharedItems: [Item] = []
     var sharedLists: [ItemList] = []
@@ -35,6 +36,7 @@ struct PendingChanges {
 
     var recordCount: Int {
         lists.count + entries.count + memories.count + habits.count + habitChecks.count + schedules.count + circles.count
+            + links.count
     }
     var isEmpty: Bool { items.isEmpty && events.isEmpty && recordCount == 0 && sharedCount == 0 }
     /// Hit a batch limit: there may be more to send.
@@ -71,6 +73,8 @@ extension ItemStore {
                     Schedule.self, room: PendingChanges.recordLimit - pending.recordCount, db)
                 pending.circles = try Self.unsynced(
                     FriendCircle.self, room: PendingChanges.recordLimit - pending.recordCount, db)
+                pending.links = try Self.unsynced(
+                    ThingLink.self, room: PendingChanges.recordLimit - pending.recordCount, db)
 
                 // Shared things I'm going to: changes go to everyone on them.
                 let goingEvents = "SELECT id FROM share WHERE myStatus = 'going' AND kind = 'event'"
@@ -127,6 +131,7 @@ extension ItemStore {
                          + (SELECT COUNT(*) FROM habitCheck WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM schedule WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM friendCircle WHERE needsSync = 1)
+                         + (SELECT COUNT(*) FROM thingLink WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM listClaim WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM listRating WHERE needsSync = 1)
                          + (SELECT COUNT(*) FROM listComment WHERE needsSync = 1)
@@ -200,6 +205,11 @@ extension ItemStore {
                         sql: "UPDATE friendCircle SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
                         arguments: [circle.id, circle.updatedAt])
                 }
+                for link in pending.links {
+                    try db.execute(
+                        sql: "UPDATE thingLink SET needsSync = 0 WHERE id = ? AND updatedAt = ?",
+                        arguments: [link.id, link.updatedAt])
+                }
             }
         } catch {
             print("wait.: failed to mark synced: \(error)")
@@ -219,6 +229,7 @@ extension ItemStore {
                 try db.execute(sql: "UPDATE habitCheck SET needsSync = 1")
                 try db.execute(sql: "UPDATE schedule SET needsSync = 1")
                 try db.execute(sql: "UPDATE friendCircle SET needsSync = 1")
+                try db.execute(sql: "UPDATE thingLink SET needsSync = 1")
             }
         } catch {
             print("wait.: failed to mark everything for sync: \(error)")
@@ -233,7 +244,7 @@ extension ItemStore {
         lists remoteLists: [ItemList] = [], entries remoteEntries: [ListEntry] = [],
         memories remoteMemories: [Memory] = [], habits remoteHabits: [Habit] = [],
         habitChecks remoteChecks: [HabitCheck] = [], schedules remoteSchedules: [Schedule] = [],
-        circles remoteCircles: [FriendCircle] = []
+        circles remoteCircles: [FriendCircle] = [], links remoteLinks: [ThingLink] = []
     ) -> Bool {
         let changed: Bool
         do {
@@ -277,6 +288,9 @@ extension ItemStore {
                 for remote in remoteCircles {
                     if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
                 }
+                for remote in remoteLinks {
+                    if try Self.takeRemote(remote, updatedAt: remote.updatedAt, db) { changed = true }
+                }
                 return changed
             }
         } catch {
@@ -316,6 +330,7 @@ extension ItemStore {
             let habitChecks: [HabitCheck]
             let schedules: [Schedule]
             let circles: [FriendCircle]
+            let links: [ThingLink]
         }
         let export = try database.dbQueue.read { db in
             Export(
@@ -328,7 +343,8 @@ extension ItemStore {
                 habits: try Habit.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
                 habitChecks: try HabitCheck.filter(Column("deletedAt") == nil).order(Column("day")).fetchAll(db),
                 schedules: try Schedule.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
-                circles: try FriendCircle.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db))
+                circles: try FriendCircle.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db),
+                links: try ThingLink.filter(Column("deletedAt") == nil).order(Column("createdAt")).fetchAll(db))
         }
         let encoder = SyncWire.makeEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
