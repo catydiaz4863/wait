@@ -156,6 +156,14 @@ final class Challenges {
         reconcileSoon()
     }
 
+    /// B3: the host leaves and someone still in it becomes the host. It goes on for everyone else.
+    func handOver(_ challenge: Challenge, to personId: String) async throws {
+        struct Body: Encodable { let id: String; let handTo: String }
+        let (_, code) = try await send("v1/challenges/leave", encodable: Body(id: challenge.id, handTo: personId))
+        try check(code)
+        challenges.removeAll { $0.id == challenge.id }
+    }
+
     /// Leaving; for the host, that's cancelling it for everyone.
     func leave(_ challenge: Challenge) async throws {
         let path = challenge.host == myId ? "v1/challenges/cancel" : "v1/challenges/leave"
@@ -458,6 +466,8 @@ struct Challenge: Codable, Equatable, Identifiable {
     let keptPhotos: [String]
     let canSeePhotos: PhotoAccess
     let nudgesLeft: Int
+    /// B4: it ended before its last week because everyone else left.
+    var endedEarly: Bool? = nil
 
     func person(_ id: String?) -> Person? { people.first { $0.id == id } }
     func status(of id: String?) -> Status? { person(id)?.status }
