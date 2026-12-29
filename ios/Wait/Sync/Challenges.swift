@@ -167,10 +167,11 @@ final class Challenges {
     // MARK: - Day to day
 
     /// Logs or un-logs a day for me. Most logging comes from the linked habit instead.
-    func log(_ challenge: Challenge, day: String, done: Bool) async throws {
-        struct Body: Encodable { let id: String; let day: String; let done: Bool }
+    /// `tags` (up to 4, like "Leg day") replace the day's tags; nil keeps them.
+    func log(_ challenge: Challenge, day: String, done: Bool, tags: [String]? = nil) async throws {
+        struct Body: Encodable { let id: String; let day: String; let done: Bool; let tags: [String]? }
         do {
-            try await call("v1/challenges/log", Body(id: challenge.id, day: day, done: done))
+            try await call("v1/challenges/log", Body(id: challenge.id, day: day, done: done, tags: tags))
         } catch ChallengeError.started {
             throw ChallengeError.closed
         }

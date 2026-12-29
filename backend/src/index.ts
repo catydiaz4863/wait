@@ -92,7 +92,7 @@ type SyncRequest = {
   shares: ShareRowPush[];
 };
 
-const RECORD_KINDS = new Set(["list", "listEntry", "memory", "habit", "habitCheck", "schedule", "circle", "link"]);
+const RECORD_KINDS = new Set(["list", "listEntry", "memory", "habit", "habitCheck", "schedule", "circle"]);
 
 const MAX_ITEMS_PER_SYNC = 500;
 
