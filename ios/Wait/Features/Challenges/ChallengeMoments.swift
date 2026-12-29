@@ -11,6 +11,9 @@ import SwiftUI
 struct ProofButtons: View {
     let challenge: Challenge
     let day: String
+    /// Today's card before logging: one big "📸 Check in with proof", then "Just log it, no
+    /// photo" (this) and "🖼 Choose a photo" small under it.
+    var onJustLog: (() -> Void)?
     @State private var taking = false
     @State private var picked: PhotosPickerItem?
     @State private var busy = false
@@ -20,32 +23,12 @@ struct ProofButtons: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                if busy {
-                    ProgressView()
-                    Text("Sending…").font(.footnote).foregroundStyle(Theme.secondaryText)
-                } else {
-                    if CameraPicker.isAvailable {
-                        Button { Task { await openCamera() } } label: { chip("📸 Add proof") }
-                            .buttonStyle(.plain)
-                    }
-                    // The picker itself is the button: nothing to present from a list row.
-                    PhotosPicker(selection: $picked, matching: .images, photoLibrary: .shared()) {
-                        chip(CameraPicker.isAvailable ? "🖼 Choose" : "🖼 Add proof")
-                    }
-                    .buttonStyle(.plain)
-                }
+            if let onJustLog {
+                big(onJustLog)
+            } else {
+                small
             }
-            if cameraOff {
-                HStack(spacing: 6) {
-                    Text("The camera is off for wait.").font(.caption).foregroundStyle(Theme.secondaryText)
-                    Button("Turn it on") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                    }
-                    .font(.caption.weight(.bold))
-                }
-            }
-            if let problem { Text(problem).font(.caption).foregroundStyle(Theme.error) }
+            notes
         }
         .onChange(of: picked) { _, item in
             guard let item else { return }
@@ -56,6 +39,69 @@ struct ProofButtons: View {
             CameraPicker { image in Task { await send(image) } }
                 .ignoresSafeArea()
         }
+    }
+
+    @ViewBuilder
+    private func big(_ justLog: @escaping () -> Void) -> some View {
+        if busy {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Sending…").font(.footnote).foregroundStyle(Theme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+        } else {
+            if CameraPicker.isAvailable {
+                Button { Task { await openCamera() } } label: { Text("📸 Check in with proof") }
+                    .buttonStyle(FunButtonStyle())
+            } else {
+                PhotosPicker(selection: $picked, matching: .images, photoLibrary: .shared()) { Text("📸 Check in with proof") }
+                    .buttonStyle(FunButtonStyle())
+            }
+            HStack {
+                Button("Just log it, no photo", action: justLog)
+                    .font(.subheadline.weight(.bold))
+                Spacer()
+                if CameraPicker.isAvailable {
+                    PhotosPicker(selection: $picked, matching: .images, photoLibrary: .shared()) { Text("🖼 Choose a photo") }
+                        .font(.subheadline.weight(.bold))
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 4)
+        }
+    }
+
+    private var small: some View {
+        HStack(spacing: 8) {
+            if busy {
+                ProgressView()
+                Text("Sending…").font(.footnote).foregroundStyle(Theme.secondaryText)
+            } else {
+                if CameraPicker.isAvailable {
+                    Button { Task { await openCamera() } } label: { chip("📸 Add proof") }
+                        .buttonStyle(.plain)
+                }
+                // The picker itself is the button: nothing to present from a list row.
+                PhotosPicker(selection: $picked, matching: .images, photoLibrary: .shared()) {
+                    chip(CameraPicker.isAvailable ? "🖼 Choose" : "🖼 Add proof")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notes: some View {
+        if cameraOff {
+            HStack(spacing: 6) {
+                Text("The camera is off for wait.").font(.caption).foregroundStyle(Theme.secondaryText)
+                Button("Turn it on") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                .font(.caption.weight(.bold))
+            }
+        }
+        if let problem { Text(problem).font(.caption).foregroundStyle(Theme.error) }
     }
 
     private func chip(_ title: String) -> some View {
@@ -168,6 +214,18 @@ struct ProofCard: View {
         if let photo = check.photoId {
             VStack(alignment: .leading, spacing: 6) {
                 ChallengePhoto(challenge: challenge, id: photo, height: height, fit: fit)
+                    .overlay(alignment: .topLeading) {
+                        if !check.tags.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(check.tags.prefix(fit ? 4 : 2), id: \.self) { tag in
+                                    Text(tag).font(.caption.weight(.heavy)).foregroundStyle(Self.ink)
+                                        .padding(.horizontal, 9).padding(.vertical, 4)
+                                        .background(.white, in: Capsule())
+                                }
+                            }
+                            .padding(8)
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         if let sticker {
                             VStack(spacing: 0) {
@@ -184,9 +242,6 @@ struct ProofCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(ChallengeText.who(check.who, in: challenge, me: me)) · \(ChallengeText.day(check.day, today: challenge.today))")
                         .font(.subheadline.weight(.heavy)).foregroundStyle(Self.ink).lineLimit(1)
-                    if !check.tags.isEmpty {
-                        Text(check.tags.joined(separator: " · ")).font(.caption).foregroundStyle(Self.pencil).lineLimit(1)
-                    }
                     if !check.reactions.isEmpty {
                         HStack(spacing: 4) {
                             ForEach(Array(check.reactions.prefix(4).enumerated()), id: \.offset) { _, reaction in

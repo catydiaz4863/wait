@@ -57,6 +57,7 @@ struct ChallengeView: View {
                 if challenge.status(of: me) == .invited {
                     ChallengeAnswerCard(challenge: challenge)
                 } else {
+                    ChallengeVersusCard(challenge: challenge, me: me)
                     if challenge.state == .on, challenge.status(of: me) == .in, challenge.hasStarted,
                        challenge.covers(challenge.today) {
                         // The one obvious thing to do here: log today, with a photo if I want.
@@ -622,15 +623,15 @@ struct ChallengeTodayCard: View {
                     Text("Add a photo so the others can see. Optional.").font(.footnote).foregroundStyle(Theme.secondaryText)
                     ProofButtons(challenge: challenge, day: challenge.today)
                 }
+                ChallengeTagRow(challenge: challenge, check: check, me: me)
+            } else if challenge.photos {
+                // One way in (mockup 3): the photo logs the day too; no photo is one tap under it.
+                ProofButtons(challenge: challenge, day: challenge.today, onJustLog: onToggle)
             } else {
                 Button(action: onToggle) {
                     Text("💪 I did \(challenge.title.lowercased()) today")
                 }
                 .buttonStyle(FunButtonStyle())
-                if challenge.photos {
-                    Text("Or log it with a photo:").font(.footnote).foregroundStyle(Theme.secondaryText)
-                    ProofButtons(challenge: challenge, day: challenge.today)
-                }
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.error) }
             habitLine(habit)

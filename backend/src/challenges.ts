@@ -542,14 +542,16 @@ const logDay: Handler = async (request, env, me, now = new Date(), push = sendPu
     ]);
     return respond(env, loaded.c.id, me, now);
   }
-  const tags = Array.isArray(body!.tags)
-    ? body!.tags.map((t) => clean(t, 24)).filter((t): t is string => !!t).slice(0, 4) : [];
+  // Tags change only when sent: logging the day again (a habit sync) keeps them.
+  const sentTags = Array.isArray(body!.tags);
+  const tags = sentTags
+    ? (body!.tags as unknown[]).map((t) => clean(t, 24)).filter((t): t is string => !!t).slice(0, 4) : [];
   const existed = await env.DB.prepare("SELECT 1 FROM challenge_check WHERE challenge_id = ?1 AND account_id = ?2 AND day = ?3")
     .bind(loaded.c.id, me, day).first();
   await env.DB.prepare(
     `INSERT INTO challenge_check (challenge_id, account_id, day, tags, created_at) VALUES (?1, ?2, ?3, ?4, ?5)
-     ON CONFLICT (challenge_id, account_id, day) DO UPDATE SET tags = ?4`,
-  ).bind(loaded.c.id, me, day, JSON.stringify(tags), now.toISOString()).run();
+     ON CONFLICT (challenge_id, account_id, day) DO UPDATE SET tags = CASE WHEN ?6 = 1 THEN ?4 ELSE tags END`,
+  ).bind(loaded.c.id, me, day, JSON.stringify(tags), now.toISOString(), sentTags ? 1 : 0).run();
   // Tell the others once per new check-in, only for today (logging last Tuesday stays quiet).
   if (!existed && day === localDay(now, loaded.c.tz)) {
     const others = inIds(loaded.members).filter((id) => id !== me);

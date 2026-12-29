@@ -196,6 +196,16 @@ describe("logging, photos and reactions", () => {
     expect((await mine("cat")).checks).toEqual([]);
   });
 
+  it("keeps tags when the day is logged again without them, and changes them when sent", async () => {
+    await call("cat", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: true, tags: ["Leg day"] });
+    await call("cat", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: true });
+    expect((await mine("cat")).checks[0].tags).toEqual(["Leg day"]);
+    await call("cat", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: true, tags: ["PR!", "With Angel"] });
+    expect((await mine("cat")).checks[0].tags).toEqual(["PR!", "With Angel"]);
+    await call("cat", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: true, tags: [] });
+    expect((await mine("cat")).checks[0].tags).toEqual([]);
+  });
+
   it("only people in it can log", async () => {
     expect((await call("maya", "POST", "/v1/challenges/log", { id: "ch-gym-1", day: today(), done: true })).status).toBe(404);
   });
