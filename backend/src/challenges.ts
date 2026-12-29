@@ -7,7 +7,7 @@
 //   POST /v1/challenges/invite    {id, friends: [id]} → more friends, until week 1 ends (auth, host)
 //   POST /v1/challenges/answer    {id, join, goal?, habit?}                                   (auth)
 //   POST /v1/challenges/goal      {id, goal, habit?} → my own goal, until week 1 ends           (auth)
-//   POST /v1/challenges/leave     {id}                                                        (auth)
+//   POST /v1/challenges/leave     {id, handTo?} → the host can hand it to someone in it (B3)  (auth)
 //   POST /v1/challenges/cancel    {id}                                                        (auth, host)
 //   POST /v1/challenges/log       {id, day, done, tags?} → I did it that day (or not)          (auth)
 //   POST /v1/challenges/pause     {id, week, on} → the one week I can pause                    (auth)
@@ -31,6 +31,10 @@
 //   "most" (most days), "owe" (miss your goal and you owe), "team" (a week counts when
 //   everyone hits their goal). A paused week doesn't count for or against that person.
 // - Never shames: results always say something kind, and nothing goes down.
+// - B3: the host leaving ends it for everyone (the phone warns first), unless they hand it
+//   to someone still in it, who becomes the host.
+// - B4: once week 1's result is out, if only one person is left, it ends early with a final
+//   result ("not completed") instead of going on alone.
 
 import { isBlocked } from "./block";
 import { areFriends, nameOf, readJson, type FriendsEnv } from "./friends";
@@ -240,6 +244,8 @@ async function view(env: ChallengesEnv, c: ChallengeRow, members: MemberRow[], m
     id: c.id, host: c.host_id, title: c.title, emoji: c.emoji, mode: c.mode, weeks: c.weeks, startsOn: c.starts_on,
     tz: c.tz, weeklyStake: c.weekly_stake, finalStake: c.final_stake, teamWeeks: c.team_weeks, photos: c.photos === 1,
     state: c.state, endedAt: c.ended_at, week, today,
+    // B4: done before its last week, because everyone else left.
+    endedEarly: c.state === "done" && c.weeks_told < c.weeks,
     people: members.filter((m) => m.status === "in" || m.status === "invited").map((m) => ({
       id: m.account_id, name: m.name ?? "Someone", status: m.status, goal: m.goal, habit: m.habit,
       pausedWeek: m.paused_week,
@@ -488,17 +494,65 @@ const setGoal: Handler = async (request, env, me, now = new Date()) => {
   return respond(env, loaded.c.id, me, now);
 };
 
-const leave: Handler = async (request, env, me, now = new Date()) => {
-  const body = (await readJson(request)) as { id?: unknown } | null;
+const leave: Handler = async (request, env, me, now = new Date(), push = sendPush) => {
+  const body = (await readJson(request)) as { id?: unknown; handTo?: unknown } | null;
   const loaded = await load(env, body?.id);
   const mine = loaded && memberOf(loaded.members, me);
   if (!loaded || !mine || mine.status !== "in") return bad("not_found", 404);
-  if (loaded.c.host_id === me) return cancelIt(env, loaded.c, now);
-  await env.DB.prepare(
-    "UPDATE challenge_member SET status = 'left', updated_at = ?3 WHERE challenge_id = ?1 AND account_id = ?2",
-  ).bind(loaded.c.id, me, now.toISOString()).run();
+  const { c } = loaded;
+  if (c.host_id === me) {
+    if (body?.handTo === undefined || body.handTo === null) return cancelIt(env, c, now);
+    // B3: hand it over to someone still in it.
+    const next = typeof body.handTo === "string" ? memberOf(loaded.members, body.handTo) : undefined;
+    if (!next || next.status !== "in" || next.account_id === me || c.state !== "on") return bad("bad_host", 400);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE challenge SET host_id = ?2, updated_at = ?3 WHERE id = ?1").bind(c.id, next.account_id, now.toISOString()),
+      env.DB.prepare("UPDATE challenge_member SET status = 'left', updated_at = ?3 WHERE challenge_id = ?1 AND account_id = ?2")
+        .bind(c.id, me, now.toISOString()),
+    ]);
+    c.host_id = next.account_id;
+    await push(env, [next.account_id], {
+      title: `${c.title}: you're the host now`,
+      body: `${await nameOf(env, me)} handed it to you and left. Everything else stays the same.`,
+      groupId: `challenge:${c.id}`,
+    });
+  } else {
+    await env.DB.prepare(
+      "UPDATE challenge_member SET status = 'left', updated_at = ?3 WHERE challenge_id = ?1 AND account_id = ?2",
+    ).bind(c.id, me, now.toISOString()).run();
+  }
+  mine.status = "left";
+  if (inIds(loaded.members).length < 2 && c.weeks_told >= 1) await endEarly(env, c, loaded.members, now, push);
   return Response.json({ ok: true });
 };
+
+/**
+ * B4: only one person left after week 1: it ends now, "not completed", with a final result
+ * from the weeks so far. The person still in hears how it went. Nothing is deleted.
+ */
+async function endEarly(env: ChallengesEnv, c: ChallengeRow, members: MemberRow[], now: Date, push: PushSender) {
+  if (c.state !== "on") return;
+  const left = inIds(members);
+  const checks = await checksOf(env, c.id);
+  const weeks: WeekResult[] = [];
+  for (let w = 0; w < c.weeks_told; w++) weeks.push(scoreWeek(c.mode, entriesFor(c, members, checks, w)));
+  const final = c.mode === "team" ? scoreFinal(c.mode, left, weeks, c.team_weeks)
+    : { winners: left, losers: [], team: false };
+  const done = await env.DB.prepare("UPDATE challenge SET state = 'done', ended_at = ?2, updated_at = ?2 WHERE id = ?1 AND state = 'on'")
+    .bind(c.id, now.toISOString()).run();
+  if ((done.meta?.changes ?? 0) === 0) return;
+  await env.DB.prepare("INSERT OR IGNORE INTO challenge_result (challenge_id, week, winners, losers, team) VALUES (?1, ?2, ?3, ?4, ?5)")
+    .bind(c.id, c.weeks, JSON.stringify(final.winners), JSON.stringify(final.losers), final.team ? 1 : 0).run();
+  c.state = "done";
+  for (const id of left) {
+    const times = checks.filter((k) => k.account_id === id).length;
+    await push(env, [id], {
+      title: `${c.title} ended early`,
+      body: `Everyone else left, so it's over after week ${c.weeks_told} of ${c.weeks}. You showed up ${times} ${times === 1 ? "time" : "times"}. Look how far you came.`,
+      groupId: `challenge:${c.id}`,
+    });
+  }
+}
 
 const cancel: Handler = async (request, env, me, now = new Date()) => {
   const body = (await readJson(request)) as { id?: unknown } | null;
@@ -723,6 +777,11 @@ export async function tickChallenges(env: ChallengesEnv, now = new Date(), push:
     const { c, members } = loaded;
     const due = weeksDue(c, now);
     if (due <= c.weeks_told) continue;
+    // B4: after week 1, people left (or were taken off) until one is left: it ends early.
+    if (inIds(members).length < 2 && c.weeks_told >= 1) {
+      await endEarly(env, c, members, now, push);
+      continue;
+    }
     // Nobody joined by the end of week 1: it quietly goes away.
     if (inIds(members).length < 2) {
       await cancelIt(env, c, now);

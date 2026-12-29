@@ -327,6 +327,55 @@ describe("a shared list", () => {
   });
 });
 
+describe("leaving and losing a shared list (L1, L2)", () => {
+  const list = { kind: "list", id: "groceries", groupId: "groceries", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id: "groceries", name: "Groceries" } };
+  const eggs = { kind: "listEntry", id: "eggs", groupId: "groceries", updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id: "eggs", listId: "groceries", text: "Eggs" } };
+  beforeEach(async () => {
+    await befriend("cat", "angel");
+    await account("ale", "Ale");
+    await befriend("cat", "ale");
+    await call("cat", "POST", "/v1/shares", { kind: "list", id: "groceries", rows: [list, eggs], invite: ["angel", "ale"] });
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "groceries", going: true });
+    await call("ale", "POST", "/v1/shares/answer", { groupId: "groceries", going: true });
+    pushes = [];
+  });
+
+  it("anyone can leave, and nobody is told", async () => {
+    await call("angel", "POST", "/v1/shares/answer", { groupId: "groceries", answer: "no" });
+    expect(pushes).toEqual([]);
+    expect((await sync("angel", 0)).body.shares.groups[0].myStatus).toBe("declined");
+  });
+
+  it("the owner can take someone off, quietly; they can't come back on their own; others don't see them", async () => {
+    expect((await call("angel", "POST", "/v1/shares/remove", { groupId: "groceries", who: "ale" })).status).toBe(403);
+    expect((await call("cat", "POST", "/v1/shares/remove", { groupId: "groceries", who: "ale" })).status).toBe(200);
+    expect(pushes).toEqual([]);
+    const ale = (await sync("ale", 0)).body.shares;
+    expect(ale.groups[0].myStatus).toBe("removed");
+    expect(ale.rows).toEqual([]);
+    expect((await call("ale", "POST", "/v1/shares/answer", { groupId: "groceries", answer: "yes" })).status).toBe(403);
+    const angel = (await sync("angel", 0)).body.shares.groups[0];
+    expect(angel.members.map((m: any) => m.id)).toEqual(["cat", "angel"]);
+    // The owner can invite them back.
+    expect((await call("cat", "POST", "/v1/shares/invite", { groupId: "groceries", friendId: "ale" })).status).toBe(200);
+  });
+
+  it("the owner deleting their account deletes it for everyone", async () => {
+    const before = (await sync("angel", 0)).body.cursor;
+    await call("cat", "DELETE", "/v1/account");
+    const pull = (await sync("angel", before)).body.shares;
+    expect(pull.groups.map((g: any) => [g.id, g.cancelled])).toEqual([["groceries", true]]);
+    expect(pull.rows.every((r: any) => r.deleted)).toBe(true);
+  });
+
+  it("someone else deleting their account only takes them off", async () => {
+    await call("angel", "DELETE", "/v1/account");
+    const cat = (await sync("cat", 0)).body.shares;
+    expect(cat.groups[0].cancelled).toBe(false);
+    expect(cat.groups[0].members.map((m: any) => m.id)).toEqual(["cat", "ale"]);
+  });
+});
+
 describe("lists that do more (48)", () => {
   const list = (id = "wish") => ({ kind: "list", id, groupId: id, updatedAt: "2026-12-11T10:00:00.000Z", deletedAt: null, data: { id, name: id === "wish" ? "Cat's wish list" : "Holiday gifts" } });
   const entry = (id: string, groupId: string, extra: Record<string, unknown> = {}) => ({

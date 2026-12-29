@@ -451,6 +451,17 @@ final class Friends {
         await sync.sync()
     }
 
+    /// L2: the owner takes someone off a list. They aren't told; it leaves their phone.
+    func remove(_ member: Share.Member, from share: Share) async throws {
+        struct Body: Encodable { let groupId: String; let who: String }
+        let (_, code) = try await send("v1/shares/remove", encodable: Body(groupId: share.id, who: member.id))
+        guard code == 200 else { throw FriendError.server(code) }
+        var changed = share
+        changed.members.removeAll { $0.id == member.id }
+        store.updateShare(changed)
+        await sync.sync()
+    }
+
     private struct ViewOnly: Encodable {
         let groupId: String
         let on: Bool

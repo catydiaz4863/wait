@@ -950,6 +950,8 @@ private struct DayColumnsView: View {
     @State private var drawing: Drawing?
     /// A repeating event was dropped: just this one, or all of them?
     @State private var pendingMove: PendingMove?
+    /// K1: a plan other people are on was dropped: moving it moves it for them too, so ask.
+    @State private var pendingSharedMove: PendingMove?
     /// The last change, for Undo.
     @State private var undo: UndoMove?
     @State private var visible: Date?
@@ -1146,6 +1148,16 @@ private struct DayColumnsView: View {
             Button("Just this one") { if let pendingMove { moveJustThisOne(pendingMove) } }
             Button("All of them") { if let pendingMove { moveAll(pendingMove) } }
             Button("Cancel", role: .cancel) { pendingMove = nil }
+        }
+        .confirmationDialog(sharedMoveQuestion, isPresented: Binding(
+            get: { pendingSharedMove != nil }, set: { if !$0 { pendingSharedMove = nil } }), titleVisibility: .visible) {
+            Button("Move it") {
+                if let pendingSharedMove { moveOne(pendingSharedMove) }
+                pendingSharedMove = nil
+            }
+            Button("Cancel", role: .cancel) { pendingSharedMove = nil }
+        } message: {
+            Text("They’ll be told about the new time.")
         }
         .onChange(of: visible) { _, day in
             if !scrolling, let day, day != firstDay { firstDay = day }
@@ -1610,10 +1622,10 @@ private struct DayColumnsView: View {
             let move = PendingMove(item: item, block: block, day: day, days: days, minutes: minutes)
             if item.repeatRule != nil {
                 pendingMove = move
+            } else if CalendarDrag.peopleAffected(by: store.share(for: item.id)) > 0 {
+                pendingSharedMove = move
             } else {
-                let moved = CalendarDrag.moved(item, day: day, blockStart: block.start, blockEnd: block.end,
-                                               days: days, minutes: minutes, calendar: calendar)
-                save([moved], restore: [item], added: [], message: "Moved \(item.title) to \(whenText(moved)) ✨")
+                moveOne(move)
             }
         }
     }
@@ -1717,6 +1729,17 @@ private struct DayColumnsView: View {
         if !added.isEmpty { store.add(added) }
         Haptics.success()
         withAnimation(.snappy) { undo = UndoMove(message: message, restore: restore, remove: added) }
+    }
+
+    private var sharedMoveQuestion: String {
+        let count = CalendarDrag.peopleAffected(by: pendingSharedMove.flatMap { store.share(for: $0.item.id) })
+        return count == 1 ? "This moves it for 1 other person. Sure?" : "This moves it for \(count) other people. Sure?"
+    }
+
+    private func moveOne(_ move: PendingMove) {
+        let moved = CalendarDrag.moved(move.item, day: move.day, blockStart: move.block.start, blockEnd: move.block.end,
+                                       days: move.days, minutes: move.minutes, calendar: calendar)
+        save([moved], restore: [move.item], added: [], message: "Moved \(move.item.title) to \(whenText(moved)) ✨")
     }
 
     private func moveAll(_ move: PendingMove) {

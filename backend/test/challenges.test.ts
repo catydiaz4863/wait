@@ -360,6 +360,43 @@ describe("the Monday result and the end", () => {
     expect(await env.DB.prepare("SELECT state FROM challenge WHERE id = 'ch'").first("state")).toBe("cancelled");
   });
 
+  it("B3: the host can hand it over instead of ending it; B4: one left after week 1 ends it early", async () => {
+    await seed("goal", [["cat", 3], ["angel", 3], ["maya", 3]]);
+    await check("angel", "2026-12-28");
+    await tickChallenges(env, mondayAt9, push);
+    // Only to someone still in it.
+    expect((await call("cat", "POST", "/v1/challenges/leave", { id: "ch", handTo: "leo" })).status).toBe(400);
+    expect((await call("cat", "POST", "/v1/challenges/leave", { id: "ch", handTo: "angel" })).status).toBe(200);
+    let row = await env.DB.prepare("SELECT host_id, state FROM challenge WHERE id = 'ch'").first<{ host_id: string; state: string }>();
+    expect(row).toEqual({ host_id: "angel", state: "on" });
+    expect((await mine("angel", "ch")).people.map((p: any) => p.id)).toEqual(["angel", "maya"]);
+    // Maya leaves too: Angel is alone, so it ends now with a final result, nothing deleted.
+    expect((await call("maya", "POST", "/v1/challenges/leave", { id: "ch" })).status).toBe(200);
+    row = await env.DB.prepare("SELECT host_id, state FROM challenge WHERE id = 'ch'").first<{ host_id: string; state: string }>();
+    expect(row!.state).toBe("done");
+    const view = await mine("angel", "ch");
+    expect(view.endedEarly).toBe(true);
+    expect(view.results.find((r: any) => r.final).winners).toEqual(["angel"]);
+    expect(view.checks.length).toBe(1);
+  });
+
+  it("B4: someone taken off mid-way ends it early at the next Monday", async () => {
+    await seed();
+    await tickChallenges(env, mondayAt9, push);
+    await env.DB.prepare("UPDATE challenge_member SET status = 'left' WHERE account_id = 'angel'").run();
+    pushes = [];
+    await tickChallenges(env, new Date("2027-01-11T15:00:00Z"), push);
+    expect(pushes).toEqual([{ to: ["cat"], title: "Gym ended early",
+      body: "Everyone else left, so it's over after week 1 of 2. You showed up 0 times. Look how far you came." }]);
+    expect(await env.DB.prepare("SELECT state FROM challenge WHERE id = 'ch'").first("state")).toBe("done");
+  });
+
+  it("the host leaving without handing it over still ends it for everyone", async () => {
+    await seed();
+    expect((await call("cat", "POST", "/v1/challenges/leave", { id: "ch" })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT state FROM challenge WHERE id = 'ch'").first("state")).toBe("cancelled");
+  });
+
   it("team mode celebrates together", async () => {
     await seed("team");
     for (const d of ["2026-12-28", "2026-12-29", "2026-12-30"]) { await check("cat", d); await check("angel", d); }
