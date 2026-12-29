@@ -177,8 +177,8 @@ describe("voting in rounds", () => {
     expect(pushedTo("maya")).toEqual([{ title: "Cat", body: "changed Posada: Sun 20 11 AM → Sun 20 12 PM. Can you make it?" }]);
     p = await plan("angel");
     expect(p.final.time.label).toBe("12 PM");
-    // 58.3: asked again, with what they'd said before.
-    expect(p.me).toMatchObject({ rsvp: null, oldRsvp: "yes" });
+    // 58.3, O8: asked again, but the Yes stays until they say otherwise.
+    expect(p.me).toMatchObject({ rsvp: "yes", oldRsvp: "yes" });
     expect(p.change).toMatchObject({ by: "Cat", what: "time", from: "Sun 20 11 AM", to: "Sun 20 12 PM" });
     await call("angel", "POST", "/v1/plans/rsvp", { id: "plan-posada-1", rsvp: "yes" });
     expect((await plan("angel")).me).toMatchObject({ rsvp: "yes", oldRsvp: null });
@@ -275,8 +275,13 @@ describe("the clock", () => {
     }
     expect((await call("cat", "POST", "/v1/plans/nudge", { id: "plan-posada-1" })).status).toBe(429);
     pushes = [];
-    await tickPlans(env, new Date(Date.now() + 3 * DAY));
+    await tickPlans(env, new Date(Date.now() + 2.9 * DAY));
     expect(pushedTo("cat")).toEqual([]);
+    // O4: open for days, waiting on the host: one 👋 for this round.
+    await tickPlans(env, new Date(Date.now() + 3.1 * DAY));
+    await tickPlans(env, new Date(Date.now() + 3.2 * DAY));
+    expect(pushedTo("cat")).toEqual([{ title: "🗳 Posada is waiting on you", body: "This round's been open 3 days. Move it along, or nudge people to vote." }]);
+    pushes = [];
     await tickPlans(env, new Date(Date.now() + 6.5 * DAY));
     expect(pushedTo("cat")).toEqual([{ title: "🗳 Posada · 2 days left", body: "You're still on round 1. Switch to automatic so I split the rest?" }]);
     expect(lastTo("cat").aps.category).toBe("PLAN_TIP");
@@ -401,6 +406,50 @@ describe("going away", () => {
     later.setUTCMinutes(0);
     await tickPlans(env, later);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM plan_member").first("n")).toBe(0);
+  });
+
+  it("O1: a plan far ahead is kept until 90 days after its day, even if nobody touches it", async () => {
+    const far = [{ label: "Sat Jun 5", value: "2027-06-05" }];
+    await call("cat", "POST", "/v1/plans", posada({ mode: "rsvp", questions: [], fixed: { day: far[0] } }));
+    const at = (iso: string) => { const d = new Date(iso); d.setUTCMinutes(0); return d; };
+    const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM plan").first("n");
+    // 100 days without a change, but the day is still ahead: kept.
+    await tickPlans(env, new Date(Date.now() + 100 * DAY - (Date.now() % HOUR)));
+    expect(await count()).toBe(1);
+    await tickPlans(env, at("2027-08-01T00:00:00Z"));
+    expect(await count()).toBe(1);
+    // 90 days after the day: the server lets it go (phones keep it on their calendars).
+    await tickPlans(env, at("2027-09-10T00:00:00Z"));
+    expect(await count()).toBe(0);
+  });
+});
+
+describe("waiting on the host (O4)", () => {
+  it("a stuck vote: people on it and guests can 👋 the host once, and the host hears after 3 days", async () => {
+    await call("cat", "POST", "/v1/plans", posada({ link: true }));
+    const token = (await plan("cat")).link;
+    expect((await plan("angel")).me.canNudgeHost).toBe(false); // automatic: not waiting on the host
+    const rosa = (await call(null, "POST", `/v1/link/${token}/vote`, { name: "Rosa", votes: { 0: [2] } })).body;
+    expect(rosa.plan.me.canNudgeHost).toBe(false);
+    await call("angel", "POST", "/v1/plans/vote", { id: "plan-posada-1", votes: { 0: [0] } });
+    await call("maya", "POST", "/v1/plans/vote", { id: "plan-posada-1", votes: { 0: [1] } });
+    expect((await plan("cat")).state).toBe("stuck");
+    expect((await plan("angel")).me.canNudgeHost).toBe(true);
+    pushes = [];
+    const sent = await call("angel", "POST", "/v1/plans/nudgehost", { id: "plan-posada-1" });
+    expect(sent.body.plan.me.canNudgeHost).toBe(false);
+    expect(pushedTo("cat")).toEqual([{ title: "👋 Angel is waiting on Posada", body: "No clear winner yet. Pick one so everyone can plan." }]);
+    expect((await call("angel", "POST", "/v1/plans/nudgehost", { id: "plan-posada-1" })).status).toBe(429);
+    expect((await call("cat", "POST", "/v1/plans/nudgehost", { id: "plan-posada-1" })).status).toBe(400);
+    // A guest by the link, once too.
+    pushes = [];
+    const nudged = await call(null, "POST", `/v1/link/${token}/nudge`, { secret: rosa.secret });
+    expect(nudged.body.plan.me.canNudgeHost).toBe(false);
+    expect(pushedTo("cat")).toEqual([{ title: "👋 Rosa is waiting on Posada", body: "No clear winner yet. Pick one so everyone can plan." }]);
+    expect((await call(null, "POST", `/v1/link/${token}/nudge`, { secret: rosa.secret })).status).toBe(429);
+    pushes = [];
+    await tickPlans(env, new Date(Date.now() + 3.1 * DAY));
+    expect(pushedTo("cat")).toEqual([{ title: "🗳 Posada is waiting on you", body: "No clear winner. Go with the top one, or pick one yourself." }]);
   });
 });
 

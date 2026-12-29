@@ -11,6 +11,13 @@ enum CalendarDrag {
 
     enum Edge { case start, end }
 
+    /// K1: how many other people a move reaches. A shared plan I'm on moves for everyone
+    /// who hasn't said no, so dragging it asks first. Only mine (or nobody else left): 0.
+    static func peopleAffected(by share: Share?) -> Int {
+        guard let share, share.kind == .event, share.isGoing else { return 0 }
+        return share.others.filter { !$0.hasDeclined }.count
+    }
+
     /// Minutes dragged, to the nearest 15.
     static func snapped(_ minutes: Double) -> Int {
         Int((minutes / Double(snap)).rounded()) * snap

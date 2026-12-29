@@ -116,6 +116,12 @@ struct ListDetailView: View {
                     if popsUp {
                         storesLine(list)
                     }
+                    if let note = OfflineChanges.note(for: list.id) {
+                        // L3: what the others changed while this phone was offline.
+                        Label(OfflineChanges.text(note), systemImage: "arrow.triangle.2.circlepath")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
                 }
                 .textCase(nil)
             }
@@ -289,6 +295,7 @@ struct ListDetailView: View {
         }
         .onDisappear {
             if AppRouter.shared.openList?.id == list.id { AppRouter.shared.openList = nil }
+            OfflineChanges.clear(list.id)
         }
         // The name is the header above, so a long one wraps instead of being cut off.
         .navigationTitle(list.name)
@@ -391,7 +398,7 @@ struct ListDetailView: View {
                         dismiss()
                     }
                 } message: {
-                    Text("It stays on everyone else's phones. Ask \(store.share(for: list.id)?.inviter?.displayName ?? "them") to add you back anytime.")
+                    Text("It stays on everyone else's phones, and nobody is told. Ask \(store.share(for: list.id)?.inviter?.displayName ?? "them") to add you back anytime.")
                 }
                 .alert("Delete \(list.name) and everything on it?", isPresented: $confirmsDelete) {
                     Button("Delete list", role: .destructive) {

@@ -329,6 +329,7 @@ struct ListShareSheet: View {
     @State private var friends = Friends.shared
     @State private var picking = false
     @State private var confirmsLeave = false
+    @State private var removing: Share.Member?
     @State private var problem: String?
 
     private var share: Share? { store.share(for: list.id) }
@@ -344,14 +345,21 @@ struct ListShareSheet: View {
                     Section {
                         ForEach(share.others) { member in
                             MemberRow(share: share, member: member)
+                                .swipeActions {
+                                    // L2: only the owner takes people off, quietly.
+                                    if isMine {
+                                        Button("Remove", role: .destructive) { removing = member }
+                                    }
+                                }
                         }
                     } header: {
                         Text("Shared with")
                     } footer: {
-                        Text(share.viewOnly == true
+                        Text((share.viewOnly == true
                              ? (isMine ? "They can look and say \u{201C}I'm getting this\u{201D}. Only you change it, and you never see who's getting what."
                                 : "You can look and say \u{201C}I'm getting this\u{201D}. Only the person who shared it changes it.")
                              : "Everyone on it can add, check off and change things. Your stores stay yours.")
+                             + (isMine ? " Swipe someone to take them off. Nobody is told." : ""))
                     }
                     if isMine {
                         Section {
@@ -421,7 +429,20 @@ struct ListShareSheet: View {
                     }
                 }
             } message: {
-                Text("It comes off your phone and stays on theirs.")
+                Text("It comes off your phone and stays on theirs. Nobody is told.")
+            }
+            .confirmationDialog("Take \(removing?.displayName ?? "them") off \(list.name)?",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible) {
+                Button("Take off", role: .destructive) {
+                    guard let share, let member = removing else { return }
+                    removing = nil
+                    Task {
+                        do { try await friends.remove(member, from: share) } catch { problem = error.localizedDescription }
+                    }
+                }
+            } message: {
+                Text("It comes off their phone. They aren’t told, and you can invite them back anytime.")
             }
             .alert("Hmm", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("OK", role: .cancel) {}
