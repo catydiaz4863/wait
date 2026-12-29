@@ -28,6 +28,7 @@ import {
   cleanMemories,
   cleanRepeats,
   cleanSuggestions,
+  cleanLinkActions,
   describe,
   normalize,
   parseCaptureRequest,
@@ -570,5 +571,57 @@ group("one-line answers (a smaller answer format)", () => {
     // Already filled (an older answer format) wins; nothing to read changes nothing.
     expect(withAddOns({ ...base, price: 10, addOns: "price: 24" }).price).toBe(10);
     expect(withAddOns({ ...base, addOns: "" })).toEqual({ ...base, addOns: "" });
+  });
+});
+
+group("linked", () => {
+  const cleaned = cleanActionsWithIndex([
+    action({ type: "update", ref: "i9" }),              // dropped: no such item
+    action({ kind: "plan", title: "Mom's birthday brunch" }), // a0 once cleaned
+    action({ title: "Order the cake" }),                  // a1
+    action({ title: "Remind Angel", forFriend: "Angel" }), // a2, a friend's: never linked
+  ], [existing()]);
+  const body = {
+    items: [existing(), existing({ ref: "i2", title: "Party" })],
+    lists,
+    habits: [{ ref: "h1", name: "Call Mom" } as unknown as KnownHabit],
+    declinedLinks: ["i2 i1"],
+  };
+
+  it("re-points action refs and keeps only real refs", () => {
+    expect(cleanLinkActions([
+      "link a2 a1",       // the cake for the brunch
+      "link l1 to a1",    // a list
+      "link h1 > a1",     // a habit
+      "link a3 a1",       // the friend's to-do
+      "link a0 a1",       // dropped action
+      "link i7 a1",       // no such item
+      "link a1 a1",       // itself
+      "link a1 a2",       // the same pair again
+      "nonsense",
+    ], cleaned, body)).toEqual([
+      { type: "link", a: "a1", b: "a0" },
+      { type: "link", a: "l1", b: "a0" },
+      { type: "link", a: "h1", b: "a0" },
+    ]);
+  });
+
+  it("unlinks only existing things, and never asks about a pair they said No to", () => {
+    expect(cleanLinkActions(["unlink a1 i1", "unlink l1 i1", "ask i1 i2", "ask a1 i2"], cleaned, body)).toEqual([
+      { type: "unlink", a: "l1", b: "i1" },
+      { type: "ask", a: "a0", b: "i2" },
+    ]);
+  });
+
+  it("shows what's linked to an item", () => {
+    expect(describe(existing({ linked: ["l1", "i2"] }))).toContain("linked: l1, i2");
+    expect(describe(existing())).not.toContain("linked");
+  });
+
+  it("reads the pairs said No to, and an old app's request without them", () => {
+    const base = { text: "hi", now: "2026-12-10T10:00:00-05:00", timeZone: "America/New_York", items: [] };
+    expect(parseCaptureRequest({ ...base, declinedLinks: ["i1 i2"] }).declinedLinks).toEqual(["i1 i2"]);
+    expect(parseCaptureRequest(base).declinedLinks).toEqual([]);
+    expect(userMessage({ ...parseCaptureRequest(base), declinedLinks: ["i1 i2"] })).toContain("never ask about them again: i1 i2");
   });
 });
