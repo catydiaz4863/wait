@@ -305,9 +305,13 @@ struct NewChallengeView: View {
         problem = nil
         defer { busy = false }
         var sending = draft
-        // No habit picked: make one, so logging it anywhere counts.
+        // No habit picked: use mine with that name ("Gym"), else make one, so logging it
+        // anywhere counts. (A second "Gym" meant logging the first one never counted.)
         let made: Habit?
-        if sending.habitId == nil {
+        if sending.habitId == nil, let same = ChallengeSync.sameName(sending.title, in: store.habits) {
+            sending.habitId = same.id
+            made = nil
+        } else if sending.habitId == nil {
             made = store.addHabit(name: sending.title, emoji: sending.emoji, perWeek: sending.goal)
             sending.habitId = made?.id
         } else {

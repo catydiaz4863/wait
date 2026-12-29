@@ -9,6 +9,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 
 ## Not on TestFlight yet
 
+- Challenges on Home (owner and invited friends only): right under the top card, one row per challenge. Tap ✓ Log to log today, then 📸 to add a photo. The challenge page opens with a big "I did it today" button too. Fixed: logging your habit on Home sometimes didn't count for the challenge.
 - Linked (part 1): plans, to-dos, lists and habits can be linked from a Linked section with + Link, a to-do shows which plan it's for, and a plan's place can be picked from a list. Needs the server deployed first.
 
 ## Already on TestFlight
