@@ -100,7 +100,7 @@ enum NotificationCategory: String {
 
 struct PlannedNotification: Equatable {
     enum Kind: String {
-        case brief, sweep, due, reminder, checkIn, resurface, shift, keep, tomorrow, maybe, wrap, answer
+        case brief, sweep, due, reminder, checkIn, resurface, shift, keep, tomorrow, maybe, wrap, answer, comeBack
     }
 
     /// Deterministic, so re-planning replaces instead of duplicating.
@@ -142,6 +142,7 @@ enum NotificationPlanner {
         invited: Set<String> = [],
         answers: [AnswerNeeded] = [],
         workReminders: WorkReminders = WorkReminders(),
+        sayHi: Bool = false,
         links: [ThingLink] = []
     ) -> [PlannedNotification] {
         let today = calendar.startOfDay(for: now)
@@ -358,19 +359,39 @@ enum NotificationPlanner {
             case .sweep, .tomorrow: planned[index].group = .sweep
             case .due, .reminder, .keep, .checkIn:
                 planned[index].group = planned[index].itemID.flatMap { groups[$0] }
-            case .resurface, .shift, .maybe, .wrap, .answer: break
+            case .resurface, .shift, .maybe, .wrap, .answer, .comeBack: break
             }
         }
 
-        return Array(
-            planned
-                .filter { note in
-                    // A time I picked myself rings even in quiet hours.
-                    note.fireDate > now && note.fireDate < horizon
-                        && (note.kind == .due || note.ringsInQuiet || !rules.isQuiet(note.fireDate, calendar: calendar))
-                }
-                .sorted { $0.fireDate < $1.fireDate }
-                .prefix(rules.maxPending))
+        let kept = planned
+            .filter { note in
+                // A time I picked myself rings even in quiet hours.
+                note.fireDate > now && note.fireDate < horizon
+                    && (note.kind == .due || note.ringsInQuiet || !rules.isQuiet(note.fireDate, calendar: calendar))
+            }
+            .sorted { $0.fireDate < $1.fireDate }
+        // One slot is kept for "wanna talk about your week?" (N4).
+        guard sayHi, let hi = Self.comeBack(today: today, rules: rules, calendar: calendar),
+              hi.fireDate > now, !rules.isQuiet(hi.fireDate, calendar: calendar) else {
+            return Array(kept.prefix(rules.maxPending))
+        }
+        return Array(kept.prefix(rules.maxPending - 1)) + [hi]
+    }
+
+    static let comeBackID = idPrefix + "comeback"
+
+    /// Reminders are only planned a week ahead, and only while the app gets opened. If I
+    /// haven't opened it in six days, wait. says hi the evening before they run out (N4).
+    /// It's planned again every time, so it moves out each time I open the app.
+    static func comeBack(today: Date, rules: NotificationRules, calendar: Calendar) -> PlannedNotification? {
+        guard let day = calendar.date(byAdding: .day, value: max(rules.daysAhead - 1, 1), to: today),
+              let fire = calendar.date(bySettingHour: rules.sweepHour, minute: rules.sweepMinute, second: 0, of: day)
+        else { return nil }
+        return PlannedNotification(
+            id: comeBackID, kind: .comeBack, fireDate: fire,
+            title: "wait.",
+            body: "Haven't heard from you in a bit. Wanna talk about your week? I'll line up your reminders again.",
+            itemID: nil)
     }
 
     /// "In 1 hour", "In 30 min".

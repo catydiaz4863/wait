@@ -74,9 +74,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             return
         }
-        guard userInfo["source"] as? String == "friends" else { return completionHandler(.noData) }
+        // "friends": something of theirs changed. "sync": I changed something on my other
+        // phone (N6), so this one catches up and stops planning reminders for what's done.
+        let source = userInfo["source"] as? String
+        guard source == "friends" || source == "sync" else { return completionHandler(.noData) }
         Task { @MainActor in
             await SyncService.shared.sync()
+            NotificationScheduler.shared.reschedule(items: ItemStore.shared.items)
+            if source == "friends" {
+                await Friends.shared.load()
+                AppBadge.update()
+            }
             completionHandler(.newData)
         }
     }

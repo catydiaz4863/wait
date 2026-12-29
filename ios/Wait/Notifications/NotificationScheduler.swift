@@ -43,7 +43,8 @@ final class NotificationScheduler {
             wrapWeekly: WrapSettings.frequency == .weeklyAndMonthly,
             wrapMonthly: WrapSettings.frequency != .off,
             invited: invited, answers: answers,
-            workReminders: ScheduleNotes.reminders(for: store.typedSchedules), links: store.links)
+            workReminders: ScheduleNotes.reminders(for: store.typedSchedules),
+            sayHi: true, links: store.links)
         // Plus nudges friends set for me, within iOS's limit on pending notifications.
         let nudges = ShareNudges.planned(shares: store.shares, items: items, now: now)
         let plan = nudges.isEmpty ? planned
@@ -101,6 +102,10 @@ final class NotificationScheduler {
                 .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
                 .first
         case .tomorrow: preview = NotificationPlanner.tomorrow(items: items, at: now)
+        case .comeBack:
+            let rules = NotificationRules.standard
+            preview = NotificationPlanner.comeBack(today: Calendar.current.startOfDay(for: now), rules: rules, calendar: .current)
+                .map { PlannedNotification(id: $0.id, kind: $0.kind, fireDate: now, title: $0.title, body: $0.body, itemID: nil) }
         case .due, .reminder, .checkIn, .shift, .keep, .maybe, .wrap, .answer: preview = nil
         }
         let planned = preview ?? PlannedNotification(
@@ -154,6 +159,8 @@ final class NotificationScheduler {
             content.userInfo = ["source": "item", "itemID": itemID]
         } else if planned.kind == .sweep {
             content.userInfo = ["source": "sweep"]
+        } else if planned.kind == .comeBack {
+            content.userInfo = ["source": "comeBack"]
         } else if planned.kind == .wrap {
             content.userInfo = ["source": "wrap", "monthly": planned.id.contains(".month.")]
         }
