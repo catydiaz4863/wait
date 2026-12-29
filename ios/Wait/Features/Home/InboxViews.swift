@@ -585,14 +585,15 @@ struct InboxSheet: View {
     }
 
     private var listIds: Set<String> { Set(store.lists.map(\.id)) }
-    private var eventIds: Set<String> { Set(store.shares.filter { $0.kind == .event }.map(\.id)) }
+    /// Shared events and to-dos from friends both open by their item id.
+    private var itemIds: Set<String> { Set(store.items.map(\.id)) }
 
     private var hasDots: Bool { feed.items.contains { ActivityHistory.isNew($0, seenAt: seenAt) } }
 
     /// Everything that happened, newest first.
     @ViewBuilder private var history: some View {
         let lists = listIds
-        let events = eventIds
+        let things = itemIds
         let items = feed.items.filter { ActivityHistory.shows(filter, $0, listIds: lists) }
         let sections = ActivityHistory.sections(items, now: now, calendar: .current)
         if sections.isEmpty {
@@ -606,7 +607,7 @@ struct InboxSheet: View {
         ForEach(sections) { group in
             Section {
                 ForEach(group.rows) { item in
-                    activityRow(item, link: ActivityHistory.link(item, listIds: lists, eventIds: events))
+                    activityRow(item, link: ActivityHistory.link(item, listIds: lists, itemIds: things))
                 }
             } header: {
                 SectionTitle(group.section.title)
@@ -637,7 +638,7 @@ struct InboxSheet: View {
         case .challenge(let id): openedChallenge = OpenChallenge(id: id)
         case .plan(let id): openedPlan = OpenPlan(id: id)
         case .list(let id): openedList = .list(id)
-        case .event(let id):
+        case .item(let id):
             if let item = store.items.first(where: { $0.id == id }) { openedEvent = .edit(item) }
         }
     }
