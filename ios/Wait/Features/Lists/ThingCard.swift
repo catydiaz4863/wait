@@ -96,9 +96,6 @@ struct ThingCard: View {
                 if features.commentsOn {
                     CommentsList(comments: comments, me: me, looksOnly: looksOnly, name: name, showsAll: $showsAll)
                 }
-
-                // Linked: the plans that picked this one ("Planned · Sat, Brunch with Maya").
-                LinkedCard(end: .entry(entry.id), canChange: !looksOnly)
             }
             .padding(16)
         }

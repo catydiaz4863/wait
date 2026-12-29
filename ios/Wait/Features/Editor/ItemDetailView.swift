@@ -52,7 +52,6 @@ struct ItemDetailView: View {
                     SharedEventBlock(item: item)
                     SharedPlanBlock(itemId: item.id)
                     sessionsBlock
-                    LinkedCard(end: .item(item.id))
                     noteBlock
                 }
                 .padding(.horizontal, 20)
@@ -132,11 +131,6 @@ struct ItemDetailView: View {
             if let deadline = deadlineItem {
                 infoRow("checklist", "For \(deadline.title)",
                         detail: deadline.dueAt.map { Deadlines.label($0, now: Date(), calendar: .current) })
-                divider
-            }
-            if let plan = store.plan(for: item) {
-                infoRow("link", "For \(plan.title)",
-                        detail: Links.detail(.item(plan), entries: store.entries, now: Date(), calendar: .current))
                 divider
             }
             infoRow("calendar", whenText, detail: whenDetail)
