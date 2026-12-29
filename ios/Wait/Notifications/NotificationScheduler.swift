@@ -102,6 +102,10 @@ final class NotificationScheduler {
                 .compactMap { NotificationPlanner.resurfacing($0, at: $0.nextCheckAt!, calendar: .current) }
                 .first
         case .tomorrow: preview = NotificationPlanner.tomorrow(items: items, at: now)
+        case .comeBack:
+            let rules = NotificationRules.standard
+            preview = NotificationPlanner.comeBack(today: Calendar.current.startOfDay(for: now), rules: rules, calendar: .current)
+                .map { PlannedNotification(id: $0.id, kind: $0.kind, fireDate: now, title: $0.title, body: $0.body, itemID: nil) }
         case .due, .reminder, .checkIn, .shift, .keep, .maybe, .wrap, .answer: preview = nil
         }
         let planned = preview ?? PlannedNotification(
