@@ -58,7 +58,9 @@ final class SharedPlans {
         struct Response: Decodable { let plans: [SharedPlan] }
         guard let (data, code) = try? await send("v1/plans", method: "GET"), code == 200,
               let response = try? JSONDecoder().decode(Response.self, from: data) else { return }
-        plans = response.plans
+        // Every 20 seconds while open: unchanged plans redraw nothing. The calendar still
+        // follows them, which only writes when something differs.
+        if plans != response.plans { plans = response.plans }
         PlanCalendar.reconcile(plans, store: store)
     }
 
