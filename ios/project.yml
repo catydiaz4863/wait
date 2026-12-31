@@ -10,9 +10,6 @@ options:
   # Marks the project as checked against this Xcode, so it doesn't offer
   # "Update to recommended settings" (those live here instead).
   xcodeVersion: "26.4"
-  # The build number: one more for every change merged, so each upload is higher than
-  # the last and TestFlight, Settings and the code all show the same number.
-  preGenCommand: bash tools/build-number.sh
 
 settings:
   base:
@@ -22,9 +19,9 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
-    # The build number is set by itself: `xcodegen generate` runs tools/build-number.sh,
-    # which writes Config/Build.xcconfig (not in git). This is only the fallback.
-    CURRENT_PROJECT_VERSION: "1"
+    # Goes up by one for every TestFlight upload, by hand. Must be higher than the newest
+    # build in App Store Connect (23 on Dec 28, 2026), or Xcode picks its own on upload.
+    CURRENT_PROJECT_VERSION: "24"
     # Xcode's recommended settings.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
