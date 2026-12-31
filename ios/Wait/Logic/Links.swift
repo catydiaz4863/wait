@@ -249,3 +249,49 @@ enum Links {
         return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 }
+
+/// Linked on a create or edit screen: what to link and unlink once I tap Save. Nothing is
+/// written before that, so Cancel (or backing out of something new) leaves no links behind.
+struct LinkDraft: Equatable {
+    /// Picked with + Link, in the order picked.
+    var added: [ThingLink.End] = []
+    /// Already linked, taken off here.
+    var removed: Set<ThingLink.End> = []
+    /// To-dos typed in + Link: made, and linked, on save.
+    var newTodos: [String] = []
+    /// Picked ones that should move before their plan (I said "Move it before and link it").
+    var movesBefore: Set<ThingLink.End> = []
+
+    var isEmpty: Bool { added.isEmpty && removed.isEmpty && newTodos.isEmpty }
+
+    mutating func add(_ end: ThingLink.End, movingBefore: Bool = false) {
+        if removed.remove(end) == nil, !added.contains(end) { added.append(end) }
+        if movingBefore { movesBefore.insert(end) }
+    }
+
+    /// Takes it off this screen: a pick goes away, something already linked is unlinked on save.
+    mutating func remove(_ end: ThingLink.End) {
+        if let index = added.firstIndex(of: end) {
+            added.remove(at: index)
+            movesBefore.remove(end)
+        } else {
+            removed.insert(end)
+        }
+    }
+
+    mutating func addTodo(_ title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        newTodos.append(trimmed)
+    }
+
+    mutating func removeTodo(at index: Int) {
+        guard newTodos.indices.contains(index) else { return }
+        newTodos.remove(at: index)
+    }
+
+    /// What the screen shows as linked: what's saved, minus what I took off, plus my picks.
+    func ends(saved: [ThingLink.End]) -> [ThingLink.End] {
+        saved.filter { !removed.contains($0) } + added.filter { !saved.contains($0) }
+    }
+}

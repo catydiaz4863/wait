@@ -9,10 +9,10 @@
 //        also removes the reported person's picture or name. Owner only.
 //   (GET /v1/friends lists who I've blocked, as "blocked")
 //
-// Blocking: we're not friends anymore, any requests between us go, neither sees the
-// other's free time, to-dos between us go, nudges between us stop, and I leave plans
-// and lists that only the two of us share. Group ones stay, without nudges between us.
-// They aren't told: to them my code just looks like it doesn't exist.
+// Blocking (B1): the other person disappears as if they never existed. We part ways like
+// unfriending (see partWays: whatever they host leaves my app, they come off whatever I
+// host), and on things a third friend hosts we're hidden from each other. They aren't
+// told: to them my code just looks like it doesn't exist.
 
 import { readJson, type FriendsEnv } from "./friends";
 import { sendPush, type PushSender } from "./push";
@@ -44,46 +44,126 @@ export async function block(request: Request, env: FriendsEnv, accountId: string
   const exists = await env.DB.prepare("SELECT 1 AS yes FROM account WHERE id = ?1").bind(id).first<number>("yes");
   if (exists === null) return Response.json({ error: "not_found" }, { status: 404 });
 
-  // Plans and lists only the two of us are on: I leave them.
-  const pairs = await env.DB.prepare(
-    `SELECT m.group_id FROM share_member m
-     JOIN share_member o ON o.group_id = m.group_id AND o.account_id = ?2
-     WHERE m.account_id = ?1 AND m.status <> 'declined'
-       AND (SELECT COUNT(*) FROM share_member x WHERE x.group_id = m.group_id) = 2`,
-  ).bind(accountId, id).all<{ group_id: string }>();
-
-  const statements: D1PreparedStatement[] = [
+  await env.DB.batch([
     env.DB.prepare("INSERT INTO block (account_id, blocked_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING")
       .bind(accountId, id, now.toISOString()),
-    env.DB.prepare("DELETE FROM friend WHERE (account_id = ?1 AND friend_id = ?2) OR (account_id = ?2 AND friend_id = ?1)")
-      .bind(accountId, id),
     env.DB.prepare("DELETE FROM friend_request WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
       .bind(accountId, id),
+  ]);
+  const parted = await partWays(env, accountId, id, now);
+  return Response.json({ ok: true, ...parted });
+}
+
+/** Everyone I blocked or who blocked me: hidden from each other on things a third friend hosts. */
+export async function hiddenFor(env: FriendsEnv, accountId: string): Promise<Set<string>> {
+  const rows = await env.DB.prepare(
+    `SELECT blocked_id AS id FROM block WHERE account_id = ?1
+     UNION SELECT account_id AS id FROM block WHERE blocked_id = ?1`,
+  ).bind(accountId).all<{ id: string }>();
+  return new Set(rows.results.map((row) => row.id));
+}
+
+/**
+ * Unfriending or blocking (B1, B2, F2, F3): everything between us ends, and neither is told.
+ * - We're not friends, and free time, to-dos, nudges and activity between us go.
+ * - Whatever they host (a shared plan or list, an occasion, a challenge) leaves my app.
+ * - Whatever I host: they're taken off it, and everyone else stays.
+ * - Things a third friend hosts stay. After a block we're hidden from each other there.
+ * Unblocking or becoming friends again brings none of it back.
+ */
+export async function partWays(
+  env: FriendsEnv, me: string, them: string, now = new Date(),
+): Promise<{ left: string[]; removed: string[] }> {
+  const at = now.toISOString();
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare("DELETE FROM friend WHERE (account_id = ?1 AND friend_id = ?2) OR (account_id = ?2 AND friend_id = ?1)")
+      .bind(me, them),
     env.DB.prepare("DELETE FROM free_share WHERE (account_id = ?1 AND friend_id = ?2) OR (account_id = ?2 AND friend_id = ?1)")
-      .bind(accountId, id),
+      .bind(me, them),
     env.DB.prepare("DELETE FROM friend_ask WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
-      .bind(accountId, id),
+      .bind(me, them),
     env.DB.prepare("DELETE FROM free_ask WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
-      .bind(accountId, id),
+      .bind(me, them),
     env.DB.prepare("DELETE FROM share_nudge WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)")
-      .bind(accountId, id),
+      .bind(me, them),
+    // The bell's history: nothing from them stays with me, and nothing from me with them.
+    env.DB.prepare("DELETE FROM activity WHERE (account_id = ?1 AND from_id = ?2) OR (account_id = ?2 AND from_id = ?1)")
+      .bind(me, them),
   ];
-  if (pairs.results.length > 0) {
+  const left: string[] = [];
+  const removed: string[] = [];
+  /** Who comes off a thing both of us are on: me if they host it, them if I do. */
+  const goes = (host: string, id: string): string | null => {
+    if (host === them) { left.push(id); return me; }
+    if (host === me) { removed.push(id); return them; }
+    return null;
+  };
+
+  // Shared plans and lists. "removed" reads as cancelled to the one taken off, so it
+  // leaves their phone (calendar too), and nobody else sees them on it anymore.
+  const groups = await env.DB.prepare(
+    `SELECT g.id, g.created_by FROM share_group g
+     JOIN share_member a ON a.group_id = g.id AND a.account_id = ?1 AND a.status <> 'removed'
+     JOIN share_member b ON b.group_id = g.id AND b.account_id = ?2 AND b.status <> 'removed'
+     WHERE g.created_by IN (?1, ?2)`,
+  ).bind(me, them).all<{ id: string; created_by: string }>();
+  if (groups.results.length > 0) {
     const current = (await env.DB.prepare("SELECT value FROM meta WHERE key = 'rev'").first<number>("value")) ?? 0;
     const rev = current + 1;
-    for (const { group_id } of pairs.results) {
+    for (const group of groups.results) {
+      const who = goes(group.created_by, group.id)!;
       statements.push(
-        env.DB.prepare("UPDATE share_member SET status = 'declined', updated_at = ?1, rev = ?2 WHERE group_id = ?3 AND account_id = ?4")
-          .bind(now.toISOString(), rev, group_id, accountId),
-        env.DB.prepare("UPDATE share_group SET rev = ?1 WHERE id = ?2").bind(rev, group_id),
+        env.DB.prepare("UPDATE share_member SET status = 'removed', updated_at = ?1, rev = ?2 WHERE group_id = ?3 AND account_id = ?4")
+          .bind(at, rev, group.id, who),
+        env.DB.prepare("UPDATE share_group SET rev = ?1 WHERE id = ?2").bind(rev, group.id),
+        // Their claims, ratings and comments on it go with them.
+        env.DB.prepare(
+          `DELETE FROM share_row WHERE group_id = ?1 AND kind IN ('claim', 'rating', 'comment')
+           AND json_extract(data, '$.by') = ?2`,
+        ).bind(group.id, who),
+        env.DB.prepare("DELETE FROM share_nudge WHERE group_id = ?1 AND (from_id = ?2 OR to_id = ?2)").bind(group.id, who),
       );
     }
     statements.push(env.DB.prepare(
       "INSERT INTO meta (key, value) VALUES ('rev', ?1) ON CONFLICT (key) DO UPDATE SET value = MAX(value, excluded.value)",
     ).bind(rev));
   }
+
+  // Occasions. removed = 2: taken off because we parted ways, so it leaves their calendar too.
+  const plans = await env.DB.prepare(
+    `SELECT p.id, p.host_id FROM plan p
+     JOIN plan_member a ON a.plan_id = p.id AND a.account_id = ?1 AND a.removed = 0
+     JOIN plan_member b ON b.plan_id = p.id AND b.account_id = ?2 AND b.removed = 0
+     WHERE p.host_id IN (?1, ?2)`,
+  ).bind(me, them).all<{ id: string; host_id: string }>();
+  for (const plan of plans.results) {
+    const who = goes(plan.host_id, plan.id)!;
+    statements.push(
+      env.DB.prepare("UPDATE plan_member SET removed = 2, rsvp = NULL WHERE plan_id = ?1 AND account_id = ?2").bind(plan.id, who),
+      env.DB.prepare("DELETE FROM plan_vote WHERE plan_id = ?1 AND voter = ?2").bind(plan.id, `a:${who}`),
+    );
+  }
+
+  // Challenges: off it, with their check-ins' photos and their reactions.
+  const challenges = await env.DB.prepare(
+    `SELECT c.id, c.host_id FROM challenge c
+     JOIN challenge_member a ON a.challenge_id = c.id AND a.account_id = ?1 AND a.status IN ('in', 'invited')
+     JOIN challenge_member b ON b.challenge_id = c.id AND b.account_id = ?2 AND b.status IN ('in', 'invited')
+     WHERE c.host_id IN (?1, ?2)`,
+  ).bind(me, them).all<{ id: string; host_id: string }>();
+  for (const challenge of challenges.results) {
+    const who = goes(challenge.host_id, challenge.id)!;
+    statements.push(
+      env.DB.prepare("UPDATE challenge_member SET status = 'removed', updated_at = ?3 WHERE challenge_id = ?1 AND account_id = ?2")
+        .bind(challenge.id, who, at),
+      env.DB.prepare("DELETE FROM challenge_photo WHERE challenge_id = ?1 AND account_id = ?2").bind(challenge.id, who),
+      env.DB.prepare("UPDATE challenge_check SET photo_id = NULL WHERE challenge_id = ?1 AND account_id = ?2").bind(challenge.id, who),
+      env.DB.prepare("DELETE FROM challenge_reaction WHERE challenge_id = ?1 AND (from_id = ?2 OR owner_id = ?2)").bind(challenge.id, who),
+    );
+  }
+
   await env.DB.batch(statements);
-  return Response.json({ ok: true, left: pairs.results.map((row) => row.group_id) });
+  return { left, removed };
 }
 
 const REASONS = new Set(["harassment", "spam", "inappropriate", "other"]);
@@ -118,7 +198,7 @@ export async function report(
     `INSERT INTO report (id, reporter_id, reported_id, reason, note, reported_name, reported_picture_rev, created_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
   ).bind(crypto.randomUUID(), accountId, id, reason, note || null, them.name, them.picture_rev ?? 0, now.toISOString()).run();
-  // Tell the owner, so it gets looked at within a day. No names in the push itself.
+  // Tell the owner, so it gets looked at within a few days (F8). No names in the push itself.
   const owner = await ownerId(env);
   if (owner && owner !== accountId) {
     try {

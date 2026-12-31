@@ -111,7 +111,7 @@ struct TodosView: View {
     private func row(_ item: Item) -> some View {
         HStack(spacing: 8) {
             ItemRowView(item: item, now: now, showsDay: false,
-                        links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
+                        links: store.linkLines(for: item) + PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
                 ItemRowActions.toggleDone(item, store: store)
             }
             if let tag = TodoGroups.tag(item, now: now, calendar: .current) {

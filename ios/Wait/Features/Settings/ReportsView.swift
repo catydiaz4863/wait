@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings → For testing → Reports (the owner only): open reports, oldest first, and
 /// what to do about each. A push says when a new one comes in. We promise to look
-/// within a day.
+/// within a few days.
 struct ReportsView: View {
     @State private var reports: [OpenReport] = []
     @State private var loading = true

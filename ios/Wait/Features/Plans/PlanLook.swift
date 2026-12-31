@@ -307,3 +307,11 @@ struct VoteRow: View {
         }
     }
 }
+
+extension SharedPlan.Person {
+    /// "Cat #1234" with the tag faded (O9), so two Cats on one plan can be told apart.
+    var nameText: Text {
+        guard let tag else { return Text(name) }
+        return Text(name) + Text(" \(tag)").foregroundStyle(Theme.secondaryText.opacity(0.7))
+    }
+}

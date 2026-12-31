@@ -327,3 +327,6 @@ footer.spaced { margin-top: 64px; }
   .feature h2, .teaser h2 { font-size: 32px; }
   .cta-band, .teaser { padding: 28px; border-radius: 28px; }
 }
+
+/* Android (site.js): no TestFlight panel, and no second "Android? Get notified" button. */
+.is-android .panel.beta, .is-android .android-dup { display: none; }

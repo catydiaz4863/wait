@@ -99,6 +99,22 @@ struct FriendLevelRow: View {
                     Text(level.title).tag(level)
                 }
             }
+            // F5: just for today, without forgetting to take it back.
+            if friend.myChosenLevel != .all {
+                Button {
+                    problem = nil
+                    Task {
+                        do {
+                            try await Friends.shared.shareEverythingForADay(with: friend)
+                            Haptics.light()
+                        } catch {
+                            problem = error.localizedDescription
+                        }
+                    }
+                } label: {
+                    Label("Everything for 24 hours", systemImage: "clock")
+                }
+            }
         } label: {
             HStack(spacing: 12) {
                 if showsFace { Avatar(name: friend.displayName, id: friend.id) }
@@ -106,7 +122,7 @@ struct FriendLevelRow: View {
                     Text(showsFace ? friend.displayName : "What \(friend.displayName) sees")
                         .foregroundStyle(Theme.text)
                     if let until = friend.myFreeUntilDate, friend.myLevel > friend.myChosenLevel {
-                        Text("\(friend.myLevel.short) until \(until.formatted(date: .omitted, time: .shortened))")
+                        Text("\(friend.myLevel.short) until \(Self.untilText(until))")
                             .font(.footnote)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -117,6 +133,18 @@ struct FriendLevelRow: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
+    }
+}
+
+extension FriendLevelRow {
+    /// "4:30 PM" today, "tomorrow 4:30 PM" after that (a 24-hour share).
+    static func untilText(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        if let next = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: next) {
+            return "tomorrow \(time)"
+        }
+        return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
     }
 }
 
@@ -187,7 +215,7 @@ struct FriendView: View {
                         Label("Block \(friend.displayName)", systemImage: "hand.raised")
                     }
                 } footer: {
-                    Text("Remove: you're not friends anymore, but you can add each other again. Block: \(friend.displayName) can't reach you at all, and isn't told.")
+                    Text("Remove: you're not friends anymore and stop sharing, but you can add each other again. Block: \(friend.displayName) can't reach you at all, and isn't told.")
                 }
             }
         }
@@ -216,7 +244,7 @@ struct FriendView: View {
                 }
             }
         } message: {
-            Text("Things you already share stay shared. You can add each other again with your codes.")
+            Text("What they host leaves your app, and they come off what you host. They aren't told. You can add each other again with your codes.")
         }
     }
 

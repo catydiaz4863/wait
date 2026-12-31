@@ -49,7 +49,7 @@
 //   else → maybe, didn't vote → no answer yet.
 // - Only the host hears who RSVPed what and who wants the address.
 
-import { isBlocked } from "./block";
+import { hiddenFor, isBlocked } from "./block";
 import { areFriends, cleanName, nameOf, readJson, requestFriend, type FriendsEnv } from "./friends";
 import { sendPush, type PushMessage, type PushSender } from "./push";
 import { sha256Hex } from "./auth";
@@ -266,13 +266,35 @@ async function canSeeAddress(env: PlansEnv, p: Loaded, accountId: string): Promi
   return areFriends(env, p.plan.host_id, accountId);
 }
 
-async function view(env: PlansEnv, p: Loaded, accountId: string) {
+/** O9: "Cat" and "Cat" on one plan get a faded "#1234" each, the same everywhere for that person. */
+export function nameTag(id: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return `#${String((hash >>> 0) % 10000).padStart(4, "0")}`;
+}
+
+function withTags<T extends { id: string; accountId: string | null; name: string }>(people: T[]): (T & { tag?: string })[] {
+  const count = new Map<string, number>();
+  const key = (name: string) => name.trim().split(/\s+/)[0]?.toLocaleLowerCase() ?? "";
+  for (const person of people) count.set(key(person.name), (count.get(key(person.name)) ?? 0) + 1);
+  return people.map((person) => (count.get(key(person.name)) ?? 0) > 1 ? { ...person, tag: nameTag(person.accountId ?? person.id) } : person);
+}
+
+async function view(env: PlansEnv, loaded: Loaded, accountId: string) {
+  // Someone I blocked (or who blocked me) isn't shown on a third friend's plan (B1).
+  const hidden = await hiddenFor(env, accountId);
+  const p = hidden.size === 0 ? loaded : {
+    ...loaded,
+    members: loaded.members.filter((m) => m.account_id === loaded.plan.host_id || !hidden.has(m.account_id)),
+    votes: new Map([...loaded.votes.entries()].map(([idx, votes]) =>
+      [idx, new Map([...votes.entries()].filter(([voter]) => !voter.startsWith("a:") || !hidden.has(voter.slice(2))))])),
+  };
   const isHost = accountId === p.plan.host_id;
   const open = new Set(openIdx(p));
   const votedAny = (voter: string) => [...p.votes.values()].some((m) => m.has(voter));
   const votedOpen = (voter: string) => [...open].every((i) => p.votes.get(i)?.has(voter));
   const flags = told(p.plan);
-  const people = [
+  const people = withTags([
     ...p.members.map((m) => ({
       id: voterOf(m.account_id), accountId: m.account_id, name: m.name ?? "Someone", guest: false, host: m.via === "host",
       rsvp: m.rsvp, voted: open.size > 0 ? votedOpen(voterOf(m.account_id)) : votedAny(voterOf(m.account_id)),
@@ -285,7 +307,7 @@ async function view(env: PlansEnv, p: Loaded, accountId: string) {
       voted: open.size > 0 ? votedOpen(`g:${g.id}`) : votedAny(`g:${g.id}`),
       ...(isHost ? { wantsAddress: g.wants_address === 1, addressOk: g.address_ok === 1 } : {}),
     })),
-  ];
+  ]);
   const me = p.members.find((m) => m.account_id === accountId);
   const seeAddress = await canSeeAddress(env, p, accountId);
   return {
@@ -577,7 +599,10 @@ export async function listPlans(env: PlansEnv, accountId: string): Promise<Respo
     const p = await load(env, plan_id);
     if (p) plans.push(await view(env, p, accountId));
   }
-  return Response.json({ plans });
+  // Taken off because we parted ways (block.ts): these leave my calendar too.
+  const gone = await env.DB.prepare("SELECT plan_id FROM plan_member WHERE account_id = ?1 AND removed = 2 ORDER BY added_at DESC LIMIT 100")
+    .bind(accountId).all<{ plan_id: string }>();
+  return Response.json({ plans, gone: gone.results.map((row) => row.plan_id) });
 }
 
 export const createPlan: Handler = async (request, env, accountId, push = sendPush, now = new Date()) => {
@@ -625,7 +650,7 @@ async function invite(env: PlansEnv, planId: string, host: string, ids: string[]
     if (!(await areFriends(env, host, id)) || (await isBlocked(env, host, id))) continue;
     const result = await env.DB.prepare(
       `INSERT INTO plan_member (plan_id, account_id, via, added_at) VALUES (?1, ?2, 'invite', ?3)
-       ON CONFLICT (plan_id, account_id) DO UPDATE SET removed = 0, via = 'invite' WHERE plan_member.removed = 1`,
+       ON CONFLICT (plan_id, account_id) DO UPDATE SET removed = 0, via = 'invite' WHERE plan_member.removed <> 0`,
     ).bind(planId, id, now.toISOString()).run();
     if ((result.meta?.changes ?? 0) > 0) added.push(id);
   }

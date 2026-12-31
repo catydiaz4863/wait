@@ -163,4 +163,73 @@ final class LinksTests: XCTestCase {
         XCTAssertTrue(other.applyRemote(items: [], events: [], links: pending.links))
         XCTAssertEqual(other.links.map(\.fromId), ["gifts"])
     }
+
+    // MARK: - Create and edit screens
+
+    func testDraftAddRemoveAndShown() {
+        let saved: [ThingLink.End] = [.list("gifts"), .habit("call")]
+        var draft = LinkDraft()
+        XCTAssertTrue(draft.isEmpty)
+        draft.add(.item("cake"))
+        draft.add(.item("cake"))
+        draft.remove(.habit("call"))
+        XCTAssertEqual(draft.ends(saved: saved), [.list("gifts"), .item("cake")])
+        draft.add(.habit("call"))
+        XCTAssertTrue(draft.removed.isEmpty, "putting back what I took off undoes it")
+        draft.add(.item("late"), movingBefore: true)
+        draft.remove(.item("late"))
+        XCTAssertFalse(draft.movesBefore.contains(.item("late")))
+        draft.addTodo("  ")
+        draft.addTodo(" Book a table ")
+        XCTAssertEqual(draft.newTodos, ["Book a table"])
+        draft.removeTodo(at: 0)
+        XCTAssertTrue(draft.newTodos.isEmpty)
+    }
+
+    func testNothingIsLinkedUntilSave() throws {
+        let store = ItemStore(database: try AppDatabase.empty(), calendar: calendar)
+        let gifts = store.createList(name: "Gift ideas")
+        var draft = LinkDraft()
+        draft.add(.list(gifts.id))
+        draft.addTodo("Order the cake")
+        XCTAssertTrue(store.links.isEmpty, "a draft writes nothing")
+
+        let brunch = plan(12)
+        store.add(brunch)
+        store.apply(draft, to: .item(brunch.id))
+        XCTAssertEqual(Set(store.linked(to: .item(brunch.id)).map(\.title)), ["Gift ideas", "Order the cake"])
+        let cake = try XCTUnwrap(store.items.first { $0.title == "Order the cake" })
+        XCTAssertEqual(store.plan(for: cake)?.id, brunch.id)
+    }
+
+    func testEditScreenRemovesAndMovesBefore() throws {
+        let store = ItemStore(database: try AppDatabase.empty(), calendar: calendar)
+        let brunch = plan(12)
+        var late = Item.on(20, "Buy balloons")
+        late.kind = .task
+        store.add([brunch, late])
+        let gifts = store.createList(name: "Gift ideas")
+        store.link(.list(gifts.id), with: .item(brunch.id))
+
+        var draft = LinkDraft()
+        draft.remove(.list(gifts.id))
+        draft.add(.item(late.id), movingBefore: true)
+        store.apply(draft, to: .item(brunch.id))
+
+        XCTAssertEqual(store.linked(to: .item(brunch.id)).map(\.title), ["Buy balloons"])
+        let moved = try XCTUnwrap(store.items.first { $0.id == late.id })
+        XCTAssertFalse(Links.landsAfter(moved, plan: brunch, calendar: calendar), "moved before the plan")
+        XCTAssertTrue(store.lists.contains { $0.id == gifts.id }, "unlinking never deletes")
+    }
+
+    func testANewHabitsLinksGoToItsRealId() throws {
+        let store = ItemStore(database: try AppDatabase.empty(), calendar: calendar)
+        let brunch = plan(12)
+        store.add(brunch)
+        var draft = LinkDraft()
+        draft.add(.item(brunch.id))
+        let habit = try XCTUnwrap(store.addHabit(name: "Call Mom", emoji: "📞", perWeek: 2))
+        store.apply(draft, to: .habit(habit.id))
+        XCTAssertEqual(store.linked(to: .item(brunch.id)).map(\.title), ["Call Mom"])
+    }
 }

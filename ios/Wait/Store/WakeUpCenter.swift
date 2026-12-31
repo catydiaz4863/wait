@@ -230,6 +230,12 @@ final class WakeUpCenter {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
+    /// My wake-ups came from my account to this new phone (SettingsBackup): set their alarms.
+    func reload() {
+        wakes = Self.load()
+        Task { await apply() }
+    }
+
     // MARK: - Saving
 
     private func replace(_ wake: WakeUp) {

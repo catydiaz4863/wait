@@ -98,6 +98,17 @@ enum PlanCalendar {
         UserDefaults.standard.set(Array(made), forKey: madeKey)
     }
 
+    /// Off an occasion because the host and I parted ways (block or unfriend): its plan
+    /// leaves my calendar, as if it never existed. It isn't in my plans anymore, so it
+    /// isn't made again.
+    static func removeGone(_ planIds: [String], store: ItemStore) {
+        guard !planIds.isEmpty else { return }
+        let prefixes = planIds.map(prefix)
+        for item in store.items where item.deletedAt == nil && prefixes.contains(where: { item.id.hasPrefix($0) }) {
+            store.delete(item)
+        }
+    }
+
     /// Going again after taking it off: it can go back on.
     static func allowAgain(_ planId: String) {
         var made = Set(UserDefaults.standard.stringArray(forKey: madeKey) ?? [])

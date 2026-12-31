@@ -18,10 +18,18 @@ extension ItemStore {
         if schedule.deletedAt == nil { SetupAnswers.addToPlate(changed.area) }
     }
 
-    func deleteSchedule(_ schedule: Schedule) {
+    /// Removing a schedule: what already happened stays on the calendar for looking back,
+    /// and everything from today on goes (W4). One made today, with nothing in the past, just goes.
+    func deleteSchedule(_ schedule: Schedule, now: Date = Date(), calendar: Calendar = .current) {
         var gone = schedule
-        gone.deletedAt = Date()
-        gone.updatedAt = Date()
+        let today = Habits.dayKey(now, calendar: calendar)
+        let hasPast = schedule.createdAt < calendar.startOfDay(for: now) || schedule.shifts.contains { $0.day < today }
+        if hasPast {
+            gone.endedOn = today
+        } else {
+            gone.deletedAt = now
+        }
+        gone.updatedAt = now
         write { db in try Self.saveRecord(gone, db) }
     }
 

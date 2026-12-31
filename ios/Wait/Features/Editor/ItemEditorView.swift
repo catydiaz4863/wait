@@ -48,6 +48,10 @@ struct ItemEditorView: View {
     /// Pick from a list: the list thing the place came from, linked on save.
     @State private var pickedEntry: ListEntry?
     @State private var picksFromList = false
+    /// Linked: picked here, written on Save (never before, so Cancel leaves nothing behind).
+    @State private var linkDraft = LinkDraft()
+    /// Something new gets its id now, so its Linked section can point at it before it's saved.
+    @State private var draftId: String
     /// "Remind me when I'm here": tags the place on save.
     @State private var remindHere = false
     @State private var myPlaces = MyPlaces.load()
@@ -68,6 +72,13 @@ struct ItemEditorView: View {
     @State private var repeatTimes = 10
     /// "Easier to just say it?" at the bottom of a new one, till I close it.
     @AppStorage("editorSayItTipClosed") private var sayItTipClosed = false
+    /// A New form I didn't finish last time (A1): offered at the top, until I pick.
+    @State private var unfinished: NewDraft?
+    /// What I typed that the phone couldn't work out without the AI (C8), said at the top.
+    private var unreadNote: String? {
+        guard case .newWithText(let text, _) = target else { return nil }
+        return NoAIHints.sentence(NoAIHints.unread(text))
+    }
     /// The chat, over this editor ("Talk" / "Snap a pic").
     @State private var chatStart: CaptureView.Start?
     @State private var itemsBeforeChat = 0
@@ -108,6 +119,7 @@ struct ItemEditorView: View {
             if case .edit(let item) = target { return item }
             return nil
         }()
+        _draftId = State(initialValue: item?.id ?? UUID().uuidString)
         if case .newWithText(let text, _) = target {
             _title = State(initialValue: text)
         } else {
@@ -242,6 +254,40 @@ struct ItemEditorView: View {
     private var editor: some View {
         NavigationStack {
             Form {
+                if let unfinished {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("You were still working on “\(unfinished.title)”. Finish it?")
+                                .font(.subheadline.weight(.semibold))
+                            HStack(spacing: 16) {
+                                Button("Finish it") {
+                                    title = unfinished.title
+                                    if note.isEmpty { note = unfinished.note }
+                                    self.unfinished = nil
+                                }
+                                Button("No thanks") {
+                                    NewDraft.clear()
+                                    self.unfinished = nil
+                                }
+                                .foregroundStyle(Theme.secondaryText)
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(.borderless)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                if let unreadNote {
+                    Section {
+                        Label(unreadNote, systemImage: "questionmark.bubble")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.text)
+                    } footer: {
+                        if !AIConsent.given {
+                            Text(brand: "With wait.'s AI chat on, it sorts out repeats and exceptions like this for you (Settings › Chat & AI).")
+                        }
+                    }
+                }
                 Section {
                     TextField("What are we doing?", text: $title)
                         .font(.title3)
@@ -366,6 +412,13 @@ struct ItemEditorView: View {
                 }
 
                 Section {
+                    LinkedDraftCard(screen: .item(draftId), draft: $linkDraft, item: linkingItem,
+                                    name: canSave ? savedTitle : nil)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
+                Section {
                     PeopleField(names: $people, invitees: $invitees, members: sharedMembers, canInvite: canInvite)
                 } header: {
                     Label("People", systemImage: "person.2")
@@ -415,6 +468,8 @@ struct ItemEditorView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         // Editing something I have: back to its details.
+                        linkDraft = LinkDraft()
+                        if isNew { NewDraft.clear() }
                         if isNew { dismiss() } else { showsDetails = true }
                     }
                 }
@@ -427,15 +482,31 @@ struct ItemEditorView: View {
             .onAppear {
                 if isNew { titleFocused = true }
                 if case .newWithText = target { applyGuess(title) }
+                // Opened New with nothing typed: offer the one I didn't finish (A1).
+                if isNew, unfinished == nil, title.trimmingCharacters(in: .whitespaces).isEmpty,
+                   let draft = NewDraft.recent() {
+                    unfinished = draft
+                }
             }
             .onChange(of: title) { _, newTitle in
                 if isNew { applyGuess(newTitle) }
+                // Kept as I type, so a call or closing the app loses nothing (A1).
+                if isNew, !newTitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                    unfinished = nil
+                    NewDraft.keep(title: newTitle, note: note)
+                }
+            }
+            .onChange(of: note) { _, newNote in
+                if isNew, !title.trimmingCharacters(in: .whitespaces).isEmpty { NewDraft.keep(title: title, note: newNote) }
             }
             .askBeforeMovingAgain($moveAsk, store: store) { dismiss() }
             .sheet(isPresented: Binding(get: { chatStart != nil }, set: { if !$0 { chatStart = nil } }),
                    onDismiss: {
                        // Said it instead: wait. added it, so this editor is done.
-                       if store.items.count > itemsBeforeChat { dismiss() }
+                       if store.items.count > itemsBeforeChat {
+                           if isNew { NewDraft.clear() }
+                           dismiss()
+                       }
                    }) {
                 CaptureView(start: chatStart ?? .typing)
                     .environment(store)
@@ -772,6 +843,17 @@ struct ItemEditorView: View {
         Calendar.current.date(byAdding: .month, value: 3, to: start ?? Date()) ?? Date()
     }
 
+    /// This one as it is on screen so far: Linked uses its kind and day.
+    private var linkingItem: Item {
+        var draft: Item
+        if case .edit(let existing) = target { draft = existing } else { draft = Item(title: "") }
+        draft.id = draftId
+        draft.title = canSave ? savedTitle : ""
+        draft.kind = kind
+        when.apply(to: &draft, now: Date(), calendar: .current)
+        return draft
+    }
+
     /// Heads-up lines for this item as it would be saved: overlaps, trips, a packed day.
     private var headsUpNotes: [RealityCheck.Note] {
         guard when.kind != .none else { return [] }
@@ -809,9 +891,12 @@ struct ItemEditorView: View {
 
         var item: Item
         switch target {
-        case .new, .newOn, .newAt: item = Item(title: trimmed)
+        case .new, .newOn, .newAt:
+            item = Item(title: trimmed)
+            item.id = draftId
         case .newWithText(_, let keepPrivate):
             item = Item(title: trimmed)
+            item.id = draftId
             item.keepPrivate = keepPrivate ? true : nil
         case .edit(let existing): item = existing
         }
@@ -894,6 +979,8 @@ struct ItemEditorView: View {
         } else if case .edit(let existing) = target, existing.location != item.location {
             store.setPickedEntry(nil, for: item.id)
         }
+        store.apply(linkDraft, to: .item(item.id))
+        linkDraft = LinkDraft()
         Haptics.light()
         if !invitees.isEmpty {
             let ids = invitees.map(\.id)
@@ -935,6 +1022,7 @@ struct ItemEditorView: View {
 
     private func finish() {
         // Saved changes show in the details; a new one is done.
+        if isNew { NewDraft.clear() }
         if isNew { dismiss() } else { showsDetails = true }
     }
 

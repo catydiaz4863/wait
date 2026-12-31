@@ -162,6 +162,19 @@ describe("saving subscriptions", () => {
     await saveSubscriptions(post(["a"]), env, "new", verify);
     expect((await saveSubscriptions(post(["a"]), env, "tester", verify)).status).toBe(409);
   });
+
+  it("moves the subscription to whoever taps Restore purchases (M3)", async () => {
+    const { DB, env } = await setup("2026-01-01");
+    const verify = fake({ a: base });
+    await saveSubscriptions(post(["a"]), env, "new", verify);
+    const restore = new Request("https://x/v1/subscription", {
+      method: "POST", body: JSON.stringify({ transactions: ["a"], restore: true }),
+    });
+    const response = await saveSubscriptions(restore, env, "tester", verify);
+    expect(await response.json()).toMatchObject({ tier: "plus", why: "subscription" });
+    expect(await DB.prepare("SELECT account_id FROM subscription").first("account_id")).toBe("tester");
+    expect(await tierFor(env, "new")).toMatchObject({ tier: "free" });
+  });
 });
 
 describe("App Store Server Notifications", () => {

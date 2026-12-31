@@ -80,7 +80,7 @@ struct HowYouPlanView: View {
                 }
                 .padding(.vertical, 4)
                 ForEach(hourAreas, id: \.self) { area in
-                    let mine = store.schedules.filter { $0.area == area }
+                    let mine = store.schedules.filter { $0.area == area && $0.isCurrent }
                     ForEach(mine) { schedule in
                         Button {
                             editing = schedule

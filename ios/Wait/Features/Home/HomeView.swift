@@ -84,6 +84,8 @@ struct HomeView: View {
                 NotificationsOffLine()
                 // Tagged places, but iOS took "Always" away: say so, quietly.
                 LocationOffLine()
+                // wait.'s server isn't answering, or backing up hasn't worked for a day (X1, X3).
+                BackupTroubleLine()
 
                 // "You work today · 7 AM – 3 PM", an early one's wake-up, next week's shifts (38.3, 38.5).
                 if shownArea != Item.Area.personal.rawValue {
@@ -506,7 +508,7 @@ struct HomeView: View {
 
     /// "🛒 While you're there: conditioner, eggs" and "🧳 Pack: 5 things on Packing".
     private func links(for item: Item) -> [String] {
-        PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)
+        store.linkLines(for: item) + PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)
     }
 
     private func visitSection(_ visit: PlanLinks.Visit) -> some View {

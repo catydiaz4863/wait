@@ -11,7 +11,7 @@ struct SchedulesView: View {
     @AppStorage(WorkDay.earlyWakeKey) private var earlyWake = true
     @AppStorage(WorkDay.askNextKey) private var askNext = true
 
-    private var mine: [Schedule] { store.schedules.filter { $0.deletedAt == nil } }
+    private var mine: [Schedule] { store.schedules.filter { $0.isCurrent } }
 
     var body: some View {
         Form {
@@ -264,6 +264,8 @@ struct ScheduleEditorView: View {
                             store.deleteSchedule(schedule)
                             dismiss()
                         }
+                    } footer: {
+                        Text("Shifts that already happened stay on your calendar, so you can look back. Everything from today on goes.")
                     }
                 }
             }
@@ -550,14 +552,23 @@ private struct HoursRow: View {
     let changed: (Int, Int) -> Void
 
     var body: some View {
-        HStack {
-            Text(label)
-            Spacer()
-            DatePicker("Start", selection: time(start) { changed($0, end) }, displayedComponents: .hourAndMinute)
-                .labelsHidden()
-            Text("–").foregroundStyle(Theme.secondaryText)
-            DatePicker("End", selection: time(end) { changed(start, $0) }, displayedComponents: .hourAndMinute)
-                .labelsHidden()
+        VStack(spacing: 2) {
+            HStack {
+                Text(label)
+                Spacer()
+                DatePicker("Start", selection: time(start) { changed($0, end) }, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                Text("–").foregroundStyle(Theme.secondaryText)
+                DatePicker("End", selection: time(end) { changed(start, $0) }, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+            }
+            // A night shift: it shows on the calendar when it really happens, into the next morning (W3).
+            if end <= start {
+                Text("Ends the next morning")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 
