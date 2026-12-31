@@ -276,7 +276,10 @@ enum CalendarMirror {
     static func isSame(_ event: Event, as item: Item, calendar: Calendar) -> Bool {
         guard let start = item.startAt else { return false }
         if event.isAllDay || item.timePrecision != .exact {
-            return sameName(event.title, item.title) && calendar.isDate(start, inSameDayAs: event.start)
+            // The day first: it's cheap, and comparing names isn't. Every event is checked
+            // against every plan on each redraw, so a lot of all-day plans (birthdays) froze
+            // the app when the name came first.
+            return calendar.isDate(start, inSameDayAs: event.start) && sameName(event.title, item.title)
         }
         guard abs(start.timeIntervalSince(event.start)) <= 10 * 60 else { return false }
         return sameName(event.title, item.title) || sharesWord(event.title, item.title)
