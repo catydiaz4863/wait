@@ -616,7 +616,7 @@ private struct MonthModeView: View {
                         .listRowBackground(Theme.surface)
                     } else {
                         ItemRowView(item: item, now: now, showsDay: false,
-                                    links: PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
+                                    links: store.linkLines(for: item) + PlanLinks.lines(for: item, lists: store.lists, entries: store.entries)) {
                             ItemRowActions.toggleDone(item, store: store)
                         }
                         .itemRowActions(item, store: store) { open(item) }
@@ -1983,6 +1983,19 @@ private struct BlockView: View {
                     .strikethrough(isDone || isCrossed)
                     .lineLimit(titleLines)
                     .minimumScaleFactor(compact ? 0.85 : 1)
+            }
+            // Linked: up to 3 badges, then "+2" (opening it shows them all).
+            if height >= 30, case let badges = Links.badges(ItemStore.shared.linked(to: .item(item.id))),
+               !badges.shown.isEmpty {
+                HStack(spacing: 1) {
+                    ForEach(Array(badges.shown.enumerated()), id: \.offset) { _, glyph in Text(glyph) }
+                    if badges.more > 0 {
+                        Text("+\(badges.more)").fontWeight(.bold)
+                    }
+                }
+                .font(.system(size: compact ? 8 : 9))
+                .lineLimit(1)
+                .accessibilityLabel("\(badges.shown.count + badges.more) linked")
             }
             if height >= 40, !compact {
                 Text(block.softLabel ?? ItemFormat.scheduleLabel(for: item))
