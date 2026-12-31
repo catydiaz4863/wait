@@ -125,7 +125,7 @@ struct SettingsView: View {
                     row("Appearance & voice", "paintpalette", theme.choice.label) { AppearanceView() }
                 }
 
-                Section("Help") {
+                Section {
                     row("Things wait. can do", "checklist", nil) { FeatureChecklistView { dismiss() } }
                     row("What's new", "gift", WhatsNew.all.first?.date) { WhatsNewHistoryView() }
                     row("Try a sample week", "wand.and.stars", store.isTesting ? "On" : nil) { TryItView() }
@@ -140,6 +140,11 @@ struct SettingsView: View {
                             Label("Privacy policy", systemImage: "hand.raised")
                         }
                     }
+                } header: {
+                    Text("Help")
+                } footer: {
+                    // The same number TestFlight shows, so testers can say which build they're on.
+                    Text(Self.versionLine)
                 }
 
                 if account.showsTestTools {
@@ -167,6 +172,13 @@ struct SettingsView: View {
             }
         }
         .tint(Theme.primary)
+    }
+
+    /// "wait. 0.1.0 (build 721)": matches "0.1.0 (721)" in TestFlight.
+    private static var versionLine: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "?"
+        return "wait. \(version) (build \(UpdateNotice.build(from: info)))"
     }
 
     /// "2 shown", "Off"
