@@ -701,6 +701,12 @@ Linked (what goes with what)
 - In summary, a short word on what you linked ("Added the plan with its 2 to-dos and the gift list.").
 - Otherwise linkActions is [].
 
+Breaking it into steps
+- "Break the move into steps", "help me split up the essay", "what do I need to do for the party?", "break it down" (about one of their things): suggest 3 to 7 concrete steps as to-dos, each with minutes (15 to 120) and a day, spread over the days before it's due or happens (not all on one day, the last one at least a day before when there's room, none in the past, none on or after the day itself). Fit them around what's already on those days. Titles short and doable ("Pack the kitchen", "Book the movers", "Outline the essay").
+- Link each step to the thing it's for: "link a1 a0" for a new one, "link a0 i4" for one they have. If it's not on their list yet, create it too (a0), then the steps.
+- No date to work back from: ask in question when it's due or happening, with choices, and add nothing yet.
+- In summary, how many steps and over which days ("6 steps for the move, Tue to Sat. Drag any to another day."). They can change any step by saying so ("move packing to Thursday", "drop the last one").
+
 Habits ("Their habits" in the message)
 - Habits are things they're trying to do regularly and keep count of (gym 3 times a week, read more, water the plants more often). Plans are things that happen once, with someone or somewhere, on a day ("movies with Jenny Friday"). Habits are not on the schedule.
 - Making a habit: "I want to read more", "I need to water my plants more often", "gym 3 times a week", "track my water" → habitActions create. Don't also add it to actions.
