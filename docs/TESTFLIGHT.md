@@ -20,6 +20,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Notifications are calmer: friends' notifications wait until your quiet hours end and come as one "While you were quiet" summary, swiping away "Did it happen?" means ask me later, no banner pops up over the list or plan you're already looking at, and a change on one phone stops reminders for it on your other phone. New in Settings → Notifications: an optional red number on the app icon (off by default). If you haven't opened the app in six days, wait. checks in before your reminders run out. Needs the server update first.
 - Linked in the chat: one message can make a plan with its to-dos and link a list ("mom's brunch the 24th, book a table, order a cake, add the gift list"). "Take the gift list off it" unlinks, Undo takes it all back, and wait. can ask "For Mom's birthday brunch?" with Yes and No (No means it never asks about that again). Needs the server deployed first.
 - Faster taps and tab switches: the app no longer redraws every screen every 20 seconds when nothing changed from friends, and re-planning reminders waits until after the tap shows.
+- Fixed: with a lot of all-day plans (like birthdays) and the iPhone's calendar shown, the app froze for a second or two on every tab switch.
 
 ## Already on TestFlight
 
