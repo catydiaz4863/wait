@@ -145,3 +145,29 @@ extension ItemStore {
         }
     }
 }
+
+extension ItemStore {
+    /// Save on a create or edit screen: its Linked changes, now that `screen` exists.
+    func apply(_ draft: LinkDraft, to screen: ThingLink.End) {
+        for end in draft.removed {
+            unlink(screen, end)
+        }
+        for end in draft.added {
+            if draft.movesBefore.contains(end) {
+                let (from, to) = Links.direction(screen: screen, picked: end, items: items)
+                if from.kind == .item, to.kind == .item,
+                   let child = items.first(where: { $0.id == from.id }),
+                   let plan = items.first(where: { $0.id == to.id }),
+                   Links.landsAfter(child, plan: plan, calendar: calendar) {
+                    moveBefore([child], plan: plan)
+                }
+            }
+            link(end, with: screen)
+        }
+        if screen.kind == .item, let plan = items.first(where: { $0.id == screen.id }) {
+            for title in draft.newTodos {
+                addTodo(title, for: plan)
+            }
+        }
+    }
+}
