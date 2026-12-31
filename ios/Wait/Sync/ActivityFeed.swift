@@ -26,8 +26,8 @@ final class ActivityFeed {
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let decoded = try? JSONDecoder().decode(Response.self, from: data) else { return }
-        items = decoded.items
-        hasLoaded = true
+        if items != decoded.items { items = decoded.items }
+        if !hasLoaded { hasLoaded = true }
     }
 
     func signedOut() {
