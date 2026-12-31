@@ -116,7 +116,7 @@ private struct UpdateNoticeSection: View {
         case .sent(let count): result = count == 1 ? "Sent to 1 phone." : "Sent to \(count) phones."
         case .alreadySent: result = "Already sent for this build."
         case .noPush: result = "Apple's push key isn't set up on the server yet."
-        case .noBuild: result = "This phone's build number is missing."
+        case .noBuild: result = "No TestFlight build is out yet. Send this from the app installed by TestFlight."
         case .failed: result = "Couldn't send. Check the connection and try again."
         }
         status = await AppUpdates.shared.noticeStatus()
