@@ -55,13 +55,16 @@ final class SharedPlans {
         guard isAvailable else { return }
         isLoading = true
         defer { isLoading = false }
-        struct Response: Decodable { let plans: [SharedPlan] }
+        /// gone: occasions I'm off because the host and I parted ways (block or unfriend).
+        struct Response: Decodable { let plans: [SharedPlan]; var gone: [String]? = nil }
         guard let (data, code) = try? await send("v1/plans", method: "GET"), code == 200,
               let response = try? JSONDecoder().decode(Response.self, from: data) else { return }
         // Every 20 seconds while open: unchanged plans redraw nothing. The calendar still
         // follows them, which only writes when something differs.
         if plans != response.plans { plans = response.plans }
         PlanCalendar.reconcile(plans, store: store)
+        // Gone as if it never existed: off my calendar too, and it doesn't come back.
+        PlanCalendar.removeGone(response.gone ?? [], store: store)
     }
 
     /// The link guests open: this server's address plus the plan's token.
@@ -347,6 +350,8 @@ struct SharedPlan: Codable, Equatable, Identifiable {
         let addressOk: Bool?
         /// 45: tapped "On my way" (while still going). Never where they are.
         var onTheWay: Bool? = nil
+        /// O9: "#1234", only when someone else on the plan has the same first name.
+        var tag: String? = nil
     }
 
     struct Host: Codable, Equatable { let id: String; let name: String }

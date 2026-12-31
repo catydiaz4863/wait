@@ -24,6 +24,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Linked in the chat: one message can make a plan with its to-dos and link a list ("mom's brunch the 24th, book a table, order a cake, add the gift list"). "Take the gift list off it" unlinks, Undo takes it all back, and wait. can ask "For Mom's birthday brunch?" with Yes and No (No means it never asks about that again). Needs the server deployed first.
 - Faster taps and tab switches: the app no longer redraws every screen every 20 seconds when nothing changed from friends, and re-planning reminders waits until after the tap shows.
 - Fixed: with a lot of all-day plans (like birthdays) and the iPhone's calendar shown, the app froze for a second or two on every tab switch.
+- Blocking and removing a friend: whatever they host (shared plans and lists, occasions, challenges) leaves your app, calendar too, and they come off whatever you host while everyone else stays. After a block you don't see each other on a third friend's plans. Also: "Everything for 24 hours" on a friend's sharing menu, an Ask button in See with… for friends who don't share, a faded #1234 when two people on an occasion have the same name, and reports say "within a few days". Needs the server deployed first.
 
 ## Already on TestFlight
 

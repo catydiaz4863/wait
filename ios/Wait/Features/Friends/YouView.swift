@@ -130,7 +130,7 @@ struct YouView: View {
                     }
                 }
             } message: {
-                Text("Things you already share stay shared. You can add each other again with your codes.")
+                Text("What they host leaves your app, and they come off what you host. They aren't told. You can add each other again with your codes.")
             }
         }
         .environment(store)

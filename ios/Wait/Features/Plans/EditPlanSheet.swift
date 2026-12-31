@@ -127,7 +127,7 @@ struct EditPlanSheet: View {
             ForEach(people) { person in
                 HStack(spacing: 10) {
                     Avatar(name: person.name, id: person.accountId ?? person.id, size: 30)
-                    Text(person.name)
+                    person.nameText
                         .strikethrough(removing.contains(person.id))
                         .foregroundStyle(removing.contains(person.id) ? Theme.secondaryText : Theme.text)
                     Spacer()

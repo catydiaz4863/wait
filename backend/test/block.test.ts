@@ -88,16 +88,16 @@ describe("blocking", () => {
     expect((await call("jenny", "POST", "/v1/friends/add", { code: myCode })).body.requested.id).toBe("cat");
   });
 
-  it("leaves plans only the two of us share; group ones stay, without nudges between us", async () => {
+  it("whatever they host leaves my app; on a third friend's plan we stay, without nudges between us", async () => {
     await call("jenny", "POST", "/v1/shares", { kind: "event", id: "just-us", rows: [event("just-us")], invite: ["cat"] });
     await call("cat", "POST", "/v1/shares/answer", { groupId: "just-us", going: true });
-    await call("jenny", "POST", "/v1/shares", { kind: "event", id: "group", rows: [event("group")], invite: ["cat", "angel"] });
+    await call("angel", "POST", "/v1/shares", { kind: "event", id: "group", rows: [event("group")], invite: ["cat", "jenny"] });
     await call("cat", "POST", "/v1/shares/answer", { groupId: "group", going: true });
-    await call("angel", "POST", "/v1/shares/answer", { groupId: "group", going: true });
+    await call("jenny", "POST", "/v1/shares/answer", { groupId: "group", going: true });
     expect((await call("jenny", "POST", "/v1/shares/nudge", { groupId: "group", to: "cat", text: "Don't forget" })).status).toBe(200);
 
     expect((await call("cat", "POST", "/v1/friends/block", { id: "jenny" })).body.left).toEqual(["just-us"]);
-    expect(await myStatus("cat", "just-us")).toBe("declined");
+    expect(await myStatus("cat", "just-us")).toBe("removed");
     expect(await myStatus("cat", "group")).toBe("going");
     expect((await call("jenny", "POST", "/v1/shares/nudge", { groupId: "group", to: "cat", text: "Don't forget" })).status).toBe(403);
     expect((await call("cat", "POST", "/v1/shares/nudge", { groupId: "group", to: "jenny", text: "Hi" })).status).toBe(403);
