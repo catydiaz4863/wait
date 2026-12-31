@@ -27,10 +27,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Every change to items re-plans the brief, sweep, reminders and check-ins,
         // and goes up to the cloud backup.
         let store = ItemStore.shared
-        store.onChange = { items in
-            // Wake-ups follow their plans (moved, done, dropped).
-            Task { @MainActor in WakeUpCenter.shared.follow(items) }
-            NotificationScheduler.shared.reschedule(items: items)
+        store.onChange = { _ in
+            // Re-planning is the heavy part, and it runs on the same thread as taps: it waits
+            // a moment, so the tap shows first and a burst of changes re-plans once.
+            Task { @MainActor in Replan.soon() }
             Task { @MainActor in SyncService.shared.syncSoon() }
             // Habit logs count for the challenges they're linked to.
             Task { @MainActor in if Challenges.shared.isShown { Challenges.shared.reconcileSoon() } }
@@ -86,6 +86,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 AppBadge.update()
             }
             completionHandler(.newData)
+        }
+    }
+}
+
+/// Re-plans reminders, widgets, lock screen cards and wake-ups once things settle, with
+/// the latest items. A tap used to wait for all of it before the screen could update.
+@MainActor
+enum Replan {
+    private static var pending: Task<Void, Never>?
+
+    static func soon() {
+        pending?.cancel()
+        pending = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let items = ItemStore.shared.items
+            // Wake-ups follow their plans (moved, done, dropped).
+            WakeUpCenter.shared.follow(items)
+            NotificationScheduler.shared.reschedule(items: items)
         }
     }
 }
