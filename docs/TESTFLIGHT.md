@@ -29,6 +29,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - A must that passed days ago and was never answered is marked as didn't happen. A call during the evening check-in keeps what you said, with Keep talking. The New form remembers what you were typing if you're interrupted.
 - Shift photos say when a photo is too blurry, or which days they couldn't read. Night shifts say "Ends the next morning". Deleting a schedule keeps past shifts on the calendar.
 - Long pastes in the chat can go in parts. With AI off, the New form says what it couldn't work out. Asking the chat about something private says why it can't see it. A line on Home when location is only "While using the app".
+- Faster taps and tab switches: the app no longer redraws every screen every 20 seconds when nothing changed from friends, and re-planning reminders waits until after the tap shows.
 
 ## Already on TestFlight
 
