@@ -140,16 +140,19 @@ final class Friends {
         defer { isLoading = false }
         guard let (data, code) = try? await send("v1/friends", method: "GET"), code == 200,
               let response = try? JSONDecoder().decode(ListResponse.self, from: data) else { return }
-        myName = response.me.name
-        loadedOnce = true
-        myCode = response.me.code
-        friends = response.friends
-        requests = response.requests ?? []
-        sent = response.sent ?? []
-        blocked = response.blocked ?? []
-        myPictureRev = response.me.pictureRev ?? 0
-        freeOff = response.me.freeOff ?? false
-        freeAsks = (response.freeAsks ?? []).filter { ask in friends.contains { $0.id == ask.id } }
+        // Only what changed is set: this runs every 20 seconds while the app is open, and
+        // setting a value redraws every screen that shows it, even when it's the same.
+        if myName != response.me.name { myName = response.me.name }
+        if !loadedOnce { loadedOnce = true }
+        if myCode != response.me.code { myCode = response.me.code }
+        if friends != response.friends { friends = response.friends }
+        if requests != (response.requests ?? []) { requests = response.requests ?? [] }
+        if sent != (response.sent ?? []) { sent = response.sent ?? [] }
+        if blocked != (response.blocked ?? []) { blocked = response.blocked ?? [] }
+        if myPictureRev != (response.me.pictureRev ?? 0) { myPictureRev = response.me.pictureRev ?? 0 }
+        if freeOff != (response.me.freeOff ?? false) { freeOff = response.me.freeOff ?? false }
+        let asks = (response.freeAsks ?? []).filter { ask in friends.contains { $0.id == ask.id } }
+        if freeAsks != asks { freeAsks = asks }
         await Pictures.shared.update(revs: Dictionary(
             uniqueKeysWithValues: friends.map { ($0.id, $0.pictureRev ?? 0) } + [("me", myPictureRev)]))
         await loadAsks()

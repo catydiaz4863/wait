@@ -108,7 +108,11 @@ final class Challenges {
         struct Response: Decodable { let on: Bool; let challenges: [Challenge] }
         guard let (data, code) = try? await send("v1/challenges", method: "GET"), code == 200,
               let response = try? JSONDecoder().decode(Response.self, from: data) else { return }
-        isOn = response.on
+        if isOn != response.on { isOn = response.on }
+        // This runs every 20 seconds while the app is open: when nothing changed, nothing
+        // is redrawn and nothing is re-planned. (A habit logged here still reconciles,
+        // through the store's onChange.)
+        guard challenges != response.challenges else { return }
         challenges = response.challenges
         reconcileSoon()
         ChallengeNotifications.sync()
