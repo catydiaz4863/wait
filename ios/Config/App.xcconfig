@@ -3,7 +3,3 @@
 // file (not in git). See ios/README.md, "First-time setup" and "Backend".
 // Without it, the app builds fine and you connect in Settings instead.
 #include? "Backend.xcconfig"
-
-// The build number (CURRENT_PROJECT_VERSION), written by tools/build-number.sh every
-// time you run `xcodegen generate`. Not in git.
-#include? "Build.xcconfig"
