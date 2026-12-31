@@ -5,10 +5,13 @@ Cat says before uploading a build to TestFlight. Before that upload:
 1. Make sure everything below is in the newest release in `ios/Wait/Logic/WhatsNew.swift`. Give that release the upload day as its id (for example "2026-12-28"), so everyone sees it once, including people who saw an earlier draft.
 2. Keep it to 2–3 short lines: only things people will notice.
 3. After the upload, move these items to "Already on TestFlight" and start the list again.
-4. Testers get "A new wait. is ready" by themselves once one of them opens the new build. To nudge people on builds 12 and older (no pop-up), once TestFlight says the build is ready for testers: Settings › Developer › Tell testers to update.
+4. Build number: raise `CURRENT_PROJECT_VERSION` in `ios/project.yml` by one (it must be higher than the newest build in App Store Connect). In Xcode's upload screens, check the build number shown matches before you press Upload. Settings shows the same number under Help.
+5. After the upload, in App Store Connect › TestFlight, add the build to the outside testers' group (Apple doesn't do that by itself for that group), and tick "Automatically notify testers".
+6. Testers get "A new wait. is ready" by themselves once one of them opens the new build. To nudge people on builds 12 and older (no pop-up), once TestFlight says the build is ready for testers: Settings › Developer › Tell testers to update.
 
 ## Not on TestFlight yet
 
+- Settings shows which build you're on, under Help (for example "wait. 0.1.0 (build 24)"), the same number TestFlight shows.
 - Challenges on Home (owner and invited friends only): right under the top card, one row per challenge. Tap ✓ Log to log today, then 📸 to add a photo. The challenge page opens with a big "I did it today" button too. Fixed: logging your habit on Home sometimes didn't count for the challenge.
 - Challenge photos look like instant photos: the whole picture in a white frame, nothing cut off, with a "This week's proof" wall on the challenge page. Tap a photo to see it big. The photo buttons now say what's wrong instead of doing nothing (camera turned off, a photo that won't open or send).
 - The challenge page looks like the mockup: "You vs Angel" rings for the week, a block per week (who took it, NOW, 🏆 at the end), one big "📸 Check in with proof" (or "Just log it, no photo" under it), and one-tap tags like "+ Leg day" on today's check-in.
@@ -20,6 +23,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 - Notifications are calmer: friends' notifications wait until your quiet hours end and come as one "While you were quiet" summary, swiping away "Did it happen?" means ask me later, no banner pops up over the list or plan you're already looking at, and a change on one phone stops reminders for it on your other phone. New in Settings → Notifications: an optional red number on the app icon (off by default). If you haven't opened the app in six days, wait. checks in before your reminders run out. Needs the server update first.
 - Linked in the chat: one message can make a plan with its to-dos and link a list ("mom's brunch the 24th, book a table, order a cake, add the gift list"). "Take the gift list off it" unlinks, Undo takes it all back, and wait. can ask "For Mom's birthday brunch?" with Yes and No (No means it never asks about that again). Needs the server deployed first.
 - Faster taps and tab switches: the app no longer redraws every screen every 20 seconds when nothing changed from friends, and re-planning reminders waits until after the tap shows.
+- Fixed: with a lot of all-day plans (like birthdays) and the iPhone's calendar shown, the app froze for a second or two on every tab switch.
 - Blocking and removing a friend: whatever they host (shared plans and lists, occasions, challenges) leaves your app, calendar too, and they come off whatever you host while everyone else stays. After a block you don't see each other on a third friend's plans. Also: "Everything for 24 hours" on a friend's sharing menu, an Ask button in See with… for friends who don't share, a faded #1234 when two people on an occasion have the same name, and reports say "within a few days". Needs the server deployed first.
 
 ## Already on TestFlight

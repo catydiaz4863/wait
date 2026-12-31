@@ -19,8 +19,9 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
-    # Goes up by one for every TestFlight upload.
-    CURRENT_PROJECT_VERSION: "15"
+    # Goes up by one for every TestFlight upload, by hand. Must be higher than the newest
+    # build in App Store Connect (23 on Dec 28, 2026), or Xcode picks its own on upload.
+    CURRENT_PROJECT_VERSION: "24"
     # Xcode's recommended settings.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
