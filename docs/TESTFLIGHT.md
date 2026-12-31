@@ -5,7 +5,7 @@ Cat says before uploading a build to TestFlight. Before that upload:
 1. Make sure everything below is in the newest release in `ios/Wait/Logic/WhatsNew.swift`. Give that release the upload day as its id (for example "2026-12-28"), so everyone sees it once, including people who saw an earlier draft.
 2. Keep it to 2–3 short lines: only things people will notice.
 3. After the upload, move these items to "Already on TestFlight" and start the list again.
-4. Build number: nothing to change. `xcodegen generate` prints "Build number: …" (one more for every merged change). That's the number TestFlight should show for the upload, and the one under Help in Settings. If TestFlight shows a different one, tell Claude.
+4. Build number: nothing to change. `xcodegen generate` prints "Build number: …" (one more for every merged change). That's the number TestFlight should show for the upload, and the one under Help in Settings. Upload from the main branch after getting the new code, and only when that number is higher than the last upload: two uploads with no merge in between get the same number, and Xcode then changes it on upload. If TestFlight shows a different one, tell Claude.
 5. After the upload, in App Store Connect › TestFlight, add the build to the outside testers' group (Apple doesn't do that by itself for that group), and tick "Automatically notify testers".
 6. Testers get "A new wait. is ready" by themselves once one of them opens the new build. To nudge people on builds 12 and older (no pop-up), once TestFlight says the build is ready for testers: Settings › Developer › Tell testers to update.
 

@@ -130,7 +130,11 @@ final class AppUpdates {
     /// One push to phones on older builds. This phone's build counts as out from now on.
     func sendNotice() async -> NoticeResult {
         struct Sent: Decodable { let sent: Int?; let error: String? }
-        guard let reply = try? await owner("v1/app/notice", method: "POST", body: ["build": current]),
+        // Only a TestFlight build counts as out: a build run from Xcode can be numbered ahead
+        // of anything uploaded, and testers would be told to update to a build they can't get.
+        if source == nil { source = await Self.findSource() }
+        let body = source == .testFlight ? ["build": current] : nil
+        guard let reply = try? await owner("v1/app/notice", method: "POST", body: body),
               let answer = try? JSONDecoder().decode(Sent.self, from: reply.0) else { return .failed }
         if reply.1 == 200, let sent = answer.sent { return .sent(sent) }
         switch answer.error {
