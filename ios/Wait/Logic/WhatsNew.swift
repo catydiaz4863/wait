@@ -31,7 +31,7 @@ enum WhatsNew {
 
     /// Newest first.
     static let all: [Release] = [
-        Release(id: "2026-12-29-build16", date: "Dec 29", features: [
+        Release(id: "2026-12-31-build24", date: "Dec 31", features: [
             Feature(emoji: "🔗", title: "Link things together",
                     detail: "Plans, to-dos, lists and habits have a Linked section: tap + Link. Or tell the chat “mom's brunch the 24th, book a table, add the gift list”."),
             Feature(emoji: "🌙", title: "Calmer notifications",
