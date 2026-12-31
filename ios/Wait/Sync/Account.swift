@@ -112,12 +112,16 @@ final class Account {
         // Someone else's account was on this phone: their stuff doesn't come along.
         if let accountId, accountId != result.accountId {
             forgetThisPhone()
+            SettingsBackup.shared.forget()
         }
         // Someone else signed out here before: their setup answers don't come along either.
         // The same person signing back in keeps theirs, so setup isn't asked again (S3).
         if let last = UserDefaults.standard.string(forKey: Self.lastAccountKey), last != result.accountId {
             SetupAnswers.reset()
+            SettingsBackup.shared.forget()
         }
+        // My settings from my account, before Home shows, so a new phone skips setup (S2).
+        await SettingsBackup.shared.pull(host: host, token: result.token)
         UserDefaults.standard.removeObject(forKey: Self.lastAccountKey)
         accountId = result.accountId
         store.personKey = ListItems.myKey(account: result.accountId)
@@ -165,6 +169,7 @@ final class Account {
         forgetThisPhone(keepSetup: keepSetup)
         NotificationManager.shared.cancelAll()
         NotificationSends.forget()
+        FriendOutbox.forget()
         accountId = nil
         store.personKey = ListItems.myKey(account: nil)
         isOwner = false

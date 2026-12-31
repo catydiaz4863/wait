@@ -112,6 +112,20 @@ final class ResurfacingTests: XCTestCase {
         XCTAssertEqual(maintained.startAt, TestClock.day(5))  // keeps its date
     }
 
+    func testAMustDaysAgoIsMarkedDidntHappen() {
+        // Dec 5 is 4 days ago, past the 3 days Missed shows a must: it didn't happen (H2).
+        var doctor = Item.on(5, "Doctor")
+        doctor.importance = .must
+        let change = Resurfacing.maintain(doctor, now: TestClock.now, calendar: calendar)
+        XCTAssertEqual(change?.item.status, .dropped)
+        XCTAssertEqual(change?.event, .dropped)
+        XCTAssertEqual(change?.item.startAt, TestClock.day(5))  // still on its day
+
+        var recent = Item.on(7, "Dentist")
+        recent.importance = .must
+        XCTAssertEqual(maintain(recent).status, .open)  // still shown in Missed: waits
+    }
+
     func testARepeatingMustMovesOnOnceItsLetGo() {
         var rent = Item.on(5, "Pay rent")
         rent.importance = .must

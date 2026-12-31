@@ -24,6 +24,16 @@ final class ScheduleTests: XCTestCase {
         XCTAssertTrue(Schedules.hours(nineToFive, on: day("2026-12-12"), calendar: calendar).isEmpty)  // Saturday
     }
 
+    func testAnEndedScheduleKeepsItsPast() {
+        // Removed on Wed Dec 9 (W4): Monday's hours stay, Wednesday's and after go.
+        var schedule = nineToFive
+        schedule.endedOn = "2026-12-09"
+        XCTAssertFalse(Schedules.hours(schedule, on: day("2026-12-07"), calendar: calendar).isEmpty)
+        XCTAssertTrue(Schedules.hours(schedule, on: day("2026-12-09"), calendar: calendar).isEmpty)
+        XCTAssertTrue(Schedules.hours(schedule, on: day("2026-12-14"), calendar: calendar).isEmpty)
+        XCTAssertFalse(schedule.isCurrent)
+    }
+
     func testDayOffAndChangedDay() {
         var schedule = nineToFive
         schedule.offDays = ["2026-12-08"]

@@ -14,11 +14,13 @@ struct SchedulePhotoSheet: View {
     @State private var reading = false
     @State private var review: SchedulePhoto.Review?
     @State private var problem: String?
+    /// What wait. couldn't read for sure (W1): "I couldn't read Tuesday's start time."
+    @State private var unsure: String?
     /// Reading a photo uses the AI, so it needs the same yes as the chat.
     @AppStorage(AIConsent.key) private var aiConsent = false
     @State private var asksConsent = false
 
-    private var schedule: Schedule? { store.schedules.first { $0.id == scheduleId && $0.deletedAt == nil } }
+    private var schedule: Schedule? { store.schedules.first { $0.id == scheduleId && $0.isCurrent } }
 
     var body: some View {
         NavigationStack {
@@ -123,6 +125,7 @@ struct SchedulePhotoSheet: View {
         }
         reading = true
         problem = nil
+        unsure = nil
         Task {
             defer { reading = false }
             do {
@@ -131,14 +134,20 @@ struct SchedulePhotoSheet: View {
                     SchedulePhoto.prompt(for: schedule), images: [jpeg], context: [:], schedules: context)
                 let changes = CaptureMapper.scheduleChanges(
                     plan.scheduleActions, context: context, now: Date(), calendar: .current)
+                let question = plan.question.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard let read = changes.first(where: { $0.after.id == schedule.id })?.after else {
-                    problem = "I couldn't find any shifts in that one. Try a clearer photo, or type them in."
+                    // Nothing readable: say why (too blurry, cut off) when wait. said so.
+                    problem = question.isEmpty
+                        ? "I couldn't find any shifts in that one. It may be too blurry or cut off. Try a clearer photo, or type them in."
+                        : "\(question) Try a clearer photo, or type them in."
                     return
                 }
+                unsure = question.isEmpty ? nil : question
                 let found = SchedulePhoto.review(
                     mine: schedule, read: read, today: Habits.dayKey(Date(), calendar: .current), calendar: .current)
                 if found.rows.isEmpty {
-                    problem = "Everything in that photo is already on your schedule ✨"
+                    problem = unsure.map { "\($0) Everything else in that photo is already on your schedule." }
+                        ?? "Everything in that photo is already on your schedule ✨"
                 } else {
                     withAnimation { review = found }
                 }
@@ -154,6 +163,20 @@ struct SchedulePhotoSheet: View {
 
     private func reviewList(_ review: SchedulePhoto.Review, schedule: Schedule) -> some View {
         Form {
+            if let unsure {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(unsure).font(.body.weight(.semibold))
+                            Text("Only what I could read for sure is below. Add the rest on the schedule page, or try a clearer photo.")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    } icon: {
+                        Image(systemName: "eye.trianglebadge.exclamationmark").foregroundStyle(Theme.warning)
+                    }
+                }
+            }
             Section {
                 ForEach(review.rows) { row in
                     HStack(spacing: 12) {

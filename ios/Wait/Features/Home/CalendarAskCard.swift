@@ -12,7 +12,7 @@ struct CalendarAskCard: View {
         if !store.isTesting, let ask = CalendarMirror.toAsk(phone.calendars, prefs: phone.prefs) {
             let info = ask.0
             let area = ask.1
-            let matching = store.schedules.filter { $0.area == area }
+            let matching = store.schedules.filter { $0.area == area && $0.isCurrent }
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 10) {

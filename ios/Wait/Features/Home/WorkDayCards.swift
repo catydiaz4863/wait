@@ -17,7 +17,7 @@ struct WorkDaySection: View {
     private let calendar = Calendar.current
 
     var body: some View {
-        let schedules = store.typedSchedules.filter { $0.deletedAt == nil }
+        let schedules = store.typedSchedules.filter { $0.isCurrent }
         if !schedules.isEmpty {
             let today = WorkDay.today(schedules, now: now, calendar: calendar)
             let early = earlyWake ? WorkDay.nextEarly(

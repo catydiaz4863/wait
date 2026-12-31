@@ -60,6 +60,11 @@ final class SyncService {
 
     private(set) var status: Status
     private(set) var lastSyncedAt: Date?
+    /// When backing up started failing, kept until it works again (X1). Home says so after a day.
+    private(set) var failingSince: Date?
+    /// The last try reached the internet but not wait. (the server is down or erroring), so
+    /// Home says "wait. is having trouble, your stuff is safe" (X3).
+    private(set) var serverTrouble = false
     /// The backend comes from the build (Config/Backend.xcconfig): Settings can't change it,
     /// and the key comes from signing in.
     var isBuiltIn: Bool { builtInHost != nil }
@@ -75,6 +80,7 @@ final class SyncService {
 
     private static let cursorKey = "sync.cursor"
     private static let lastSyncedKey = "sync.lastSyncedAt"
+    private static let failingKey = "sync.failingSince"
 
     init(store: ItemStore, session: URLSession = .shared, defaults: UserDefaults = .standard,
          builtInHost: URL? = SyncConfig.builtInHost, signedIn: Bool = Account.hasAccount) {
@@ -94,6 +100,7 @@ final class SyncService {
         self.config = config
         self.status = config == nil ? .notConfigured : .idle
         self.lastSyncedAt = defaults.object(forKey: Self.lastSyncedKey) as? Date
+        self.failingSince = defaults.object(forKey: Self.failingKey) as? Date
     }
 
     /// The server revision this phone has seen. 0 = pull everything.
@@ -136,6 +143,9 @@ final class SyncService {
         lastSyncedAt = nil
         defaults.removeObject(forKey: Self.lastSyncedKey)
         status = .notConfigured
+        failingSince = nil
+        serverTrouble = false
+        defaults.removeObject(forKey: Self.failingKey)
     }
 
     // MARK: - Syncing
@@ -188,6 +198,7 @@ final class SyncService {
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedKey)
             OfflineChanges.markOnline()
             status = .idle
+            recovered(config)
         } catch SyncError.unauthorized where isBuiltIn {
             // Signed out somewhere else, or the account's gone: back to the sign-in screen.
             // What's on this phone stays, and goes up again after signing back in.
@@ -196,7 +207,56 @@ final class SyncService {
         } catch {
             if !Connectivity.shared.isOnline { OfflineChanges.markOffline() }
             status = .failed(Self.describe(error))
+            failed(error)
         }
+    }
+
+    // MARK: - When it keeps failing (X1, X3)
+
+    private func failed(_ error: Error) {
+        if failingSince == nil {
+            failingSince = Date()
+            defaults.set(failingSince, forKey: Self.failingKey)
+        }
+        serverTrouble = Self.isServerTrouble(error, online: Connectivity.shared.isOnline)
+    }
+
+    /// Working again: if it was out for a while, the owner hears how long (backend/src/trouble.ts).
+    private func recovered(_ config: SyncConfig) {
+        serverTrouble = false
+        guard let since = failingSince else { return }
+        failingSince = nil
+        defaults.removeObject(forKey: Self.failingKey)
+        let minutes = Int(Date().timeIntervalSince(since) / 60)
+        guard minutes >= 30 else { return }
+        var request = URLRequest(url: config.baseURL.appendingPathComponent("v1/trouble"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["minutes": minutes, "what": "backup"])
+        let session = self.session
+        Task { _ = try? await session.data(for: request) }
+    }
+
+    /// The phone is online but wait. didn't answer properly: the server's side, not the signal.
+    nonisolated static func isServerTrouble(_ error: Error, online: Bool) -> Bool {
+        switch error {
+        case SyncError.server(let code): return code >= 500
+        case SyncError.notFound, is DecodingError: return true
+        case let url as URLError:
+            switch url.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: return false
+            default: return online
+            }
+        default: return false
+        }
+    }
+
+    /// Backing up hasn't worked for over a day (X1): when it last did, for Home's line.
+    var failingForADay: Date? {
+        guard let failingSince, Date().timeIntervalSince(failingSince) > 24 * 3600 else { return nil }
+        return lastSyncedAt ?? failingSince
     }
 
     /// Pushes everything pending (in batches) and pulls what's new.

@@ -204,6 +204,7 @@ enum CaptureService {
         static let freeLimitText =
             "That's today's 20 free messages. Add things yourself for now, it's back tomorrow, or get wait. Plus for the full chat."
         static let photoLimitText = "That's all the photos the chat can read today. Send it as text, or try again tomorrow."
+        static let budgetText = "That's all the AI help for today. Add it yourself for now, and it's back tomorrow."
         static let plusNeededText = "Talking your day through comes with wait. Plus."
         static let freeTooLongText =
             "That's too long for the chat. Free takes about 650 words at a time, and wait. Plus about 3,000. Send it in parts, or get wait. Plus."
@@ -214,14 +215,15 @@ enum CaptureService {
 
         /// Lines that get a "See wait. Plus" button under them in the chat.
         @MainActor static func offersPlus(_ text: String) -> Bool {
-            (text == freeLimitText || text == plusNeededText || text == photoLimitText || text == freeTooLongText)
+            // Every limit on Free offers the upgrade (M4).
+            [freeLimitText, plusNeededText, photoLimitText, freeTooLongText, budgetText].contains(text)
                 && !Membership.shared.hasPlus
         }
 
         var errorDescription: String? {
             switch self {
             case .notConnected: return "Can't reach wait. right now. Try again in a bit, or add it yourself."
-            case .budgetReached: return "That's all the AI help for today. Add it yourself for now, and it's back tomorrow."
+            case .budgetReached: return CaptureError.budgetText
             case .aiNotConfigured: return "AI chat isn't working right now. Add it yourself for now."
             case .freeLimit: return CaptureError.freeLimitText
             case .photoLimit: return CaptureError.photoLimitText

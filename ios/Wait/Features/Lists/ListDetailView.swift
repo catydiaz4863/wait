@@ -1852,6 +1852,8 @@ struct PriceTotalCard: View {
     @AppStorage(AIConsent.key) private var aiOn = false
     @State private var guessing = false
     @State private var note: String?
+    @State private var hitLimit = false
+    @State private var showsPlus = false
 
     var body: some View {
         let total = ListPrices.total(entries, keepsDone: list.keepsDone)
@@ -1904,14 +1906,22 @@ struct PriceTotalCard: View {
             }
             if let note {
                 Text(note).font(.caption).foregroundStyle(Theme.secondaryText)
+                // A limit on Free offers the upgrade (M4).
+                if hitLimit && !Membership.shared.hasPlus {
+                    Button { showsPlus = true } label: { Text(brand: "See wait. Plus") }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.borderless)
+                }
             }
         }
         .padding(.vertical, 4)
+        .sheet(isPresented: $showsPlus) { PlusView() }
     }
 
     private func estimate(_ asked: [ListEntry]) {
         guessing = true
         note = nil
+        hitLimit = false
         Task {
             let result = await ListEstimate.fetch(asked)
             guessing = false
@@ -1921,7 +1931,9 @@ struct PriceTotalCard: View {
                 for entry in changed { store.update(entry) }
                 note = changed.isEmpty ? "Couldn't guess those. Type a price instead." : nil
                 Haptics.success()
-            case .failure(.limit): note = "That's all the AI for today. Try again tomorrow."
+            case .failure(.limit):
+                note = "That's all the AI for today. Try again tomorrow."
+                hitLimit = true
             case .failure(.offline): note = "Can't reach wait. right now. Try again in a bit."
             case .failure(.failed): note = "Couldn't guess right now. Try again in a bit."
             }

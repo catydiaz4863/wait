@@ -165,7 +165,7 @@ enum AreaFilter {
     /// and school schedules and (with areas on) things tagged school or work. Adding a work
     /// schedule never brings a School chip with it. Empty: no chips at all.
     static func calendarChips(schedules: [Schedule], items: [Item], areasOn: Bool) -> [Item.Area] {
-        var have = Set(schedules.filter { $0.deletedAt == nil }.map(\.area))
+        var have = Set(schedules.filter { $0.isCurrent }.map(\.area))
         if areasOn {
             for item in items where item.deletedAt == nil && (item.status == .open || item.status == .waiting) {
                 if let area = item.area { have.insert(area) }
